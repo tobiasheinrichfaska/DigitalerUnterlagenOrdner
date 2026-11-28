@@ -120,7 +120,9 @@ class DocumentSession:
                 if nd is None:
                     nd = Document(carry_root(d.root))
                     memo[id(d)] = nd
-                    self._silent_next[id(d)] = (d, nd)
+                    # keep an existing successor (``old`` -> current doc): re-pointing it at
+                    # the carried copy made mark_saved(snapshot) miss the live document (R20 F1)
+                    self._silent_next.setdefault(id(d), (d, nd))
                 return nd
             self._undo = [(carry(d), c) for d, c in self._undo]
             self._redo = [(carry(d), c) for d, c in self._redo]

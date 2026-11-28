@@ -647,9 +647,9 @@ is a **separate** npm script (`test:e2e`, NOT part of `npm test`), so it is easy
 the drag-drop + preview-virtualization layer can regress unseen. Run every one:
 
 ```powershell
-.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; ~1457 collected 2026-11-28, Linux ~1423 passed)
+.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; ~1571 collected 2026-11-28, Linux ~1537 passed)
 cd webui ; npm run lint                            # eslint — 0 errors
-cd webui ; npm run test:all                        # vitest jsdom (560) + Playwright REAL Chromium e2e (36 + 4 CSP)
+cd webui ; npm run test:all                        # vitest jsdom (602) + Playwright REAL Chromium e2e (39 + 4 CSP)
 cd webui ; npm run build                           # vite build must succeed
 ```
 

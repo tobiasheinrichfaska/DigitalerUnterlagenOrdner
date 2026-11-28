@@ -171,4 +171,16 @@ describe('App import/open — notice (not an error)', () => {
     expect(await screen.findByText(/verschlüsseltes PDF/)).toBeInTheDocument()
     expect(screen.queryByText(/Teilweise importiert/)).toBeNull()
   })
+
+  it('import: warning AND notice together show both (notice not lost)', async () => {
+    const calls = await renderApp({
+      import_dialog: () => ({ ok: true, session: 's', tree: TREE_AFTER, can_undo: true, can_redo: false,
+        warning: 'kaputt.pdf: Datei ist beschädigt',
+        notice: 'x.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren' }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Importieren/ }))
+    await waitFor(() => expect(callsOf(calls, 'import_dialog').length).toBe(1))
+    expect(await screen.findByText(/Teilweise importiert/)).toBeInTheDocument()
+    expect(await screen.findByText(/verschlüsseltes PDF/)).toBeInTheDocument()
+  })
 })

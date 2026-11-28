@@ -26,6 +26,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)' },
   { tpl: 'ungültige Daten: {error}', whole: true },
   { tpl: 'Ohne Seiten übersprungen: {names}', whole: true },
+  { tpl: 'Zu viele Teile ({n}, höchstens {max}) – bitte größere Seitenzahl wählen' },
   { tpl: '{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)' },
   { tpl: '{name}: Dateityp {ext} wird nicht unterstützt' },
   { tpl: '{name}: Datei ist passwortgeschützt' },

@@ -367,6 +367,32 @@ def test_export_split_writes_multiple_files(tmp_path):
             assert f.read(4) == b"%PDF"
 
 
+def _two_page_session(tmp_path, n=2):
+    src = Document(Node(name="root", is_folder=True, children=tuple(
+        Node(name=f"N{i}", pdf_length=1, original_data=create_valid_pdf(1)) for i in range(n))))
+    path = tmp_path / "s.belegtool"
+    save_belegtool(src, path)
+    api = CoreApi()
+    return api, api.open(path=str(path))["session"]
+
+
+def test_export_rejects_non_positive_split_pages(tmp_path):
+    api, sid = _two_page_session(tmp_path)
+    for bad in (-3, 0):
+        r = api.export(sid, str(tmp_path / "E.pdf"), options={"split_pages": bad, "split_level": "page"})
+        assert r == {"ok": False, "error": "ungültige Daten"}
+    assert not list(tmp_path.glob("E*.pdf"))
+
+
+def test_export_caps_number_of_parts(tmp_path, monkeypatch):
+    import core.api as capi
+    monkeypatch.setattr(capi, "MAX_EXPORT_PARTS", 3, raising=False)
+    api, sid = _two_page_session(tmp_path, n=6)
+    r = api.export(sid, str(tmp_path / "E.pdf"), options={"split_pages": 1, "split_level": "top"})
+    assert r["ok"] is False and "Teile" in r["error"]
+    assert not list(tmp_path.glob("E*.pdf"))
+
+
 def test_export_no_split_when_under_threshold(tmp_path):
     src = Document(Node(name="root", is_folder=True, children=(
         Node(name="A", pdf_length=1, original_data=create_valid_pdf(1)),

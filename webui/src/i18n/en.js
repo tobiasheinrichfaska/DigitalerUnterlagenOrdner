@@ -210,6 +210,7 @@ export const en = {
   'kein PDF im Dokument': 'no PDF in the document',
   'ungültige Daten: {error}': 'invalid data: {error}',
   'Ohne Seiten übersprungen: {names}': 'Skipped (no pages): {names}',
+  'Zu viele Teile ({n}, höchstens {max}) – bitte größere Seitenzahl wählen': 'Too many parts ({n}, at most {max}) – please choose a larger page count',
   'Teilweise importiert — {warning}': 'Partially imported — {warning}',
   '{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)':
     '{name}: Office program for conversion not available (Word/Excel/PowerPoint required)',

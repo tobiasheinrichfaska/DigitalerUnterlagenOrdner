@@ -285,7 +285,7 @@ export default function App() {
       // raw German composite — localized at render time via lib/messages.js
       // (the 'Teilweise importiert — {warning}' template + per-file templates)
       if (resp?.warning) setError(`Teilweise importiert — ${resp.warning}`)
-      else if (resp?.notice) setNotice(localizeMessage(t, resp.notice))
+      if (resp?.notice) setNotice(localizeMessage(t, resp.notice))
     })
 
   // read each dropped file's content and import it under parentId at index (null =
@@ -760,7 +760,7 @@ export default function App() {
           Empty → visually collapsed via the :empty CSS rule (never display:none,
           which would drop the region from the accessibility tree). */}
       <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
-      <p className="notice" dir="auto" aria-live="polite">{notice && !error ? `✓ ${notice}` : ''}</p>
+      <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
 
       <div className="body">
         <div className="pane tree-pane" style={{ flex: `0 0 ${treeWidth}px` }}>

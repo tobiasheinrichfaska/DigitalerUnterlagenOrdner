@@ -113,6 +113,9 @@ def _clamp_int(value, lo, hi, default):
     return max(lo, min(hi, v))
 
 
+MAX_EXPORT_PARTS = 500  # sane cap on files produced by one split export
+
+
 class CoreApi:
     def __init__(self, engine=None):
         # Lock order (never invert): CoreApi._lock → engine._dcache_lock → engine._mcache_lock.
@@ -1229,7 +1232,13 @@ class CoreApi:
             split_pages = None
         if split_level not in ("top", "folder", "page"):
             return {"ok": False, "error": "ungültige Daten"}
+        if split_pages is not None and split_pages < 1:
+            return {"ok": False, "error": "ungültige Daten"}
         will_split = bool(split_pages) and count_total_pages(nodes) > int(split_pages)
+        if will_split:
+            planned_n = len(plan_split_paths(nodes, path, int(split_pages), split_level))
+            if planned_n > MAX_EXPORT_PARTS:
+                return {"ok": False, "error": f"Zu viele Teile ({planned_n}, höchstens {MAX_EXPORT_PARTS}) – bitte größere Seitenzahl wählen"}
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
         if will_split and not opts.get("overwrite"):

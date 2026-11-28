@@ -150,12 +150,17 @@ def test_r16_export_malformed_options_returns_error(tmp_path):
 
 
 def test_r16_close_pdftool_prunes_page_counts():
+    # Compare by the PDF-Tool leaf ids, not by the total: the organizer's own background
+    # prefetch may legitimately add its node's count at any moment (flaky on CI otherwise).
     api, sid = _api_with_doc((3,))
     nid = api.get_state(sid)["tree"]["children"][0]["id"]
-    before = len(api._pcount)
+    tool_leaves = set()
     for _ in range(4):
         ps = api.open_node_in_pdftool(sid, nid)["session"]
         leaf = api._sessions[ps].document.root.children[0].id
+        tool_leaves.add(leaf)
         api.page_count(ps, leaf)
         api.close_pdftool(ps)
-    assert len(api._pcount) <= before
+    with api._lock:
+        left = {k[0] for k in api._pcount} & tool_leaves
+    assert not left, f"page counts of closed PDF-Tool leaves linger: {left}"

@@ -85,7 +85,12 @@ def test_r12_1_symlink_target_is_written_through(tmp_path):
     real = tmp_path / "real.pdf"
     real.write_bytes(b"OLD")
     link = tmp_path / "link.pdf"
-    os.symlink(real, link)
+    try:
+        os.symlink(real, link)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        pytest.skip("creating symlinks needs admin rights or Windows developer mode")
     _write_atomic(str(link), b"NEW")
     assert os.path.islink(link) and real.read_bytes() == b"NEW"
     P.write_file_atomic(str(link), b"NEWER")

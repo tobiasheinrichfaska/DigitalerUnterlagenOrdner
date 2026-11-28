@@ -47,7 +47,7 @@ their full history (`git filter-repo --subdirectory-filter`) into
 [`…/belegtool-archives`](https://github.com/tobiasheinrichfaska/belegtool-archives) and
 [`…/belegtool-compress`](https://github.com/tobiasheinrichfaska/belegtool-compress) (tag `v0.1.0`, branch `main`).
 `requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@v0.1.0` (non-editable; build needs git + network).
-**Change flow:** edit + test in the package repo **as a PR there (never only host-side)** → **audit rounds with adversarial refutation on that PR (reviewer → independent refuter → fix commits → re-audit) until a round finds nothing reproducible** → owner merges + tags → bump the tag in `requirements.txt` (and the CI job `raster-parity`) → re-run the
+**Change flow:** edit + test in the package repo **as a PR there (never only host-side)** → **audit rounds with adversarial refutation on that PR (reviewer → independent refuter → fix commits → re-audit). A state is CLEAN only when a COMPLETE audit of the whole state (not a delta review, not a mutation re-run, not green CI) ran without any objection; every fix makes the next round a full round again (owner definition 2026-11-28)** → owner merges + tags → bump the tag in `requirements.txt` (and the CI job `raster-parity`) → re-run the
 full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned tag before committing.
 Each package repo has its own CI (`.github/workflows/ci.yml`: ubuntu + windows, Python 3.13, pytest; green 2026-11-27). The host tests that
 read package metadata (`tests/test_no_agpl_pdf_deps.py`) now use the installed distribution's metadata; the CLA-copy test

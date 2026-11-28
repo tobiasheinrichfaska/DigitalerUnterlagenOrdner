@@ -7,7 +7,7 @@
 // without a provider (e.g. in unit tests) still translate (to the default language)
 // instead of crashing — that keeps the existing German-string tests green.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { DEFAULT_LANG, resolveInitialLang, translate } from './index'
+import { DEFAULT_LANG, isRtlText, resolveInitialLang, translate } from './index'
 
 const STORAGE_KEY = 'beleg.lang'
 
@@ -35,7 +35,18 @@ export function LanguageProvider({ children }) {
     try { localStorage.setItem(STORAGE_KEY, next) } catch { /* ignore */ }
   }, [])
 
-  useEffect(() => { document.documentElement.lang = htmlLang(lang) }, [lang])
+  useEffect(() => {
+    document.documentElement.lang = htmlLang(lang)
+    // Right-to-left TEXT only (Yiddish): a data attribute drives the text-only CSS; never
+    // `<html dir>`, which would mirror the whole layout.
+    if (isRtlText(lang)) document.documentElement.dataset.textDir = 'rtl'
+    else delete document.documentElement.dataset.textDir
+    // Native dialogs (host.py) follow the UI language; no host (browser / tests) → no-op.
+    try {
+      const api = window.pywebview && window.pywebview.api
+      if (api && typeof api.set_language === 'function') Promise.resolve(api.set_language(lang)).catch(() => {})
+    } catch { /* ignore */ }
+  }, [lang])
 
   const t = useCallback((key, vars) => translate(lang, key, vars), [lang])
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])

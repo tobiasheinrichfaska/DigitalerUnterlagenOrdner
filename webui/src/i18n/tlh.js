@@ -23,7 +23,7 @@ export const tlh = {
   'Neuer Ordner': "ngaSwI' chu'",
   'Umbenennen': "pong",
   'Neuer Name': "pong chu'",
-  'Splitten': "pe'",
+  'Aufteilen': "pe'",
   'Ordner anlegen': "ngaSwI' chenmoH",
   'Aufklappen': "poSmoH",
   'Zuklappen': "SoQmoH",

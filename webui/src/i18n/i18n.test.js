@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Kompressionsmethode, Seitenvorschau) = 232.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(278)
+    expect(Object.keys(en).length).toBe(324)
   })
 })
 
@@ -78,8 +78,11 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren', // 5b (encrypted PDF import notice)
+    'Komprimierung fehlgeschlagen.', // CP-4 (compress_options failure)
     'Dialog konnte nicht geöffnet werden.', // R14-2 (native dialog failure)
     'DATEV-Einstellung konnte nicht gespeichert werden.', // IO-6 (set_datev_mode write failure)
+    'DATEV: Sicherung fehlgeschlagen — nichts überschrieben, bitte lokal speichern.', // IO-4 backup_failed
     // TX-1..4 (audit x2) — de + en only, batch-translated later
     '{name}: Textdatei zu groß',
     '{name}: HTML-Datei zu groß',
@@ -125,14 +128,14 @@ describe('full-coverage languages', () => {
     'Im PDF-Tool öffnen',
     'ungültiges PDF', // T-4 save payload refusal
     // PDF-Tool open/lock errors (W-9, audit v4) — de + en only, batch-translated later
-    'Dieser Knoten ist bereits im PDF-Tool geöffnet.',
-    'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
-    'Ordner können nicht im PDF-Tool geöffnet werden.', 'Knoten hat keine PDF-Daten.',
+    'Dieser Eintrag ist bereits im PDF-Tool geöffnet.',
+    'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
+    'Ordner können nicht im PDF-Tool geöffnet werden.', 'Eintrag hat keine PDF-Daten.',
     'PDF-Tool konnte nicht geöffnet werden.',
     // AGPL §13 licence & source footer of the Help modal — de + en only, batch-translated later
     'Lizenz & Quelltext',
     // accessibility names (W4 AX-1/2/5) — de + en only, batch-translated later
-    'Dokumentstruktur', 'Kompressionsmethode', 'Seitenvorschau',
+    'Dokumentstruktur', 'Komprimierungsmethode', 'Seitenvorschau',
     // PDF-Tool password prompt + unedited save (audit x4) — de + en only, batch-translated later
     'Passwort erforderlich', 'Dieses PDF ist passwortgeschützt. Bitte Passwort eingeben.',
     'Falsches Passwort. Bitte erneut versuchen.', 'Passwort',
@@ -180,6 +183,50 @@ describe('full-coverage languages', () => {
     'Seite konnte nicht geladen werden',
     'Ungültige Felder in der Dokumentstruktur – korrigiert',
     'Ungültige DATEV-Verknüpfung ignoriert',
+    // PDF-Tool surface + native host dialogs (2026-11-28) — de + en only, batch-translated later
+    '{message} — lokal: {error}',
+    'Kein gebundener Beleg',
+    'Speichern…',
+    'Fehler: {error}',
+    'unbekannt',
+    'Nur lokal gespeichert (nicht in DATEV)',
+    'Fehler beim lokalen Speichern: {error}',
+    'DATEV: {error}',
+    'fehlgeschlagen',
+    '{message} — lokal gesichert',
+    'Ablegen…',
+    'ausgecheckt (💾 Speichern → in DATEV einchecken)',
+    'Beleg konnte nicht geladen werden: {error}',
+    'Öffnen fehlgeschlagen: {error}',
+    '✎ Text',
+    'Textfeld einfügen (Schreibmaschine)',
+    '💾 Speichern',
+    'Änderungen in den Beleg speichern',
+    'Zoom',
+    'Verkleinern (Strg + −)',
+    'Verkleinern',
+    'Vergrößern (Strg + +)',
+    'Vergrößern',
+    'Seitenbreite',
+    'An Seitenbreite anpassen',
+    'Seitennavigation',
+    'Vorherige Seite (Bild ↑)',
+    'Vorherige Seite',
+    'Seite',
+    'Zur Seite springen',
+    'Nächste Seite (Bild ↓)',
+    'Nächste Seite',
+    'Mit DATEV verknüpftes Dokument zurückschreiben / ablegen',
+    'Ungespeicherte Änderungen',
+    'Das Fenster schließen und die ungespeicherten Änderungen verwerfen?',
+    'Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. Alle Fenster schließen und die Änderungen verwerfen?',
+    'Dateien überschreiben?',
+    'Diese Dateien existieren bereits und werden überschrieben:',
+    'In DATEV aktualisieren?',
+    'Ja:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; eine lokale Sicherung wird vorher angelegt.',
+    'Nein:  nur die ausgecheckte Datei lokal speichern — Sie checken später in DATEV ein.',
+    'Alle Dateien (*.*)',
+    'Unterstützte Dateien ({pattern})',
   ])
 
   it.each(FULL)('"%s" has the en key set (minus pending-translation keys)', (code) => {
@@ -243,6 +290,20 @@ describe('translation coverage', () => {
 
   it('found a meaningful number of literal t() calls', () => {
     expect(used.size).toBeGreaterThan(30)
+  })
+
+  it('every toolT("German") literal of the PDF-Tool surface + its static markup has an English translation', () => {
+    const toolRe = /\btoolT\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
+    const keys = new Set()
+    for (const f of ['pdftool/main.js', 'pdftool/fileDialog.js', 'pdftool/passwordDialog.js']) {
+      const src = readFileSync(resolve(srcDir, f), 'utf8')
+      let m
+      while ((m = toolRe.exec(src))) keys.add(m[2].replace(/\\'/g, "'"))
+    }
+    const html = readFileSync(resolve(srcDir, '..', 'pdf-tool.html'), 'utf8')
+    for (const m of html.matchAll(/data-i18n(?:-title|-aria)?="([^"]*)"/g)) keys.add(m[1])
+    expect(keys.size).toBeGreaterThan(30)
+    expect([...keys].filter((g) => !(g in en))).toEqual([])
   })
 
   it('every t("German") literal has an English translation', () => {

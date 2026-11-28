@@ -27,7 +27,7 @@ describe('LanguageProvider drives component language', () => {
     renderMenu()
     expect(screen.getByText('Löschen')).toBeInTheDocument()
     expect(screen.getByText('Erfasst')).toBeInTheDocument()        // status.erfasst → 'Erfasst'
-    expect(screen.getByText(/Splitten/)).toBeInTheDocument()
+    expect(screen.getByText(/Aufteilen/)).toBeInTheDocument()
   })
 
   it('renders English when the stored language is "en"', () => {
@@ -72,5 +72,36 @@ describe('R10-5: document.lang is a valid BCP-47 tag for every selectable langua
     expect(htmlLang('vie')).not.toBe('vie')
     expect(htmlLang('vie').startsWith('de')).toBe(true)
     expect(htmlLang('mnn')).toBe('x-mnn')
+  })
+})
+
+describe('Yiddish: only TEXT is right-to-left, the layout is not mirrored', () => {
+  beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.textDir })
+
+  it('sets the text-direction hook for yi but never <html dir>', async () => {
+    const { isRtlText } = await import('./index')
+    expect(isRtlText('yi')).toBe(true)
+    expect(isRtlText('de')).toBe(false)
+    localStorage.setItem('beleg.lang', 'yi')
+    renderMenu()
+    expect(document.documentElement.dataset.textDir).toBe('rtl')
+    expect(document.documentElement.getAttribute('dir')).toBeNull()   // no whole-layout mirroring
+    expect(document.documentElement.lang).toBe('yi')
+  })
+
+  it('leaves no hook for LTR languages', () => {
+    localStorage.setItem('beleg.lang', 'de')
+    renderMenu()
+    expect(document.documentElement.dataset.textDir).toBeUndefined()
+  })
+
+  it('tells the host the UI language (for native dialogs) when a bridge exists', () => {
+    const set_language = vi.fn(() => Promise.resolve({ ok: true }))
+    window.pywebview = { api: { set_language } }
+    try {
+      localStorage.setItem('beleg.lang', 'en-GB')
+      renderMenu()
+      expect(set_language).toHaveBeenCalledWith('en-GB')
+    } finally { delete window.pywebview }
   })
 })

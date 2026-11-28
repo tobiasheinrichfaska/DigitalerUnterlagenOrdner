@@ -23,7 +23,7 @@ export const gd = {
   'Speichern unter…': 'Sàbhail mar…',
   'Export PDF': 'Às-phortaich PDF',
   'Komprimierungs-Alternativen speichern?': 'Sàbhail na roghainnean dùmhlachaidh?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     'Tha roghainnean dùmhlachaidh àireamhaichte aig {n} sgrìobhainn.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     'Cumaidh „Mar a chaidh a phlanadh" na roghainnean san fhaidhle (nas motha, ri làimh sa bhad nuair a thèid fhosgladh a-rithist). Cha shàbhail „Tùsail" ach an tionndadh bunaiteach (nas lugha; thèid na roghainnean ath-àireamhachadh nuair a thèid fhosgladh).',
@@ -45,7 +45,7 @@ export const gd = {
 
   'Breite der Baumansicht ziehen': 'Slaod gus leud na craoibhe atharrachadh',
 
-  'Knoten auswählen für die Vorschau': 'Tagh nòd airson ro-shealladh',
+  'Eintrag auswählen für die Vorschau': 'Tagh nòd airson ro-shealladh',
   'Keine Vorschau (Ordner oder leer)': 'Gun ro-shealladh (pasgan no falamh)',
   'Seite {page} / {total}': 'Duilleag {page} / {total}',
   '{total} Seiten': '{total} duilleag',
@@ -61,12 +61,12 @@ export const gd = {
   'Neuer Ordner': 'Pasgan ùr',
   'Umbenennen': 'Thoir ainm ùr air',
   'Neuer Name': 'Ainm ùr',
-  'Splitten': 'Sgoilt',
+  'Aufteilen': 'Sgoilt',
   'pro Seite': 'gach duilleag',
-  'N Seiten pro Knoten…': 'N duilleag gach nòd…',
+  'N Seiten pro Eintrag…': 'N duilleag gach nòd…',
   'pro Seite → neuer Ordner': 'gach duilleag → pasgan ùr',
   'N Seiten → neuer Ordner…': 'N duilleag → pasgan ùr…',
-  'Seiten pro Knoten:': 'Duilleagan gach nòd:',
+  'Seiten pro Eintrag:': 'Duilleagan gach nòd:',
   'Ordner anlegen': 'Cruthaich pasgan',
   'Aufklappen': 'Leudaich',
   'Zuklappen': 'Co-theannaich',
@@ -76,11 +76,11 @@ export const gd = {
   'Als PDF exportieren': 'Às-phortaich mar PDF',
   'Auswahl als PDF exportieren ({count})': 'Às-phortaich an taghadh mar PDF ({count})',
   'Löschen': 'Sguab às',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Tha nithean gun taghadh sa phasgan „{name}" a thèid a ghabhail a-steach. Lean air adhart?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": gabh a-steach am pasgan gu lèir? (Sguir dheth = na nithean taghte a-mhàin, fàg am pasgan às)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Cleachd na nithean taghte a-mhàin is fàg „{name}" às? (Sguir dheth = sguir dhen obair)',
   'Zusammenführen → 1 PDF ({count})': 'Co-aonaich → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'Gu pasgan ùr ({count})',
@@ -131,10 +131,10 @@ export const gd = {
   'JPEG (Farbe)': 'JPEG (dath)',
   'PNG (Graustufen)': 'PNG (liath-sgèile)',
   'Struktur (Farbe erhalten)': 'Structarail (dath glèidhte)',
-  'Kompressions-DPI': 'DPI dùmhlachaidh',
+  'Komprimierungs-DPI': 'DPI dùmhlachaidh',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Meud an taghaidh làithrich aig an DPI seo',
   'unkomprimierte Fassung': 'tionndadh gun dùmhlachadh',
-  'Kompression läuft …': 'A’ dùmhlachadh …',
+  'Komprimierung läuft …': 'A’ dùmhlachadh …',
   'bereits komprimiert (keine Quelle)': 'air a dhùmhlachadh mar-thà (gun tùs)',
   'beste': 'as fheàrr',
   'Lesbarkeit geprüft': 'Cothrom-leughaidh air a dhearbhadh',
@@ -144,19 +144,19 @@ export const gd = {
   'links drehen': 'cuairtich gu clì',
 
   // mearachdan àithne (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Chan eil dàta aig an nòd ri sgoltadh.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Chan eil dàta aig an nòd ri sgoltadh.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Cha ghabh am freumh-nòd a sgoltadh.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Chan eil dàta aig an nòd ri dhùmhlachadh.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Tha an nòd air a chomharrachadh mar rud nach gabh dùmhlachadh.',
-  'Knoten hat keine Daten zum Drehen.': 'Chan eil dàta aig an nòd ri chuairteachadh.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Chan eil dàta aig an nòd ri dhùmhlachadh.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Tha an nòd air a chomharrachadh mar rud nach gabh dùmhlachadh.',
+  'Eintrag hat keine Daten zum Drehen.': 'Chan eil dàta aig an nòd ri chuairteachadh.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Chan eil tionndadh tùsail ann — cha ghabh ath-shuidheachadh.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Taghadh measgaichte: tha pasgan agus nì na bhroinn air an taghadh le chèile.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Cha ghabh nòd a ghluasad a-steach ann fhèin no na fho-chraobh fhèin.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Taghadh measgaichte: tha pasgan agus nì na bhroinn air an taghadh le chèile.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Cha ghabh nòd a ghluasad a-steach ann fhèin no na fho-chraobh fhèin.',
   'Nichts zu gruppieren.': 'Chan eil dad ri bhuidhneachadh.',
   'Der Name darf nicht leer sein.': 'Chan fhaod an t-ainm a bhith falamh.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Chan eil dad ri chur an sàs (gun tionndadh làithreach/dùmhlaichte).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Tha feum air co-dhiù dà nòd airson co-aonadh.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Feumaidh na nòdan a thèid an co-aonadh a bhith san aon phasgan-phàrant.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Tha feum air co-dhiù dà nòd airson co-aonadh.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Feumaidh na nòdan a thèid an co-aonadh a bhith san aon phasgan-phàrant.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Tha am faidhle seo ’ga dheasachadh mu thràth is chan urrainn ach do dh’aon neach aig an aon àm fhosgladh.',
@@ -177,7 +177,7 @@ export const gd = {
   'Fenster nicht gefunden': 'Cha deach an uinneag a lorg',
   'in {target}': 'a-steach do {target}',
   '📥 importieren': '📥 ion-phortaich',
-  '{n} Elemente': '{n} nithean',
+  '{n} Einträge': '{n} nithean',
   '{n} markiert': '{n} air an taghadh',
   'nur auf einigen markiert': 'air cuid a-mhàin',
   'Weitere Speicheroptionen': 'Barrachd roghainnean sàbhalaidh',

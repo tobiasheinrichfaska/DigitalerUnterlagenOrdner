@@ -13,7 +13,15 @@ import { openFileDialog } from './fileDialog.js'
 import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
 import { openPasswordDialog } from './passwordDialog.js'
-import { toolT } from './lang.js'
+import { toolT, applyStaticText } from './lang.js'
+import { localizeMessage } from '../lib/messages.js'
+import {
+  clampZoom, zoomIn, zoomOut, zoomLabel, wheelFactor, fitWidthScale, parsePageInput, pageForKey, zoomForKey,
+} from './zoom.js'
+
+applyStaticText()   // static toolbar text + <html lang> + text-only RTL hook (same language as the organizer)
+// Backend/bridge error text is German source text → localize it like the organizer does.
+const te = (e) => localizeMessage(toolT, String(e))
 
 // A file/link dropped on this window must never navigate it: pywebview would re-inject the JS
 // bridge into the dropped page (security review 2026-11-25, H-3).
@@ -75,7 +83,79 @@ const datevBtn = document.getElementById('btn-datev')
 const statusEl = document.getElementById('pdf-status')
 // status text is ellipsized in the toolbar (so long errors don't squash the buttons) →
 // mirror the full text into the tooltip so the user can still read all of it on hover.
+// "<msg> — lokal: <err>" tail for a parallel local save that failed (err is German backend text).
+const withLocalError = (msg, err) => (err ? toolT('{message} — lokal: {error}', { message: msg, error: te(err) }) : msg)
 const setStatus = (t) => { if (statusEl) { statusEl.textContent = t; statusEl.title = t || '' } }
+
+// --- zoom + page navigation (pure logic in zoom.js) ------------------------------------------
+// Everything goes through PDFViewer.currentScale / updateScale / currentPageNumber, so the canvas,
+// the text layer and the form/annotation layers are re-laid-out with ONE scale. None of it touches
+// the annotation storage → the dirty model is unaffected.
+const zoomLabelEl = document.getElementById('zoom-label')
+const pageInputEl = document.getElementById('page-input')
+const pageTotalEl = document.getElementById('page-total')
+const curScale = () => pdfViewer.currentScale || 1
+const setScale = (z) => { if (pdfDoc) pdfViewer.currentScale = clampZoom(z) }
+const gotoPage = (n) => { if (pdfDoc && n) pdfViewer.currentPageNumber = n }
+const syncPageUi = () => {
+  const total = pdfViewer.pagesCount || 0
+  if (pageTotalEl) pageTotalEl.textContent = `/ ${total}`
+  if (pageInputEl) { pageInputEl.value = total ? String(pdfViewer.currentPageNumber) : ''; pageInputEl.disabled = !total }
+}
+// updateScale() computes from the raw scale, which is still UNKNOWN (0) until a scale was set; pagesinit
+// below sets the effective default (1) explicitly, and relative zoom waits for the first scalechanging.
+let scaleReady = false
+eventBus.on('scalechanging', ({ scale }) => {
+  scaleReady = true
+  window.__viewerScaleReady = true
+  if (zoomLabelEl) zoomLabelEl.textContent = zoomLabel(scale)
+})
+eventBus.on('pagechanging', ({ pageNumber }) => { if (pageInputEl && document.activeElement !== pageInputEl) pageInputEl.value = String(pageNumber) })
+eventBus.on('pagesinit', () => {
+  // Make the (already effective) default scale explicit so relative zoom has a defined base.
+  if (!scaleReady) pdfViewer.currentScale = curScale()
+  syncPageUi()
+  if (zoomLabelEl) zoomLabelEl.textContent = zoomLabel(curScale())
+})
+document.getElementById('btn-zoom-in')?.addEventListener('click', () => setScale(zoomIn(curScale())))
+document.getElementById('btn-zoom-out')?.addEventListener('click', () => setScale(zoomOut(curScale())))
+document.getElementById('btn-zoom-fit')?.addEventListener('click', () => {
+  if (!pdfDoc) return
+  const pv = pdfViewer.getPageView(Math.max(0, pdfViewer.currentPageNumber - 1))
+  const w1 = pv && pv.viewport ? pv.viewport.width / curScale() : 0
+  setScale(fitWidthScale(container.clientWidth, w1, 12))
+})
+document.getElementById('btn-page-prev')?.addEventListener('click', () => gotoPage(pageForKey('PageUp', pdfViewer.currentPageNumber, pdfViewer.pagesCount)))
+document.getElementById('btn-page-next')?.addEventListener('click', () => gotoPage(pageForKey('PageDown', pdfViewer.currentPageNumber, pdfViewer.pagesCount)))
+pageInputEl?.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return
+  e.preventDefault()
+  const p = parsePageInput(pageInputEl.value, pdfViewer.pagesCount)
+  if (p) gotoPage(p)
+  syncPageUi()
+})
+pageInputEl?.addEventListener('blur', syncPageUi)
+// Ctrl + wheel zooms about the pointer (a plain wheel keeps scrolling).
+container.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !pdfDoc) return
+  e.preventDefault()
+  if (!scaleReady) return
+  const f = wheelFactor(curScale(), e.deltaY, e.deltaMode)
+  if (f === 1) return
+  if (typeof pdfViewer.updateScale === 'function') pdfViewer.updateScale({ scaleFactor: f, origin: [e.clientX, e.clientY] })
+  else setScale(curScale() * f)
+}, { passive: false })
+// PgUp/PgDn = previous/next page (never while typing in a field / editing text); Ctrl +/−/0 = zoom.
+document.addEventListener('keydown', (e) => {
+  if (!pdfDoc) return
+  const z = zoomForKey(e, curScale())
+  if (z !== null) { e.preventDefault(); setScale(z); return }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+  const t = e.target
+  if (inEditTarget(e) || (t && t.closest && t.closest('input, textarea, select, [contenteditable]'))) return
+  const p = pageForKey(e.key, pdfViewer.currentPageNumber, pdfViewer.pagesCount)
+  if (p) { e.preventDefault(); gotoPage(p) }
+})
 
 // Toggle the FreeText (typewriter) tool. NONE = selection/idle, FREETEXT = place text.
 let textOn = false
@@ -172,21 +252,21 @@ async function bakeForDatev() {
 
 async function saveBack() {
   if (saving) return  // PT-7: no concurrent saves
-  if (!hasBinding()) { setStatus('Kein gebundenes Dokument'); return }
+  if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
   // PT-4: nothing edited → nothing to write (a save would replace the node's source and reset
   // its compression decision for byte-identical content).
   if (!dirty) { setStatus(toolT('Keine Änderungen zu speichern.')); return }
   saving = true
   saveBtn.disabled = true
-  setStatus('Speichern…')
+  setStatus(toolT('Speichern…'))
   try {
     const tok = bakeToken()
     const res = await bakeEdits()
     const fail = saveFailure(res)
     if (fail === null) markSaved(tok)
-    setStatus(fail === null ? datevSavedNotice('Gespeichert ✓', res) : `Fehler: ${fail}`)
+    setStatus(fail === null ? datevSavedNotice(`${toolT('Gespeichert')} ✓`, res) : toolT('Fehler: {error}', { error: te(fail) }))
   } catch (e) {
-    setStatus(`Fehler: ${e}`)
+    setStatus(toolT('Fehler: {error}', { error: te(e) }))
   } finally {
     saving = false
     saveBtn.disabled = !hasBinding()
@@ -200,35 +280,35 @@ saveBtn?.addEventListener('click', saveBack)
 // (revision-less, permanent) overwrite. The result names the locally-saved file so the format
 // (a plain .pdf for a checkout) is explicit.
 async function datevWriteBack() {
-  if (!hasBinding()) { setStatus('Kein gebundenes Dokument'); return }
-  setStatus('Speichern…')
+  if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
+  setStatus(toolT('Speichern…'))
   try {
     const tok = bakeToken()
     const b64 = uint8ToBase64(await pdfDoc.saveDocument())
     const saved = await bridge.update_pdf_bytes(boundSession, b64)  // session only; disk write after the guard
-    if (!saved || !saved.ok) { setStatus(`Fehler: ${(saved && saved.error) || 'unbekannt'}`); return }
+    if (!saved || !saved.ok) { setStatus(toolT('Fehler: {error}', { error: te((saved && saved.error) || toolT('unbekannt')) })); return }
     const res = await bridge.save_to_datev(boundSession)
     if (res && res.ok) {
       // checked_out_self = the doc is checked out by ME → DATEV won't take an API write-back, so we
       // saved the local working copy; the user checks it in via DATEV. Say exactly that.
       const msg = res.verdict === 'checked_out_self'
-        ? '📥 In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken'
-        : 'Nach DATEV zurückgeschrieben ✓'
+        ? `📥 ${toolT('In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken')}`
+        : `${toolT('Nach DATEV zurückgeschrieben')} ✓`
       if (!res.local_error) markSaved(tok)
-      setStatus(datevSavedNotice(msg, res) + (res.local_error ? ` — lokal: ${res.local_error}` : ''))
+      setStatus(withLocalError(datevSavedNotice(msg, res), res.local_error))
     } else if (res && res.verdict === 'checked_out_self') {
       // checked out by me, but the local working copy could not be written (locked) → nothing more
       // we can do (DATEV refuses the API write while checked out); surface it, don't re-try locally.
-      setStatus('DATEV: Ausgecheckte Datei konnte nicht gespeichert werden (gesperrt?)'
-        + (res.local_error ? ` — ${res.local_error}` : ''))
+      setStatus(toolT('DATEV: Ausgecheckte Datei konnte nicht gespeichert werden (gesperrt?)')
+        + (res.local_error ? ` — ${te(res.local_error)}` : ''))
     } else if (res && res.verdict === 'declined') {
       // "Nein" = only update the local checked-out file (no DATEV push); the bake was session-only
       // so persist the edited .pdf to disk now. The user checks it in via DATEV later.
       const local = await bridge.save_pdf_bytes(boundSession, b64)
       if (local && local.ok && !local.local_error) markSaved(tok)
       setStatus(local && local.ok && !local.local_error
-        ? datevSavedNotice('Nur lokal gespeichert (nicht in DATEV)', local)
-        : `Fehler beim lokalen Speichern: ${(local && local.local_error) || 'unbekannt'}`)
+        ? datevSavedNotice(toolT('Nur lokal gespeichert (nicht in DATEV)'), local)
+        : toolT('Fehler beim lokalen Speichern: {error}', { error: te((local && local.local_error) || toolT('unbekannt')) }))
     } else {
       // conflict/locked/error → DATEV refused, but the edit is real work and must not be lost.
       // The bake above was session-only (never touched disk), so persist it to the on-disk .pdf
@@ -239,7 +319,8 @@ async function datevWriteBack() {
       // res.error — show THAT with a "DATEV: " prefix, not the raw code. Mirrors App.jsx.
       const guard = res && res.verdict && res.verdict !== 'error'
       const who = res && res.checkout_by ? ` (${res.checkout_by})` : ''  // locked → WHO has it
-      const head = (guard ? datevVerdictKey(res.verdict) : `DATEV: ${(res && res.error) || 'fehlgeschlagen'}`) + who
+      const head = (guard ? toolT(datevVerdictKey(res.verdict))
+        : toolT('DATEV: {error}', { error: te((res && res.error) || toolT('fehlgeschlagen')) })) + who
       const local = await bridge.save_pdf_bytes(boundSession, b64)
       if (local && local.ok && !local.local_error) markSaved(tok)
       // save_pdf_bytes returns ok:true once the session bake succeeds, even if the on-disk
@@ -247,36 +328,36 @@ async function datevWriteBack() {
       // when the disk write actually landed — otherwise surface the local error so the user
       // never closes the window believing a lost edit is safe.
       setStatus(local && local.ok && !local.local_error
-        ? datevSavedNotice(`${head} — lokal gesichert`, local)
-        : `${head}${local && local.local_error ? ` — lokal: ${local.local_error}` : ''}`)
+        ? datevSavedNotice(toolT('{message} — lokal gesichert', { message: head }), local)
+        : withLocalError(head, local && local.local_error))
     }
-  } catch (e) { setStatus(`Fehler: ${e}`) }
+  } catch (e) { setStatus(toolT('Fehler: {error}', { error: te(e) })) }
 }
 
 // Not-connected .pdf → file it as a NEW DATEV document. Opens the same filing dialog as the
 // organizer (searchable Mandant + folder/register + Belegdatum + Veranlagung year/month). No
 // client data ⇒ filing is refused (the user's rule) rather than a blind prompt.
 async function datevFileNew() {
-  if (!hasBinding()) { setStatus('Kein gebundenes Dokument'); return }
-  setStatus('Mandanten werden geladen…')
+  if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
+  setStatus(toolT('Mandanten werden geladen…'))
   let clientsRes, placeRes
   try {
     [clientsRes, placeRes] = await Promise.all([bridge.datev_clients(), bridge.datev_placements()])
-  } catch (e) { setStatus(`Fehler: ${e}`); return }
+  } catch (e) { setStatus(toolT('Fehler: {error}', { error: te(e) })); return }
   if (!clientsRes || !clientsRes.ok) {
-    setStatus(`DATEV: ${(clientsRes && clientsRes.error) || 'Mandantenliste nicht verfügbar'}`); return
+    setStatus(toolT('DATEV: {error}', { error: te((clientsRes && clientsRes.error) || toolT('Mandantenliste nicht verfügbar')) })); return
   }
   const clients = clientsRes.clients || []
-  if (!clients.length) { setStatus('Keine Mandanten gefunden — DATEV-Ablage nicht möglich.'); return }
+  if (!clients.length) { setStatus(toolT('Keine Mandanten gefunden — DATEV-Ablage nicht möglich.')); return }
   const opts = await openFileDialog({ clients,
     placements: (placeRes && placeRes.ok && placeRes.folders) || [],
     currentYear: new Date().getFullYear(), defaultName: suggestedName })
   if (!opts) { setStatus(''); return }  // cancelled
-  setStatus('Ablegen…')
+  setStatus(toolT('Ablegen…'))
   try {
     const tok = bakeToken()
     const saved = await bakeForDatev()  // session only; abort if it fails so we never file unedited bytes
-    if (!saved || !saved.ok) { setStatus(`Fehler: ${(saved && saved.error) || 'unbekannt'}`); return }
+    if (!saved || !saved.ok) { setStatus(toolT('Fehler: {error}', { error: te((saved && saved.error) || toolT('unbekannt')) })); return }
     const res = await bridge.datev_file(boundSession, opts.clientGuid, null, opts.description ?? null, 1,
       opts.folderId ?? null, opts.registerId ?? null, opts.documentDate ?? null,
       opts.fiscalYear ?? null, opts.fiscalMonth ?? null)
@@ -285,10 +366,9 @@ async function datevFileNew() {
     // App.jsx fileToDatev and datevWriteBack's ok-path so the user knows to re-save locally.
     if (res && res.ok) {
       if (!res.local_error) markSaved(tok)
-      setStatus(datevSavedNotice('In DATEV abgelegt ✓', res)
-        + (res.local_error ? ` — lokal: ${res.local_error}` : ''))
-    } else setStatus(`DATEV: ${(res && res.error) || 'fehlgeschlagen'}`)
-  } catch (e) { setStatus(`Fehler: ${e}`) }
+      setStatus(withLocalError(datevSavedNotice(`${toolT('In DATEV abgelegt')} ✓`, res), res.local_error))
+    } else setStatus(toolT('DATEV: {error}', { error: te((res && res.error) || toolT('fehlgeschlagen')) }))
+  } catch (e) { setStatus(toolT('Fehler: {error}', { error: te(e) })) }
 }
 
 // Reveal the DATEV button for a PDF opened in DATEV mode — either a directly-opened .pdf
@@ -306,11 +386,11 @@ async function setupDatevUi() {
   // checks it in via DATEV). DATEV mode off already returned above.
   const action = datevAction({ datevMode, connected: datevConnected, checkedOut: datevCheckedOut })
   if (action === 'writeback') {
-    datevBtn.textContent = '🔗 Nach DATEV zurückschreiben'
+    datevBtn.textContent = `🔗 ${toolT('Nach DATEV zurückschreiben')}`
     datevBtn.onclick = datevWriteBack
     datevBtn.hidden = false
   } else if (action === 'file') {
-    datevBtn.textContent = '📤 Nach DATEV ablegen'
+    datevBtn.textContent = `📤 ${toolT('Nach DATEV ablegen')}`
     datevBtn.onclick = datevFileNew
     datevBtn.hidden = false
   } else {
@@ -321,8 +401,8 @@ async function setupDatevUi() {
   // HOW to save (Speichern → check in via DATEV), since there is no write-back button.
   const linkEl = document.getElementById('datev-link')
   if (linkEl && datevConnected) {
-    const co = datevCheckedOut ? ' · ausgecheckt (💾 Speichern → in DATEV einchecken)' : ''
-    linkEl.textContent = `🔗 Mit DATEV verknüpft${datevSourceName ? ` · ${datevSourceName}` : ''}${co}`
+    const co = datevCheckedOut ? ` · ${toolT('ausgecheckt (💾 Speichern → in DATEV einchecken)')}` : ''
+    linkEl.textContent = `🔗 ${toolT('Mit DATEV verknüpft')}${datevSourceName ? ` · ${datevSourceName}` : ''}${co}`
     linkEl.title = linkEl.textContent   // full text on hover when ellipsised
     linkEl.hidden = false
   }
@@ -335,7 +415,7 @@ async function setupDatevUi() {
     const connected = !!(status && status.connected)
     datevBtn.disabled = !connected
     datevBtn.title = connected ? '' : (status && status.connecting
-      ? 'Verbindung zur DATEV-Schnittstelle…' : 'Keine Verbindung zur DATEV-Schnittstelle')
+      ? `${toolT('Verbindung zur DATEV-Schnittstelle')}…` : toolT('Keine Verbindung zur DATEV-Schnittstelle'))
     if (!connected && status && status.connecting) {
       // Promise.resolve so a sync bridge return (tests) works as well as the real async bridge.
       setTimeout(() => Promise.resolve(bridge.datev_status()).then(applyConn).catch(() => {}), 1500)
@@ -395,12 +475,12 @@ async function resolveDocumentArgs() {
     boundSession = src.session
     const res = await api.get_pdf_bytes(src.session)
     if (res?.ok) return { data: base64ToUint8(res.data_b64) }
-    throw new Error(`Dokument konnte nicht geladen werden: ${(res && res.error) || 'unbekannt'}`)
+    throw new Error(toolT('Beleg konnte nicht geladen werden: {error}', { error: te((res && res.error) || toolT('unbekannt')) }))
   }
   if (src.mode === 'bridge') {
     const opened = await api.open(null, src.path)
     if (!opened?.ok) {
-      throw new Error(`Öffnen fehlgeschlagen: ${(opened && opened.error) || 'unbekannt'}`)
+      throw new Error(toolT('Öffnen fehlgeschlagen: {error}', { error: te((opened && opened.error) || toolT('unbekannt')) }))
     }
     boundSession = opened.session
     // default Bezeichnung for a file-anew = the source file's name (without the .pdf extension)
@@ -411,7 +491,7 @@ async function resolveDocumentArgs() {
     datevSourceName = (opened.datev && opened.datev.source_name) || ''
     const res = await api.get_pdf_bytes(opened.session)
     if (res?.ok) return { data: base64ToUint8(res.data_b64) }
-    throw new Error(`Dokument konnte nicht geladen werden: ${(res && res.error) || 'unbekannt'}`)
+    throw new Error(toolT('Beleg konnte nicht geladen werden: {error}', { error: te((res && res.error) || toolT('unbekannt')) }))
   }
   return { url: urlFallback }  // host present but nothing bound (shouldn't happen)
 }
@@ -454,5 +534,5 @@ resolveDocumentArgs()
     if (textBtn) textBtn.disabled = true  // PT-7: nothing to edit after a failed load
     console.error('pdf-tool load failed', err)
     // Show the real reason in the status bar instead of a blank window.
-    setStatus(`Fehler: ${(err && err.message) || err}`)
+    setStatus(toolT('Fehler: {error}', { error: te((err && err.message) || err) }))
   })

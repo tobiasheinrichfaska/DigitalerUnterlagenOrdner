@@ -22,7 +22,7 @@ export const ca = {
   'Speichern unter…': 'Anomena i desa…',
   'Export PDF': 'Exporta a PDF',
   'Komprimierungs-Alternativen speichern?': 'Voleu desar les alternatives de compressió?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} document(s) tenen alternatives de compressió calculades.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '«Tal com estava previst» conserva les alternatives al fitxer (més gran, disponibles immediatament en reobrir). «Original» només desa la versió de base (més petit; les alternatives es recalculen en obrir).',
@@ -44,7 +44,7 @@ export const ca = {
 
   'Breite der Baumansicht ziehen': 'Arrossegueu per canviar l’amplada de l’arbre',
 
-  'Knoten auswählen für die Vorschau': 'Seleccioneu un node per previsualitzar',
+  'Eintrag auswählen für die Vorschau': 'Seleccioneu un node per previsualitzar',
   'Keine Vorschau (Ordner oder leer)': 'Sense previsualització (carpeta o buit)',
   'Seite {page} / {total}': 'Pàgina {page} / {total}',
   '{total} Seiten': '{total} pàgines',
@@ -60,12 +60,12 @@ export const ca = {
   'Neuer Ordner': 'Carpeta nova',
   'Umbenennen': 'Canvia el nom',
   'Neuer Name': 'Nom nou',
-  'Splitten': 'Divideix',
+  'Aufteilen': 'Divideix',
   'pro Seite': 'per pàgina',
-  'N Seiten pro Knoten…': 'N pàgines per node…',
+  'N Seiten pro Eintrag…': 'N pàgines per node…',
   'pro Seite → neuer Ordner': 'per pàgina → carpeta nova',
   'N Seiten → neuer Ordner…': 'N pàgines → carpeta nova…',
-  'Seiten pro Knoten:': 'Pàgines per node:',
+  'Seiten pro Eintrag:': 'Pàgines per node:',
   'Ordner anlegen': 'Crea una carpeta',
   'Aufklappen': 'Desplega',
   'Zuklappen': 'Replega',
@@ -75,11 +75,11 @@ export const ca = {
   'Als PDF exportieren': 'Exporta a PDF',
   'Auswahl als PDF exportieren ({count})': 'Exporta la selecció a PDF ({count})',
   'Löschen': 'Suprimeix',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'La carpeta «{name}» conté elements no seleccionats que s’hi inclouran. Voleu continuar?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '«{name}»: voleu incloure tota la carpeta? (Cancel·la = només els elements seleccionats, exclou la carpeta)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Voleu utilitzar només els elements seleccionats i excloure «{name}»? (Cancel·la = cancel·la l’operació)',
   'Zusammenführen → 1 PDF ({count})': 'Combina → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'A una carpeta nova ({count})',
@@ -95,9 +95,9 @@ export const ca = {
   'PNG (Graustufen)': 'PNG (escala de grisos)',
   'Struktur (Farbe erhalten)': 'Estructural (color conservat)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Mida de la selecció actual amb aquest DPI',
-  'Kompressions-DPI': 'DPI de compressió',
+  'Komprimierungs-DPI': 'DPI de compressió',
   'unkomprimierte Fassung': 'versió sense comprimir',
-  'Kompression läuft …': 'Comprimint …',
+  'Komprimierung läuft …': 'Comprimint …',
   'bereits komprimiert (keine Quelle)': 'ja comprimit (sense origen)',
   'beste': 'millor',
   'Lesbarkeit geprüft': 'Llegibilitat verificada',
@@ -142,19 +142,19 @@ export const ca = {
   'Übersetzungsfehler melden:': 'Informa d’un error de traducció:',
 
   // errors d’ordre (backend)
-  'Knoten hat keine Daten zum Teilen.': 'El node no té dades per dividir.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'El node no té dades per dividir.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'El node arrel no es pot dividir.',
-  'Knoten hat keine Daten zum Komprimieren.': 'El node no té dades per comprimir.',
-  'Knoten ist als nicht komprimierbar markiert.': 'El node està marcat com a no comprimible.',
-  'Knoten hat keine Daten zum Drehen.': 'El node no té dades per girar.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'El node no té dades per comprimir.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'El node està marcat com a no comprimible.',
+  'Eintrag hat keine Daten zum Drehen.': 'El node no té dades per girar.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'No hi ha cap original disponible: no es pot restablir.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Selecció mixta: hi ha seleccionats una carpeta i un element que conté.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Un node no es pot moure dins de si mateix ni del seu propi subarbre.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Selecció mixta: hi ha seleccionats una carpeta i un element que conté.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Un node no es pot moure dins de si mateix ni del seu propi subarbre.',
   'Nichts zu gruppieren.': 'Res a agrupar.',
   'Der Name darf nicht leer sein.': 'El nom no pot estar buit.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Res a aplicar (no hi ha cap versió actual/comprimida).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'La combinació necessita com a mínim dos nodes.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Els nodes que es combinaran han de tenir la mateixa carpeta principal.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'La combinació necessita com a mínim dos nodes.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Els nodes que es combinaran han de tenir la mateixa carpeta principal.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Aquest fitxer ja s’està editant i només el pot obrir una persona alhora.',
@@ -175,7 +175,7 @@ export const ca = {
   'Fenster nicht gefunden': 'Finestra no trobada',
   'in {target}': 'a {target}',
   '📥 importieren': '📥 importar',
-  '{n} Elemente': '{n} elements',
+  '{n} Einträge': '{n} elements',
   '{n} markiert': '{n} seleccionat(s)',
   'nur auf einigen markiert': 'només en alguns',
   'Weitere Speicheroptionen': 'Més opcions de desament',

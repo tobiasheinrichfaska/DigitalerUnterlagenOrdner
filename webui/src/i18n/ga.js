@@ -23,7 +23,7 @@ export const ga = {
   'Speichern unter…': 'Sábháil mar…',
   'Export PDF': 'Easpórtáil PDF',
   'Komprimierungs-Alternativen speichern?': 'Sábháil na roghanna comhbhrúite?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     'Tá roghanna comhbhrúite ríofa ag {n} cáipéis.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     'Coinníonn „Mar a beartaíodh" na roghanna sa chomhad (níos mó, ar fáil láithreach agus é á athoscailt). Ní shábhálann „Bunleagan" ach an leagan bunúsach (níos lú; déantar na roghanna a athríomh agus é á oscailt).',
@@ -45,7 +45,7 @@ export const ga = {
 
   'Breite der Baumansicht ziehen': 'Tarraing chun leithead na crainn a athrú',
 
-  'Knoten auswählen für die Vorschau': 'Roghnaigh nód le réamhamharc',
+  'Eintrag auswählen für die Vorschau': 'Roghnaigh nód le réamhamharc',
   'Keine Vorschau (Ordner oder leer)': 'Gan réamhamharc (fillteán nó folamh)',
   'Seite {page} / {total}': 'Leathanach {page} / {total}',
   '{total} Seiten': '{total} leathanach',
@@ -61,12 +61,12 @@ export const ga = {
   'Neuer Ordner': 'Fillteán nua',
   'Umbenennen': 'Athainmnigh',
   'Neuer Name': 'Ainm nua',
-  'Splitten': 'Roinn',
+  'Aufteilen': 'Roinn',
   'pro Seite': 'in aghaidh an leathanaigh',
-  'N Seiten pro Knoten…': 'N leathanach in aghaidh an nóid…',
+  'N Seiten pro Eintrag…': 'N leathanach in aghaidh an nóid…',
   'pro Seite → neuer Ordner': 'in aghaidh an leathanaigh → fillteán nua',
   'N Seiten → neuer Ordner…': 'N leathanach → fillteán nua…',
-  'Seiten pro Knoten:': 'Leathanaigh in aghaidh an nóid:',
+  'Seiten pro Eintrag:': 'Leathanaigh in aghaidh an nóid:',
   'Ordner anlegen': 'Cruthaigh fillteán',
   'Aufklappen': 'Leathnaigh',
   'Zuklappen': 'Laghdaigh',
@@ -76,11 +76,11 @@ export const ga = {
   'Als PDF exportieren': 'Easpórtáil mar PDF',
   'Auswahl als PDF exportieren ({count})': 'Easpórtáil an rogha mar PDF ({count})',
   'Löschen': 'Scrios',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Tá míreanna nár roghnaíodh san fhillteán „{name}" a chuirfear san áireamh. Lean ar aghaidh?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": cuir an fillteán iomlán san áireamh? (Cuir ar ceal = na míreanna roghnaithe amháin, fág an fillteán ar lár)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Úsáid na míreanna roghnaithe amháin agus fág „{name}" ar lár? (Cuir ar ceal = cuir an oibríocht ar ceal)',
   'Zusammenführen → 1 PDF ({count})': 'Cumaisc → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'Go fillteán nua ({count})',
@@ -131,10 +131,10 @@ export const ga = {
   'JPEG (Farbe)': 'JPEG (dath)',
   'PNG (Graustufen)': 'PNG (liathscála)',
   'Struktur (Farbe erhalten)': 'Struchtúrach (dath coinnithe)',
-  'Kompressions-DPI': 'DPI comhbhrúite',
+  'Komprimierungs-DPI': 'DPI comhbhrúite',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Méid an roghnaithe reatha ag an DPI seo',
   'unkomprimierte Fassung': 'leagan gan chomhbhrú',
-  'Kompression läuft …': 'Ag comhbhrú …',
+  'Komprimierung läuft …': 'Ag comhbhrú …',
   'bereits komprimiert (keine Quelle)': 'comhbhrúite cheana (gan foinse)',
   'beste': 'is fearr',
   'Lesbarkeit geprüft': 'Inléiteacht seiceáilte',
@@ -144,19 +144,19 @@ export const ga = {
   'links drehen': 'rothlaigh ar chlé',
 
   // earráidí ordaithe (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Níl aon sonraí ag an nód le roinnt.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Níl aon sonraí ag an nód le roinnt.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Ní féidir an fréamhnód a roinnt.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Níl aon sonraí ag an nód le comhbhrú.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Tá an nód marcáilte mar cheann nach féidir a chomhbhrú.',
-  'Knoten hat keine Daten zum Drehen.': 'Níl aon sonraí ag an nód le rothlú.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Níl aon sonraí ag an nód le comhbhrú.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Tá an nód marcáilte mar cheann nach féidir a chomhbhrú.',
+  'Eintrag hat keine Daten zum Drehen.': 'Níl aon sonraí ag an nód le rothlú.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Níl aon bhunleagan ar fáil — ní féidir athshocrú.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Roghnú measctha: tá fillteán agus mír istigh ann roghnaithe araon.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Ní féidir nód a bhogadh isteach ann féin ná ina fhochrann féin.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Roghnú measctha: tá fillteán agus mír istigh ann roghnaithe araon.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Ní féidir nód a bhogadh isteach ann féin ná ina fhochrann féin.',
   'Nichts zu gruppieren.': 'Níl aon rud le grúpáil.',
   'Der Name darf nicht leer sein.': 'Ní mór don ainm gan a bheith folamh.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Níl aon rud le cur i bhfeidhm (gan leagan reatha/comhbhrúite).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Teastaíonn dhá nód ar a laghad le cumasc.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Caithfidh na nóid atá le cumasc an fillteán tuismitheora céanna a roinnt.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Teastaíonn dhá nód ar a laghad le cumasc.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Caithfidh na nóid atá le cumasc an fillteán tuismitheora céanna a roinnt.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Tá an comhad seo á chur in eagar cheana féin agus ní féidir ach le duine amháin é a oscailt ag an am céanna.',
@@ -177,7 +177,7 @@ export const ga = {
   'Fenster nicht gefunden': 'Fuinneog gan aimsiú',
   'in {target}': 'isteach i {target}',
   '📥 importieren': '📥 iompórtáil',
-  '{n} Elemente': '{n} mír',
+  '{n} Einträge': '{n} mír',
   '{n} markiert': '{n} roghnaithe',
   'nur auf einigen markiert': 'ar chuid acu amháin',
   'Weitere Speicheroptionen': 'Tuilleadh roghanna sábhála',

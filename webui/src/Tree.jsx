@@ -207,7 +207,7 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
             onBlur={(e) => { onRename(node.id, e.target.value); setEditing(null) }}
           />
         ) : (
-          <span className={node.is_folder ? 'name folder' : 'name leaf'}>
+          <span className={node.is_folder ? 'name folder' : 'name leaf'} dir="auto">
             {node.is_folder ? '📁' : '📄'} {displayName(t, node.name)}
           </span>
         )}
@@ -292,7 +292,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   const statusMap = useMemo(() => aggregateStatus(node), [node])
   // AX-12: roving tabindex — the primary row (else the first row) is the tree's single Tab stop.
   const tabStopId = visibleTabStop(node, primaryId, forceExpand)
-  const dragLabel = many ? t('{n} Elemente', { n: selectedIds.length }) : displayName(t, dragNode?.name ?? '')
+  const dragLabel = many ? t('{n} Einträge', { n: selectedIds.length }) : displayName(t, dragNode?.name ?? '')
   const dragIcon = many ? '🗂' : (dragNode?.is_folder ? '📁' : '📄')
 
   // F2 renames the primary-selected node inline (a content edit — allowed in views too).

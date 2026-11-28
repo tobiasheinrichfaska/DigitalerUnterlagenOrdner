@@ -29,7 +29,7 @@ export function PreviewPane({
           <button onClick={() => setZoom(1)} title={t('zurücksetzen')} aria-label={`100% — ${t('zurücksetzen')}`}>100%</button>
         </div>
       )}
-      {!selected && <p className="status">{t('Knoten auswählen für die Vorschau')}</p>}
+      {!selected && <p className="status">{t('Eintrag auswählen für die Vorschau')}</p>}
       {windowed && <Preview session={session} node={selected} zoom={zoom} previewReq={previewReq} onPage={onPageInfo} />}
       {!windowed && selected && busy > 0 && pages === null && <div className="spinner big" />}
       {!windowed && selected && busy === 0 && pages?.length === 0 && (

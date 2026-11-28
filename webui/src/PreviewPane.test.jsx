@@ -45,7 +45,7 @@ const renderPane = (props = {}) => {
 describe('PreviewPane — selection states', () => {
   it('prompts to pick a node when nothing is selected', () => {
     const { container } = renderPane({ selected: null })
-    expect(screen.getByText('Knoten auswählen für die Vorschau')).toBeInTheDocument()
+    expect(screen.getByText('Eintrag auswählen für die Vorschau')).toBeInTheDocument()
     expect(container.querySelector('.preview-controls')).toBeNull()
   })
 

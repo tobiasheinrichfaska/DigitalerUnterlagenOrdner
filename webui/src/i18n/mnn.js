@@ -24,7 +24,7 @@ export const mnn = {
   'Speichern unter…': 'Savaa como…',
   'Export PDF': 'Outa PDF',
   'Komprimierungs-Alternativen speichern?': 'Savaa squisha-otros?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} papar hava squisha-otros.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     'Como-plan: keepa otros in papar (bigsa, poka subito). Original: savaa basic-o only (smalla; otros re-squisha later).',
@@ -46,7 +46,7 @@ export const mnn = {
 
   'Breite der Baumansicht ziehen': 'Pulla for tree-wide',
 
-  'Knoten auswählen für die Vorschau': 'Pika nodo for luk-luk',
+  'Eintrag auswählen für die Vorschau': 'Pika nodo for luk-luk',
   'Keine Vorschau (Ordner oder leer)': 'No luk-luk (box o empty)',
   'Seite {page} / {total}': 'Papar {page} / {total}',
   '{total} Seiten': '{total} papar',
@@ -62,12 +62,12 @@ export const mnn = {
   'Neuer Ordner': 'Nuevo box',
   'Umbenennen': 'Nuevo nombre-o',
   'Neuer Name': 'Nuevo nombre',
-  'Splitten': 'Choppa',
+  'Aufteilen': 'Choppa',
   'pro Seite': 'per papar',
-  'N Seiten pro Knoten…': 'N papar per nodo…',
+  'N Seiten pro Eintrag…': 'N papar per nodo…',
   'pro Seite → neuer Ordner': 'per papar → nuevo box',
   'N Seiten → neuer Ordner…': 'N papar → nuevo box…',
-  'Seiten pro Knoten:': 'Papar per nodo:',
+  'Seiten pro Eintrag:': 'Papar per nodo:',
   'Ordner anlegen': 'Maka box',
   'Aufklappen': 'Opena',
   'Zuklappen': 'Closa',
@@ -77,11 +77,11 @@ export const mnn = {
   'Als PDF exportieren': 'Outa PDF',
   'Auswahl als PDF exportieren ({count})': 'Outa pika PDF ({count})',
   'Löschen': 'Bye bye',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Box „{name}" hava no-pika thingies que come too. Continua?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": todo box? (No no no = pika only, no box)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Pika only y no „{name}"? (No no no = stoppa)',
   'Zusammenführen → 1 PDF ({count})': 'Gluuu → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'In nuevo box ({count})',
@@ -97,9 +97,9 @@ export const mnn = {
   'PNG (Graustufen)': 'PNG (grigio)',
   'Struktur (Farbe erhalten)': 'Structo (colori keepa)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Bigsa de pika at this DPI',
-  'Kompressions-DPI': 'Squisha-DPI',
+  'Komprimierungs-DPI': 'Squisha-DPI',
   'unkomprimierte Fassung': 'no-squisha versio',
-  'Kompression läuft …': 'Squisha-squisha …',
+  'Komprimierung läuft …': 'Squisha-squisha …',
   'bereits komprimiert (keine Quelle)': 'already squisha (no source-o)',
   'beste': 'besto',
   'Lesbarkeit geprüft': 'Luk-OK checka',
@@ -144,19 +144,19 @@ export const mnn = {
   'Übersetzungsfehler melden:': 'Tella translata boo-boo:',
 
   // command boo-boos (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Nodo hava no data pa choppa.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Nodo hava no data pa choppa.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Root nodo no can choppa.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Nodo hava no data pa squisha.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Nodo marka no-squisha.',
-  'Knoten hat keine Daten zum Drehen.': 'Nodo hava no data pa turna.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Nodo hava no data pa squisha.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Nodo marka no-squisha.',
+  'Eintrag hat keine Daten zum Drehen.': 'Nodo hava no data pa turna.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'No original-o — no can resetto.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Mix pika: box y thingy insider, dos selecta.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Nodo no can muva into self o own tree-bit.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Mix pika: box y thingy insider, dos selecta.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Nodo no can muva into self o own tree-bit.',
   'Nichts zu gruppieren.': 'Nada pa groupa.',
   'Der Name darf nicht leer sein.': 'Nombre no can empty-o.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Nada pa taka (no now/squisha versio).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Gluuu need dos nodo minimo.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Gluuu nodos need same papa-box.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Gluuu need dos nodo minimo.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Gluuu nodos need same papa-box.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Papar already edita — solo uno persona can opena at a time!',
@@ -177,7 +177,7 @@ export const mnn = {
   'Fenster nicht gefunden': 'Windo no findo',
   'in {target}': 'in {target}',
   '📥 importieren': '📥 bringa in',
-  '{n} Elemente': '{n} thingies',
+  '{n} Einträge': '{n} thingies',
   '{n} markiert': '{n} pika!',
   'nur auf einigen markiert': 'solo on poco',
   'Weitere Speicheroptionen': 'Más savaa-opciones',

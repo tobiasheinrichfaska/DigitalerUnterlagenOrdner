@@ -63,7 +63,7 @@ def ref_delete_many(doc, cmd):
         pid = pmap.get(i)
         while pid is not None:
             if pid in id_set:
-                raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.")
+                raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.")
             pid = pmap.get(pid)
     for i in ids:
         doc = doc.remove_node(i)

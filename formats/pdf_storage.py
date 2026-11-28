@@ -480,6 +480,8 @@ class PDFStorage:
         # reach the user (CoreApi.open surfaces them and refuses to bind the path) —
         # a silently degraded open followed by Ctrl+S would destroy the original.
         self.load_warnings: List[str] = []
+        # Non-degrading hints (the file loaded fine): shown to the user, never refuse the load.
+        self.load_notices: List[str] = []
         self.root = PDFNode(name="root", is_folder=True)
         if source:
             self._load_pdf(source)
@@ -602,6 +604,14 @@ class PDFStorage:
             try:
                 with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as _pk:
                     _pages = len(_pk.pages)
+                    if _pk.is_encrypted:
+                        # opened with the EMPTY user password: derived data (preview,
+                        # compression, export) is written decrypted, so the owner's
+                        # restrictions (print/copy) are lost on edit — tell the user.
+                        _fn = os.path.basename(self.filename) if self.filename else "PDF"
+                        self.load_notices.append(
+                            f"{_fn}: verschlüsseltes PDF – Einschränkungen des Eigentümers "
+                            "(Drucken/Kopieren) gehen beim Bearbeiten verloren")
             except pikepdf.PasswordError:
                 raise ValueError("Datei ist passwortgeschützt")
             except Exception:

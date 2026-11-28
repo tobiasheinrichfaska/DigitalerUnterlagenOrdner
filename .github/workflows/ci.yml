@@ -24,16 +24,20 @@ jobs:
   # Python-Suite: muss auf Windows laufen (pywin32/pythonnet/Windows-only Tests; ~24 Tests scheitern auf Linux).
   # Office-Tests (marker "office") ueberspringen sich selbst, wenn Word/Excel/PowerPoint fehlen.
   pytest:
-    name: pytest (Python 3.13, windows-latest)
+    name: pytest (Python ${{ matrix.python }}, windows-latest)
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"] # 3.13 = Hauptversion (Build pinnt sie)
     steps:
       - uses: actions/checkout@v6 # feste Hauptversion
         with:
           lfs: true # tests/data/** und *.pdf liegen in Git LFS
       - uses: actions/setup-python@v6 # feste Hauptversion
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
             requirements.txt

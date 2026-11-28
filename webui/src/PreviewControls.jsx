@@ -131,7 +131,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
 
   return (
     <div className="preview-controls">
-      <label className="dpi" title={t('Kompressions-DPI')}>
+      <label className="dpi" title={t('Komprimierungs-DPI')}>
         DPI <b>{dpi}</b>
         <input
           type="range" min="50" max="300" step="10" value={dpi} disabled={off}
@@ -140,13 +140,13 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
         />
       </label>
 
-      <select className="compress-select" aria-label={t('Kompressionsmethode')} value={method} disabled={off}
+      <select className="compress-select" aria-label={t('Komprimierungsmethode')} value={method} disabled={off}
         onMouseDown={() => { if (!options) loadOptions(dpi) }}
         onFocus={() => { if (!options) loadOptions(dpi) }}
         onChange={(e) => onMethod(e.target.value)}>
         <option value="original">{
           noSource ? t('bereits komprimiert (keine Quelle)')
-            : loading ? t('Kompression läuft …')
+            : loading ? t('Komprimierung läuft …')
               : `${t('unkomprimierte Fassung')}${origSize != null ? ` — ${kb(origSize)}` : ''}`
         }</option>
         {/* before the list loads, keep the saved method selectable */}

@@ -23,7 +23,7 @@ export const nds = {
   'Speichern unter…': 'Spiekern as…',
   'Export PDF': 'PDF rutgeven',
   'Komprimierungs-Alternativen speichern?': 'Drück-Alternativen spiekern?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} Dokument(e) hebbt utreekn Drück-Alternativen.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '„As plaant" höllt de Alternativen in de Datei (grötter, bi’t Opmaken fix dor). „Original" spiekert bloots de Basis-Fastung (lütter; de Alternativen warrt bi’t Opmaken nee utreekn).',
@@ -45,7 +45,7 @@ export const nds = {
 
   'Breite der Baumansicht ziehen': 'De Breed vun’n Boom trecken',
 
-  'Knoten auswählen für die Vorschau': 'En Knütt utwählen för de Vörschau',
+  'Eintrag auswählen für die Vorschau': 'En Knütt utwählen för de Vörschau',
   'Keine Vorschau (Ordner oder leer)': 'Keen Vörschau (Mapp oder leddig)',
   'Seite {page} / {total}': 'Siet {page} / {total}',
   '{total} Seiten': '{total} Sieten',
@@ -61,12 +61,12 @@ export const nds = {
   'Neuer Ordner': 'Nee Mapp',
   'Umbenennen': 'Ümnömen',
   'Neuer Name': 'Nee Naam',
-  'Splitten': 'Delen',
+  'Aufteilen': 'Delen',
   'pro Seite': 'per Siet',
-  'N Seiten pro Knoten…': 'N Sieten per Knütt…',
+  'N Seiten pro Eintrag…': 'N Sieten per Knütt…',
   'pro Seite → neuer Ordner': 'per Siet → nee Mapp',
   'N Seiten → neuer Ordner…': 'N Sieten → nee Mapp…',
-  'Seiten pro Knoten:': 'Sieten per Knütt:',
+  'Seiten pro Eintrag:': 'Sieten per Knütt:',
   'Ordner anlegen': 'Mapp anleggen',
   'Aufklappen': 'Opklappen',
   'Zuklappen': 'Toklappen',
@@ -76,11 +76,11 @@ export const nds = {
   'Als PDF exportieren': 'As PDF rutgeven',
   'Auswahl als PDF exportieren ({count})': 'Utwahl as PDF rutgeven ({count})',
   'Löschen': 'Wegdoon',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'De Mapp „{name}" hett nich utwählte Saken bi, de mitnahmen warrt. Wiedermaken?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": de hele Mapp mitnehmen? (Afbreken = bloots de utwählten Saken, Mapp utlaten)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Bloots de utwählten Saken bruken un „{name}" utlaten? (Afbreken = Vörgang afbreken)',
   'Zusammenführen → 1 PDF ({count})': 'Tosamenföögen → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'In en nee Mapp ({count})',
@@ -131,10 +131,10 @@ export const nds = {
   'JPEG (Farbe)': 'JPEG (Klöör)',
   'PNG (Graustufen)': 'PNG (Griestöön)',
   'Struktur (Farbe erhalten)': 'Struktur (Klöör blifft)',
-  'Kompressions-DPI': 'Drück-DPI',
+  'Komprimierungs-DPI': 'Drück-DPI',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Grött vun de aktuelle Utwahl bi disse DPI',
   'unkomprimierte Fassung': 'nich drückte Fastung',
-  'Kompression läuft …': 'Drück löppt …',
+  'Komprimierung läuft …': 'Drück löppt …',
   'bereits komprimiert (keine Quelle)': 'al drückt (keen Born)',
   'beste': 'best',
   'Lesbarkeit geprüft': 'Leesborkeit pröövt',
@@ -144,19 +144,19 @@ export const nds = {
   'links drehen': 'links dreihn',
 
   // Befehl-Fehlers (Backend)
-  'Knoten hat keine Daten zum Teilen.': 'De Knütt hett keen Daten to’n Delen.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'De Knütt hett keen Daten to’n Delen.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'De Wörtelknütt kann nich deelt warrn.',
-  'Knoten hat keine Daten zum Komprimieren.': 'De Knütt hett keen Daten to’n Drücken.',
-  'Knoten ist als nicht komprimierbar markiert.': 'De Knütt is as nich drückbor markeert.',
-  'Knoten hat keine Daten zum Drehen.': 'De Knütt hett keen Daten to’n Dreihn.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'De Knütt hett keen Daten to’n Drücken.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'De Knütt is as nich drückbor markeert.',
+  'Eintrag hat keine Daten zum Drehen.': 'De Knütt hett keen Daten to’n Dreihn.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Keen Original dor – Torüchsetten geiht nich.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Mischte Utwahl: en Mapp un en Element dorin sünd beide utwählt.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'En Knütt kann nich in sik sülvst oder sien egen Deelboom schaven warrn.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Mischte Utwahl: en Mapp un en Element dorin sünd beide utwählt.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'En Knütt kann nich in sik sülvst oder sien egen Deelboom schaven warrn.',
   'Nichts zu gruppieren.': 'Nix to’n Grupperen.',
   'Der Name darf nicht leer sein.': 'De Naam dröff nich leddig wesen.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Nix to’n Övernehmen (keen aktuelle/drückte Fastung).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'To’n Tosamenföögen bruukt dat tominnst twee Knütt.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'De tosamentoföögenden Knütt mööt deselve överornte Mapp hebben.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'To’n Tosamenföögen bruukt dat tominnst twee Knütt.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'De tosamentoföögenden Knütt mööt deselve överornte Mapp hebben.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Disse Datei warrt jüst al bewerkt un kann blots vun een Person togliek opmaakt warrn.',
@@ -177,7 +177,7 @@ export const nds = {
   'Fenster nicht gefunden': 'Finster nich funnen',
   'in {target}': 'in {target}',
   '📥 importieren': '📥 importeren',
-  '{n} Elemente': '{n} Elementen',
+  '{n} Einträge': '{n} Einträgen',
   '{n} markiert': '{n} markeert',
   'nur auf einigen markiert': 'bloots bi welk',
   'Weitere Speicheroptionen': 'Mehr Spieker-Optschonen',

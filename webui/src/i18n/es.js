@@ -22,7 +22,7 @@ export const es = {
   'Speichern unter…': 'Guardar como…',
   'Export PDF': 'Exportar PDF',
   'Komprimierungs-Alternativen speichern?': '¿Guardar las alternativas de compresión?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} documento(s) tienen alternativas de compresión calculadas.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '«Como estaba previsto» conserva las alternativas en el archivo (más grande, disponibles de inmediato al reabrir). «Original» guarda solo la versión base (más pequeño; las alternativas se recalculan al reabrir).',
@@ -44,7 +44,7 @@ export const es = {
 
   'Breite der Baumansicht ziehen': 'Arrastre para redimensionar el panel del árbol',
 
-  'Knoten auswählen für die Vorschau': 'Seleccione un nodo para la vista previa',
+  'Eintrag auswählen für die Vorschau': 'Seleccione un nodo para la vista previa',
   'Keine Vorschau (Ordner oder leer)': 'Sin vista previa (carpeta o vacío)',
   'Seite {page} / {total}': 'Página {page} / {total}',
   '{total} Seiten': '{total} páginas',
@@ -60,12 +60,12 @@ export const es = {
   'Neuer Ordner': 'Nueva carpeta',
   'Umbenennen': 'Cambiar nombre',
   'Neuer Name': 'Nuevo nombre',
-  'Splitten': 'Dividir',
+  'Aufteilen': 'Dividir',
   'pro Seite': 'por página',
-  'N Seiten pro Knoten…': 'N páginas por nodo…',
+  'N Seiten pro Eintrag…': 'N páginas por nodo…',
   'pro Seite → neuer Ordner': 'por página → nueva carpeta',
   'N Seiten → neuer Ordner…': 'N páginas → nueva carpeta…',
-  'Seiten pro Knoten:': 'Páginas por nodo:',
+  'Seiten pro Eintrag:': 'Páginas por nodo:',
   'Ordner anlegen': 'Crear carpeta',
   'Aufklappen': 'Expandir',
   'Zuklappen': 'Contraer',
@@ -75,11 +75,11 @@ export const es = {
   'Als PDF exportieren': 'Exportar como PDF',
   'Auswahl als PDF exportieren ({count})': 'Exportar la selección como PDF ({count})',
   'Löschen': 'Eliminar',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'La carpeta «{name}» contiene elementos no seleccionados que se incluirán. ¿Continuar?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '«{name}»: ¿incluir toda la carpeta? (Cancelar = solo los elementos seleccionados, excluir la carpeta)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     '¿Usar solo los elementos seleccionados y excluir «{name}»? (Cancelar = cancelar la operación)',
   'Zusammenführen → 1 PDF ({count})': 'Combinar → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'En una nueva carpeta ({count})',
@@ -95,9 +95,9 @@ export const es = {
   'PNG (Graustufen)': 'PNG (escala de grises)',
   'Struktur (Farbe erhalten)': 'Estructural (color conservado)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Tamaño de la opción actual con estos PPP',
-  'Kompressions-DPI': 'PPP de compresión',
+  'Komprimierungs-DPI': 'PPP de compresión',
   'unkomprimierte Fassung': 'versión sin comprimir',
-  'Kompression läuft …': 'Comprimiendo …',
+  'Komprimierung läuft …': 'Comprimiendo …',
   'bereits komprimiert (keine Quelle)': 'ya comprimido (sin origen)',
   'beste': 'mejor',
   'Lesbarkeit geprüft': 'Legibilidad comprobada',
@@ -142,19 +142,19 @@ export const es = {
   'Übersetzungsfehler melden:': 'Informar de un error de traducción:',
 
   // errores de comando (backend)
-  'Knoten hat keine Daten zum Teilen.': 'El nodo no tiene datos para dividir.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'El nodo no tiene datos para dividir.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'El nodo raíz no se puede dividir.',
-  'Knoten hat keine Daten zum Komprimieren.': 'El nodo no tiene datos para comprimir.',
-  'Knoten ist als nicht komprimierbar markiert.': 'El nodo está marcado como no comprimible.',
-  'Knoten hat keine Daten zum Drehen.': 'El nodo no tiene datos para girar.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'El nodo no tiene datos para comprimir.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'El nodo está marcado como no comprimible.',
+  'Eintrag hat keine Daten zum Drehen.': 'El nodo no tiene datos para girar.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'No hay original disponible: no se puede restablecer.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Selección mixta: están seleccionados una carpeta y un elemento que contiene.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Un nodo no se puede mover dentro de sí mismo ni de su propio subárbol.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Selección mixta: están seleccionados una carpeta y un elemento que contiene.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Un nodo no se puede mover dentro de sí mismo ni de su propio subárbol.',
   'Nichts zu gruppieren.': 'Nada que agrupar.',
   'Der Name darf nicht leer sein.': 'El nombre no puede estar vacío.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Nada que aplicar (no hay versión actual/comprimida).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'La combinación necesita al menos dos nodos.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Los nodos que se van a combinar deben tener la misma carpeta principal.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'La combinación necesita al menos dos nodos.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Los nodos que se van a combinar deben tener la misma carpeta principal.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Este archivo ya se está editando y solo puede abrirlo una persona a la vez.',
@@ -175,7 +175,7 @@ export const es = {
   'Fenster nicht gefunden': 'Ventana no encontrada',
   'in {target}': 'en {target}',
   '📥 importieren': '📥 importar',
-  '{n} Elemente': '{n} elementos',
+  '{n} Einträge': '{n} elementos',
   '{n} markiert': '{n} seleccionado(s)',
   'nur auf einigen markiert': 'solo en algunos',
   'Weitere Speicheroptionen': 'Más opciones de guardado',

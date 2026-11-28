@@ -30,7 +30,7 @@ export const en = {
   'Export PDF': 'Export PDF',
   // save dialog (compression alternatives)
   'Komprimierungs-Alternativen speichern?': 'Save compression alternatives?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} document(s) have computed compression alternatives.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '"As planned" keeps the alternatives in the file (larger, instantly available on reopen). "Original" saves only the base version (smaller; alternatives are recomputed on reopen).',
@@ -55,7 +55,7 @@ export const en = {
   'Breite der Baumansicht ziehen': 'Drag to resize the tree pane',
 
   // preview + zoom
-  'Knoten auswählen für die Vorschau': 'Select a node to preview',
+  'Eintrag auswählen für die Vorschau': 'Select a node to preview',
   'Keine Vorschau (Ordner oder leer)': 'No preview (folder or empty)',
   'Seite {page} / {total}': 'Page {page} / {total}',
   '{total} Seiten': '{total} pages',
@@ -72,18 +72,18 @@ export const en = {
   // drag-ghost (Tree.jsx drop preview)
   'in {target}': 'into {target}',
   '📥 importieren': '📥 import',
-  '{n} Elemente': '{n} items',
+  '{n} Einträge': '{n} items',
 
   // context menu
   'Neuer Ordner': 'New folder',
   'Umbenennen': 'Rename',
   'Neuer Name': 'New name',
-  'Splitten': 'Split',
+  'Aufteilen': 'Split',
   'pro Seite': 'per page',
-  'N Seiten pro Knoten…': 'N pages per node…',
+  'N Seiten pro Eintrag…': 'N pages per node…',
   'pro Seite → neuer Ordner': 'per page → new folder',
   'N Seiten → neuer Ordner…': 'N pages → new folder…',
-  'Seiten pro Knoten:': 'Pages per node:',
+  'Seiten pro Eintrag:': 'Pages per node:',
   'Ordner anlegen': 'New folder',
   'Aufklappen': 'Expand',
   'Zuklappen': 'Collapse',
@@ -93,11 +93,11 @@ export const en = {
   'Als PDF exportieren': 'Export as PDF',
   'Auswahl als PDF exportieren ({count})': 'Export selection as PDF ({count})',
   'Löschen': 'Delete',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Folder “{name}” contains unselected items that will be included. Continue?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '“{name}”: include the whole folder? (Cancel = only the selected items, exclude the folder)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Use only the selected items and exclude “{name}”? (Cancel = cancel the operation)',
   'Zusammenführen → 1 PDF ({count})': 'Merge → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'Into a new folder ({count})',
@@ -164,10 +164,10 @@ export const en = {
   'JPEG (Farbe)': 'JPEG (color)',
   'PNG (Graustufen)': 'PNG (grayscale)',
   'Struktur (Farbe erhalten)': 'Structural (color preserved)',
-  'Kompressions-DPI': 'Compression DPI',
+  'Komprimierungs-DPI': 'Compression DPI',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Size of the current choice at this DPI',
   'unkomprimierte Fassung': 'uncompressed version',
-  'Kompression läuft …': 'Compressing …',
+  'Komprimierung läuft …': 'Compressing …',
   'bereits komprimiert (keine Quelle)': 'already compressed (no source)',
   'beste': 'best',
   'Lesbarkeit geprüft': 'Readability checked',
@@ -177,22 +177,22 @@ export const en = {
   'links drehen': 'rotate left',
 
   // backend command errors (German is the source; surfaced via t(error) in App.jsx)
-  'Knoten hat keine Daten zum Teilen.': 'Node has no data to split.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Node has no data to split.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'The root node cannot be split.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Node has no data to compress.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Node is marked as non-compressible.',
-  'Knoten hat keine Daten zum Drehen.': 'Node has no data to rotate.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Node has no data to compress.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Node is marked as non-compressible.',
+  'Eintrag hat keine Daten zum Drehen.': 'Node has no data to rotate.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'No original available — reset is not possible.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.':
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.':
     'Mixed selection: a folder and an item inside it are both selected.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.':
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.':
     'A node cannot be moved into itself or its own subtree.',
   'Nichts zu gruppieren.': 'Nothing to group.',
   'Der Name darf nicht leer sein.': 'The name must not be empty.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).':
     'Nothing to apply (no current/compressed version).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Merging needs at least two nodes.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.':
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Merging needs at least two nodes.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.':
     'The nodes to merge must share the same parent folder.',
 
   // host-level errors/warnings (host.py + core/api.py; dynamic ones via lib/messages.js templates)
@@ -265,6 +265,8 @@ export const en = {
     'DATEV: the server version differs from the opened one — please save locally.',
   'DATEV: Kein Strukturelement gefunden — bitte lokal speichern.':
     'DATEV: no structure item found — please save locally.',
+  'DATEV: Sicherung fehlgeschlagen — nichts überschrieben, bitte lokal speichern.':
+    'DATEV: backup failed — nothing was overwritten, please save locally.',
   'DATEV: Ausgecheckte Datei konnte nicht gespeichert werden (gesperrt?)':
     'DATEV: the checked-out file could not be saved (locked?)',
   'DATEV-Rückschreiben fehlgeschlagen.': 'Write-back to DATEV failed.',
@@ -302,16 +304,16 @@ export const en = {
   'Lizenz & Quelltext': 'License & source code',
   'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md':
     'Free software under AGPL-3.0-or-later; licenses of the components: THIRD_PARTY_NOTICES.md',
-  'Dieser Knoten ist bereits im PDF-Tool geöffnet.': 'This node is already open in the PDF tool.',
-  'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.':
+  'Dieser Eintrag ist bereits im PDF-Tool geöffnet.': 'This node is already open in the PDF tool.',
+  'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.':
     'This node is currently being edited in the PDF tool and cannot be changed at the same time.',
   'Ordner können nicht im PDF-Tool geöffnet werden.': 'Folders cannot be opened in the PDF tool.',
-  'Knoten hat keine PDF-Daten.': 'The node has no PDF data.',
+  'Eintrag hat keine PDF-Daten.': 'The node has no PDF data.',
   'PDF-Tool konnte nicht geöffnet werden.': 'The PDF tool could not be opened.',
   'ungültiges PDF': 'invalid PDF',
   // accessibility names (W4 AX-1/2/5)
   'Dokumentstruktur': 'Document structure',
-  'Kompressionsmethode': 'Compression method',
+  'Komprimierungsmethode': 'Compression method',
   'Seitenvorschau': 'Page preview',
   // TX-1..4 (audit x2): previously uncovered backend messages — de + en only, batch-translated later
   '{name}: Textdatei zu groß': '{name}: text file too large',
@@ -362,4 +364,50 @@ export const en = {
   'Passwort-Eingabe abgebrochen – das Dokument wurde nicht geöffnet.': 'Password entry canceled – the document was not opened.',
   'Keine Änderungen zu speichern.': 'No changes to save.',
   'Dialog konnte nicht geöffnet werden.': 'The dialog could not be opened.',
+  // PDF-Tool surface + native host dialogs (owner decision 2026-11-28) — de + en; others pending
+  '{message} — lokal: {error}': '{message} — local: {error}',
+  'Kein gebundener Beleg': 'No bound document',
+  'Speichern…': 'Saving…',
+  'Fehler: {error}': 'Error: {error}',
+  'unbekannt': 'unknown',
+  'Nur lokal gespeichert (nicht in DATEV)': 'Saved locally only (not in DATEV)',
+  'Fehler beim lokalen Speichern: {error}': 'Error saving locally: {error}',
+  'DATEV: {error}': 'DATEV: {error}',
+  'fehlgeschlagen': 'failed',
+  '{message} — lokal gesichert': '{message} — saved locally',
+  'Ablegen…': 'Filing…',
+  'ausgecheckt (💾 Speichern → in DATEV einchecken)': 'checked out (💾 Save → check in via DATEV)',
+  'Beleg konnte nicht geladen werden: {error}': 'The document could not be loaded: {error}',
+  'Öffnen fehlgeschlagen: {error}': 'Opening failed: {error}',
+  '✎ Text': '✎ Text',
+  'Textfeld einfügen (Schreibmaschine)': 'Insert text box (typewriter)',
+  '💾 Speichern': '💾 Save',
+  'Änderungen in den Beleg speichern': 'Save the changes into the document',
+  'Zoom': 'Zoom',
+  'Verkleinern (Strg + −)': 'Zoom out (Ctrl + −)',
+  'Verkleinern': 'Zoom out',
+  'Vergrößern (Strg + +)': 'Zoom in (Ctrl + +)',
+  'Vergrößern': 'Zoom in',
+  'Seitenbreite': 'Page width',
+  'An Seitenbreite anpassen': 'Fit to page width',
+  'Seitennavigation': 'Page navigation',
+  'Vorherige Seite (Bild ↑)': 'Previous page (Page Up)',
+  'Vorherige Seite': 'Previous page',
+  'Seite': 'Page',
+  'Zur Seite springen': 'Jump to page',
+  'Nächste Seite (Bild ↓)': 'Next page (Page Down)',
+  'Nächste Seite': 'Next page',
+  'Mit DATEV verknüpftes Dokument zurückschreiben / ablegen': 'Write back / file a document linked to DATEV',
+  'Ungespeicherte Änderungen': 'Unsaved changes',
+  'Das Fenster schließen und die ungespeicherten Änderungen verwerfen?': 'Close the window and discard the unsaved changes?',
+  'Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. Alle Fenster schließen und die Änderungen verwerfen?': 'An open PDF tool window has unsaved changes. Close all windows and discard the changes?',
+  'Dateien überschreiben?': 'Overwrite files?',
+  'Diese Dateien existieren bereits und werden überschrieben:': 'These files already exist and will be overwritten:',
+  'In DATEV aktualisieren?': 'Update in DATEV?',
+  'Ja:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; eine lokale Sicherung wird vorher angelegt.': 'Yes:  write the changes back to DATEV (check in). DATEV Dokumentenablage keeps no revision — the old version is overwritten; a local backup is made first.',
+  'Nein:  nur die ausgecheckte Datei lokal speichern — Sie checken später in DATEV ein.': 'No:  only save the checked-out file locally — you check it in via DATEV later.',
+  'Alle Dateien (*.*)': 'All files (*.*)',
+  'Unterstützte Dateien ({pattern})': 'Supported files ({pattern})',
+  '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren': '{name}: encrypted PDF – the owner\'s restrictions (printing/copying) are lost when editing',
+  'Komprimierung fehlgeschlagen.': 'Compression failed.',
 }

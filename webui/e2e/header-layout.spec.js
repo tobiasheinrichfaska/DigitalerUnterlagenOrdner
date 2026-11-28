@@ -2,6 +2,8 @@
 // even with a long DATEV-linked document name; the PDF-Tool link badge carries a full-text tooltip.
 import { test, expect } from '@playwright/test'
 
+test.use({ locale: 'de-DE' })  // the PDF-Tool follows the browser language; assertions use German text
+
 const LONG = 'Steuerunterlagen 2024 Mandant Müller & Söhne Maschinenbau Verwaltungsgesellschaft mbH und Co KG'
 
 async function bridge(page) {

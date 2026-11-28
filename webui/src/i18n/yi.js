@@ -24,7 +24,7 @@ export const yi = {
   'Speichern unter…': 'אויפֿהיטן ווי…',
   'Export PDF': 'עקספּאָרטירן PDF',
   'Komprimierungs-Alternativen speichern?': 'אויפֿהיטן די קאָמפּרעסיע-אַלטערנאַטיוון?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} דאָקומענט(ן) האָבן אויסגערעכנטע קאָמפּרעסיע-אַלטערנאַטיוון.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '„ווי געפּלאַנט" האַלט די אַלטערנאַטיוון אין דער טעקע (גרעסער, גלײַך פֿאַראַן בײַם עפֿענען נאָך אַ מאָל). „אָריגינאַל" היט בלויז די באַזע-ווערסיע (קלענער; די אַלטערנאַטיוון ווערן בײַם עפֿענען איבעררעכנט).',
@@ -46,7 +46,7 @@ export const yi = {
 
   'Breite der Baumansicht ziehen': 'שלעפּ צו טוישן די ברייט פֿונעם בוים',
 
-  'Knoten auswählen für die Vorschau': 'קלײַבט אַ קנופּ פֿאַר דער פֿאָרויסזע',
+  'Eintrag auswählen für die Vorschau': 'קלײַבט אַ קנופּ פֿאַר דער פֿאָרויסזע',
   'Keine Vorschau (Ordner oder leer)': 'קיין פֿאָרויסזע (פּאַפּקע אָדער ליידיק)',
   'Seite {page} / {total}': 'זײַט {page} / {total}',
   '{total} Seiten': '{total} זײַטן',
@@ -62,12 +62,12 @@ export const yi = {
   'Neuer Ordner': 'נײַע פּאַפּקע',
   'Umbenennen': 'בײַטן נאָמען',
   'Neuer Name': 'נײַער נאָמען',
-  'Splitten': 'צעטיילן',
+  'Aufteilen': 'צעטיילן',
   'pro Seite': 'פּער זײַט',
-  'N Seiten pro Knoten…': 'N זײַטן פּער קנופּ…',
+  'N Seiten pro Eintrag…': 'N זײַטן פּער קנופּ…',
   'pro Seite → neuer Ordner': 'פּער זײַט → נײַע פּאַפּקע',
   'N Seiten → neuer Ordner…': 'N זײַטן → נײַע פּאַפּקע…',
-  'Seiten pro Knoten:': 'זײַטן פּער קנופּ:',
+  'Seiten pro Eintrag:': 'זײַטן פּער קנופּ:',
   'Ordner anlegen': 'שאַפֿן אַ פּאַפּקע',
   'Aufklappen': 'עפֿענען',
   'Zuklappen': 'צומאַכן',
@@ -77,11 +77,11 @@ export const yi = {
   'Als PDF exportieren': 'עקספּאָרטירן ווי PDF',
   'Auswahl als PDF exportieren ({count})': 'עקספּאָרטירן דעם אויסקלײַב ווי PDF ({count})',
   'Löschen': 'אויסמעקן',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'די פּאַפּקע „{name}" האָט ניט-אויסגעקליבענע עלעמענטן וואָס וועלן אַרײַנגערעכנט ווערן. ממשיך זײַן?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": אַרײַנרעכענען די גאַנצע פּאַפּקע? (אָפּזאָגן = בלויז די אויסגעקליבענע עלעמענטן, אַרויסלאָזן די פּאַפּקע)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'נוצן בלויז די אויסגעקליבענע עלעמענטן און אַרויסלאָזן „{name}"? (אָפּזאָגן = אָפּזאָגן דעם פּראָצעס)',
   'Zusammenführen → 1 PDF ({count})': 'צונויפֿגיסן → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'אין אַ נײַע פּאַפּקע ({count})',
@@ -132,10 +132,10 @@ export const yi = {
   'JPEG (Farbe)': 'JPEG (פֿאַרב)',
   'PNG (Graustufen)': 'PNG (גרוי-סקאַלע)',
   'Struktur (Farbe erhalten)': 'סטרוקטור (פֿאַרב געהאַלטן)',
-  'Kompressions-DPI': 'קאָמפּרעסיע-DPI',
+  'Komprimierungs-DPI': 'קאָמפּרעסיע-DPI',
   'Größe der aktuellen Auswahl bei diesem DPI': 'גרייס פֿונעם איצטיקן אויסקלײַב בײַ דעם DPI',
   'unkomprimierte Fassung': 'אומקאָמפּרעסירטע ווערסיע',
-  'Kompression läuft …': 'קאָמפּרעסיע לויפֿט …',
+  'Komprimierung läuft …': 'קאָמפּרעסיע לויפֿט …',
   'bereits komprimiert (keine Quelle)': 'שוין קאָמפּרעסירט (קיין מקור)',
   'beste': 'בעסטע',
   'Lesbarkeit geprüft': 'לייענבאַרקייט געפּרוּווט',
@@ -145,19 +145,19 @@ export const yi = {
   'links drehen': 'לינקס דרייען',
 
   // באַפֿעל-טעותן (באַקענד)
-  'Knoten hat keine Daten zum Teilen.': 'דער קנופּ האָט קיין דאַטן צום צעטיילן.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'דער קנופּ האָט קיין דאַטן צום צעטיילן.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'דעם וואָרצל-קנופּ קען מען נישט צעטיילן.',
-  'Knoten hat keine Daten zum Komprimieren.': 'דער קנופּ האָט קיין דאַטן צום קאָמפּרעסירן.',
-  'Knoten ist als nicht komprimierbar markiert.': 'דער קנופּ איז אָנגעצייכנט ווי נישט-קאָמפּרעסירבאַר.',
-  'Knoten hat keine Daten zum Drehen.': 'דער קנופּ האָט קיין דאַטן צום דרייען.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'דער קנופּ האָט קיין דאַטן צום קאָמפּרעסירן.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'דער קנופּ איז אָנגעצייכנט ווי נישט-קאָמפּרעסירבאַר.',
+  'Eintrag hat keine Daten zum Drehen.': 'דער קנופּ האָט קיין דאַטן צום דרייען.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'קיין אָריגינאַל פֿאַראַן — צוריקשטעלן נישט מעגלעך.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'געמישטער אויסקלײַב: אַ פּאַפּקע און אַן עלעמענט אין איר זענען ביידע אויסגעקליבן.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'מע קען נישט פֿאַרשיבן אַ קנופּ אין זיך אַליין אָדער אין זײַן אייגענעם אונטערבוים.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'געמישטער אויסקלײַב: אַ פּאַפּקע און אַן עלעמענט אין איר זענען ביידע אויסגעקליבן.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'מע קען נישט פֿאַרשיבן אַ קנופּ אין זיך אַליין אָדער אין זײַן אייגענעם אונטערבוים.',
   'Nichts zu gruppieren.': 'גאָרנישט צו גרופּירן.',
   'Der Name darf nicht leer sein.': 'דער נאָמען טאָר נישט זײַן ליידיק.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'גאָרנישט אָנצונעמען (קיין איצטיקע/קאָמפּרעסירטע ווערסיע).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'צונויפֿגיסן דאַרף לפּחות צוויי קנעפּ.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'די קנעפּ וואָס מע גיסט צונויף מוזן האָבן די זעלבע עלטער-פּאַפּקע.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'צונויפֿגיסן דאַרף לפּחות צוויי קנעפּ.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'די קנעפּ וואָס מע גיסט צונויף מוזן האָבן די זעלבע עלטער-פּאַפּקע.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'די טעקע ווערט שוין באַאַרבעט און קען זײַן געעפֿנט נאָר פֿון איין מענטש אויף איין מאָל.',
@@ -178,7 +178,7 @@ export const yi = {
   'Fenster nicht gefunden': 'פֿענצטער נישט געפֿונען',
   'in {target}': 'אין {target}',
   '📥 importieren': '📥 אַרײַנברענגען',
-  '{n} Elemente': '{n} עלעמענטן',
+  '{n} Einträge': '{n} עלעמענטן',
   '{n} markiert': '{n} מאַרקירט',
   'nur auf einigen markiert': 'נאָר אויף עטלעכע',
   'Weitere Speicheroptionen': 'מער היט-אָפּציעס',

@@ -17,7 +17,7 @@ const renderDialog = (count = 3) => {
 describe('SaveDialog', () => {
   it('shows how many documents have alternatives', () => {
     renderDialog(5)
-    expect(screen.getByText(/5 Dokument/)).toBeInTheDocument()
+    expect(screen.getByText(/5 Beleg/)).toBeInTheDocument()
   })
 
   it('"Wie geplant speichern" embeds the alternatives (onChoose(true))', () => {

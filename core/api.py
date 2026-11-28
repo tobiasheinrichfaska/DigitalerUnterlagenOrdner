@@ -166,6 +166,8 @@ class CoreApi:
         self._datev_attempted = False   # a connect has been started since the last mode-on (test wait signal)
         self._datev_failed = False      # the last connect failed → don't auto-retry (status polls); a
                                         # mode toggle or an explicit op (force) clears it and retries
+        self._datev_clients_cache = None  # (service, epoch, monotonic ts, clients) — R12-6
+        self._datev_clients_ttl = 60.0
         self._datev_connect_epoch = 0   # bumped on every mode toggle; a connect worker only adopts
                                         # its result if its captured epoch still matches (no stale adopt)
         if self._datev_mode:
@@ -601,7 +603,7 @@ class CoreApi:
         locked = self._locked_conflict(session, cmd)
         if locked is not None:
             return {"ok": False, "code": "node_locked", "node_id": locked,
-                    "error": "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann "
+                    "error": "Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann "
                              "nicht gleichzeitig geändert werden."}
         removed = self._removed_node_ids(session, cmd)
         if removed:
@@ -725,7 +727,7 @@ class CoreApi:
         if held is None:
             return None
         return {"ok": False, "code": "node_locked", "node_id": held,
-                "error": "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann "
+                "error": "Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann "
                          "nicht gleichzeitig geändert werden."}
 
     def undo(self, session: str) -> dict:
@@ -999,6 +1001,7 @@ class CoreApi:
         # DV-1: Save As (target differs from the bound file) breaks the DATEV link — the copy
         # must not carry the provenance. In-place saves keep it.
         bound = self._paths.get(session)
+        was_untitled = bound is None and session not in self._degraded
         is_save_as = not (self._same_path(path, bound)
                           or (lock is not None and self._same_path(path, getattr(lock, "path", None))))
         drop_datev = is_save_as and document.root.datev is not None
@@ -1025,6 +1028,7 @@ class CoreApi:
             self._datev_set_provenance(session, None)
             self._datev_baseline.pop(session, None)
         stale = False
+        renamed = False
         with self._lock:
             s = self._sessions.get(session)
             if s is not None and s is snap_session:
@@ -1032,6 +1036,8 @@ class CoreApi:
                 # CC-2: a session closed meanwhile must not be re-bound
                 self._paths[session] = path  # bind the session to this file for in-place saves
                 self._degraded.discard(session)  # the rescue is saved — a normal session again
+                if was_untitled:
+                    renamed = self._adopt_file_name_locked(s, path)  # AC-3
             else:
                 # ST-2: closed or replaced (open on the same id) while we wrote: the file is
                 # written, but the new binding/dirty state belongs to the new document
@@ -1040,9 +1046,27 @@ class CoreApi:
         if view_dir:
             self._touch_view_dir(view_dir)  # saving through a view keeps it sweep-safe
         out = {"ok": True, "session": session, "path": path}
+        if renamed:  # AC-3: the UI shows the new document name (root is not persisted in the file)
+            with self._lock:
+                if session in self._sessions:
+                    out.update(self._doc_response_locked(session))
+                    out["name"] = self._sessions[session].document.root.name
         if stale:
             out["stale"] = True
         return out
+
+    @staticmethod
+    def _adopt_file_name_locked(s, path) -> bool:
+        """AC-3: the first Save-As of an untitled document gives it the new file's name
+        (what a re-open would show — the root name is not stored in the file). Silent: a
+        derived name, no undo step, no dirty. Caller holds ``self._lock``."""
+        from core.commands import Rename
+        stem = os.path.splitext(os.path.basename(str(path)))[0].strip()
+        root = s.document.root
+        if not stem or stem == root.name:
+            return False
+        s.apply_silent(Rename(root.id, stem))
+        return True
 
     def _save_through_lock(self, lock, path, document, store_alternatives) -> None:
         """Single-write save through the held handle (the lock denies our own open('wb')).
@@ -1123,7 +1147,28 @@ class CoreApi:
                         for n in other.document.root.iter() if n.original_data]
             self._engine.prune_persisted(closed, live)
         self._refresh_live_bytes()
+        self._release_idle_caches()
         return {"ok": True}
+
+    def _release_idle_caches(self) -> None:
+        """SK-1: once NO session remains, free the byte-pinning caches (version memo, page
+        counts, cancel tokens, engine variant/digest memos, render cache) so an idle app
+        doesn't hold ~100 MB of closed documents. No-op while any window is open."""
+        with self._lock:
+            if self._sessions:
+                return
+            self._vcache.clear()
+            self._pcount.clear()
+            self._live_sizes.clear()
+            for ev in self._cancel_tokens.values():
+                ev.set()  # nothing is open: abort any in-flight compression
+            self._cancel_tokens.clear()
+            self._last_seed = None
+        if self._render_service is not None:
+            self._render_service.prune(())
+        release = getattr(self._engine, "release_all", None)
+        if release is not None:
+            release()
 
     # ----------------------------------------------------------------------
     # Export (PDF + TOC) and materialize-subset (tag view → new window)
@@ -1307,8 +1352,14 @@ class CoreApi:
             return {"ok": True, "session": session, "node": node_id, "dpi": dpi,
                     "original_size": 0, "options": []}
         token = self._cancel_token(node_id)
-        with self._compressing():
-            sizes = self._engine.compress_methods(data, dpi, cancel=token.is_set)
+        try:
+            with self._compressing():
+                sizes = self._engine.compress_methods(data, dpi, cancel=token.is_set)
+        except Exception:
+            # CP-4: a failed evaluation is NOT a 'nothing smaller' verdict — log it, surface
+            # it, and never persist no-gain for it.
+            logger.exception("compress_options failed for node %s", node_id)
+            return {"ok": False, "error": "Komprimierung fehlgeschlagen."}
         options = sorted(
             ({"method": m, "size": sz} for m, sz in sizes.items()),
             key=lambda o: o["size"],
@@ -1404,10 +1455,10 @@ class CoreApi:
                 return {"ok": False, "error": "Ordner können nicht im PDF-Tool geöffnet werden."}
             if (session, node_id) in self._node_locks:
                 return {"ok": False, "code": "node_locked",
-                        "error": "Dieser Knoten ist bereits im PDF-Tool geöffnet."}
+                        "error": "Dieser Eintrag ist bereits im PDF-Tool geöffnet."}
             data = node.current_data or node.original_data
             if not data:
-                return {"ok": False, "error": "Knoten hat keine PDF-Daten."}
+                return {"ok": False, "error": "Eintrag hat keine PDF-Daten."}
             leaf = Node(name=node.name, original_data=data, pdf_length=node.pdf_length)
             doc = Document(Node(name=node.name, is_folder=True, children=(leaf,)))
             pt = self._new_locked(doc)
@@ -1426,12 +1477,12 @@ class CoreApi:
         with self._lock:
             binding = self._pdftool_bindings.get(pdftool_session)
         if binding is None:
-            return {"ok": False, "error": "kein an einen Knoten gebundenes PDF-Tool"}
+            return {"ok": False, "error": "kein an einen Eintrag gebundenes PDF-Tool"}
         owner_session, node_id = binding
         with self._slock(owner_session), self._lock:
             binding = self._pdftool_bindings.get(pdftool_session)
             if binding is None:
-                return {"ok": False, "error": "kein an einen Knoten gebundenes PDF-Tool"}
+                return {"ok": False, "error": "kein an einen Eintrag gebundenes PDF-Tool"}
             owner_session, node_id = binding
             t = self._sessions.get(pdftool_session)
             owner = self._sessions.get(owner_session)
@@ -1672,6 +1723,7 @@ class CoreApi:
         with self._datev_lock:
             self._datev_mode = on
             self._datev_service = None  # rebuild on next use (or drop when off)
+            self._datev_clients_cache = None
             # reset the connect flags so a re-enable starts a fresh connect (and a connect that
             # was in flight during a mode-off can't block the next start via a stale _connecting).
             self._datev_connecting = False
@@ -2005,12 +2057,27 @@ class CoreApi:
                 return None, {"ok": False, "error": str(e)}
         return None, None
 
-    @staticmethod
-    def _datev_require_clients(svc):
+    def _datev_list_clients(self, svc):
+        """R12-6: the Mandant list, cached per service + connect epoch for a short TTL (one
+        filing = several calls; master data rarely changes). Only a non-empty successful
+        result is cached; a mode toggle / reconnect (new service or epoch) invalidates it."""
+        with self._datev_lock:
+            epoch = self._datev_connect_epoch
+            ent = self._datev_clients_cache
+        if (ent is not None and ent[0] is svc and ent[1] == epoch
+                and time.monotonic() - ent[2] < self._datev_clients_ttl):
+            return ent[3]
+        clients = svc.list_clients()
+        if clients:
+            with self._datev_lock:
+                self._datev_clients_cache = (svc, epoch, time.monotonic(), clients)
+        return clients
+
+    def _datev_require_clients(self, svc):
         """Backend twin of the filing dialog's rule: without a readable, non-empty client
         list there is no safe target, so filing is refused (None = ok)."""
         try:
-            clients = svc.list_clients()
+            clients = self._datev_list_clients(svc)
         except Exception:
             logger.warning("[datev] list_clients failed", exc_info=True)
             return {"ok": False, "error": "Mandantenliste nicht verfügbar"}
@@ -2026,7 +2093,7 @@ class CoreApi:
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
         try:
-            return {"ok": True, "clients": svc.list_clients()}
+            return {"ok": True, "clients": self._datev_list_clients(svc)}
         except Exception as e:
             logger.warning("[datev] list_clients failed", exc_info=True)
             return {"ok": False, "error": str(e)}
@@ -2161,7 +2228,7 @@ class CoreApi:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
     # --- import ------------------------------------------------------------
-    def _import_path(self, path: str) -> list:
+    def _import_path(self, path: str, notices: list = None) -> list:
         """Import one file from disk into immutable Node(s):
         .belegtool/PDF/zip/tar/email via PDFStorage, everything else (images,
         Office, …) via UniversalImporter. Heavy; call outside the lock."""
@@ -2181,6 +2248,8 @@ class CoreApi:
             if getattr(storage, "load_warnings", None):
                 raise ValueError("Datei beschädigt – nicht importiert: "
                                  + "; ".join(storage.load_warnings))
+            if notices is not None:  # e.g. empty-password encrypted PDF: imported, but say so
+                notices.extend(getattr(storage, "load_notices", None) or [])
             return [node_from_pdfnode(create_wrapper_node(storage, path))]
         from formats.pdf_node import PDFNode
         from universal_importer import UniversalImporter
@@ -2194,10 +2263,10 @@ class CoreApi:
         """Import real file paths (from the native dialog) under a folder (or root),
         optionally at a position (index) within that folder."""
         from core.commands import InsertNodes
-        nodes, errors = [], []
+        nodes, errors, notices = [], [], []
         for path in paths:
             try:
-                nodes.extend(self._import_path(path))
+                nodes.extend(self._import_path(path, notices))
             except Exception as e:
                 logger.exception("import failed: %s", path)
                 errors.append(_friendly_import_error(path, e))
@@ -2219,8 +2288,8 @@ class CoreApi:
         self._revive_cancel_tokens(session)
         self._refresh_live_bytes()
         self._kick_prewarm(session)  # warm the freshly imported pages without a click
-        if errors:
-            resp["warning"] = "; ".join(errors)
+        if errors or notices:
+            resp["warning"] = "; ".join(errors + notices)
         return resp
 
     @classmethod

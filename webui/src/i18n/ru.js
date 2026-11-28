@@ -22,7 +22,7 @@ export const ru = {
   'Speichern unter…': 'Сохранить как…',
   'Export PDF': 'Экспорт в PDF',
   'Komprimierungs-Alternativen speichern?': 'Сохранить варианты сжатия?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     'Документов с вычисленными вариантами сжатия: {n}.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '«Как запланировано» сохраняет варианты в файле (больше размер, доступны сразу при повторном открытии). «Оригинал» сохраняет только базовую версию (меньше размер; варианты пересчитываются при открытии).',
@@ -44,7 +44,7 @@ export const ru = {
 
   'Breite der Baumansicht ziehen': 'Перетащите, чтобы изменить ширину панели дерева',
 
-  'Knoten auswählen für die Vorschau': 'Выберите узел для предпросмотра',
+  'Eintrag auswählen für die Vorschau': 'Выберите узел для предпросмотра',
   'Keine Vorschau (Ordner oder leer)': 'Нет предпросмотра (папка или пусто)',
   'Seite {page} / {total}': 'Страница {page} / {total}',
   '{total} Seiten': '{total} страниц',
@@ -60,12 +60,12 @@ export const ru = {
   'Neuer Ordner': 'Новая папка',
   'Umbenennen': 'Переименовать',
   'Neuer Name': 'Новое имя',
-  'Splitten': 'Разделить',
+  'Aufteilen': 'Разделить',
   'pro Seite': 'на страницу',
-  'N Seiten pro Knoten…': 'N страниц на узел…',
+  'N Seiten pro Eintrag…': 'N страниц на узел…',
   'pro Seite → neuer Ordner': 'на страницу → новая папка',
   'N Seiten → neuer Ordner…': 'N страниц → новая папка…',
-  'Seiten pro Knoten:': 'Страниц на узел:',
+  'Seiten pro Eintrag:': 'Страниц на узел:',
   'Ordner anlegen': 'Создать папку',
   'Aufklappen': 'Развернуть',
   'Zuklappen': 'Свернуть',
@@ -75,11 +75,11 @@ export const ru = {
   'Als PDF exportieren': 'Экспортировать в PDF',
   'Auswahl als PDF exportieren ({count})': 'Экспортировать выделение в PDF ({count})',
   'Löschen': 'Удалить',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Папка «{name}» содержит невыбранные элементы, которые будут включены. Продолжить?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '«{name}»: включить всю папку? (Отмена = только выбранные элементы, исключить папку)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Использовать только выбранные элементы и исключить «{name}»? (Отмена = отменить операцию)',
   'Zusammenführen → 1 PDF ({count})': 'Объединить → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'В новую папку ({count})',
@@ -95,9 +95,9 @@ export const ru = {
   'PNG (Graustufen)': 'PNG (оттенки серого)',
   'Struktur (Farbe erhalten)': 'Структурное (цвет сохранён)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Размер текущего выбора при этом DPI',
-  'Kompressions-DPI': 'DPI сжатия',
+  'Komprimierungs-DPI': 'DPI сжатия',
   'unkomprimierte Fassung': 'несжатая версия',
-  'Kompression läuft …': 'Сжатие …',
+  'Komprimierung läuft …': 'Сжатие …',
   'bereits komprimiert (keine Quelle)': 'уже сжато (нет источника)',
   'beste': 'лучшее',
   'Lesbarkeit geprüft': 'Читаемость проверена',
@@ -142,19 +142,19 @@ export const ru = {
   'Übersetzungsfehler melden:': 'Сообщить об ошибке перевода:',
 
   // ошибки команд (бэкенд)
-  'Knoten hat keine Daten zum Teilen.': 'У узла нет данных для разделения.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'У узла нет данных для разделения.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Корневой узел нельзя разделить.',
-  'Knoten hat keine Daten zum Komprimieren.': 'У узла нет данных для сжатия.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Узел помечен как несжимаемый.',
-  'Knoten hat keine Daten zum Drehen.': 'У узла нет данных для поворота.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'У узла нет данных для сжатия.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Узел помечен как несжимаемый.',
+  'Eintrag hat keine Daten zum Drehen.': 'У узла нет данных для поворота.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Оригинал отсутствует — сброс невозможен.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Смешанный выбор: выбраны и папка, и элемент внутри неё.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Узел нельзя переместить в самого себя или в собственное поддерево.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Смешанный выбор: выбраны и папка, и элемент внутри неё.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Узел нельзя переместить в самого себя или в собственное поддерево.',
   'Nichts zu gruppieren.': 'Нечего группировать.',
   'Der Name darf nicht leer sein.': 'Имя не должно быть пустым.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Нечего применять (нет текущей/сжатой версии).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Для объединения нужно не менее двух узлов.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Объединяемые узлы должны иметь одну родительскую папку.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Для объединения нужно не менее двух узлов.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Объединяемые узлы должны иметь одну родительскую папку.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Этот файл уже редактируется, и одновременно его может открыть только один человек.',
@@ -175,7 +175,7 @@ export const ru = {
   'Fenster nicht gefunden': 'Окно не найдено',
   'in {target}': 'в {target}',
   '📥 importieren': '📥 импортировать',
-  '{n} Elemente': 'элементов: {n}',
+  '{n} Einträge': 'элементов: {n}',
   '{n} markiert': 'Выбрано: {n}',
   'nur auf einigen markiert': 'только у некоторых',
   'Weitere Speicheroptionen': 'Другие параметры сохранения',

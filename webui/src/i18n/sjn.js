@@ -10,7 +10,7 @@ export const sjn = {
   'Aufklappen': 'Edro',    // open / unfold
   'Abbrechen': 'Daro',     // daro = halt, stop (Haldir: "Daro!")
   'Speichern': 'Hebo',     // heb- = to keep, retain
-  'Splitten': 'Risto',     // rist- = to cut, cleave
+  'Aufteilen': 'Risto',     // rist- = to cut, cleave
   'kleiner': 'tithen',     // tithen = little, small
   'größer': 'daer',        // daer = great, large
   'beste': 'maer',         // maer = good

@@ -3,6 +3,7 @@
 // same. openFileDialog(...) resolves to the datev_file opts object, or null on cancel.
 import { filterClients, registersFor, MONTHS, yearChoices, validateFiling, buildFileOpts, soleClientGuid }
   from '../lib/datevFiling.js'
+import { toolT } from './lang.js'
 
 const el = (tag, props = {}, kids = []) => {
   const n = Object.assign(document.createElement(tag), props)
@@ -15,19 +16,19 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     const state = { clientGuid: '', description: defaultName, folderId: '', registerId: '',
       documentDate: '', fiscalYear: '', fiscalMonth: '' }
 
-    const search = el('input', { type: 'search', placeholder: 'Suchen (Nummer oder Name)…',
-      ariaLabel: 'Mandant suchen' })
-    const clientSel = el('select', { size: 6, ariaLabel: 'Mandant', style: 'width:100%' })
+    const search = el('input', { type: 'search', placeholder: toolT('Suchen (Nummer oder Name)…'),
+      ariaLabel: toolT('Mandant suchen') })
+    const clientSel = el('select', { size: 6, ariaLabel: toolT('Mandant'), style: 'width:100%' })
     const descInp = el('input', { type: 'text', value: defaultName,
-      placeholder: 'Name des Dokuments in DATEV', ariaLabel: 'Bezeichnung' })
-    const folderSel = el('select', { ariaLabel: 'Ordner' })
-    const registerSel = el('select', { ariaLabel: 'Register', disabled: true })
-    const dateInp = el('input', { type: 'date', ariaLabel: 'Belegdatum' })
-    const yearSel = el('select', { ariaLabel: 'Veranlagungsjahr' })
-    const monthSel = el('select', { ariaLabel: 'Veranlagungsmonat' })
-    const fileBtn = el('button', { type: 'button', textContent: 'Ablegen', disabled: true })
-    const cancelBtn = el('button', { type: 'button', textContent: 'Abbrechen' })
-    const hint = el('div', { style: 'color:#b91c1c;font-size:13px;min-height:1em' })
+      placeholder: toolT('Name des Dokuments in DATEV'), ariaLabel: toolT('Bezeichnung') })
+    const folderSel = el('select', { ariaLabel: toolT('Ordner') })
+    const registerSel = el('select', { ariaLabel: toolT('Register'), disabled: true })
+    const dateInp = el('input', { type: 'date', ariaLabel: toolT('Belegdatum') })
+    const yearSel = el('select', { ariaLabel: toolT('Veranlagungsjahr') })
+    const monthSel = el('select', { ariaLabel: toolT('Veranlagungsmonat') })
+    const fileBtn = el('button', { type: 'button', textContent: toolT('Ablegen'), disabled: true })
+    const cancelBtn = el('button', { type: 'button', textContent: toolT('Abbrechen') })
+    const hint = el('div', { dir: 'auto', style: 'color:#b91c1c;font-size:13px;min-height:1em' })
 
     const opt = (v, label) => el('option', { value: String(v), textContent: label, title: label })
     const fillClients = () => {
@@ -44,18 +45,18 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     const fillRegisters = () => {
       const regs = registersFor(placements, state.folderId)
       registerSel.disabled = !regs.length
-      registerSel.replaceChildren(opt('', '— ohne —'), ...regs.map((r) => opt(r.id, r.name || r.id)))
+      registerSel.replaceChildren(opt('', toolT('— ohne —')), ...regs.map((r) => opt(r.id, r.name || r.id)))
     }
-    folderSel.replaceChildren(opt('', '— ohne —'),
+    folderSel.replaceChildren(opt('', toolT('— ohne —')),
       ...placements.map((f) => opt(f.id, f.name || f.id)))
-    yearSel.replaceChildren(opt('', '— ohne —'),
+    yearSel.replaceChildren(opt('', toolT('— ohne —')),
       ...yearChoices(currentYear).map((y) => opt(y, y)))
-    monthSel.replaceChildren(opt('', '— ohne —'), ...MONTHS.map((m) => opt(m, m)))
+    monthSel.replaceChildren(opt('', toolT('— ohne —')), ...MONTHS.map((m) => opt(m, m)))
 
     const refresh = () => {
       const v = validateFiling(state)
       fileBtn.disabled = !v.ok
-      hint.textContent = v.ok ? '' : v.error
+      hint.textContent = v.ok ? '' : toolT(v.error)
     }
     search.oninput = fillClients
     descInp.oninput = () => { state.description = descInp.value; refresh() }
@@ -77,11 +78,11 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     const modal = el('div', { role: 'dialog',
       style: 'background:#fff;border-radius:10px;padding:18px;width:460px;max-width:92vw;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px' },
       [
-        el('h2', { textContent: 'Nach DATEV ablegen', style: 'margin:0 0 4px;font-size:18px' }),
-        field('Mandant', search), clientSel,
-        field('Bezeichnung', descInp),
-        row(field('Ordner', folderSel), field('Register', registerSel)),
-        row(field('Belegdatum', dateInp), field('Veranlagungsjahr', yearSel), field('Veranlagungsmonat', monthSel)),
+        el('h2', { textContent: toolT('Nach DATEV ablegen'), style: 'margin:0 0 4px;font-size:18px' }),
+        field(toolT('Mandant'), search), clientSel,
+        field(toolT('Bezeichnung'), descInp),
+        row(field(toolT('Ordner'), folderSel), field(toolT('Register'), registerSel)),
+        row(field(toolT('Belegdatum'), dateInp), field(toolT('Veranlagungsjahr'), yearSel), field(toolT('Veranlagungsmonat'), monthSel)),
         hint,
         el('div', { style: 'display:flex;gap:8px;justify-content:flex-end' }, [fileBtn, cancelBtn]),
       ])

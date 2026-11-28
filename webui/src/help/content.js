@@ -11,7 +11,7 @@ export const HELP_FLAG_LANGS = ['de', 'en'] // the two authoritative versions (f
 const de = [
   { t: 'Überblick', items: [
     'BelegTool sammelt PDFs, Scans, Fotos, Office-Dateien, E-Mails und Archive in einem Ordnerbaum, komprimiert und exportiert alles als ein PDF mit Inhaltsverzeichnis.',
-    'Links der Baum, rechts die Seitenvorschau des gewählten Knotens.',
+    'Links der Baum, rechts die Seitenvorschau des gewählten Eintrags.',
   ] },
   { t: 'Öffnen & Speichern', items: [
     '📂 Öffnen lädt eine .belegtool-Datei. Per Kommandozeile / Doppelklick geöffnete Dateien werden direkt geöffnet.',
@@ -25,32 +25,32 @@ const de = [
     'Unlesbare PDFs (0 Seiten), als Programm getarnte Dateien und zu große Dateien werden mit Begründung abgelehnt; die übrigen Dateien einer Auswahl werden trotzdem importiert.',
   ] },
   { t: 'Baum & Drag-and-drop', items: [
-    'Klick wählt einen Knoten; Strg-Klick wählt mehrere, Umschalt-Klick einen Bereich.',
+    'Klick wählt einen Eintrag; Strg-Klick wählt mehrere, Umschalt-Klick einen Bereich.',
     'Eine Zeile auf eine andere ziehen: oberes Viertel = davor, unteres = danach, Mitte eines Ordners = hinein.',
     'Am unteren Ende einer Ebene zeigt ein Geist die Position – links/rechts wählt die Verschachtelungs-Ebene.',
   ] },
   { t: 'Tastatur', items: [
     '↑/↓ navigieren, ←/→ Ordner zu-/aufklappen (oder eine Ebene rein/raus).',
-    'Einfg „greift" den Knoten; mit Pfeilen optisch verschieben, Einfg lässt fallen (ein Schritt), Esc bricht ab.',
-    'F2 benennt den gewählten Knoten um.',
+    'Einfg „greift" den Eintrag; mit Pfeilen optisch verschieben, Einfg lässt fallen (ein Schritt), Esc bricht ab.',
+    'F2 benennt den gewählten Eintrag um.',
     'Strg+S speichern, Strg+O öffnen, Strg+E exportieren, Strg+N neues Fenster, Strg+Z/Y rückgängig/wiederholen, Entf löschen.',
-    'Rückgängig/Wiederholen ist gesperrt, solange ein Knoten im PDF-Tool geöffnet ist (Rechtsklick → Im PDF-Tool öffnen) – erst das PDF-Tool schließen.',
+    'Rückgängig/Wiederholen ist gesperrt, solange ein Eintrag im PDF-Tool geöffnet ist (Rechtsklick → Im PDF-Tool öffnen) – erst das PDF-Tool schließen.',
   ] },
   { t: 'Status-Punkte', items: [
-    'Neue Knoten haben keinen Status (kein Punkt). Rechtsklick → Status setzt: Gelb = Zu erfassen, Grün = Erfasst, Rot = Vorjahr, oder Kein Status.',
-    'Status auf einem Ordner setzt alle enthaltenen Dokumente (Kinder und Enkel).',
+    'Neue Einträge haben keinen Status (kein Punkt). Rechtsklick → Status setzt: Gelb = Zu erfassen, Grün = Erfasst, Rot = Vorjahr, oder Kein Status.',
+    'Status auf einem Ordner setzt alle enthaltenen Belege (Kinder und Enkel).',
     'Ordner zeigen die enthaltenen Status als kleine Punkte; ein schwarzer Punkt heißt: teils mit, teils ohne Status.',
   ] },
   { t: 'Komprimierung', items: [
-    'Ein roter Punkt vorne heißt: über die Komprimierung dieses Knotens ist noch nicht entschieden.',
+    'Ein roter Punkt vorne heißt: über die Komprimierung dieses Eintrags ist noch nicht entschieden.',
     'Im Vorschaubereich eine Methode wählen und „Lesbarkeit geprüft" anwenden – der rote Punkt verschwindet.',
     'Findet sich nichts Kleineres, gilt das als entschieden (kein roter Punkt) und wird nicht erneut berechnet.',
-    'Achtung: Nach dem Speichern eines komprimierten Knotens ist das Original weg – die Komprimierung ist endgültig.',
+    'Achtung: Nach dem Speichern eines komprimierten Belegs ist das Original weg – die Komprimierung ist endgültig.',
   ] },
   { t: 'Tags', items: [
-    '🏷️ schaltet Tags ein. Knoten lassen sich frei beschriften.',
+    '🏷️ schaltet Tags ein. Einträge lassen sich frei beschriften.',
     'Damit nach Tags filtern oder gruppieren; eine Tag-Ansicht lässt sich in einem neuen Fenster als eigenes Dokument öffnen.',
-    'Solange eine Tag-Suche oder Gruppierung aktiv ist, sind Struktur-Änderungen (verschieben, importieren, löschen, gruppieren, zusammenführen, splitten) gesperrt.',
+    'Solange eine Tag-Suche oder Gruppierung aktiv ist, sind Struktur-Änderungen (verschieben, importieren, löschen, gruppieren, zusammenführen, aufteilen) gesperrt.',
   ] },
   { t: 'Exportieren', items: [
     '⬇ Export PDF fragt zuerst die Optionen: Inhaltsverzeichnis (mit Links), Stichwortverzeichnis nach Tags, PDF-Lesezeichen und optional „In mehrere Dateien aufteilen“ (max. Seiten, Trennen bei: oberste Ordner / jeder Ordnergrenze / mitten im Dokument). Bei einer Auswahl wird nur diese exportiert, sonst das ganze Dokument.',

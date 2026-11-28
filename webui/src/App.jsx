@@ -326,10 +326,10 @@ export default function App() {
     if (!tree) return null
     const ask = (kind, name) => {
       if (kind === 'none') {
-        return window.confirm(t('Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?', { name })) ? 'proceed' : 'abort'
+        return window.confirm(t('Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?', { name })) ? 'proceed' : 'abort'
       }
-      if (window.confirm(t('„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)', { name }))) return 'all'
-      if (window.confirm(t('Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)', { name }))) return 'exclude'
+      if (window.confirm(t('„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)', { name }))) return 'all'
+      if (window.confirm(t('Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)', { name }))) return 'exclude'
       return 'abort'
     }
     return resolveSelection(tree, ids, ask, { warnNone })
@@ -618,7 +618,11 @@ export default function App() {
   }
 
   const onSaved = (resp) => {
-    if (resp?.ok) { setDirty(false); setNotice(t('Gespeichert')) }
+    if (resp?.ok) {
+      setDirty(false); setNotice(t('Gespeichert'))
+      // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
+      if (resp.tree) setState((prev) => (prev ? { ...prev, tree: resp.tree, ...(resp.name ? { name: resp.name } : {}) } : prev))
+    }
     else if (resp?.error && resp.error !== 'cancelled') setError(resp.error) // failed write must not be silent (W-2)
   }
   // In-flight guard (aa4 HA-1c): a double click / Ctrl+S key-repeat must not queue a flood of saves.
@@ -752,8 +756,8 @@ export default function App() {
           inserted into an existing aria-live node, not a node mounted with its text.
           Empty → visually collapsed via the :empty CSS rule (never display:none,
           which would drop the region from the accessibility tree). */}
-      <p className="error" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
-      <p className="notice" aria-live="polite">{notice && !error ? `✓ ${notice}` : ''}</p>
+      <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
+      <p className="notice" dir="auto" aria-live="polite">{notice && !error ? `✓ ${notice}` : ''}</p>
 
       <div className="body">
         <div className="pane tree-pane" style={{ flex: `0 0 ${treeWidth}px` }}>

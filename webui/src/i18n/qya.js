@@ -14,7 +14,7 @@ export const qya = {
   'Abbrechen': 'Pusta',         // pusta- = to stop, halt
 
   'Neuer Name': 'Essë vinya',   // essë = name
-  'Splitten': 'Hyara',          // hyar- = to cleave
+  'Aufteilen': 'Hyara',          // hyar- = to cleave
   'Löschen': 'Nancara',         // nancar- = to undo, destroy
   'Aufklappen': 'Panta',        // unfurl / expand
   'Alle aufklappen': 'Panta ilya',  // ilya = all

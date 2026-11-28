@@ -104,7 +104,7 @@ describe('AX-2 / AX-9 preview controls', () => {
     installApi()
     render(<PreviewControls node={{ id: 'n', name: 'd', is_folder: false, pdf_length: 2, has_source: true, dpi_current: 150 }}
       dispatch={vi.fn()} onPreview={vi.fn()} onResolved={vi.fn()} />)
-    expect(screen.getByRole('combobox', { name: 'Kompressionsmethode' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Komprimierungsmethode' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'links drehen' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'rechts drehen' })).toBeInTheDocument()
   })

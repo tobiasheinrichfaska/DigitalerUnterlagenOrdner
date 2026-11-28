@@ -25,17 +25,38 @@
         -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
       #pdf-status { margin-left: auto; color: #4b5563; white-space: nowrap;
         flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .tb-group { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+      #zoom-label { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
+      #page-input { width: 3em; font: inherit; padding: 3px 4px; text-align: center;
+        border: 1px solid #c3c9d2; border-radius: 6px; }
+      #page-total { color: #4b5563; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      /* Yiddish: only TEXT runs right-to-left (never mirror the toolbar layout). */
+      html[data-text-dir="rtl"] :is(button, label, span, h2, p, option) { unicode-bidi: plaintext; }
+      html[data-text-dir="rtl"] #page-input, html[data-text-dir="rtl"] #zoom-label,
+      html[data-text-dir="rtl"] #page-total { unicode-bidi: isolate; direction: ltr; }
       /* PDF.js PDFViewer requires an absolutely-positioned, scrollable container. */
       #viewerContainer { position: absolute; inset: 40px 0 0 0; overflow: auto; background: #525659; }
     </style>
   </head>
   <body>
     <div id="pdftoolbar">
-      <button id="btn-text" type="button" title="Textfeld einfügen (Schreibmaschine)">✎ Text</button>
-      <button id="btn-save" type="button" title="Änderungen ins Dokument speichern" disabled>💾 Speichern</button>
-      <button id="btn-datev" type="button" title="Mit DATEV verknüpftes Dokument zurückschreiben / ablegen" hidden></button>
-      <span id="datev-link" hidden></span>
-      <span id="pdf-status"></span>
+      <button id="btn-text" type="button" data-i18n="✎ Text" data-i18n-title="Textfeld einfügen (Schreibmaschine)" title="Textfeld einfügen (Schreibmaschine)">✎ Text</button>
+      <button id="btn-save" type="button" data-i18n="💾 Speichern" data-i18n-title="Änderungen in den Beleg speichern" title="Änderungen in den Beleg speichern" disabled>💾 Speichern</button>
+      <span class="tb-group" id="zoom-group" role="group" data-i18n-aria="Zoom" aria-label="Zoom">
+        <button id="btn-zoom-out" type="button" data-i18n-title="Verkleinern (Strg + −)" data-i18n-aria="Verkleinern" title="Verkleinern (Strg + −)" aria-label="Verkleinern">−</button>
+        <span id="zoom-label" aria-live="polite">100 %</span>
+        <button id="btn-zoom-in" type="button" data-i18n-title="Vergrößern (Strg + +)" data-i18n-aria="Vergrößern" title="Vergrößern (Strg + +)" aria-label="Vergrößern">＋</button>
+        <button id="btn-zoom-fit" type="button" data-i18n="Seitenbreite" data-i18n-title="An Seitenbreite anpassen" title="An Seitenbreite anpassen">Seitenbreite</button>
+      </span>
+      <span class="tb-group" id="page-group" role="group" data-i18n-aria="Seitennavigation" aria-label="Seitennavigation">
+        <button id="btn-page-prev" type="button" data-i18n-title="Vorherige Seite (Bild ↑)" data-i18n-aria="Vorherige Seite" title="Vorherige Seite (Bild ↑)" aria-label="Vorherige Seite">▲</button>
+        <input id="page-input" type="text" inputmode="numeric" size="3" autocomplete="off" data-i18n-aria="Seite" data-i18n-title="Zur Seite springen" title="Zur Seite springen" aria-label="Seite" />
+        <span id="page-total">/ 0</span>
+        <button id="btn-page-next" type="button" data-i18n-title="Nächste Seite (Bild ↓)" data-i18n-aria="Nächste Seite" title="Nächste Seite (Bild ↓)" aria-label="Nächste Seite">▼</button>
+      </span>
+      <button id="btn-datev" type="button" data-i18n-title="Mit DATEV verknüpftes Dokument zurückschreiben / ablegen" title="Mit DATEV verknüpftes Dokument zurückschreiben / ablegen" hidden></button>
+      <span id="datev-link" dir="auto" hidden></span>
+      <span id="pdf-status" dir="auto"></span>
     </div>
     <div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div>
     <script type="module" src="/src/pdftool/main.js"></script>

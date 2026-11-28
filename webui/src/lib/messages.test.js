@@ -18,10 +18,10 @@ describe('localizeMessage (host-level backend messages)', () => {
 
   it('W-9: localizes the PDF-Tool open/lock errors', () => {
     for (const de of [
-      'Dieser Knoten ist bereits im PDF-Tool geöffnet.',
-      'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
+      'Dieser Eintrag ist bereits im PDF-Tool geöffnet.',
+      'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
       'Ordner können nicht im PDF-Tool geöffnet werden.',
-      'Knoten hat keine PDF-Daten.',
+      'Eintrag hat keine PDF-Daten.',
       'PDF-Tool konnte nicht geöffnet werden.',
     ]) expect(localizeMessage(t, de), de).not.toBe(de)
   })
@@ -36,6 +36,8 @@ describe('localizeMessage (host-level backend messages)', () => {
       .toBe('scan.xyz: file type .xyz is not supported')
     expect(localizeMessage(t, 'geheim.pdf: Datei ist passwortgeschützt'))
       .toBe('geheim.pdf: file is password-protected')
+    expect(localizeMessage(t, 'x.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren'))
+      .toBe('x.pdf: encrypted PDF – the owner\'s restrictions (printing/copying) are lost when editing')
     expect(localizeMessage(t, 'kaputt.zip: Archiv/E-Mail konnte nicht gelesen werden (Bad magic number)'))
       .toBe('kaputt.zip: archive/email could not be read (Bad magic number)')
     expect(localizeMessage(t, 'alt.doc: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)'))

@@ -868,6 +868,18 @@ def test_save_back_conflict_returns_verdict_without_writing(tmp_path):
     assert not res["ok"] and res["verdict"] == "conflict_changed"
 
 
+def test_save_back_backup_failed_returns_verdict_for_local_fallback(tmp_path):
+    # the package refuses to overwrite when its undo backup cannot be written (verdict backup_failed);
+    # the host passes it through unchanged (non-ok -> UI offers the filesystem save), nothing marked saved.
+    prov = {"doc_guid": GUID, "file_id": 1, "structure_item_id": 2}
+    core = _core_with_service(FakeService(
+        prov=prov, writeback_result={"ok": False, "verdict": "backup_failed", "error": "disk full"}))
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    res = core.datev_save_back(sid, confirmed=True)
+    assert not res["ok"] and res["verdict"] == "backup_failed"
+    assert core._datev_provenance(sid) == prov           # provenance/baseline untouched
+
+
 def test_save_back_not_connected_errors(tmp_path):
     core = _core_with_service(FakeService(prov=None))
     sid = core.open(path=_belegtool(tmp_path))["session"]

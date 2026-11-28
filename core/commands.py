@@ -549,7 +549,7 @@ def _delete_many(doc: Document, cmd: DeleteMany, engine=None) -> Document:
         pid = pmap.get(i)
         while pid is not None:
             if pid in id_set:  # an ancestor of i is selected too
-                raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.")
+                raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.")
             pid = pmap.get(pid)
     return doc.remove_nodes(ids) if ids else doc
 
@@ -560,7 +560,7 @@ def _move(doc: Document, cmd: Move, engine=None) -> Document:
     _require_folder(doc, cmd.new_parent_id)
     _reject_root(doc, cmd.node_id, "move")
     if node.find(cmd.new_parent_id) is not None:
-        raise CommandError("Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
+        raise CommandError("Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
     return doc.move_node(cmd.node_id, cmd.new_parent_id, cmd.index)
 
 
@@ -610,7 +610,7 @@ def _validate_move_targets(doc: Document, ids, parent_id: str):
             raise CommandError(f"node not found: {nid}")
         _reject_root(doc, nid, "move")
         if node.find(parent_id) is not None:
-            raise CommandError("Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
+            raise CommandError("Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
         nodes.append(node)
     return nodes
 
@@ -690,9 +690,9 @@ def _compress(doc: Document, cmd: Compress, engine=None) -> Document:
     node = _require_leaf(doc, cmd.node_id)
     _require_engine(engine)
     if node.no_compression:
-        raise CommandError("Knoten ist als nicht komprimierbar markiert.")
+        raise CommandError("Eintrag ist als nicht komprimierbar markiert.")
     if not node.original_data:
-        raise CommandError("Knoten hat keine Daten zum Komprimieren.")
+        raise CommandError("Eintrag hat keine Daten zum Komprimieren.")
     result = engine.compress(node.original_data, cmd.dpi, cmd.method)
     if result is None:
         return doc  # this method / the best didn't beat the original → unchanged
@@ -749,7 +749,7 @@ def _rotate(doc: Document, cmd: Rotate, engine=None) -> Document:
         # bytes in place and stay committed — there is no source to revert to.
         rotated = engine.rotate(node.current_data, angle)
         return doc.update_node(cmd.node_id, current_data=rotated)
-    raise CommandError("Knoten hat keine Daten zum Drehen.")
+    raise CommandError("Eintrag hat keine Daten zum Drehen.")
 
 
 def _carries_compression(node) -> bool:
@@ -806,7 +806,7 @@ def _split(doc: Document, cmd: Split, engine=None) -> Document:
     committed = node.original_data is None
     source = node.original_data or node.current_data
     if not source:
-        raise CommandError("Knoten hat keine Daten zum Teilen.")
+        raise CommandError("Eintrag hat keine Daten zum Aufteilen.")
     parts = engine.split(source)
     if len(parts) < 2:
         return doc  # single page → nothing to split
@@ -840,7 +840,7 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
     committed = node.original_data is None
     source = node.original_data or node.current_data
     if not source:
-        raise CommandError("Knoten hat keine Daten zum Teilen.")
+        raise CommandError("Eintrag hat keine Daten zum Aufteilen.")
     size = max(1, int(cmd.size))
     chunks = engine.split_chunks(source, size)  # direct range copy (fast)
     if not cmd.into_folder and len(chunks) < 2:
@@ -876,12 +876,12 @@ def _merge(doc: Document, cmd: Merge, engine=None) -> Document:
     _require_engine(engine)
     ids = list(dict.fromkeys(cmd.node_ids))  # duplicates would double the pages (C-2)
     if len(ids) < 2:
-        raise CommandError("Zum Zusammenführen sind mindestens zwei Knoten nötig.")
+        raise CommandError("Zum Zusammenführen sind mindestens zwei Einträge nötig.")
     nodes = [_require_leaf(doc, nid) for nid in ids]
 
     parents = {(doc.parent_of(nid).id if doc.parent_of(nid) else None) for nid in ids}
     if len(parents) != 1 or None in parents:
-        raise CommandError("Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.")
+        raise CommandError("Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.")
     parent_id = parents.pop()
     parent = doc.find(parent_id)
 

@@ -41,7 +41,7 @@ export function visibleOrder(root) {
 
 // Shift-range selection: all VISIBLE ids between anchor and target (inclusive,
 // either direction). Collapsed folders' descendants are hidden rows and must NOT
-// be swept into the range (they'd silently inflate "{n} Elemente" / DeleteMany).
+// be swept into the range (they'd silently inflate "{n} Einträge" / DeleteMany).
 // Returns null when either end isn't currently visible (caller falls back).
 export function rangeIds(root, anchorId, targetId) {
   const order = visibleOrder(root).map((e) => e.id)

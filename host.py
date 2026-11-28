@@ -24,6 +24,7 @@ import time
 import webview
 
 from core.api import CoreApi
+from infra.dialog_text import tr
 from infra.log_config import logger
 from version_info import APP_NAME, get_full_title
 from infra.window_geometry import geometry_visible
@@ -82,10 +83,15 @@ HERE = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file_
 DEV_URL = "http://localhost:5173"
 PROD_INDEX = os.path.join(HERE, "webui", "dist", "index.html")
 PROD_PDFTOOL = os.path.join(HERE, "webui", "dist", "pdf-tool.html")  # the PDF-Tool surface
-FILE_TYPES = ("BelegTool (*.belegtool)", "PDF (*.pdf)", "Alle Dateien (*.*)")
+FILE_TYPES = ("BelegTool (*.belegtool)", "PDF (*.pdf)", "Alle Dateien (*.*)")  # German source (see _file_types)
 
 
-def _import_file_types():
+def _file_types(lang="de"):
+    """FILE_TYPES with the localized "all files" filter label."""
+    return FILE_TYPES[:2] + (tr(lang, FILE_TYPES[2]),)
+
+
+def _import_file_types(lang="de"):
     """Import-dialog filter, derived from the importer's ACTUAL supported set so newly
     supported formats (e.g. ODF .odt/.ods/.odp, legacy .doc/.xls/.ppt, .tif/.txt/.html)
     appear without hand-editing — the old hardcoded tuple silently omitted several.
@@ -94,9 +100,9 @@ def _import_file_types():
     try:
         from universal_importer import UniversalImporter
         all_pattern = ";".join(f"*{e}" for e in UniversalImporter.get_supported_extensions())
-        return (f"Unterstützte Dateien ({all_pattern})", "Alle Dateien (*.*)")
+        return (tr(lang, "Unterstützte Dateien ({pattern})", pattern=all_pattern), tr(lang, "Alle Dateien (*.*)"))
     except Exception:
-        return ("Alle Dateien (*.*)",)
+        return (tr(lang, "Alle Dateien (*.*)"),)
 
 
 # --- startup timing/diagnostics ------------------------------------------------------------
@@ -245,8 +251,8 @@ def _bind_close(win, api):
     def _on_closing():
         try:
             if api._dirty and not win.create_confirmation_dialog(
-                    "Ungespeicherte Änderungen",
-                    "Das Fenster schließen und die ungespeicherten Änderungen verwerfen?"):
+                    tr(getattr(api, "_lang", "de"), "Ungespeicherte Änderungen"),
+                    tr(getattr(api, "_lang", "de"), "Das Fenster schließen und die ungespeicherten Änderungen verwerfen?")):
                 return False  # user cancelled → keep the window open AND keep the lock
         except Exception:
             # Fail SAFE: if the dialog itself breaks while the document is dirty, the
@@ -261,9 +267,9 @@ def _bind_close(win, api):
         if tools:
             try:
                 if any(t._dirty for t in tools) and not win.create_confirmation_dialog(
-                        "Ungespeicherte Änderungen",
-                        "Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. "
-                        "Alle Fenster schließen und die Änderungen verwerfen?"):
+                        tr(getattr(api, "_lang", "de"), "Ungespeicherte Änderungen"),
+                        tr(getattr(api, "_lang", "de"), "Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. "
+                           "Alle Fenster schließen und die Änderungen verwerfen?")):
                     return False
             except Exception:
                 logger.exception("Close-Bestätigung (PDF-Tool) fehlgeschlagen — Fenster bleibt offen")
@@ -428,6 +434,7 @@ class HostApi:
         self._core = core
         self._uid = uid
         self._dirty = False  # pushed from the React app for the close guard
+        self._lang = "de"  # UI language pushed by the page (set_language) for native dialog text
         self._startup_path = None  # file to open on load (first window only)
         self._startup_kind = "belegtool"  # 'belegtool' → organizer, 'pdf'/'node' → PDF-Tool
         self._startup_session = None  # a pre-bound session (node binding) the surface fetches
@@ -436,6 +443,11 @@ class HostApi:
 
     def set_dirty(self, value):
         self._dirty = bool(value)
+        return {"ok": True}
+
+    def set_language(self, lang):
+        """The page pushes its UI language so native dialog text matches it."""
+        self._lang = lang if isinstance(lang, str) and len(lang) <= 16 else "de"
         return {"ok": True}
 
     def _win(self):
@@ -617,8 +629,8 @@ class HostApi:
             names = "\n".join(os.path.basename(p) for p in result.get("existing", []))
             try:
                 confirmed = win.create_confirmation_dialog(
-                    "Dateien überschreiben?",
-                    "Diese Dateien existieren bereits und werden überschrieben:\n" + names)
+                    tr(self._lang, "Dateien überschreiben?"),
+                    tr(self._lang, "Diese Dateien existieren bereits und werden überschrieben:") + "\n" + names)
             except Exception as e:
                 return _dialog_error(e)
             if not confirmed:
@@ -634,7 +646,7 @@ class HostApi:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         try:
             result = win.create_file_dialog(
-                webview.FileDialog.OPEN, allow_multiple=True, file_types=_import_file_types())
+                webview.FileDialog.OPEN, allow_multiple=True, file_types=_import_file_types(self._lang))
         except Exception as e:
             return _dialog_error(e)
         if not result:
@@ -647,7 +659,7 @@ class HostApi:
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         try:
-            result = win.create_file_dialog(webview.FileDialog.OPEN, file_types=FILE_TYPES)
+            result = win.create_file_dialog(webview.FileDialog.OPEN, file_types=_file_types(self._lang))
         except Exception as e:
             return _dialog_error(e)
         if not result:
@@ -708,12 +720,13 @@ class HostApi:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         try:
             confirmed = win.create_confirmation_dialog(
-                "In DATEV aktualisieren?",
-                "Ja:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV "
-                "Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; "
-                "eine lokale Sicherung wird vorher angelegt.\n\n"
-                "Nein:  nur die ausgecheckte Datei lokal speichern — Sie checken später in "
-                "DATEV ein.")
+                tr(self._lang, "In DATEV aktualisieren?"),
+                tr(self._lang, "Ja:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV "
+                   "Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; "
+                   "eine lokale Sicherung wird vorher angelegt.")
+                + "\n\n"
+                + tr(self._lang, "Nein:  nur die ausgecheckte Datei lokal speichern — Sie checken später in "
+                     "DATEV ein."))
         except Exception as e:
             return _dialog_error(e)
         if not confirmed:

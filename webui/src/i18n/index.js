@@ -39,6 +39,12 @@ export const LANGUAGE_NAMES = {
   gd: 'Gàidhlig', ga: 'Gaeilge', cy: 'Cymraeg',
 }
 
+/** Languages whose TEXT runs right-to-left. Only text runs are bidi-aware (CSS keyed on
+ *  `html[data-text-dir="rtl"]` + `dir="auto"` on user-visible names); the page layout is never
+ *  mirrored — `<html dir>` stays untouched. */
+export const RTL_LANGS = ['yi']
+export const isRtlText = (lang) => RTL_LANGS.includes(lang)
+
 /** Translate German `text` into `lang`, interpolating `{name}` from `vars`.
  *  Default language (or a missing entry) returns the German source unchanged. */
 export function translate(lang, text, vars) {

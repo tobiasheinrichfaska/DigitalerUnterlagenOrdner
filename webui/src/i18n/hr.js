@@ -22,7 +22,7 @@ export const hr = {
   'Speichern unter…': 'Spremi kao…',
   'Export PDF': 'Izvezi PDF',
   'Komprimierungs-Alternativen speichern?': 'Spremiti alternative sažimanja?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} dokument(a) ima izračunate alternative sažimanja.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '„Kako je planirano” zadržava alternative u datoteci (veća datoteka, odmah dostupne pri ponovnom otvaranju). „Original” sprema samo osnovnu verziju (manja datoteka; alternative se ponovno izračunavaju pri otvaranju).',
@@ -44,7 +44,7 @@ export const hr = {
 
   'Breite der Baumansicht ziehen': 'Povucite za promjenu širine prikaza stabla',
 
-  'Knoten auswählen für die Vorschau': 'Odaberite čvor za pretpregled',
+  'Eintrag auswählen für die Vorschau': 'Odaberite čvor za pretpregled',
   'Keine Vorschau (Ordner oder leer)': 'Nema pretpregleda (mapa ili prazno)',
   'Seite {page} / {total}': 'Stranica {page} / {total}',
   '{total} Seiten': '{total} stranica',
@@ -60,12 +60,12 @@ export const hr = {
   'Neuer Ordner': 'Nova mapa',
   'Umbenennen': 'Preimenuj',
   'Neuer Name': 'Novo ime',
-  'Splitten': 'Podijeli',
+  'Aufteilen': 'Podijeli',
   'pro Seite': 'po stranici',
-  'N Seiten pro Knoten…': 'N stranica po čvoru…',
+  'N Seiten pro Eintrag…': 'N stranica po čvoru…',
   'pro Seite → neuer Ordner': 'po stranici → nova mapa',
   'N Seiten → neuer Ordner…': 'N stranica → nova mapa…',
-  'Seiten pro Knoten:': 'Stranica po čvoru:',
+  'Seiten pro Eintrag:': 'Stranica po čvoru:',
   'Ordner anlegen': 'Stvori mapu',
   'Aufklappen': 'Proširi',
   'Zuklappen': 'Sažmi',
@@ -75,11 +75,11 @@ export const hr = {
   'Als PDF exportieren': 'Izvezi kao PDF',
   'Auswahl als PDF exportieren ({count})': 'Izvezi odabir kao PDF ({count})',
   'Löschen': 'Izbriši',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Mapa „{name}” sadrži neodabrane stavke koje će biti uključene. Nastaviti?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}”: uključiti cijelu mapu? (Odustani = samo odabrane stavke, isključi mapu)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Koristiti samo odabrane stavke i isključiti „{name}”? (Odustani = prekini operaciju)',
   'Zusammenführen → 1 PDF ({count})': 'Spoji → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'U novu mapu ({count})',
@@ -95,9 +95,9 @@ export const hr = {
   'PNG (Graustufen)': 'PNG (sivi tonovi)',
   'Struktur (Farbe erhalten)': 'Strukturno (boja zadržana)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Veličina trenutnog odabira pri ovom DPI-u',
-  'Kompressions-DPI': 'DPI sažimanja',
+  'Komprimierungs-DPI': 'DPI sažimanja',
   'unkomprimierte Fassung': 'nesažeta verzija',
-  'Kompression läuft …': 'Sažimanje …',
+  'Komprimierung läuft …': 'Sažimanje …',
   'bereits komprimiert (keine Quelle)': 'već sažeto (bez izvora)',
   'beste': 'najbolje',
   'Lesbarkeit geprüft': 'Čitljivost provjerena',
@@ -142,19 +142,19 @@ export const hr = {
   'Übersetzungsfehler melden:': 'Prijavi pogrešku u prijevodu:',
 
   // pogreške naredbi (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Čvor nema podataka za dijeljenje.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Čvor nema podataka za dijeljenje.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Korijenski čvor nije moguće podijeliti.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Čvor nema podataka za sažimanje.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Čvor je označen kao nesažimljiv.',
-  'Knoten hat keine Daten zum Drehen.': 'Čvor nema podataka za okretanje.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Čvor nema podataka za sažimanje.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Čvor je označen kao nesažimljiv.',
+  'Eintrag hat keine Daten zum Drehen.': 'Čvor nema podataka za okretanje.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Izvornik nije dostupan — vraćanje nije moguće.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Mješoviti odabir: odabrani su i mapa i stavka unutar nje.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Čvor se ne može premjestiti u samog sebe ni u vlastito podstablo.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Mješoviti odabir: odabrani su i mapa i stavka unutar nje.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Čvor se ne može premjestiti u samog sebe ni u vlastito podstablo.',
   'Nichts zu gruppieren.': 'Ništa za grupiranje.',
   'Der Name darf nicht leer sein.': 'Naziv ne smije biti prazan.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Ništa za primjenu (nema trenutne/sažete verzije).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Spajanje treba najmanje dva čvora.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Čvorovi koji se spajaju moraju imati istu nadređenu mapu.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Spajanje treba najmanje dva čvora.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Čvorovi koji se spajaju moraju imati istu nadređenu mapu.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Ova se datoteka već uređuje i istodobno je može otvoriti samo jedna osoba.',
@@ -175,7 +175,7 @@ export const hr = {
   'Fenster nicht gefunden': 'Prozor nije pronađen',
   'in {target}': 'u {target}',
   '📥 importieren': '📥 uvezi',
-  '{n} Elemente': 'stavki: {n}',
+  '{n} Einträge': 'stavki: {n}',
   '{n} markiert': 'Označeno: {n}',
   'nur auf einigen markiert': 'samo na nekima',
   'Weitere Speicheroptionen': 'Više opcija spremanja',

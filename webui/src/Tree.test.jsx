@@ -36,6 +36,11 @@ describe('Tree', () => {
     expect(screen.getByText(/doc2/)).toBeInTheDocument()
   })
 
+  it('row names resolve their own text direction (dir=auto) so mixed-script names stay readable', () => {
+    renderTree()
+    expect(screen.getByText(/doc2/)).toHaveAttribute('dir', 'auto')
+  })
+
   it('click selects with modifier flags', () => {
     const { onSelect } = renderTree()
     fireEvent.click(screen.getByText(/doc2/))

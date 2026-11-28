@@ -880,6 +880,34 @@ def test_save_back_backup_failed_returns_verdict_for_local_fallback(tmp_path):
     assert core._datev_provenance(sid) == prov           # provenance/baseline untouched
 
 
+def test_save_back_maybe_written_passes_through_adopts_nothing_and_is_not_guarded(tmp_path):
+    # package verdict maybe_written (PUT failed with status None/>=500: DATEV may hold the edit).
+    # The host passes it through unchanged (non-ok -> UI saves locally + shows the message), adopts
+    # nothing, and a repeat is NOT blocked by a guard (the message is returned every time).
+    prov = {"doc_guid": GUID, "file_id": 1, "structure_item_id": 2}
+    svc = FakeService(prov=prov, writeback_result={"ok": False, "verdict": "maybe_written"})
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    for _ in range(2):
+        res = core.datev_save_back(sid, confirmed=True)
+        assert not res["ok"] and res["verdict"] == "maybe_written"
+        assert "local_saved" not in res                      # local save is the UI's fallback step
+        assert core._datev_provenance(sid) == prov           # nothing adopted
+        assert core._datev_baseline[sid]["opened_sha256"] == "h0"  # baseline untouched
+
+
+def test_datev_file_plain_error_before_sending_does_not_set_refile_guard(tmp_path):
+    # DatevNotSent contract: a failure BEFORE anything was sent is a plain error (no created /
+    # maybe_created) -> no refile guard; a second attempt must reach the service again.
+    svc = FakeService(prov=None, file_result={"ok": False, "error": "x"})
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    res = core.datev_file(sid, mandant_number=10001, description="Beleg")
+    assert not res["ok"] and res["error"] == "x" and not res.get("created_unlinked")
+    again = core.datev_file(sid, mandant_number=10001, description="Beleg")
+    assert again["error"] == "x" and len(svc.filed) == 2    # not refused by the guard
+
+
 def test_save_back_not_connected_errors(tmp_path):
     core = _core_with_service(FakeService(prov=None))
     sid = core.open(path=_belegtool(tmp_path))["session"]

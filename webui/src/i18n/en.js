@@ -429,4 +429,5 @@ export const en = {
   'Unterstützte Dateien ({pattern})': 'Supported files ({pattern})',
   '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren': '{name}: encrypted PDF – the owner\'s restrictions (printing/copying) are lost when editing',
   'Komprimierung fehlgeschlagen.': 'Compression failed.',
+  'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.': 'DATEV may have received the change — check in DATEV before writing again. Saved locally.',
 }

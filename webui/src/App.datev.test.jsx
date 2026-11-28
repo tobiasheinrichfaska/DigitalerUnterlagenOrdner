@@ -117,6 +117,16 @@ describe('App — DATEV mode', () => {
       .toBeGreaterThan(0))
   })
 
+  it('a maybe_written write-back shows the "check DATEV" message AND offers local save', async () => {
+    const calls = await renderApp({
+      save_to_datev: () => ({ ok: false, verdict: 'maybe_written' }),
+    })
+    fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
+    expect(await screen.findByText(/möglicherweise erhalten/)).toBeInTheDocument()
+    await waitFor(() => expect(called(calls, 'save_info').length + called(calls, 'save_file').length)
+      .toBeGreaterThan(0))
+  })
+
   it('an ERROR-verdict write-back shows the real cause (not the generic message) and offers local save', async () => {
     // a mid-write network/HTTP failure returns {verdict:"error", error:"…"}; the UI must show
     // the actual cause, not swallow it behind the generic "Write-back failed" key.

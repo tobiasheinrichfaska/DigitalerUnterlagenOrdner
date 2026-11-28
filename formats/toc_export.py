@@ -520,26 +520,27 @@ def _stage_tmp(path: str, data: bytes) -> str:
     directory takes no new files but ``path`` is an existing file, the temp goes to the
     temp dir instead and :func:`_commit_files` writes in place (R12-1)."""
     import tempfile
-    from formats.pdf_storage import _is_denied
+    from formats.pdf_storage import _is_denied, make_private_tmp
     path = os.path.realpath(path)
-    tmp = f"{path}.tmp-{os.getpid()}"
+    tmp = None  # SE-1: mkstemp = unpredictable name + O_EXCL, 0600 (never follows a planted link)
     try:
         try:
-            f = open(tmp, "wb")
+            tmp = make_private_tmp(path, "tmp")
         except OSError as e:
             if not (_is_denied(e) and os.path.isfile(path)):
                 raise
             fd, tmp = tempfile.mkstemp(prefix="belegtool-stage-")
-            f = os.fdopen(fd, "wb")
-        with f:
+            os.close(fd)
+        with open(tmp, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
     except BaseException as e:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         if isinstance(e, OSError):
             raise OSError(e.errno, f"{e.strerror or e}: {path}", path) from e
         raise
@@ -554,30 +555,32 @@ def _rm(path) -> None:
 
 
 def _make_backup(target: str) -> str:
-    """Copy ``target`` to ``<target>.bak-<pid>`` (temp dir when the directory is
-    read-only); a failed/partial copy is removed (R12-4)."""
+    """Copy ``target`` to a NEW private ``<target>.bak-<random>`` (mkstemp: unpredictable,
+    O_EXCL, 0600 while written; the original's mode is applied afterwards so a restore
+    keeps it). Temp dir when the directory is read-only; a failed/partial copy is removed
+    (R12-4)."""
     import tempfile
-    from formats.pdf_storage import _is_denied
-    backup = f"{target}.bak-{os.getpid()}"
+    from formats.pdf_storage import _is_denied, make_private_tmp
     try:
-        shutil.copyfile(target, backup)
-        return backup
-    except BaseException as e:
-        _rm(backup)
-        if not (isinstance(e, OSError) and _is_denied(e)):
+        backup = make_private_tmp(target, "bak")
+    except OSError as e:
+        if not _is_denied(e):
             raise
-    fd, backup = tempfile.mkstemp(prefix="belegtool-bak-")
-    os.close(fd)
+        fd, backup = tempfile.mkstemp(prefix="belegtool-bak-")
+        os.close(fd)
     try:
         shutil.copyfile(target, backup)
+        shutil.copymode(target, backup)
+        return backup
     except BaseException:
         _rm(backup)
         raise
-    return backup
 
 
 def _restore_backup(backup: str, target: str) -> None:
     try:
+        from formats.pdf_storage import apply_original_attrs
+        apply_original_attrs(backup, target)
         os.replace(backup, target)
     except OSError:
         with open(backup, "rb") as src:
@@ -603,6 +606,8 @@ def _commit_files(staged: list) -> None:
             backup = _make_backup(target) if os.path.exists(target) else None
             try:
                 if os.path.dirname(os.path.abspath(tmp)) == os.path.dirname(target):
+                    from formats.pdf_storage import apply_original_attrs
+                    apply_original_attrs(tmp, target)  # SE-2
                     os.replace(tmp, target)
                 else:  # staged in the temp dir: read-only directory -> guarded in place
                     swap_file_in(tmp, target)

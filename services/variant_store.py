@@ -112,13 +112,18 @@ def embed_variants(path, doc, engine, budget_bytes: int = DEFAULT_BUDGET) -> int
     if not blobs:
         return 0
     from formats.pdf_storage import unique_tmp_name
-    tmp = unique_tmp_name(path)
+    tmp = None
     try:
+        tmp = unique_tmp_name(path)  # SE-1: private, O_EXCL (may raise in a read-only dir -> soft fail)
         # S-2: never truncate the already-saved file in place — build in a temp
         # sibling and swap it in atomically, so a failed save leaves the original intact.
         with pikepdf.open(path) as pdf:
             _attach_blobs(pdf, blobs)
-            pdf.save(tmp)
+            # stream into OUR private 0600 temp: pikepdf's save(<name>) would os.replace a new
+            # (umask-mode) file over it
+            fd = os.open(tmp, os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+            with os.fdopen(fd, "wb") as out:
+                pdf.save(out)
         with pikepdf.open(tmp):  # verify the finished temp before it may replace anything
             pass
     except Exception as e:  # building the temp failed: file untouched, variants just not embedded
@@ -136,7 +141,9 @@ def embed_variants(path, doc, engine, budget_bytes: int = DEFAULT_BUDGET) -> int
     return len(blobs)
 
 
-def _cleanup(tmp: str) -> None:
+def _cleanup(tmp) -> None:
+    if not tmp:
+        return
     try:
         os.remove(tmp)
     except OSError:

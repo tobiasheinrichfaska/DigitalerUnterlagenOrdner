@@ -412,10 +412,11 @@ def _expose_api(win, api):
 
 
 def _dialog_error(exc):
-    """A native dialog failed: report ONLY the exception class (never its text, which may
-    carry paths) as an error dict instead of raising into the bridge (audit aa4 HA-7)."""
+    """A native dialog failed: a short static (localizable) German message for the user plus
+    the exception CLASS in ``detail`` (never shown; never its text, which may carry paths)
+    instead of raising into the bridge (audit aa4 HA-7, R14-2)."""
     logger.exception("native dialog failed")
-    return {"ok": False, "error": type(exc).__name__}
+    return {"ok": False, "error": "Dialog konnte nicht geöffnet werden.", "detail": type(exc).__name__}
 
 
 class HostApi:

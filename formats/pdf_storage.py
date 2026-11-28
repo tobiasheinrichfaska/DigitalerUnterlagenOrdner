@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+import errno
 import io
 import json
+import shutil
+import stat
 import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
@@ -123,14 +126,158 @@ def _carry_acroform(writer: PdfWriter, sources) -> None:
 
 
 
-def _guard_alt_paths(target: str):
-    """Deterministic (bak, marker) names in the temp dir, used when the target's directory
-    takes no new files (so a retry finds them again)."""
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_BINARY = getattr(os, "O_BINARY", 0)
+_HEX32 = frozenset("0123456789abcdef")
+
+
+def _is_uuid_hex(s: str) -> bool:
+    return len(s) == 32 and set(s) <= _HEX32
+
+
+def _excl_opener(path, flags):
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)
+
+
+def _excl_create(path: str, data: bytes = b"") -> None:
+    """Create ``path`` NEW (O_EXCL, never through a symlink), mode 0600, write ``data``,
+    fsync (bb3 SE-1/SE-3/SE-5)."""
+    with open(path, "wb", opener=_excl_opener) as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _regular_opener(path, flags):
+    fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | getattr(os, "O_NONBLOCK", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, "not a regular file", path)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _read_regular(path: str) -> bytes:
+    """Read ``path`` only if it is a REGULAR file reached without following a symlink
+    (a FIFO/device/symlink raises instead of blocking or leaking)."""
+    with open(path, "rb", opener=_regular_opener) as f:
+        return f.read()
+
+
+def _read_marker(path: str) -> bytes:
+    """Same guarantees as :func:`_read_regular`, at os level (small marker files)."""
+    fd = _regular_opener(path, 0)
+    with os.fdopen(fd, "rb") as f:
+        return f.read(65536)
+
+
+def make_private_tmp(target: str, kind: str = "tmp") -> str:
+    """A NEW, unpredictable (uuid4), 0600 file next to ``target`` created O_EXCL|O_NOFOLLOW
+    — never follows a pre-planted link (bb3 SE-1). Raises like open() when the directory
+    takes no new files."""
+    import uuid
+    p = f"{os.path.abspath(target)}.{kind}-{uuid.uuid4().hex}"
+    with open(p, "wb", opener=_excl_opener):
+        pass
+    return p
+
+
+def apply_original_attrs(tmp: str, target: str) -> None:
+    """Right before ``tmp`` replaces ``target``: carry over the original's permission bits
+    (a NEW target gets the normal umask-based mode instead of mkstemp's 0600) and, best
+    effort (root/owner), uid/gid — bb3 SE-2. Windows: ``shutil.copymode`` only (the DACL /
+    owner / ADS of the original are NOT carried over: out of scope, see CLAUDE.md)."""
+    try:
+        st = os.stat(target)
+    except OSError:
+        if os.name != "nt":
+            um = os.umask(0)
+            os.umask(um)
+            try:
+                os.chmod(tmp, 0o666 & ~um)
+            except OSError:
+                pass
+        return
+    try:
+        shutil.copymode(target, tmp)
+    except OSError:
+        pass
+    if hasattr(os, "chown"):
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except (OSError, AttributeError):
+            pass
+
+
+def _sha256(data: bytes) -> str:
     import hashlib
-    import tempfile
-    h = hashlib.sha1(os.path.abspath(target).encode("utf-8", "surrogatepass")).hexdigest()[:20]
-    base = os.path.join(tempfile.gettempdir(), f"belegtool-{h}")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _guard_dirs(target: str):
+    """Locations a guard pair may live in: next to the target, else the private per-user
+    guard directory (never a shared temp dir, bb3 SE-3)."""
+    yield os.path.dirname(os.path.abspath(target))
+    try:
+        from infra import settings
+        yield settings.guard_dir()
+    except Exception:  # noqa: BLE001 - no private dir available: sibling only
+        return
+
+
+def _guard_names(target: str, d: str, u: str):
+    """(bak, marker) paths of guard ``u`` inside directory ``d``."""
+    if d == os.path.dirname(os.path.abspath(target)):
+        base = os.path.join(d, f"{os.path.basename(target)}.{u}")
+    else:
+        base = os.path.join(d, u)
     return base + ".bak", base + ".swapwip"
+
+
+def _find_guards(target: str):
+    """Yield (bak, wip, info) for every marker file that LOOKS like one of ours for
+    ``target``; ``info`` is the parsed marker dict, or None when unreadable/bogus."""
+    base = os.path.basename(target)
+    for d in _guard_dirs(target):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".swapwip"):
+                continue
+            stem = n[:-len(".swapwip")]
+            if d == os.path.dirname(os.path.abspath(target)):
+                if not stem.startswith(base + "."):
+                    continue
+                u = stem[len(base) + 1:]
+            else:
+                u = stem
+            if not _is_uuid_hex(u):
+                continue
+            bak, wip = _guard_names(target, d, u)
+            info = None
+            try:
+                m = json.loads(_read_marker(wip).decode("utf-8"))
+                if (isinstance(m, dict) and m.get("uuid") == u
+                        and m.get("target") == target and isinstance(m.get("sha256"), str)):
+                    info = m
+            except Exception:  # noqa: BLE001
+                info = None
+            yield bak, wip, info
+
+
+def _verified_bak(bak: str, info) -> Optional[bytes]:
+    """The .bak's bytes iff it is a regular file whose sha256 matches the marker."""
+    if not info:
+        return None
+    try:
+        data = _read_regular(bak)
+    except OSError:
+        return None
+    return data if _sha256(data) == info["sha256"] else None
 
 
 def _is_denied(e: BaseException) -> bool:
@@ -150,18 +297,22 @@ def _overwrite_in_place(path: str, data: bytes) -> None:
 def _recover_interrupted(target: str) -> None:
     """R12-3: a marker left by an in-place write that failed means the target may be a
     hybrid. Restore the (good) ``.bak`` BEFORE anything may refresh it from the target;
-    when that is impossible refuse, leaving the ``.bak`` untouched."""
-    for bak, wip in ((f"{target}.bak", f"{target}.swapwip"), _guard_alt_paths(target)):
-        if not os.path.exists(wip):
-            continue
-        if not os.path.exists(bak):
-            _quiet_remove(wip)  # nothing to protect
+    when that is impossible refuse, leaving the ``.bak`` untouched.
+    bb3 SE-3: only a guard pair that is provably OURS is acted on — the marker must parse
+    and name this target + the uuid in its file name, and the ``.bak`` must be a regular
+    file whose sha256 matches the marker; anything else is ignored (foreign files are
+    never written into the user's document)."""
+    for bak, wip, info in list(_find_guards(target)):
+        old = _verified_bak(bak, info)
+        if old is None:
+            if info is None:
+                logger.warning("[save] ignoring unverifiable guard marker %s", wip)
+            else:  # ours by name/uuid but the bak is gone/foreign: nothing to protect
+                _quiet_remove(wip)
             continue
         # A marker means an in-place write never finished cleanly; whether the target
         # still happens to parse is no proof (a hybrid can), so the .bak always wins.
         try:
-            with open(bak, "rb") as src:
-                old = src.read()
             _overwrite_in_place(target, old)
         except Exception as e:
             raise OSError(getattr(e, "errno", None),
@@ -173,25 +324,31 @@ def _recover_interrupted(target: str) -> None:
 def _clear_stale_guard(target: str) -> None:
     """R13-3: the target was just replaced completely, so a marker (+ its ``.bak``) left by
     an earlier failed in-place write is obsolete and must never be restored over this
-    newer state. A ``.bak`` WITHOUT a marker is not ours and stays."""
-    for bak, wip in ((f"{target}.bak", f"{target}.swapwip"), _guard_alt_paths(target)):
-        if os.path.exists(wip):
-            _quiet_remove(wip)
+    newer state. bb3 SE-4: only pairs whose marker identifies them as OURS (uuid + target
+    + sha256 of the ``.bak``) are removed — an unrelated ``<target>.bak`` never is."""
+    for bak, wip, info in list(_find_guards(target)):
+        if info is None:
+            continue
+        if _verified_bak(bak, info) is not None:
             _quiet_remove(bak)
+        _quiet_remove(wip)
 
 
 def _make_guard(target: str):
-    """Create the backup copy + in-flight marker: next to the target, else (read-only
-    directory) in the temp dir. Returns (bak, wip); leaves nothing behind on failure."""
+    """Create the backup copy + in-flight marker: next to the target, else (directory takes
+    no new files) in the private per-user guard dir. Names carry a per-save uuid, files are
+    created O_EXCL|O_NOFOLLOW with mode 0600, and the marker is JSON {uuid, sha256 of the
+    bak, target}. Returns (bak, wip); leaves nothing behind on failure."""
+    import uuid
+    data = _read_regular(target)
+    digest = _sha256(data)
     last = None
-    for bak, wip in ((f"{target}.bak", f"{target}.swapwip"), _guard_alt_paths(target)):
+    for d in _guard_dirs(target):
+        u = uuid.uuid4().hex
+        bak, wip = _guard_names(target, d, u)
         try:
-            with open(target, "rb") as src, open(bak, "wb") as dst:
-                dst.write(src.read())
-                dst.flush()
-                os.fsync(dst.fileno())
-            with open(wip, "wb") as m:
-                m.write(b"1")
+            _excl_create(bak, data)
+            _excl_create(wip, json.dumps({"uuid": u, "sha256": digest, "target": target}).encode("utf-8"))
             return bak, wip
         except BaseException as e:
             _quiet_remove(bak)
@@ -214,6 +371,7 @@ def swap_file_in(tmp: str, target: str) -> None:
     the ``.bak`` from a possibly damaged target (marker, R12-3)."""
     target = os.path.realpath(target)
     try:
+        apply_original_attrs(tmp, target)  # SE-2: mode (+uid/gid) of the original survive
         os.replace(tmp, target)  # atomic on the same NTFS volume
         _clear_stale_guard(target)  # R13-3
         return
@@ -274,11 +432,10 @@ def swap_file_in(tmp: str, target: str) -> None:
 
 
 def unique_tmp_name(target: str) -> str:
-    """A temp sibling name unique per CALL (pid + thread + uuid4), so concurrent saves of
-    one target can never share or delete each other's temp file (audit aa4 HA-1)."""
-    import threading
-    import uuid
-    return f"{target}.tmp-{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex}"
+    """A NEW private temp sibling (mkstemp: unpredictable name, O_EXCL, 0600), unique per
+    CALL so concurrent saves of one target can never share or delete each other's temp
+    file (audit aa4 HA-1) and a pre-planted symlink is never followed (bb3 SE-1)."""
+    return make_private_tmp(target, "tmp")
 
 
 def write_file_atomic(target: str, data: bytes) -> None:
@@ -287,17 +444,16 @@ def write_file_atomic(target: str, data: bytes) -> None:
     but ``target`` is an existing file, the data is staged in the temp dir and written in
     place under the same guarded protocol (R12-1)."""
     target = os.path.realpath(target)
-    tmp = unique_tmp_name(target)
     try:
-        f = open(tmp, "wb")
+        tmp = unique_tmp_name(target)
     except OSError as e:
         if not (_is_denied(e) and os.path.isfile(target)):
             raise
         import tempfile
         fd, tmp = tempfile.mkstemp(prefix="belegtool-stage-")
-        f = os.fdopen(fd, "wb")
+        os.close(fd)
     try:
-        with f:
+        with open(tmp, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())

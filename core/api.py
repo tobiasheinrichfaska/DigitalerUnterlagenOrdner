@@ -993,6 +993,7 @@ class CoreApi:
             if s is None:
                 return {"ok": False, "error": "unknown session"}
             document = s.document
+            snap_session, snap_doc = s, document  # ST-1/ST-2: what we write / whose it is
         document = self._bake_no_gain(document)  # persist auto-confirmed no-gain leaves
         lock = self._locks.get(session)
         # DV-1: Save As (target differs from the bound file) breaks the DATEV link — the copy
@@ -1023,17 +1024,25 @@ class CoreApi:
         if drop_datev:
             self._datev_set_provenance(session, None)
             self._datev_baseline.pop(session, None)
+        stale = False
         with self._lock:
             s = self._sessions.get(session)
-            if s is not None:
-                s.mark_saved()
-            if s is not None:  # CC-2: a session closed meanwhile must not be re-bound
+            if s is not None and s is snap_session:
+                s.mark_saved(snap_doc)  # the snapshot we wrote, not edits made meanwhile (ST-1)
+                # CC-2: a session closed meanwhile must not be re-bound
                 self._paths[session] = path  # bind the session to this file for in-place saves
                 self._degraded.discard(session)  # the rescue is saved — a normal session again
+            else:
+                # ST-2: closed or replaced (open on the same id) while we wrote: the file is
+                # written, but the new binding/dirty state belongs to the new document
+                stale = s is not None
             view_dir = self._view_dirs.get(session)
         if view_dir:
             self._touch_view_dir(view_dir)  # saving through a view keeps it sweep-safe
-        return {"ok": True, "session": session, "path": path}
+        out = {"ok": True, "session": session, "path": path}
+        if stale:
+            out["stale"] = True
+        return out
 
     def _save_through_lock(self, lock, path, document, store_alternatives) -> None:
         """Single-write save through the held handle (the lock denies our own open('wb')).
@@ -1226,6 +1235,11 @@ class CoreApi:
         safe = safe[:limit].rstrip(". ")
         if not safe or cls._is_reserved_name(safe):
             return default
+        import unicodedata as _ud
+        if not any(_ud.category(c) not in ("Cf", "Zs", "Zl", "Zp", "Cc", "Cn")
+                   and not "\ufe00" <= c <= "\ufe0f" and not "\U000e0100" <= c <= "\U000e01ef"
+                   for c in safe):
+            return default  # R14-1: ZWJ/LRM/word-joiner/variation selectors only = invisible name
         return safe
 
     def materialize_subset(self, session: str, node_ids, name=None) -> dict:

@@ -43,6 +43,23 @@ def settings_path() -> str:
     return os.path.join(base, APP_NAME, _FILE_NAME)
 
 
+def guard_dir() -> str:
+    """Private per-user directory (``<settings dir>/guard``, mode 0700) for save-guard
+    backups when the target's own directory takes no new files (bb3 SE-3/SE-5) — never a
+    shared temp dir. POSIX: refuses a directory not owned by us / open to others.
+    (Windows: the per-user %APPDATA% profile ACL applies; no explicit ACL handling.)"""
+    d = os.path.join(os.path.dirname(settings_path()), "guard")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    if hasattr(os, "geteuid"):
+        st = os.lstat(d)
+        import stat as _stat
+        if not _stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+            raise PermissionError(f"guard directory not trustworthy: {d}")
+        if st.st_mode & 0o077:
+            os.chmod(d, 0o700)
+    return d
+
+
 def _coerce(values: dict) -> dict:
     """Defaults overlaid with only the KNOWN keys from ``values`` (unknown keys dropped,
     each coerced to its default's type where that is unambiguous)."""

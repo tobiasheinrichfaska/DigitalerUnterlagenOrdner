@@ -361,4 +361,5 @@ export const en = {
   'Passwort': 'Password',
   'Passwort-Eingabe abgebrochen – das Dokument wurde nicht geöffnet.': 'Password entry canceled – the document was not opened.',
   'Keine Änderungen zu speichern.': 'No changes to save.',
+  'Dialog konnte nicht geöffnet werden.': 'The dialog could not be opened.',
 }

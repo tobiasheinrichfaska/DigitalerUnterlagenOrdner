@@ -42,14 +42,26 @@ class DocumentSession:
         # clears dirty instead of asking about "unsaved changes" that no longer exist
         # (I-6, QS 2026-11-04).
         self._saved_doc = document
+        # id(old) -> (old, new) for apply_silent successors (keeps ``old`` alive so the id
+        # stays unique); lets mark_saved(snapshot) see through derived facts (ST-1).
+        self._silent_next: dict = {}
 
     @property
     def dirty(self) -> bool:
         return self._dirty
 
-    def mark_saved(self) -> None:
-        self._dirty = False
-        self._saved_doc = self._doc
+    def mark_saved(self, doc: Optional[Document] = None) -> None:
+        """Record ``doc`` (the snapshot that was actually written; default: the current
+        document) as the saved state. An edit made while the write was in flight keeps
+        the session dirty (ST-1)."""
+        if doc is None:
+            doc = self._doc
+        else:
+            # a derived (silent) fact applied after the snapshot is not an edit
+            while doc is not self._doc and id(doc) in self._silent_next:
+                doc = self._silent_next[id(doc)][1]
+        self._saved_doc = doc
+        self._dirty = self._doc is not doc
 
     # --- state -------------------------------------------------------------
     @property
@@ -88,7 +100,10 @@ class DocumentSession:
         document WITHOUT recording undo/redo, marking dirty, or logging it. Use only
         for facts recomputable from the bytes — it intentionally relaxes the replay
         invariant for those fields (see module docstring)."""
+        old = self._doc
         self._doc = apply(self._doc, cmd, self._engine)
+        if self._doc is not old:
+            self._silent_next[id(old)] = (old, self._doc)
         if isinstance(cmd, SetDatev):
             # origin metadata must survive undo/redo: carry it into every snapshot too
             # (identity of the saved-state marker is preserved via the memo) (C-3)
@@ -99,6 +114,7 @@ class DocumentSession:
                 if nd is None:
                     nd = Document(replace(d.root, datev=cmd.provenance))
                     memo[id(d)] = nd
+                    self._silent_next[id(d)] = (d, nd)
                 return nd
             self._undo = [(carry(d), c) for d, c in self._undo]
             self._redo = [(carry(d), c) for d, c in self._redo]

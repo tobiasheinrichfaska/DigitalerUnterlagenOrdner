@@ -140,6 +140,13 @@ def test_r12_4_commit_files_backup_copy_failure_leaves_no_partial(tmp_path, monk
     assert sorted(os.listdir(tmp_path)) == ["p1.pdf", "p2.pdf"]
 
 
+def _guard_bak(t):
+    """SE-3: the guard .bak carries a per-save uuid (<target>.<uuid>.bak) — find it."""
+    import glob
+    (bak,) = glob.glob(glob.escape(str(t)) + ".*.bak")
+    return bak
+
+
 def _inplace_fault(monkeypatch, target, fail_writes, fail_restore_opens=()):
     """os.replace refused; the n-th r+b open of target (1-based) in fail_writes writes
     half the data then fails; opens listed in fail_restore_opens fail outright."""
@@ -188,7 +195,7 @@ def test_r12_3_retry_never_overwrites_good_bak_with_corrupt_target(tmp_path, mon
     with pytest.raises(OSError):
         P.write_file_atomic(str(t), new)
     monkeypatch.undo()
-    bak = str(t) + ".bak"
+    bak = _guard_bak(t)
     assert open(bak, "rb").read() == good and t.read_bytes() != good
     # save 2 (retry): the pre-flight restore (open #1) fails -> must refuse, bak intact
     _inplace_fault(monkeypatch, str(t), fail_writes=set(), fail_restore_opens={1})
@@ -218,4 +225,4 @@ def test_r12_3_retry_write_fails_again_and_restore_fails_keeps_good_bak(tmp_path
     with pytest.raises(OSError):
         P.write_file_atomic(str(t), new)
     monkeypatch.undo()
-    assert open(str(t) + ".bak", "rb").read() == good
+    assert open(_guard_bak(t), "rb").read() == good

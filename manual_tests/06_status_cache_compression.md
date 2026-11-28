@@ -1,6 +1,6 @@
 # 06 — Statusleiste, Vorschau-Cache und Komprimierungsablauf
 
-Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches** und der Ablauf der Komprimierung: kleinste Fassung als Vorgabe, gemerkte Auswahl, Übernahme beim Splitten, Abbruch beim Entfernen.
+Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches** und der Ablauf der Komprimierung: kleinste Fassung als Vorgabe, gemerkte Auswahl, Übernahme beim Aufteilen, Abbruch beim Entfernen.
 
 ---
 
@@ -100,21 +100,21 @@ Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches
 
 ---
 
-## MT-45: Splitten übernimmt die Komprimierung; Abbruch beim Entfernen
+## MT-45: Aufteilen übernimmt die Komprimierung; Abbruch beim Entfernen
 
 **Beispieldateien:** `Farbscan_Rechnung_3_Seiten.pdf`, `Grosses_Dokument_120_Seiten.pdf`
 
 **Voraussetzungen:** BelegTool ist gestartet; beide Dateien sind importiert. Beim Farbscan ist ein JPEG-Verfahren mit **❓ Lesbarkeit geprüft** übernommen, das Dokument aber noch **nicht** gespeichert und neu geöffnet.
 
 **Schritte:**
-1. Rechtsklick auf den Farbscan → **Splitten ▸** → **pro Seite**.
+1. Rechtsklick auf den Farbscan → **Aufteilen ▸** → **pro Seite**.
 2. Einen der entstandenen Einseiter anklicken und die Auswahlliste öffnen.
 3. `Grosses_Dokument_120_Seiten` anklicken, die Auswahlliste der Verfahren öffnen (links unten erscheint **⚙ Komprimiere 1**) und den Eintrag **sofort** mit **Entf** löschen.
 
 **Erwartet:**
 - Schritt 1–2: Die Teile kommen **bereits komprimiert** an (gleiche Qualität) und bleiben bearbeitbar; es muss nichts neu berechnet werden.
 - *Nicht offensichtlich:* War das beste Verfahren **Struktur (Farbe erhalten)**, werden die Teile stattdessen aus der Quelle neu berechnet.
-- Schritt 3: Das Löschen (oder Splitten) eines Dokuments, das **gerade komprimiert wird**, **stoppt** diese Berechnung – die Zahl hinter **Komprimiere** fällt, statt dass für ein nicht mehr vorhandenes Dokument weitergerechnet wird.
+- Schritt 3: Das Löschen (oder Aufteilen) eines Dokuments, das **gerade komprimiert wird**, **stoppt** diese Berechnung – die Zahl hinter **Komprimiere** fällt, statt dass für ein nicht mehr vorhandenes Dokument weitergerechnet wird.
 
 ---
 
@@ -130,7 +130,7 @@ Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches
 3. Den Eintrag anklicken und die Auswahlliste öffnen.
 
 **Erwartet:**
-- Die Verfahren und ihre Vorschauen sind **sofort** da – kein „Kompression läuft …“, keine sekundenlange Wartezeit. Die berechneten Fassungen wurden in der `.belegtool`-Datei mitgespeichert.
+- Die Verfahren und ihre Vorschauen sind **sofort** da – kein „Komprimierung läuft …“, keine sekundenlange Wartezeit. Die berechneten Fassungen wurden in der `.belegtool`-Datei mitgespeichert.
 - *Nicht offensichtlich:* Die Datei lässt sich weiterhin in jedem PDF-Betrachter öffnen – die Fassungen sind unsichtbare Anhänge, keine Seiten. Ein bereits übernommenes Dokument hat keine Quelle mehr und speichert keine Fassungen.
 
 ---

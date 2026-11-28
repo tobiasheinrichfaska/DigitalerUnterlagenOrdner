@@ -15,12 +15,12 @@ Das PDF-Tool ist die zweite Arbeitsfläche: Es öffnet **ein einzelnes PDF** in 
 **Schritte:**
 1. Rechtsklick auf ein **Dokument**, z. B. `Telefon_2025-01.pdf`.
 2. Auf **Im PDF-Tool öffnen** klicken.
-3. Im Hauptfenster versuchen, dasselbe Dokument zu drehen (**↻**) oder zu löschen (**Entf**).
+3. Im Hauptfenster versuchen, dasselbe Dokument zu drehen (**↻**) oder zu löschen (**Entf**), außerdem **↶ Rückgängig** zu klicken.
 4. Das PDF-Tool-Fenster schließen. Rechtsklick auf einen **Ordner**.
 
 **Erwartet:**
 - Schritt 2: Ein **neues Fenster** zeigt das PDF; oben stehen die Schaltflächen **✎ Text** und **💾 Speichern**. Der Text lässt sich mit der Maus markieren.
-- Schritt 3: Solange das Dokument im PDF-Tool offen ist, ist es im Hauptfenster **gesperrt** – Drehen, Splitten, Zusammenführen, Komprimieren und Löschen werden abgelehnt, bis das PDF-Tool-Fenster geschlossen ist.
+- Schritt 3: Solange das Dokument im PDF-Tool offen ist, ist es im Hauptfenster **gesperrt** – Drehen, Aufteilen, Zusammenführen, Komprimieren und Löschen werden abgelehnt (auch das Löschen/Zusammenführen eines Ordners, der das Dokument enthält). Außerdem sind **↶ Rückgängig** und **↷ Wiederholen** (auch Strg+Z/Strg+Y) für das ganze Fenster gesperrt, bis das PDF-Tool-Fenster geschlossen ist. Die Meldung lautet „Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.“
 - Schritt 4: Im Kontextmenü eines Ordners **fehlt** der Eintrag **Im PDF-Tool öffnen** – ein Ordner hat kein eigenes PDF. Der Eintrag ist nicht ausgegraut, sondern nicht vorhanden.
 
 ---
@@ -43,7 +43,7 @@ Das PDF-Tool ist die zweite Arbeitsfläche: Es öffnet **ein einzelnes PDF** in 
 - Schritt 1: **✎ Text** ist hervorgehoben (aktiv).
 - Schritt 2: Der Klick setzt ein Textfeld, das sich beschreiben und verschieben lässt.
 - Schritt 3: Der Statustext wechselt von **„Speichern…“** zu **„Gespeichert ✓“**. Erscheint stattdessen eine Fehlermeldung, bitte ihren Wortlaut notieren.
-- Schritt 4: Das Hauptfenster zeigt **ungespeicherte Änderungen („•“)** – der Eintrag hat das bearbeitete PDF als neuen Inhalt übernommen. **↶ Rückgängig** nimmt das zurück; erst **💾** im Hauptfenster schreibt die Änderung in die `.belegtool`-Datei.
+- Schritt 4: Das Hauptfenster zeigt **ungespeicherte Änderungen („•“)** – der Eintrag hat das bearbeitete PDF als neuen Inhalt übernommen. Nach dem Schließen des PDF-Tool-Fensters nimmt **↶ Rückgängig** das zurück; erst **💾** im Hauptfenster schreibt die Änderung in die `.belegtool`-Datei.
 
 ---
 
@@ -101,3 +101,29 @@ Ein Klick auf einen Link im PDF-Tool darf das BelegTool-Fenster nicht verlassen;
 - Die Seite öffnet im **Standard-Browser** (neues Browserfenster oder neuer Tab).
 - Das PDF-Tool-Fenster zeigt **weiterhin das PDF** – es navigiert nicht zur Internetseite und verliert keine ungespeicherten Eingaben.
 - *Nicht offensichtlich:* Das ist eine Sicherheitsmaßnahme. Würde die Internetseite im Programmfenster laden, bekäme sie Zugriff auf die interne Programmschnittstelle. Vor Version 3.11.4 navigierte der Klick das Fenster – bitte als Fehler melden, falls das wieder passiert.
+
+---
+
+## MT-55: Zoom und Seitennavigation im PDF-Tool
+
+**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+
+**Voraussetzungen:** BelegTool ist gestartet; `Rechnung_5_Seiten.pdf` ist importiert und per Rechtsklick → **Im PDF-Tool öffnen** geöffnet.
+
+**Schritte:**
+1. Zweimal auf **＋** klicken.
+2. Auf **−** klicken.
+3. Auf **Seitenbreite** klicken.
+4. Mit **Strg + Mausrad** über der Seite zoomen.
+5. Auf **▼** klicken, danach auf **▲**.
+6. In das Seitenfeld `4` eintippen und **Enter** drücken.
+
+**Erwartet:**
+- Schritt 1–2: Die Seite wird größer bzw. kleiner; die Prozentzahl zwischen **−** und **＋** ändert sich mit.
+- Schritt 3: Die Seite ist so breit wie das Fenster.
+- Schritt 4: Gezoomt wird um die Stelle unter dem Mauszeiger.
+- Schritt 5: Es geht eine Seite vor und wieder zurück; das Seitenfeld zeigt die aktuelle Seite, daneben steht **/ 5**.
+- Schritt 6: Seite 4 wird angezeigt.
+- *Nicht offensichtlich:* Zoomen und Blättern gelten nicht als Änderung – **💾 Speichern** bleibt ausgegraut.
+
+**Hinweis:** Erst in Versionen **nach 3.11.4** enthalten. Mit einer älteren Version bitte „Nicht durchführbar“ ankreuzen.

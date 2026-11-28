@@ -1,25 +1,25 @@
 # 02 — Baum bearbeiten
 
-Splitten, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der Maus. Die meisten Aktionen liegen im **Kontextmenü (Rechtsklick)**; in der Symbolleiste stehen **＋ Ordner**, **↶ Rückgängig** und **↷ Wiederholen**.
+Aufteilen, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der Maus. Die meisten Aktionen liegen im **Kontextmenü (Rechtsklick)**; in der Symbolleiste stehen **＋ Ordner**, **↶ Rückgängig** und **↷ Wiederholen**.
 
 ---
 
-## MT-06: Mehrseitiges Dokument splitten
+## MT-06: Mehrseitiges Dokument aufteilen
 
 **Beispieldateien:** `Dokument_3_Seiten.pdf`
 
 **Voraussetzungen:** BelegTool ist gestartet; `Dokument_3_Seiten.pdf` ist importiert (**📥 Importieren**).
 
 **Schritte:**
-1. Rechtsklick auf den Eintrag und mit der Maus auf **Splitten ▸** zeigen, bis das Untermenü aufklappt.
+1. Rechtsklick auf den Eintrag und mit der Maus auf **Aufteilen ▸** zeigen, bis das Untermenü aufklappt.
 2. **pro Seite** wählen.
-3. **↶ Rückgängig** klicken und die anderen Varianten ausprobieren: **N Seiten pro Knoten…**, **pro Seite → neuer Ordner**, **N Seiten → neuer Ordner…**. Die „N Seiten“-Einträge fragen nach der Seitenzahl („Seiten pro Knoten:“) – z. B. `2` eingeben.
+3. **↶ Rückgängig** klicken und die anderen Varianten ausprobieren: **N Seiten pro Eintrag…**, **pro Seite → neuer Ordner**, **N Seiten → neuer Ordner…**. Die „N Seiten“-Einträge fragen nach der Seitenzahl („Seiten pro Eintrag:“) – z. B. `2` eingeben.
 
 **Erwartet:**
 - **pro Seite** ersetzt den Eintrag durch **einen Eintrag je Seite** (hier 3). Jeder zeigt in der Vorschau genau **eine** Seite.
-- **N Seiten pro Knoten…** mit `2` ergibt zwei Einträge: einen mit 2 Seiten und einen mit 1 Seite.
+- **N Seiten pro Eintrag…** mit `2` ergibt zwei Einträge: einen mit 2 Seiten und einen mit 1 Seite.
 - Die Varianten **→ neuer Ordner** legen die Teile in einen neuen Ordner.
-- *Nicht offensichtlich:* **Splitten** wird nur bei einem **Dokument mit mehr als einer Seite** angeboten. Bei Ordnern und einseitigen Dokumenten fehlt der Eintrag im Menü.
+- *Nicht offensichtlich:* **Aufteilen** wird nur bei einem **Dokument mit mehr als einer Seite** angeboten. Bei Ordnern und einseitigen Dokumenten fehlt der Eintrag im Menü.
 - *Nicht offensichtlich:* Die Teile bleiben komprimierbar – sie tragen die unkomprimierten Quellseiten.
 - *Ab Version 3.11.4:* Trug das Dokument **Tags** oder einen **Veranlagungszeitraum**, erben die Teile sie (vorher gingen sie still verloren). Bei den Varianten **→ neuer Ordner** sitzen die Tags auf dem **neuen Ordner** (die Teile erben sie dort), damit das Stichwortverzeichnis nicht jeden Teil einzeln listet.
 
@@ -131,9 +131,9 @@ Splitten, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der 
 4. Den Ordner **02 Bank** anklicken und mit **Strg+Klick** `Kontoauszug_2025-01.pdf` (liegt **in** diesem Ordner) dazu markieren. Einen der beiden auf **01 Eingangsrechnungen** ziehen.
 
 **Erwartet:**
-- Schritt 2: Der Geist zeigt **„2 Elemente“**. Nach dem Loslassen liegen **beide** Einträge im Zielordner – in ihrer bisherigen Reihenfolge.
+- Schritt 2: Der Geist zeigt **„2 Einträge“**. Nach dem Loslassen liegen **beide** Einträge im Zielordner – in ihrer bisherigen Reihenfolge.
 - Schritt 3: **Ein** Rückgängig-Schritt holt beide zurück.
-- Schritt 4: Weil ein Ordner **und** ein Eintrag daraus markiert sind, fragt BelegTool nach: „„02 Bank“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)“. **OK** verschiebt den ganzen Ordner; **Abbrechen** führt zur zweiten Frage, ob nur die markierten Einträge verschoben werden sollen.
+- Schritt 4: Weil ein Ordner **und** ein Eintrag daraus markiert sind, fragt BelegTool nach: „„02 Bank“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)“. **OK** verschiebt den ganzen Ordner; **Abbrechen** führt zur zweiten Frage, ob nur die markierten Einträge verschoben werden sollen.
 
 ---
 
@@ -148,7 +148,7 @@ Splitten, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der 
 
 **Erwartet:**
 - Der Baum bleibt **unverändert**.
-- Es erscheint die rote Meldung „⚠ Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.“
+- Es erscheint die rote Meldung „⚠ Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.“
 - **↶ Rückgängig** bleibt so, wie es vorher war (es ist kein neuer Schritt entstanden).
 
 ---

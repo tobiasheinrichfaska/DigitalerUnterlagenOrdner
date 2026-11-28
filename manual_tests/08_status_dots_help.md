@@ -69,7 +69,7 @@ Die Regeln der Status-Punkte, der rote Punkt „Komprimierung noch nicht entschi
 
 ---
 
-## MT-54: Statusregeln beim Zusammenführen und Splitten
+## MT-54: Statusregeln beim Zusammenführen und Aufteilen
 
 **Beispieldateien:** `Beispielmappe_mit_Status.belegtool`
 
@@ -78,7 +78,7 @@ Die Regeln der Status-Punkte, der rote Punkt „Komprimierung noch nicht entschi
 **Schritte:**
 1. Die beiden grünen Dokumente mit Strg+Klick markieren → Rechtsklick auf eines davon → **Zusammenführen → 1 PDF (2)**.
 2. Das eben entstandene grüne Dokument und das rote `Buerobedarf_Quittung.pdf` markieren → **Zusammenführen → 1 PDF (2)**.
-3. Rechtsklick auf `Sammelrechnung_Wartung.pdf` → **Splitten ▸** → **pro Seite**.
+3. Rechtsklick auf `Sammelrechnung_Wartung.pdf` → **Aufteilen ▸** → **pro Seite**.
 
 **Erwartet:**
 - Schritt 1: Das zusammengeführte Dokument bleibt **grün** (alle Teile hatten denselben Status).

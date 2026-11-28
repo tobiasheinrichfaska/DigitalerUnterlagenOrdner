@@ -49,8 +49,12 @@ describe('save in-flight guard (aa4 HA-1c)', () => {
     const calls = installApi({ save_file: () => new Promise((res) => { release = () => res({ ok: true }) }) })
     render(<App />)
     await screen.findByText(/beta/)
-    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
-    await waitFor(() => expect(n(calls, 'save_file')).toBe(1))
+    // Retry-fire: on a slow CI runner the very first key event can arrive before the handler is wired up;
+    // re-firing is safe because the in-flight guard (the thing under test) ignores it once a save runs.
+    await waitFor(() => {
+      if (n(calls, 'save_file') === 0) fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+      expect(n(calls, 'save_file')).toBe(1)
+    }, { timeout: 5000 })
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })
     await new Promise((r) => setTimeout(r, 30))

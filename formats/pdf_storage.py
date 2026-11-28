@@ -26,6 +26,16 @@ from infra.log_config import logger
 _MAX_TREE_DEPTH = 200
 
 
+# S-4 (r20): a structure with 100k leaves took 17 s to open and produced a 43 MiB UI response.
+_MAX_NODES = 50_000
+# S-1 (r20): every leaf gets its OWN page slice with every shared resource copied in, so N
+# leaves over one 2 MB image multiply to N x 2 MB. Cap the SUM of slice bytes: a generous
+# multiple of the file size, never below the floor, never above the ceiling.
+_SLICE_BYTES_FLOOR = 128 * 1024 * 1024
+_SLICE_BYTES_CEILING = 1024 * 1024 * 1024
+_SLICE_BYTES_RATIO = 4
+
+
 class StructureTooDeep(ValueError):
     """The serialized .belegtool tree nests deeper than _MAX_TREE_DEPTH."""
 
@@ -664,6 +674,11 @@ class PDFStorage:
         self.root = PDFNode(name="root", is_folder=True)
         self._seen_uids = set()
         self._coerced = False
+        self._node_count = 0
+        self._slice_bytes = 0
+        self._slice_cap = min(_SLICE_BYTES_CEILING,
+                              max(_SLICE_BYTES_FLOOR, _SLICE_BYTES_RATIO * len(data)))
+        self._limit_warned = set()
         if isinstance(structure.get("uid"), str) and structure["uid"]:
             self.root.uid = structure["uid"]  # restore the root's id too (not just children)
             self._seen_uids.add(structure["uid"])
@@ -954,9 +969,18 @@ class PDFStorage:
         writer.write(buf)
         return buf.getvalue()
 
+    def _warn_once(self, key: str, msg: str) -> None:
+        if key not in self._limit_warned:
+            self._limit_warned.add(key)
+            self.load_warnings.append(msg)
+
     def _parse_node(self, node_data: dict, reader: PdfReader, current_start: List[int], total_pages: int, depth: int = 0) -> Optional['PDFNode']:
         if depth > _MAX_TREE_DEPTH:
             raise StructureTooDeep(f"Baumtiefe überschreitet das Limit von {_MAX_TREE_DEPTH} Ebenen.")
+        self._node_count += 1
+        if self._node_count > _MAX_NODES:
+            self._warn_once("nodes", "Zu viele Einträge in der Dokumentstruktur – übrige Einträge übersprungen")
+            return None
         name = node_data.get("name", "unnamed")
         if not isinstance(name, str):
             self._coerced = True
@@ -998,7 +1022,13 @@ class PDFStorage:
             end = total_pages - 1
             length = end - start + 1
 
+        if self._slice_bytes > self._slice_cap:
+            # S-1: the budget is spent — skip (but keep the page counter aligned)
+            self._warn_once("slices", "Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen")
+            current_start[0] = end + 1
+            return None
         pages = self._slice_pages(reader, start, end)
+        self._slice_bytes += len(pages)
 
 
 

@@ -63,7 +63,7 @@ describe('translate (source-string keys)', () => {
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(331)
+    expect(Object.keys(en).length).toBe(335)
   })
 })
 
@@ -92,6 +92,10 @@ describe('full-coverage languages', () => {
     'DATEV: Sicherung fehlgeschlagen — nichts überschrieben, bitte lokal speichern.', // IO-4 backup_failed
     // TX-1..4 (audit x2) — de + en only, batch-translated later
     '{name}: Textdatei zu groß',
+    '{name}: Bild zu groß (mehr als 100 Megapixel)', // S-2 (r20)
+    'Der Name ist zu lang.', // S-3 (r20)
+    'Zu viele Einträge in der Dokumentstruktur – übrige Einträge übersprungen', // S-4 (r20)
+    'Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen', // S-1 (r20)
     '{name}: HTML-Datei zu groß',
     '{name}: HTML-Datei zu komplex (zu groß)',
     '{name}: HTML-Datei zu tief verschachtelt (zu groß)',

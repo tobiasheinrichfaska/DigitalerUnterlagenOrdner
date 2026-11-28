@@ -348,9 +348,33 @@ def _require_engine(engine):
 
 # --- handlers --------------------------------------------------------------
 
+MAX_NAME_LEN = 1000  # S-3 (r20): bound a hostile/pasted name (UI names are far shorter)
+
+
+def _check_name(name) -> None:
+    """S-3 (r20): wire commands are untyped JSON — a non-str name used to be accepted and
+    made save()/export() fail later ("can only concatenate str")."""
+    if not isinstance(name, str):
+        raise CommandError("name must be a string")
+    if len(name) > MAX_NAME_LEN:
+        raise CommandError("Der Name ist zu lang.")
+
+
+def _check_new_id(doc: Document, new_id) -> None:
+    """S-3 (r20): a caller-supplied folder id must be a fresh str — an existing/root id
+    would put duplicate ids into the live tree."""
+    if new_id is None or new_id == "":
+        return
+    if not isinstance(new_id, str):
+        raise CommandError("new_id must be a string")
+    if len(new_id) > 200 or any(n.id == new_id for n in doc.root.iter()):
+        raise CommandError("new_id already exists or is invalid")
+
 @_handler(AddFolder)
 def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
+    _check_name(cmd.name)
+    _check_new_id(doc, cmd.new_id)
     if not (cmd.name or "").strip():  # AC-1: same rule as Rename (UI pre-fills "Neuer Ordner")
         raise CommandError("Der Name darf nicht leer sein.")
     folder = Node(name=cmd.name, is_folder=True,
@@ -361,6 +385,7 @@ def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
 @_handler(Rename)
 def _rename(doc: Document, cmd: Rename, engine=None) -> Document:
     _require(doc, cmd.node_id)
+    _check_name(cmd.name)
     if not cmd.name:
         raise CommandError("Der Name darf nicht leer sein.")
     return doc.update_node(cmd.node_id, name=cmd.name)
@@ -672,6 +697,9 @@ def _insert_nodes(doc: Document, cmd: InsertNodes, engine=None) -> Document:
 @_handler(GroupIntoFolder)
 def _group_into_folder(doc: Document, cmd: GroupIntoFolder, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
+    if cmd.name is not None:
+        _check_name(cmd.name)
+    _check_new_id(doc, cmd.new_id)
     ids = _top_level_ids(doc, list(cmd.node_ids))
     if not ids:
         raise CommandError("Nichts zu gruppieren.")

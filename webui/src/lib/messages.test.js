@@ -103,6 +103,7 @@ describe('localizeMessage (host-level backend messages)', () => {
 describe('TX-1..4: previously uncovered backend messages localize', () => {
   const CASES = [
     ['a.txt: Textdatei zu groß', 'a.txt: text file too large'],
+    ['a.png: Bild zu groß (mehr als 100 Megapixel)', 'a.png: image too large (more than 100 megapixels)'],
     ['a.html: HTML-Datei zu groß', 'a.html: HTML file too large'],
     ['a.html: HTML-Datei zu komplex (zu groß)', 'a.html: HTML file too complex (too large)'],
     ['a.html: HTML-Datei zu tief verschachtelt (zu groß)', 'a.html: HTML file nested too deeply (too large)'],

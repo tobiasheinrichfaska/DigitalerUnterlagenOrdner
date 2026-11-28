@@ -57,13 +57,21 @@ def _to_rgb(img: Image.Image) -> Image.Image:
 _A4_W, _A4_H = 595.28, 841.89
 
 
+# S-2 (r20): Pillow's own bomb limit is 178 MP (89 MP only warns) — a 13000x13000 PNG
+# (~500 KB) would still decode to ~2.3 GiB RSS. Check the header size BEFORE decoding.
+MAX_IMAGE_PIXELS = 100_000_000
+
+
 def _image_to_a4_pdf(path: str) -> io.BytesIO:
     """One A4 page (portrait/landscape by image shape) with the image fitted
     and centred, never distorted/cropped. Lossless sources stay Flate;
     an un-rotated JPEG keeps its original DCT bytes (no re-encode)."""
     import zlib
 
-    src = Image.open(path)  # Pillow's decompression-bomb guard applies here
+    src = Image.open(path)  # lazy: reads the header only; Pillow's own bomb guard applies too
+    if src.size[0] * src.size[1] > MAX_IMAGE_PIXELS:
+        src.close()
+        raise ValueError("Bild zu groß (mehr als 100 Megapixel)")
     orientation = src.getexif().get(0x0112, 1)
     raw_jpeg = None
     if src.format == "JPEG" and src.mode in ("RGB", "L") and orientation in (0, 1, None):

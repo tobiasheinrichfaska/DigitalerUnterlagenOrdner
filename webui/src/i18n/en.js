@@ -324,6 +324,12 @@ export const en = {
   'Seitenvorschau': 'Page preview',
   // TX-1..4 (audit x2): previously uncovered backend messages — de + en only, batch-translated later
   '{name}: Textdatei zu groß': '{name}: text file too large',
+  '{name}: Bild zu groß (mehr als 100 Megapixel)': '{name}: image too large (more than 100 megapixels)',
+  'Der Name ist zu lang.': 'The name is too long.',
+  'Zu viele Einträge in der Dokumentstruktur – übrige Einträge übersprungen':
+    'Too many entries in the document structure – remaining entries skipped',
+  'Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen':
+    'Page data exceeds the memory limit – remaining documents skipped',
   '{name}: HTML-Datei zu groß': '{name}: HTML file too large',
   '{name}: HTML-Datei zu komplex (zu groß)': '{name}: HTML file too complex (too large)',
   '{name}: HTML-Datei zu tief verschachtelt (zu groß)': '{name}: HTML file nested too deeply (too large)',

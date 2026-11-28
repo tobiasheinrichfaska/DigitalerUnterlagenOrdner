@@ -37,6 +37,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert' },
   // TX-1..4 (audit x2): import/load/DATEV/archive messages with dynamic parts
   { tpl: '{name}: Textdatei zu groß' },
+  { tpl: '{name}: Bild zu groß (mehr als 100 Megapixel)' },
   { tpl: '{name}: HTML-Datei zu groß' },
   { tpl: '{name}: HTML-Datei zu komplex (zu groß)' },
   { tpl: '{name}: HTML-Datei zu tief verschachtelt (zu groß)' },

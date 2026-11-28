@@ -1829,12 +1829,14 @@ class CoreApi:
         try:
             _parsed = parse_checkout_path(path)
         except Exception:  # e.g. '²' stem: isdigit() but int() fails → just not a checkout
-            logger.warning("[datev] checkout path not parseable: %r", path, exc_info=True)
+            logger.warning("[datev] checkout path not parseable: %r", os.path.basename(str(path)), exc_info=True)
             _parsed = {}
         is_checkout = bool(_parsed.get("doc_guid"))
         # breadcrumb (belegtool_diag.log next to the exe): whether this open was recognized as a
         # DATEV checkout. A "nicht verknüpft" write-back means is_checkout=False here.
-        diag(f"[datev] open: is_checkout={is_checkout} path={path!r}")
+        # S-6 (r20): basename + GUID only — the full path carries the Windows user name
+        diag(f"[datev] open: is_checkout={is_checkout} file={os.path.basename(str(path))!r} "
+             f"doc_guid={_parsed.get('doc_guid')!r}")
         svc = self._datev_get_service(block=False)  # ⚠️ never block the open on the SSO connect
         if svc is None and not is_checkout:
             return resp  # not a checkout and no service yet → nothing to capture, no wasted read

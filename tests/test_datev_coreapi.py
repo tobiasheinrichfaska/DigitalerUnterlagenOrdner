@@ -1282,6 +1282,49 @@ def test_datev_export_counts_created_unlinked_separately_and_blocks_reexport(tmp
     assert len(svc.filed) > n
 
 
+# --- maybe_created (datev-dokab PR #2): a create that timed out / 5xx — the document MAY exist -------
+MAYBE_CREATED = {"ok": False, "maybe_created": True, "error": "timeout"}
+MAYBE_MSG = "In DATEV möglicherweise angelegt — NICHT erneut ablegen, bitte zuerst in DATEV prüfen."
+
+
+def test_datev_file_maybe_created_warns_and_blocks_repeat(tmp_path):
+    svc = FakeService(prov=None, file_result=dict(MAYBE_CREATED))
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    res = core.datev_file(sid, mandant_number=10001, description="Beleg")
+    assert not res["ok"] and res["created_unlinked"] is True and res["error"] == MAYBE_MSG
+    again = core.datev_file(sid, mandant_number=10001)
+    assert not again["ok"] and again["created_unlinked"] and len(svc.filed) == 1
+    core.datev_file(sid, mandant_number=10001, force_refile=True)
+    assert len(svc.filed) == 2
+
+
+def test_datev_export_counts_maybe_created_separately(tmp_path):
+    big = Document(Node(name="root", is_folder=True, children=(
+        Node(name="A", is_folder=True, children=(Node(name="a", original_data=_pdf(60), pdf_length=60),)),
+        Node(name="B", is_folder=True, children=(Node(name="b", original_data=_pdf(60), pdf_length=60),)),
+    )))
+    path = str(tmp_path / "big.belegtool")
+    save_belegtool(big, path)
+
+    class Svc(FakeService):
+        def file_document(self, data, **k):
+            super().file_document(data, **k)
+            return dict(MAYBE_CREATED) if len(self.filed) == 2 else {
+                "ok": True, "provenance": {"doc_guid": "g1", "file_id": 1, "structure_item_id": 2}}
+    svc = Svc(prov={"doc_guid": GUID, "file_id": 1, "structure_item_id": 2,
+                    "correspondence_partner_guid": "client-x"})
+    core = _core_with_service(svc)
+    sid = core.open(path=path)["session"]
+    opts = {"split_pages": 100, "split_level": "top"}
+    res = core.datev_export(sid, options=opts)
+    assert not res["ok"] and res["filed_ok"] == 1 and res["maybe_created"] == 1
+    assert "möglicherweise in DATEV angelegt" in res["error"] and "NICHT erneut exportieren" in res["error"]
+    n = len(svc.filed)
+    again = core.datev_export(sid, options=opts)
+    assert not again["ok"] and again["created_unlinked"] and len(svc.filed) == n
+
+
 def test_datev_status_returns_stored_connect_error(monkeypatch, tmp_path):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     from datev import inapp

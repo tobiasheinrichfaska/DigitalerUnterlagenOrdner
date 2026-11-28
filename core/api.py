@@ -2159,6 +2159,8 @@ class CoreApi:
 
     _DATEV_CREATED_UNLINKED_MSG = ("In DATEV angelegt, aber nicht verknüpft — NICHT erneut ablegen, "
                                    "bitte zuerst in DATEV prüfen.")
+    _DATEV_MAYBE_CREATED_MSG = ("In DATEV möglicherweise angelegt — NICHT erneut ablegen, "
+                                "bitte zuerst in DATEV prüfen.")
     _DATEV_REFILE_REFUSED_MSG = ("Dieses Dokument wurde bereits in DATEV angelegt, aber nicht verknüpft — "
                                  "bitte zuerst in DATEV prüfen, bevor es erneut abgelegt wird.")
 
@@ -2214,6 +2216,15 @@ class CoreApi:
                 self._datev_created_unlinked[session] = res.get("file_id") or True
             res = dict(res)
             res["error"] = self._DATEV_CREATED_UNLINKED_MSG
+            res["created_unlinked"] = True
+            return res
+        if res.get("maybe_created") and not res.get("ok"):
+            # The create timed out / failed with 5xx: the document MAY exist → same guard as above.
+            diag("[datev] file_document maybe-created (unconfirmed)")
+            with self._lock:
+                self._datev_created_unlinked[session] = res.get("file_id") or True
+            res = dict(res)
+            res["error"] = self._DATEV_MAYBE_CREATED_MSG
             res["created_unlinked"] = True
             return res
         if res.get("ok") and res.get("provenance"):
@@ -2293,19 +2304,34 @@ class CoreApi:
                 filed.append({"name": label, "ok": r.get("ok"),
                               "doc_guid": (r.get("provenance") or {}).get("doc_guid"),
                               "created": bool(r.get("created")),
+                              "maybe_created": bool(r.get("maybe_created")) and not r.get("created"),
                               "error": r.get("error")})
             done = sum(1 for f in filed if f["ok"])
             unlinked = sum(1 for f in filed if f["created"] and not f["ok"])
-            if unlinked:
+            maybe = sum(1 for f in filed if f["maybe_created"] and not f["ok"])
+            if unlinked or maybe:
                 with self._lock:
                     self._datev_created_unlinked[session] = True
             ok = done == len(filed) and bool(filed)
             result = {"ok": ok, "filed": filed, "parts": len(filed), "filed_ok": done}
-            if unlinked:
-                result["created_unlinked"] = unlinked
-                result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
-                                   f"{unlinked} weitere in DATEV angelegt, aber nicht verknüpft — "
-                                   "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+            if unlinked or maybe:
+                if unlinked:
+                    result["created_unlinked"] = unlinked
+                if maybe:
+                    result["maybe_created"] = maybe
+                if unlinked and maybe:
+                    result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                       f"{unlinked} weitere in DATEV angelegt, aber nicht verknüpft, "
+                                       f"{maybe} möglicherweise angelegt — "
+                                       "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+                elif unlinked:
+                    result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                       f"{unlinked} weitere in DATEV angelegt, aber nicht verknüpft — "
+                                       "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+                else:
+                    result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                       f"{maybe} weitere möglicherweise in DATEV angelegt — "
+                                       "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
             elif not ok:
                 # DokAb has no rollback — a half-filed split leaves the OK parts in DATEV.
                 # Tell the user exactly how many landed (and where) so duplicates can be cleaned.

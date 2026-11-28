@@ -394,9 +394,11 @@ class CoreApi:
                             "error": "Diese Datei wird bereits bearbeitet und kann nur von "
                                      "einer Person gleichzeitig geöffnet werden."}
         load_warnings: list = []
+        load_notices: list = []
         try:
             if path:
-                document = load_belegtool(path, collect_warnings=load_warnings)
+                document = load_belegtool(path, collect_warnings=load_warnings,
+                                          collect_notices=load_notices)
                 name = os.path.splitext(os.path.basename(path))[0] or "Dokument"
                 document = Document(dataclasses.replace(document.root, name=name))
                 try:  # rehydrate persisted compression variants (instant, no recompute)
@@ -506,6 +508,8 @@ class CoreApi:
         self._prewarm_cache(sid)  # start warming the cache immediately (no click needed)
         if degraded:
             resp["warning"] = "; ".join(load_warnings)
+        elif load_notices:  # a hint only: the path stays bound, the session healthy
+            resp["warning"] = "; ".join(load_notices)
         if self._datev_mode and path and not degraded:
             # degraded content must never feed a DATEV write-back baseline
             resp = self._datev_capture_on_open(sid, path, resp)

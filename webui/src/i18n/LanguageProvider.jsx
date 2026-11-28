@@ -41,11 +41,35 @@ export function LanguageProvider({ children }) {
     // `<html dir>`, which would mirror the whole layout.
     if (isRtlText(lang)) document.documentElement.dataset.textDir = 'rtl'
     else delete document.documentElement.dataset.textDir
-    // Native dialogs (host.py) follow the UI language; no host (browser / tests) → no-op.
-    try {
-      const api = window.pywebview && window.pywebview.api
-      if (api && typeof api.set_language === 'function') Promise.resolve(api.set_language(lang)).catch(() => {})
-    } catch { /* ignore */ }
+    // Native dialogs (host.py) follow the UI language. The host API is normally NOT bound yet
+    // at mount (pywebviewready fires later; a 2nd window may expose `api` before its methods),
+    // so retry on that event and briefly poll; no host (browser / tests) → no-op.
+    let cancelled = false
+    let timer = null
+    let tries = 0
+    const push = () => {
+      if (cancelled) return true
+      try {
+        const api = window.pywebview && window.pywebview.api
+        if (api && typeof api.set_language === 'function') {
+          Promise.resolve(api.set_language(lang)).catch(() => {})
+          done()
+          return true
+        }
+      } catch { /* ignore */ }
+      return false
+    }
+    const done = () => { cancelled = true; if (timer) clearTimeout(timer); window.removeEventListener('pywebviewready', onReady) }
+    const onReady = () => { push() }
+    if (!push()) {
+      window.addEventListener('pywebviewready', onReady)
+      const poll = () => {
+        if (cancelled || ++tries > 100 || push()) return
+        timer = setTimeout(poll, 50)
+      }
+      timer = setTimeout(poll, 50)
+    }
+    return done
   }, [lang])
 
   const t = useCallback((key, vars) => translate(lang, key, vars), [lang])

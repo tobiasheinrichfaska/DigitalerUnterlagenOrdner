@@ -3,6 +3,7 @@
 """Unit tests for the in-process core façade (core/api.py) — no pipe, no GUI."""
 
 import os
+import time
 
 from core.api import CoreApi, sweep_stale_view_dirs
 from core.bridge import save_belegtool
@@ -294,7 +295,7 @@ def test_orphan_view_dir_swept_when_never_opened(tmp_path):
     view_dir = os.path.dirname(res["path"])
     assert view_dir in api._pending_view_dirs and os.path.isdir(view_dir)
 
-    removed = api.sweep_stale_view_dirs(root=os.path.dirname(view_dir), max_age_s=0)
+    removed = api.sweep_stale_view_dirs(root=os.path.dirname(view_dir), max_age_s=0, now=time.time() + 60)  # now ahead: coarse Windows mtime can sit in the future
     assert view_dir in removed
     assert not os.path.exists(view_dir)
     assert view_dir not in api._pending_view_dirs  # pending set stays consistent

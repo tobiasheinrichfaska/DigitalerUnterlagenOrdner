@@ -105,3 +105,21 @@ describe('Yiddish: only TEXT is right-to-left, the layout is not mirrored', () =
     } finally { delete window.pywebview }
   })
 })
+
+describe('LanguageProvider pushes the language to the host (native dialogs)', () => {
+  beforeEach(() => { localStorage.clear(); delete window.pywebview })
+
+  it('pushes once the pywebview api becomes available after mount, and again on change', async () => {
+    localStorage.setItem('beleg.lang', 'en')
+    const calls = []
+    function Probe() { const { setLang } = useT(); return <button onClick={() => setLang('de')}>de</button> }
+    render(<LanguageProvider><Probe /></LanguageProvider>)
+    expect(calls).toEqual([])
+    window.pywebview = { api: { set_language: (l) => { calls.push(l); return Promise.resolve() } } }
+    window.dispatchEvent(new Event('pywebviewready'))
+    await vi.waitFor(() => expect(calls).toEqual(['en-US']))
+    fireEvent.click(screen.getByText('de'))
+    await vi.waitFor(() => expect(calls).toEqual(['en-US', 'de']))
+    delete window.pywebview
+  })
+})

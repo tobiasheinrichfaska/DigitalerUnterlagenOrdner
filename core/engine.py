@@ -88,7 +88,9 @@ def _cut_page_cross_references(pdf) -> None:
 # CP-4: a text/vector-only PDF can't shrink by rasterising (a 150-dpi page image is >= ~20 KB,
 # a text page a few KB), yet evaluating the render methods costs ~60 s on 1000 pages.
 _TEXT_ONLY_MAX_BYTES_PER_PAGE = 20_000
-_INLINE_IMAGE_RE = re.compile(rb"(?:^|[\s>\]])BI[\s]")
+# BI is a keyword: preceded by a delimiter/whitespace/start, followed by ANY delimiter or whitespace
+# (`BI/W 2 ...` is valid). Over-matching only costs a full evaluation (any doubt => not text-only).
+_INLINE_IMAGE_RE = re.compile(rb"(?:^|[\s>\])\x00])BI(?=[\s/<\[(\x00]|$)")
 
 
 def _inherited(obj, key):
@@ -132,6 +134,36 @@ def _resources_have_raster(res, seen, depth=0) -> bool:
     return False
 
 
+def _annot_has_appearance(ann) -> bool:
+    """Any annotation with an appearance stream may paint images/stamps: any doubt -> True,
+    except plain text-like appearances without XObject/Pattern/Shading/inline images."""
+    try:
+        ap = ann.get("/AP")
+        if ap is None:
+            return False
+        seen: set = set()
+        stack = [ap]
+        for _ in range(256):
+            if not stack:
+                return False
+            o = stack.pop()
+            if isinstance(o, pikepdf.Dictionary) and not isinstance(o, pikepdf.Stream):
+                stack.extend(v for _k, v in o.items())
+                continue
+            if isinstance(o, pikepdf.Stream):
+                if o.objgen != (0, 0):
+                    if o.objgen in seen:
+                        continue
+                    seen.add(o.objgen)
+                if _INLINE_IMAGE_RE.search(o.read_bytes()[:4_000_000]):
+                    return True
+                if _resources_have_raster(o.get("/Resources"), seen):
+                    return True
+        return True  # too deep/wide: doubt
+    except Exception:
+        return True
+
+
 def is_text_only_pdf(pdf_bytes: bytes) -> bool:
     """Cheap structural check (no rendering): no images (XObject / inline / pattern / shading)
     anywhere and a small file per page. Any doubt or parse failure -> False (full evaluation)."""
@@ -144,6 +176,9 @@ def is_text_only_pdf(pdf_bytes: bytes) -> bool:
             for page in pdf.pages:
                 if _resources_have_raster(_inherited(page.obj, "/Resources"), seen):
                     return False
+                for ann in page.obj.get("/Annots") or []:
+                    if _annot_has_appearance(ann):
+                        return False
                 contents = page.obj.get("/Contents")
                 if contents is not None:
                     streams = list(contents) if isinstance(contents, pikepdf.Array) else [contents]

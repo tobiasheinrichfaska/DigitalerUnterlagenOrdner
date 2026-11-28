@@ -6,7 +6,11 @@ and test-visible surface and injects :class:`UniversalImporter` as the member co
 so all former import paths keep working unchanged.
 """
 
+import contextlib
+import contextvars
 import functools
+import io
+import os
 
 import belegtool_archives.archives as _impl
 from belegtool_archives.archives import (  # noqa: F401  (re-exports)
@@ -24,9 +28,43 @@ from belegtool_archives.archives import (  # noqa: F401  (re-exports)
 from .importer import UniversalImporter
 
 
+# Notices collected while a container is extracted (e.g. an encrypted PDF member). The
+# importing caller opens `collect_notices(list)` around the extract call; no sink -> no-op.
+_notice_sink: contextvars.ContextVar = contextvars.ContextVar("archive_notice_sink", default=None)
+
+
+@contextlib.contextmanager
+def collect_notices(sink: list):
+    tok = _notice_sink.set(sink)
+    try:
+        yield sink
+    finally:
+        _notice_sink.reset(tok)
+
+
+def _note_encrypted(data: bytes, name: str) -> None:
+    sink = _notice_sink.get()
+    if sink is None or b"/Encrypt" not in data:
+        return
+    try:
+        import pikepdf
+        with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pk:
+            enc = pk.is_encrypted
+    except Exception:
+        return
+    if enc:
+        msg = (f"{os.path.basename(str(name)) or 'PDF'}: verschlüsseltes PDF – Einschränkungen des "
+               "Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren")
+        if msg not in sink:
+            sink.append(msg)
+
+
 def _convert_member(content: bytes, name: str):
     """The injected converter: image / Office / HTML / ... -> PDF (BytesIO)."""
-    return UniversalImporter.convert(content, name=name).data
+    out = UniversalImporter.convert(content, name=name).data
+    if os.path.splitext(str(name))[1].lower() == ".pdf":
+        _note_encrypted(content, name)
+    return out
 
 
 def _with_converter(fn):

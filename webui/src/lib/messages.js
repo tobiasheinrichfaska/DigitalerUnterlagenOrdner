@@ -49,6 +49,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: Ungültige PDF-Daten erzeugt für: {file}' },
   { tpl: '{name}: Ungültige PDF-Daten erzeugt aus Datei: {file}' },
   { tpl: 'Nur {done} von {total} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.' },
+  { tpl: 'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {unlinked} weitere in DATEV angelegt, aber nicht verknüpft — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.' },
   { tpl: 'Ungültiger Befehl: {error}', whole: true },
   { tpl: 'Datei nicht importierbar: {error}', whole: true },
   { tpl: 'Unvollständig geschrieben: {written} von {n} Bytes' },

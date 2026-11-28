@@ -744,7 +744,7 @@ def test_failed_connect_does_not_retry_forever_and_reports_error(monkeypatch):
     core.datev_status()           # kicks off the (failing) background connect
     _wait_connect(core)
     st = core.datev_status()      # settled: error branch, not connecting-forever
-    assert st["connected"] is False and "Verbindung" in st.get("error", "")
+    assert st["connected"] is False and "unreachable" in st.get("error", "")  # R2-1: the connect failure reason is surfaced
     assert st.get("connecting") is not True
     n = calls["n"]
     core.datev_status(); core.datev_status()   # further polls must NOT re-arm a connect
@@ -1201,3 +1201,100 @@ def test_datev_export_refuses_to_file_when_export_warns(tmp_path, monkeypatch):
     assert res["ok"] is False
     assert "Seiten fehlen" in res["error"]
     assert svc.filed == []
+
+
+# --- R2-2 host side: "created but unlinked" must never be silently re-filed ---------------
+CREATED_UNLINKED = {"ok": False, "created": True, "linked": False, "file_id": 7,
+                    "error": "NICHT erneut ablegen, in DATEV prüfen"}
+
+
+def test_datev_file_created_unlinked_sets_host_warning_and_no_provenance(tmp_path):
+    svc = FakeService(prov=None, file_result=dict(CREATED_UNLINKED))
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    res = core.datev_file(sid, mandant_number=10001, description="Beleg")
+    assert not res["ok"] and res["created_unlinked"] is True
+    assert res["error"] == "In DATEV angelegt, aber nicht verknüpft — NICHT erneut ablegen, bitte zuerst in DATEV prüfen."
+    assert core.open(path=core.document_path(sid))["tree"].get("datev") is None  # nothing adopted
+
+
+def test_datev_file_repeat_after_created_unlinked_is_refused_unless_forced(tmp_path):
+    svc = FakeService(prov=None, file_result=dict(CREATED_UNLINKED))
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core.datev_file(sid, mandant_number=10001)
+    assert len(svc.filed) == 1
+    res = core.datev_file(sid, mandant_number=10001)
+    assert not res["ok"] and res["created_unlinked"] is True and len(svc.filed) == 1  # no 2nd POST
+    assert "bereits" in res["error"]
+    core.datev_file(sid, mandant_number=10001, force_refile=True)  # explicit confirmation
+    assert len(svc.filed) == 2
+
+
+def test_datev_file_created_unlinked_state_cleared_on_close_and_reopen(tmp_path):
+    svc = FakeService(prov=None, file_result=dict(CREATED_UNLINKED))
+    core = _core_with_service(svc)
+    p = _belegtool(tmp_path)
+    sid = core.open(path=p)["session"]
+    core.datev_file(sid, mandant_number=10001)
+    core.open(session=sid, path=p)                       # open clears
+    core.datev_file(sid, mandant_number=10001)
+    assert len(svc.filed) == 2
+    core.close_session(sid)
+    assert sid not in core._datev_created_unlinked
+
+
+def test_datev_file_old_package_without_created_is_unchanged(tmp_path):
+    svc = FakeService(prov=None, file_result={"ok": False, "error": "boom"})
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    r1 = core.datev_file(sid, mandant_number=10001)
+    r2 = core.datev_file(sid, mandant_number=10001)
+    assert r1["error"] == "boom" and r2["error"] == "boom" and len(svc.filed) == 2
+
+
+def test_datev_export_counts_created_unlinked_separately_and_blocks_reexport(tmp_path):
+    big = Document(Node(name="root", is_folder=True, children=(
+        Node(name="A", is_folder=True, children=(Node(name="a", original_data=_pdf(60), pdf_length=60),)),
+        Node(name="B", is_folder=True, children=(Node(name="b", original_data=_pdf(60), pdf_length=60),)),
+    )))
+    path = str(tmp_path / "big.belegtool")
+    save_belegtool(big, path)
+
+    class Svc(FakeService):
+        def file_document(self, data, **k):
+            super().file_document(data, **k)
+            return dict(CREATED_UNLINKED) if len(self.filed) == 2 else {
+                "ok": True, "provenance": {"doc_guid": "g1", "file_id": 1, "structure_item_id": 2}}
+    svc = Svc(prov={"doc_guid": GUID, "file_id": 1, "structure_item_id": 2,
+                    "correspondence_partner_guid": "client-x"})
+    core = _core_with_service(svc)
+    sid = core.open(path=path)["session"]
+    opts = {"split_pages": 100, "split_level": "top"}
+    res = core.datev_export(sid, options=opts)
+    assert not res["ok"] and res["filed_ok"] == 1 and res["created_unlinked"] == 1
+    assert res["filed"][1]["created"] is True and res["filed"][1]["doc_guid"] is None
+    assert "NICHT erneut exportieren" in res["error"] and "1 von 2" in res["error"]
+    n = len(svc.filed)
+    again = core.datev_export(sid, options=opts)
+    assert not again["ok"] and again["created_unlinked"] and len(svc.filed) == n
+    core.datev_export(sid, options=opts, force_refile=True)
+    assert len(svc.filed) > n
+
+
+def test_datev_status_returns_stored_connect_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    from datev import inapp
+    def boom(cls, *a, **k):
+        raise RuntimeError("datev.config.json kaputt")
+    monkeypatch.setattr(inapp.DatevService, "connect", classmethod(boom))
+    core = CoreApi()
+    core._datev_mode = True
+    core._datev_start_connect()
+    _wait_connect(core)
+    st = core.datev_status()
+    assert st["connected"] is False and "kaputt" in st["error"]
+    core2 = CoreApi()
+    core2._datev_mode = True
+    core2._datev_failed = True
+    assert core2.datev_status()["error"] == "Keine Verbindung zur DATEV-Schnittstelle."

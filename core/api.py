@@ -158,6 +158,11 @@ class CoreApi:
         self._datev_mode = bool(load_settings().get("datev_mode"))
         self._datev_service = None    # the live DatevService once the connect finishes
         self._datev_baseline = {}     # session -> {open_change_dt, was_checked_out_at_open, opened_sha256}
+        # R2-2: sessions whose last filing CREATED a DATEV document that could not be linked
+        # (package result created=True, ok=False). A repeat filing/export would silently create
+        # a duplicate (DokAb has no rollback) → refused unless the caller passes force_refile.
+        self._datev_created_unlinked = {}
+        self._datev_connect_error = None  # R2-1: text of the last failed connect (shown by datev_status)
         # The DATEV connect does a curl SSO handshake (Kerberos/NTLM → domain controller),
         # which costs 20-30 s on a domain box. It MUST NOT run on a bridge thread or it
         # freezes the UI (the v3.10.0 "startup takes 20-30 s" bug — datev_status() on mount
@@ -447,6 +452,7 @@ class CoreApi:
                 sid = self._new_locked(document)
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
             self._datev_baseline.pop(sid, None)  # A-5: the old file's write-back baseline must not leak to the new one
+            self._datev_created_unlinked.pop(sid, None)  # R2-2: a (re)opened document is a fresh start
             self._paths[sid] = path if (path and not degraded) else None  # remember where it came from
             if degraded:
                 self._degraded.add(sid)
@@ -1034,6 +1040,8 @@ class CoreApi:
         if drop_datev:
             self._datev_set_provenance(session, None)
             self._datev_baseline.pop(session, None)
+        if is_save_as:
+            self._datev_created_unlinked.pop(session, None)  # R2-2: the new file is a new document
         stale = False
         renamed = False
         with self._lock:
@@ -1122,6 +1130,7 @@ class CoreApi:
             self._degraded.discard(session)
             lock = self._locks.pop(session, None)
             self._datev_baseline.pop(session, None)  # free the DATEV write-back baseline
+            self._datev_created_unlinked.pop(session, None)
             with self._slocks_guard:
                 self._slocks.pop(session, None)
             # A-7: PDF-Tool sessions bound to nodes of this (organizer) window die with it
@@ -1659,6 +1668,7 @@ class CoreApi:
         mode-off — or after an off→on toggle already started a fresh connect — isn't adopted: a
         worker from a superseded epoch discards its result and leaves the current state untouched."""
         svc = None
+        err = None
         try:
             from datev import _log as datev_log
             from datev.inapp import DatevService
@@ -1671,11 +1681,13 @@ class CoreApi:
                 if h not in datev_log.logger.handlers:
                     datev_log.logger.addHandler(h)
             svc = DatevService.connect(load_settings())
-        except Exception:
+        except Exception as e:
             logger.warning("[datev] connect failed", exc_info=True)
+            err = str(e).strip() or None  # R2-1: keep the reason (e.g. broken datev.config.json)
         with self._datev_lock:
             if epoch != self._datev_connect_epoch:
                 return  # superseded by a newer connect epoch (mode toggled since) — discard silently
+            self._datev_connect_error = err if svc is None else None
             self._datev_service = svc if self._datev_mode else None  # drop a now-stale result
             self._datev_connecting = False
             self._datev_failed = self._datev_mode and svc is None
@@ -1692,6 +1704,7 @@ class CoreApi:
             self._datev_connecting = True
             self._datev_attempted = True
             self._datev_failed = False
+            self._datev_connect_error = None
             epoch = self._datev_connect_epoch
         threading.Thread(target=self._datev_connect_worker, args=(epoch,), daemon=True,
                          name="datev-connect").start()
@@ -1734,10 +1747,11 @@ class CoreApi:
             return st
         with self._datev_lock:
             connecting = self._datev_connecting
+            connect_error = self._datev_connect_error
         if connecting:
             return {"ok": True, "datev_mode": True, "connected": False, "connecting": True}
         return {"ok": True, "datev_mode": True, "connected": False,
-                "error": "Keine Verbindung zur DATEV-Schnittstelle."}
+                "error": connect_error or "Keine Verbindung zur DATEV-Schnittstelle."}
 
     def set_datev_mode(self, on: bool) -> dict:
         """Persist the DATEV-mode flag (per-user settings.json) and (re)build/drop the
@@ -1758,12 +1772,14 @@ class CoreApi:
             self._datev_connecting = False
             self._datev_attempted = False
             self._datev_failed = False
+            self._datev_connect_error = None
             self._datev_connect_epoch += 1  # supersede any in-flight connect from the previous epoch
         if not on:
             # mode-off fully resets DATEV runtime state — no stale per-session baselines
             # linger until each window's close_session.
             with self._lock:
                 self._datev_baseline.clear()
+                self._datev_created_unlinked.clear()
         else:
             self._datev_start_connect()  # warm the connection in the background
         return self.datev_status()
@@ -2141,17 +2157,34 @@ class CoreApi:
             logger.warning("[datev] list_placements failed", exc_info=True)
             return {"ok": False, "error": str(e)}
 
+    _DATEV_CREATED_UNLINKED_MSG = ("In DATEV angelegt, aber nicht verknüpft — NICHT erneut ablegen, "
+                                   "bitte zuerst in DATEV prüfen.")
+    _DATEV_REFILE_REFUSED_MSG = ("Dieses Dokument wurde bereits in DATEV angelegt, aber nicht verknüpft — "
+                                 "bitte zuerst in DATEV prüfen, bevor es erneut abgelegt wird.")
+
+    def _datev_refuse_refile(self, session, force_refile):
+        with self._lock:
+            pending = session in self._datev_created_unlinked
+        if pending and not force_refile:
+            return {"ok": False, "created_unlinked": True, "error": self._DATEV_REFILE_REFUSED_MSG}
+        return None
+
     def datev_file(self, session: str, client_guid: str = None, mandant_number=None,
                    description: str = None, domain_id: int = 1, folder_id=None,
                    register_id=None, document_date=None, fiscal_year=None,
-                   fiscal_month=None) -> dict:
+                   fiscal_month=None, force_refile: bool = False) -> dict:
         """File the working document as a NEW DATEV document (the create flow), then adopt
         its provenance (→ connected). ``client_guid`` direct, or ``mandant_number`` resolved.
         ``document_date`` (ISO) + ``fiscal_year``/``fiscal_month`` (Veranlagungszeitraum/-monat)
-        and ``folder_id``/``register_id`` are the optional metadata from the filing dialog."""
+        and ``folder_id``/``register_id`` are the optional metadata from the filing dialog.
+        R2-2: after a filing that CREATED a document without linking it, a repeat is refused
+        (it would silently duplicate) unless ``force_refile`` (explicit user confirmation)."""
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
+        refused = self._datev_refuse_refile(session, force_refile)
+        if refused:
+            return refused
         err = self._datev_require_clients(svc)  # AC-4: no client list => no DATEV write
         if err:
             return err
@@ -2173,6 +2206,16 @@ class CoreApi:
         except Exception as e:  # never let a create error cross the bridge as a raw rejection
             logger.exception("[datev] file_document failed")
             return {"ok": False, "verdict": "error", "error": str(e)}
+        if res.get("created") and not res.get("ok"):
+            # R2-2: DATEV created the document but it could not be linked → no doc_guid to adopt;
+            # the host owns the warning text (old packages only carry `created` + their own text).
+            diag(f"[datev] file_document created-but-unlinked (file_id={res.get('file_id')})")
+            with self._lock:
+                self._datev_created_unlinked[session] = res.get("file_id") or True
+            res = dict(res)
+            res["error"] = self._DATEV_CREATED_UNLINKED_MSG
+            res["created_unlinked"] = True
+            return res
         if res.get("ok") and res.get("provenance"):
             self._datev_set_provenance(session, res["provenance"])
             with self._lock:
@@ -2185,12 +2228,16 @@ class CoreApi:
 
     def datev_export(self, session: str, node_ids=None, options=None, client_guid: str = None,
                      mandant_number=None, description: str = None, domain_id: int = 1,
-                     folder_id=None, register_id=None) -> dict:
+                     folder_id=None, register_id=None, force_refile: bool = False) -> dict:
         """Export to PDF (single or **split**, honouring ``options``) and file EVERY produced
-        PDF as a new DATEV document under the same client. Returns ``{ok, filed, parts}``."""
+        PDF as a new DATEV document under the same client. Returns ``{ok, filed, parts}``.
+        R2-2: refused after a part was created-but-unlinked unless ``force_refile``."""
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
+        refused = self._datev_refuse_refile(session, force_refile)
+        if refused:
+            return refused
         err = self._datev_require_clients(svc)  # AC-4: no client list => no DATEV write
         if err:
             return err
@@ -2245,11 +2292,21 @@ class CoreApi:
                     r = {"ok": False, "error": str(e)}
                 filed.append({"name": label, "ok": r.get("ok"),
                               "doc_guid": (r.get("provenance") or {}).get("doc_guid"),
+                              "created": bool(r.get("created")),
                               "error": r.get("error")})
             done = sum(1 for f in filed if f["ok"])
+            unlinked = sum(1 for f in filed if f["created"] and not f["ok"])
+            if unlinked:
+                with self._lock:
+                    self._datev_created_unlinked[session] = True
             ok = done == len(filed) and bool(filed)
             result = {"ok": ok, "filed": filed, "parts": len(filed), "filed_ok": done}
-            if not ok:
+            if unlinked:
+                result["created_unlinked"] = unlinked
+                result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                   f"{unlinked} weitere in DATEV angelegt, aber nicht verknüpft — "
+                                   "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+            elif not ok:
                 # DokAb has no rollback — a half-filed split leaves the OK parts in DATEV.
                 # Tell the user exactly how many landed (and where) so duplicates can be cleaned.
                 result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt — "

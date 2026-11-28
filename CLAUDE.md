@@ -47,12 +47,14 @@ their full history (`git filter-repo --subdirectory-filter`) into
 [`…/belegtool-archives`](https://github.com/tobiasheinrichfaska/belegtool-archives) and
 [`…/belegtool-compress`](https://github.com/tobiasheinrichfaska/belegtool-compress) (tag `v0.1.0`, branch `main`).
 `requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@v0.1.0` (non-editable; build needs git + network).
-**Change flow:** edit + test in the package repo → tag → bump the tag in `requirements.txt` (and the CI job `raster-parity`) → re-run the
+**Change flow:** edit + test in the package repo **as a PR there (never only host-side)** → **audit rounds with adversarial refutation on that PR (reviewer → independent refuter → fix commits → re-audit) until a round finds nothing reproducible** → owner merges + tags → bump the tag in `requirements.txt` (and the CI job `raster-parity`) → re-run the
 full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned tag before committing.
 Each package repo has its own CI (`.github/workflows/ci.yml`: ubuntu + windows, Python 3.13, pytest; green 2026-11-27). The host tests that
 read package metadata (`tests/test_no_agpl_pdf_deps.py`) now use the installed distribution's metadata; the CLA-copy test
 (`test_package_cla.py`) is gone — **the CLA exists in four `CONTRIBUTING.md` copies (this repo + the three packages); change them together by hand.**
-SPDX: `scripts/add_spdx_headers.py` only covers this repo now. The sections below describe the packages' design; file paths
+SPDX: `scripts/add_spdx_headers.py` only covers this repo now.
+
+**Open package PRs (2026-11-28) and what the host must do after merge + tag + pin bump:** [datev-dokab#1](https://github.com/tobiasheinrichfaska/datev-dokab/pull/1) (`backup_failed` verdict; host side already done) and [#2](https://github.com/tobiasheinrichfaska/datev-dokab/pull/2) (transport/config/client hardening; the host already tolerates `created`; **TODO host:** wrap `config.load_config` in `tools/datev_probe/probe_gui.py` in try/except, the package now raises on a broken config; README conflict between #1 and #2 = keep both paragraphs); [belegtool-archives#1](https://github.com/tobiasheinrichfaska/belegtool-archives/pull/1) (zip ratio guard degrades per member; **TODO host:** delete the host-side `_zip_ratio_guard` wrapper + constants in `universal_importer/archives.py` and repoint the S-5 tests in `tests/test_r20_hardening.py`) and the follow-up PR with the mail/resource hardening; [belegtool-compress#1](https://github.com/tobiasheinrichfaska/belegtool-compress/pull/1) (`strict`/`CompressionFailed`; **TODO host:** `engine._all_methods` passes `strict=True` and does not memoise on failure, `compress_options` returns `ok:false` without `_mark_no_gain`, the App.jsx sweep must tolerate `ok:false` without looping). The sections below describe the packages' design; file paths
 `packages/<name>/…` in them mean the root of the respective package repo.
 
 ### `packages/datev-dokab/` — separable DATEV library
@@ -1512,11 +1514,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**335 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**338 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, and the 2
 AGPL §13 licence/source-offer strings of the Help modal; the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 335`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 338`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

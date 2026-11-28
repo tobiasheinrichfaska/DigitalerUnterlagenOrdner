@@ -222,6 +222,7 @@ export default function App() {
         // degraded load (corrupt file): the backend refused to bind the path — tell
         // the user what was lost and that saving creates a NEW file (H-1/M-3 fix)
         if (resp?.ok && resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
+        else if (resp?.ok && resp.notice) setNotice(localizeMessage(t, resp.notice))
       }))
       .catch((e) => setError(String(e.message || e)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -284,6 +285,7 @@ export default function App() {
       // raw German composite — localized at render time via lib/messages.js
       // (the 'Teilweise importiert — {warning}' template + per-file templates)
       if (resp?.warning) setError(`Teilweise importiert — ${resp.warning}`)
+      if (resp?.notice) setNotice(localizeMessage(t, resp.notice))
     })
 
   // read each dropped file's content and import it under parentId at index (null =
@@ -519,6 +521,7 @@ export default function App() {
         if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
         // degraded load (corrupt file): path unbound by the backend — saving creates a new file
         if (resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
+        else if (resp.notice) setNotice(localizeMessage(t, resp.notice))
       }
     })
   }
@@ -757,7 +760,7 @@ export default function App() {
           Empty → visually collapsed via the :empty CSS rule (never display:none,
           which would drop the region from the accessibility tree). */}
       <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
-      <p className="notice" dir="auto" aria-live="polite">{notice && !error ? `✓ ${notice}` : ''}</p>
+      <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
 
       <div className="body">
         <div className="pane tree-pane" style={{ flex: `0 0 ${treeWidth}px` }}>

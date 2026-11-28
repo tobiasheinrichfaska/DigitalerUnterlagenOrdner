@@ -25,7 +25,7 @@ from typing import List, Optional
 
 from dataclasses import replace
 
-from core.commands import Command, SetDatev, apply
+from core.commands import Command, Rename, SetDatev, apply
 from core.model import Document
 
 
@@ -104,15 +104,21 @@ class DocumentSession:
         self._doc = apply(self._doc, cmd, self._engine)
         if self._doc is not old:
             self._silent_next[id(old)] = (old, self._doc)
+        carry_root = None
         if isinstance(cmd, SetDatev):
             # origin metadata must survive undo/redo: carry it into every snapshot too
             # (identity of the saved-state marker is preserved via the memo) (C-3)
+            carry_root = lambda r: replace(r, datev=cmd.provenance)  # noqa: E731
+        elif isinstance(cmd, Rename) and cmd.node_id == old.root.id:
+            # AC-3: the silent adopted document name is not an edit — undo/redo must keep it
+            carry_root = lambda r: replace(r, name=cmd.name)  # noqa: E731
+        if carry_root is not None:
             memo: dict = {id(self._doc): self._doc}
 
             def carry(d: Document) -> Document:
                 nd = memo.get(id(d))
                 if nd is None:
-                    nd = Document(replace(d.root, datev=cmd.provenance))
+                    nd = Document(carry_root(d.root))
                     memo[id(d)] = nd
                     self._silent_next[id(d)] = (d, nd)
                 return nd

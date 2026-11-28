@@ -513,7 +513,9 @@ class PDFStorage:
         try:
             if filename.endswith(".zip"):
                 from universal_importer import extract_zip_to_structure
-                struktur = extract_zip_to_structure(data)
+                from universal_importer.archives import collect_notices
+                with collect_notices(self.load_notices):
+                    struktur = extract_zip_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "ZIP-Datei erfolgreich geladen"
                 self.root = PDFNode(name="root", is_folder=True)
@@ -522,7 +524,9 @@ class PDFStorage:
 
             if filename.endswith((".tar", ".tar.gz", ".tgz")):
                 from universal_importer import extract_tar_to_structure
-                struktur = extract_tar_to_structure(data)
+                from universal_importer.archives import collect_notices
+                with collect_notices(self.load_notices):
+                    struktur = extract_tar_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "TAR-Archiv erfolgreich geladen"
                 self.root = PDFNode(name="root", is_folder=True)
@@ -531,7 +535,9 @@ class PDFStorage:
 
             if filename.endswith((".eml", ".msg")):
                 from universal_importer import extract_email_to_structure
-                struktur = extract_email_to_structure(data)
+                from universal_importer.archives import collect_notices
+                with collect_notices(self.load_notices):
+                    struktur = extract_email_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "E-Mail erfolgreich geladen"
                 self.root = PDFNode(name="root", is_folder=True)

@@ -577,6 +577,11 @@ class TestPreview:
         a = w.leaf(tmp_path, "doc", 6)
         b = w.leaf(tmp_path, "nachbar", 6)
         w.api.render_window(w.sid, a, 0, 1, 60)
+        # Pin the CPU reading to "idle": the filler backs off under real system load by design, and
+        # a busy shared CI runner (Windows) made this property timing-dependent. Re-request so the
+        # background seed restarts with the idle reading.
+        w.api._render_service._cpu_load = lambda: 0.0
+        w.api.render_window(w.sid, a, 0, 1, 60)
         # the middleware keeps filling: the OTHER node warms without being requested. Node `a` has
         # only 6 pages, so more than 6 cached pages means pages of `b` were warmed in the
         # background. (The filler backs off under system load by design — the Windows CI runner is

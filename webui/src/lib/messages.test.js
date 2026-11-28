@@ -170,3 +170,10 @@ describe('localizeMessage is linear (R11-1)', () => {
     expect(localizeMessage(tt, "a.pdf: 'x.bin' sieht aus wie EXE, nicht wie PDF – abgelehnt.")).toContain('x.bin')
   })
 })
+
+describe('R17 export part cap message', () => {
+  it('localizes the dynamic "Zu viele Teile" message to English', () => {
+    expect(localizeMessage(t, 'Zu viele Teile (600, höchstens 500) – bitte größere Seitenzahl wählen'))
+      .toBe('Too many parts (600, at most 500) – please choose a larger page count')
+  })
+})

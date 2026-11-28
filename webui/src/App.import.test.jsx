@@ -148,3 +148,27 @@ describe('App import — OS file drag-drop (fake files)', () => {
     for (const c of callsOf(calls, 'import_bytes')) expect(c.args[4]).toBeNull()
   })
 })
+
+describe('App import/open — notice (not an error)', () => {
+  it('open dialog: a notice shows in the notice bar, never as the corrupt-file banner', async () => {
+    const calls = await renderApp({
+      open_file: () => ({ ok: true, session: 's', tree: TREE, can_undo: false, can_redo: false,
+        notice: 'x.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren' }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Öffnen/ }))
+    await waitFor(() => expect(callsOf(calls, 'open_file').length).toBe(1))
+    expect(await screen.findByText(/verschlüsseltes PDF/)).toBeInTheDocument()
+    expect(screen.queryByText(/Datei beschädigt geladen/)).toBeNull()
+  })
+
+  it('import: a notice shows in the notice bar, not as "Teilweise importiert"', async () => {
+    const calls = await renderApp({
+      import_dialog: () => ({ ok: true, session: 's', tree: TREE_AFTER, can_undo: true, can_redo: false,
+        notice: 'x.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren' }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Importieren/ }))
+    await waitFor(() => expect(callsOf(calls, 'import_dialog').length).toBe(1))
+    expect(await screen.findByText(/verschlüsseltes PDF/)).toBeInTheDocument()
+    expect(screen.queryByText(/Teilweise importiert/)).toBeNull()
+  })
+})

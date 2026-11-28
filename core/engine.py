@@ -105,6 +105,33 @@ def _inherited(obj, key):
     return None
 
 
+_DECODE_CAP = 4_000_000          # inflated bytes scanned per content stream
+_DECODE_TOTAL_CAP = 64_000_000   # inflated bytes scanned per document
+
+
+def _capped_stream_bytes(st, cap=_DECODE_CAP):
+    """Decoded bytes of a stream, or None when it inflates beyond ``cap`` (R16-1: a deflate
+    bomb must never be fully inflated just to look for inline images)."""
+    import zlib
+    try:
+        filt = st.get("/Filter")
+        if filt is None:
+            raw = st.read_raw_bytes()
+            return raw if len(raw) <= cap else None
+        names = [str(f) for f in filt] if isinstance(filt, pikepdf.Array) else [str(filt)]
+        if names == ["/FlateDecode"] and st.get("/DecodeParms") is None:
+            d = zlib.decompressobj()
+            out = d.decompress(st.read_raw_bytes(), cap + 1)
+            return out if len(out) <= cap else None
+        raw = st.read_raw_bytes()
+        if len(raw) > cap // 8:  # other/chained filters: cannot bound the inflation
+            return None
+        out = st.read_bytes()
+        return out if len(out) <= cap else None
+    except Exception:
+        return None
+
+
 def _resources_have_raster(res, seen, depth=0) -> bool:
     """True if a resource dict reaches an image, pattern or shading (recurses into Forms)."""
     if res is None:
@@ -125,7 +152,8 @@ def _resources_have_raster(res, seen, depth=0) -> bool:
             if sub == pikepdf.Name.Image:
                 return True
             if sub == pikepdf.Name.Form:
-                if depth > 8 or _INLINE_IMAGE_RE.search(xo.read_bytes()[:4_000_000]):
+                body = _capped_stream_bytes(xo)
+                if depth > 8 or body is None or _INLINE_IMAGE_RE.search(body):
                     return True
                 if _resources_have_raster(xo.get("/Resources"), seen, depth + 1):
                     return True
@@ -155,7 +183,8 @@ def _annot_has_appearance(ann) -> bool:
                     if o.objgen in seen:
                         continue
                     seen.add(o.objgen)
-                if _INLINE_IMAGE_RE.search(o.read_bytes()[:4_000_000]):
+                body = _capped_stream_bytes(o)
+                if body is None or _INLINE_IMAGE_RE.search(body):
                     return True
                 if _resources_have_raster(o.get("/Resources"), seen):
                     return True
@@ -173,6 +202,8 @@ def is_text_only_pdf(pdf_bytes: bytes) -> bool:
             if n == 0 or len(pdf_bytes) / n > _TEXT_ONLY_MAX_BYTES_PER_PAGE:
                 return False
             seen: set = set()
+            seen_streams: set = set()
+            total = 0
             for page in pdf.pages:
                 if _resources_have_raster(_inherited(page.obj, "/Resources"), seen):
                     return False
@@ -183,7 +214,16 @@ def is_text_only_pdf(pdf_bytes: bytes) -> bool:
                 if contents is not None:
                     streams = list(contents) if isinstance(contents, pikepdf.Array) else [contents]
                     for st in streams:
-                        if _INLINE_IMAGE_RE.search(st.read_bytes()):
+                        key = st.objgen
+                        if key != (0, 0):
+                            if key in seen_streams:
+                                continue
+                            seen_streams.add(key)
+                        body = _capped_stream_bytes(st)
+                        if body is None:
+                            return False
+                        total += len(body)
+                        if total > _DECODE_TOTAL_CAP or _INLINE_IMAGE_RE.search(body):
                             return False
             return True
     except Exception:

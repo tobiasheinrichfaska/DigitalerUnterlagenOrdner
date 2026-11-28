@@ -111,7 +111,7 @@ def test_import_empty_password_encrypted_pdf_warns(tmp_path):
     sid = api.open()["session"]
     r = api.import_paths(sid, [str(p)])
     assert r["ok"] and len(r["tree"]["children"]) == 1
-    assert r["warning"] == ("geschuetzt.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers "
+    assert r["notice"] == ("geschuetzt.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers "
                             "(Drucken/Kopieren) gehen beim Bearbeiten verloren")
 
 

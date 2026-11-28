@@ -509,7 +509,7 @@ class CoreApi:
         if degraded:
             resp["warning"] = "; ".join(load_warnings)
         elif load_notices:  # a hint only: the path stays bound, the session healthy
-            resp["warning"] = "; ".join(load_notices)
+            resp["notice"] = "; ".join(load_notices)
         if self._datev_mode and path and not degraded:
             # degraded content must never feed a DATEV write-back baseline
             resp = self._datev_capture_on_open(sid, path, resp)
@@ -1215,9 +1215,20 @@ class CoreApi:
         if count_total_pages(nodes) == 0:  # AC-2: only empty folders / 0-page leaves
             return {"ok": False, "error": "nichts zu exportieren"}
         # #13: split into several files when a page threshold is set and exceeded.
+        if options is not None and not isinstance(options, dict):
+            return {"ok": False, "error": "ungültige Daten"}
         opts = options or {}
         split_pages = opts.get("split_pages")
         split_level = opts.get("split_level", "top")
+        if split_pages is not None and not isinstance(split_pages, bool):
+            try:
+                split_pages = int(split_pages)
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "ungültige Daten"}
+        elif split_pages is not None:
+            split_pages = None
+        if split_level not in ("top", "folder", "page"):
+            return {"ok": False, "error": "ungültige Daten"}
         will_split = bool(split_pages) and count_total_pages(nodes) > int(split_pages)
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
@@ -1496,7 +1507,7 @@ class CoreApi:
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
             # A-8: validate the target BEFORE touching the tool session
             if owner.document.find(node_id) is None:
-                return {"ok": False, "error": "Zielknoten nicht mehr vorhanden"}
+                return {"ok": False, "error": "Zieleintrag nicht mehr vorhanden"}
             if data_b64 is not None and leaves:
                 edited, err = self._decode_pdf_b64(data_b64)
                 if err:
@@ -1620,6 +1631,11 @@ class CoreApi:
             if binding is not None:
                 self._node_locks.pop(binding, None)
             self._sessions.pop(pdftool_session, None)
+            with self._slocks_guard:
+                self._slocks.pop(pdftool_session, None)
+            self._prune_dead_ids_locked()  # R16-3: its page counts / cancel tokens
+        if self._render_service is not None:
+            self._render_service.prune(self._all_live_node_ids())
         return {"ok": True}
 
     # ----------------------------------------------------------------------
@@ -2292,8 +2308,10 @@ class CoreApi:
         self._revive_cancel_tokens(session)
         self._refresh_live_bytes()
         self._kick_prewarm(session)  # warm the freshly imported pages without a click
-        if errors or notices:
-            resp["warning"] = "; ".join(errors + notices)
+        if errors:
+            resp["warning"] = "; ".join(errors)
+        if notices:
+            resp["notice"] = "; ".join(notices)
         return resp
 
     @classmethod

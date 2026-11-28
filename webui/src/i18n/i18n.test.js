@@ -63,7 +63,7 @@ describe('translate (source-string keys)', () => {
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(324)
+    expect(Object.keys(en).length).toBe(330)
   })
 })
 
@@ -78,6 +78,12 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    'Kein gültiger Speicherpfad.', // R16-2 backend error
+    'kein an einen Eintrag gebundenes PDF-Tool', // R16-2 backend error
+    'Sitzung nicht mehr vorhanden', // R16-2 backend error
+    'Zieleintrag nicht mehr vorhanden', // R16-2 backend error
+    'ungültige Daten', // R16-2 backend error
+    'kein PDF im Dokument', // R16-2 backend error
     '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren', // 5b (encrypted PDF import notice)
     'Komprimierung fehlgeschlagen.', // CP-4 (compress_options failure)
     'Dialog konnte nicht geöffnet werden.', // R14-2 (native dialog failure)

@@ -28,7 +28,7 @@ def test_open_encrypted_pdf_notices_but_stays_bound(tmp_path):
     _enc_pdf(p)
     api = CoreApi()
     r = api.open(path=p)
-    assert r["ok"] and "verschlüsselt" in (r.get("warning") or "")
+    assert r["ok"] and "verschlüsselt" in (r.get("notice") or "")
     assert api._paths[r["session"]] == p and r["session"] not in api._degraded
 
 
@@ -40,7 +40,7 @@ def test_zip_member_encrypted_pdf_notices(tmp_path):
         f.write(p, "enc.pdf")
     api = CoreApi()
     sid = api.open()["session"]
-    assert "verschlüsselt" in (api.import_paths(sid, [z]).get("warning") or "")
+    assert "verschlüsselt" in (api.import_paths(sid, [z]).get("notice") or "")
 
 
 def _mk(content, ap_image=False):
@@ -85,3 +85,77 @@ def test_ac3_rename_survives_undo_redo(tmp_path):
     assert r["tree"]["name"] == "Steuer" and not r.get("dirty")
     r = api.undo(sid)
     assert r["tree"]["name"] == "Steuer"
+
+
+# ---- r16 ----
+def test_r16_encrypted_open_uses_notice_not_warning(tmp_path):
+    p = str(tmp_path / "enc.pdf")
+    _enc_pdf(p)
+    r = CoreApi().open(path=p)
+    assert "verschlüsselt" in r.get("notice", "")
+    assert "warning" not in r
+
+
+def test_r16_encrypted_zip_member_notice_field(tmp_path):
+    p = str(tmp_path / "enc.pdf")
+    _enc_pdf(p)
+    z = str(tmp_path / "a.zip")
+    with zipfile.ZipFile(z, "w") as f:
+        f.write(p, "enc.pdf")
+    api = CoreApi()
+    r = api.import_paths(api.open()["session"], [z])
+    assert "verschlüsselt" in r.get("notice", "") and not r.get("warning")
+
+
+def test_r16_text_only_shared_stream_bomb_is_fast():
+    import time
+    import zlib
+    raw = b"0 0 m 1 1 l S\n" * (40 * 1024 * 1024 // 14)
+    pdf = pikepdf.new()
+    st = pikepdf.Stream(pdf, zlib.compress(raw, 9))
+    st.Filter = pikepdf.Name.FlateDecode
+    st = pdf.make_indirect(st)
+    for _ in range(40):
+        pdf.add_blank_page()
+        pdf.pages[-1].obj.Contents = st
+    import io
+    b = io.BytesIO()
+    pdf.save(b)
+    t = time.time()
+    assert is_text_only_pdf(b.getvalue()) is False
+    assert time.time() - t < 5
+
+
+def _api_with_doc(n=(3, 5)):
+    import base64
+    import io
+    api = CoreApi()
+    r = api.open(None, None)
+    sid, rid = r["session"], r["tree"]["id"]
+    for k in n:
+        b = io.BytesIO()
+        pdf = pikepdf.new()
+        for _ in range(k):
+            pdf.add_blank_page()
+        pdf.save(b)
+        api.import_bytes(sid, f"a{k}.pdf", base64.b64encode(b.getvalue()).decode(), rid, None)
+    return api, sid
+
+
+def test_r16_export_malformed_options_returns_error(tmp_path):
+    api, sid = _api_with_doc()
+    for bad in ("str", [1], {"split_pages": "x"}, {"split_level": "zzz", "split_pages": 2}):
+        r = api.export(sid, str(tmp_path / "o.pdf"), None, bad)
+        assert r["ok"] is False and r.get("error"), bad
+
+
+def test_r16_close_pdftool_prunes_page_counts():
+    api, sid = _api_with_doc((3,))
+    nid = api.get_state(sid)["tree"]["children"][0]["id"]
+    before = len(api._pcount)
+    for _ in range(4):
+        ps = api.open_node_in_pdftool(sid, nid)["session"]
+        leaf = api._sessions[ps].document.root.children[0].id
+        api.page_count(ps, leaf)
+        api.close_pdftool(ps)
+    assert len(api._pcount) <= before

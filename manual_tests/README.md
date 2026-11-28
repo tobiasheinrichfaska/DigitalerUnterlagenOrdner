@@ -122,7 +122,7 @@ Wenn sich ein sichtbarer Ablauf im Programm ändert, gehört die Anpassung des T
 |---|---|
 | [00_installation.md](00_installation.md) | Installation aus dem Microsoft Store, Version, Deinstallation |
 | [01_import.md](01_import.md) | Import: PDF, BelegTool-Dokument, Bilder, E-Mail, Text/HTML, Office, Archive, Sicherheitsprüfung |
-| [02_tree_operations.md](02_tree_operations.md) | Splitten, Zusammenführen, Ordner, Mehrfachauswahl, Verschieben, Rückgängig |
+| [02_tree_operations.md](02_tree_operations.md) | Aufteilen, Zusammenführen, Ordner, Mehrfachauswahl, Verschieben, Rückgängig |
 | [03_preview_and_compression.md](03_preview_and_compression.md) | Vorschau, Zoom, Komprimierung, Drehen, Status-Punkte |
 | [04_export_persistence.md](04_export_persistence.md) | Export, Speichern/Öffnen, Dateizuordnung, verworfene Quelle, Speichern-Dialog |
 | [05_react_ui.md](05_react_ui.md) | Bedienoberfläche: Start, Ziehen, mehrere Fenster, Tastenkürzel, große PDFs, Tags |

@@ -15,6 +15,9 @@ import pikepdf
 _EDGE = Path("Microsoft") / "Edge" / "Application" / "msedge.exe"
 # Fixed document date: regenerating the kit must not rewrite every PDF just for a timestamp.
 _FIXED_DATE = "D:20250115120000+00'00'"
+# Headless Edge now and then never exits on a random page; one hang must not cost the whole kit.
+_ATTEMPTS = 3
+_TIMEOUT_S = 90
 
 
 def find_browser() -> Path:
@@ -28,11 +31,21 @@ def _print(browser: Path, html_path: Path, pdf_path: Path, profile: Path) -> Non
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     pdf_path.unlink(missing_ok=True)
     # Own profile dir: with the user's default profile a running Edge would swallow the call.
-    subprocess.run(
-        [str(browser), "--headless", "--disable-gpu", "--no-first-run", "--disable-extensions",
-         "--no-pdf-header-footer", f"--user-data-dir={profile}", f"--print-to-pdf={pdf_path}",
-         html_path.as_uri()],
-        check=True, timeout=180, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for attempt in range(1, _ATTEMPTS + 1):
+        # A killed attempt may leave its profile locked, so a retry gets a fresh one.
+        own = profile if attempt == 1 else profile.with_name(f"{profile.name}-retry{attempt}")
+        try:
+            subprocess.run(
+                [str(browser), "--headless", "--disable-gpu", "--no-first-run", "--disable-extensions",
+                 "--no-pdf-header-footer", f"--user-data-dir={own}", f"--print-to-pdf={pdf_path}",
+                 html_path.as_uri()],
+                check=True, timeout=_TIMEOUT_S, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            break
+        except subprocess.TimeoutExpired:
+            pdf_path.unlink(missing_ok=True)
+            if attempt == _ATTEMPTS:
+                raise
+            print(f"Edge-Zeitueberschreitung, neuer Versuch: {pdf_path.name}")
     if not pdf_path.is_file():
         raise RuntimeError(f"Edge hat kein PDF geschrieben: {pdf_path}")
 

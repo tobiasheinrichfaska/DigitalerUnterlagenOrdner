@@ -158,7 +158,7 @@ Die Rückfrage erscheint nur, wenn es **berechnete, aber noch nicht übernommene
 
 **Erwartet:**
 - Es erscheint der Dialog **„Komprimierungs-Alternativen speichern?“** mit drei Schaltflächen: **Wie geplant speichern**, **Original speichern**, **Abbrechen**.
-- **Wie geplant speichern** → größere Datei; nach dem Öffnen stehen die Verfahren sofort bereit (kein „Kompression läuft …“).
+- **Wie geplant speichern** → größere Datei; nach dem Öffnen stehen die Verfahren sofort bereit (kein „Komprimierung läuft …“).
 - **Original speichern** → kleinere Datei; nach dem Öffnen werden die Verfahren bei Bedarf neu berechnet.
 - **Abbrechen** → es wird nichts gespeichert; das **„•“** bleibt stehen.
 - *Nicht offensichtlich:* Der Dialog erscheint **nur**, wenn Alternativen vorhanden sind. Wurde nichts berechnet oder ist jedes Dokument bereits übernommen, speichert BelegTool ohne Rückfrage.

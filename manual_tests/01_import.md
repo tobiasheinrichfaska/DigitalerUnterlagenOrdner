@@ -62,6 +62,8 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 **Erwartet:**
 - Jedes Bild wird in ein **einseitiges PDF** umgewandelt und erscheint als eigener Eintrag im Baum.
 - Die Vorschau zeigt jedes Bild als genau eine Seite.
+- Jede Seite ist eine **A4-Seite**: hoch bei hochkant aufgenommenen (und quadratischen) Bildern, quer bei breiten. Das Bild ist ganz sichtbar und nicht verzerrt.
+- *Nicht offensichtlich:* Weiße Ränder neben dem Bild sind deshalb richtig. Verlustfreie Bilder (z. B. PNG) bleiben verlustfrei – Schrift darin ist beim Hineinzoomen nicht durch JPEG-Artefakte verwaschen.
 - *Nicht offensichtlich:* Die Einträge heißen wie die Bilddatei mit angehängtem `.pdf` (z. B. `Foto_Kassenbon.jpg.pdf`).
 
 **Hinweis:** **Bekannte Einschränkung:** Von einer **mehrseitigen** TIFF-Datei (z. B. Fax oder Stapelscan) wird nur die **erste Seite** übernommen. Bitte nicht als neuen Fehler melden.
@@ -103,6 +105,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 - Jede Datei wird in ein PDF umgewandelt und erscheint als eigener Eintrag (`Notiz.pdf`, `Liesmich.pdf`, `Bestellbestaetigung.pdf`).
 - Die Vorschau zeigt den Text lesbar, **Umlaute** eingeschlossen.
 - Bei der HTML-Datei ist die Überschrift „Bestellbestätigung“ als Überschrift gesetzt.
+- *Nicht offensichtlich:* Zeichen außerhalb des Windows-Zeichensatzes (z. B. kyrillische Buchstaben, Emoji, „→“) erscheinen als **?**; Tabulatoren werden zu vier Leerzeichen.
 - *Nicht offensichtlich:* Eine Markdown-Datei wird als **reiner Text** übernommen – die Zeichen `#`, `*` und `-` bleiben sichtbar und werden nicht als Formatierung umgesetzt.
 
 ---

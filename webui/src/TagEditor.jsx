@@ -58,12 +58,13 @@ export function TagEditor({ node, nodes = null, docTags = [], dispatch }) {
         <span key={tag} className={onAll ? 'te-chip' : 'te-chip te-chip-partial'}
           title={onAll ? undefined : t('nur auf einigen markiert')}>
           {tag}
+          {!onAll && <span className="sr-only">{` (${t('nur auf einigen markiert')})`}</span>}
           <button className="te-star" title={favs.includes(tag) ? t('Aus Favoriten entfernen') : t('Zu Favoriten')}
             onClick={() => toggleFav(tag)}>{favs.includes(tag) ? '★' : '☆'}</button>
           <button className="te-x" title={t('Tag entfernen')} onClick={() => remove(tag)}>×</button>
         </span>
       ))}
-      <input className="te-input" list="te-suggest" value={input} placeholder={t('+ Tag')}
+      <input className="te-input" list="te-suggest" value={input} placeholder={t('+ Tag')} aria-label={t('+ Tag')}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input) }

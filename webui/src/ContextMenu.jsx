@@ -15,6 +15,18 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
   const menuRef = useRef(null)
   const [pos, setPos] = useState(null)  // null until measured → render at cursor first
   const { x, y, node } = menu ?? {}
+  // a11y (R6-A2): remember the opener and give it focus back when the menu closes (only if
+  // focus is still in the menu / lost to <body>, never stealing it from a dialog opened by an item).
+  const isOpen = !!menu
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined
+    const prev = document.activeElement
+    return () => {
+      const ae = document.activeElement
+      const lost = !ae || ae === document.body || !!ae.closest?.('[role="menu"]')
+      if (lost && prev && prev !== document.body && prev.isConnected && prev.focus) prev.focus()
+    }
+  }, [isOpen])
   // clamp the menu into the viewport so a right-click near the bottom/right edge
   // isn't cut off (flip up / pull left to fit). useLayoutEffect runs pre-paint.
   useLayoutEffect(() => {

@@ -44,7 +44,10 @@ function dropZone(e, isFolder) {
   return y < r.height / 2 ? 'before' : 'after'
 }
 
-function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
+// R6-A4: a shape per status colour so the dots are distinguishable without colour vision.
+const DOT_SHAPE = { red: 'square', yellow: 'triangle', green: 'circle', black: 'diamond' }
+
+function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
   const [over, setOver] = useState(null) // { zone, target, depth, ghost } | null
   const rowRef = useRef(null)
   const { t } = useT()
@@ -134,14 +137,15 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
   const { dots, undecided } = statusMap.get(node.id) || { dots: [], undecided: false }
 
   return (
-    <li>
+    <li role="none">
       <div
         ref={rowRef}
         className={cls.join(' ')}
         role="treeitem"
         aria-selected={selectedIds.includes(node.id)}
         aria-expanded={node.is_folder ? (forceExpand || !node.collapsed) : undefined}
-        tabIndex={-1}
+        aria-level={depth + 1}
+        tabIndex={node.id === tabStopId ? 0 : -1}
         style={{ paddingLeft: `${depth * INDENT + 6}px` }}
         draggable={editing !== node.id && !reorderDisabled}
         onDragStart={(e) => { e.stopPropagation(); setDrag(node.id); e.dataTransfer.effectAllowed = 'move' }}
@@ -188,13 +192,13 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
           )}
         </span>
         {node.is_folder ? (
-          <button className="tw-chevron" title={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
+          <button className="tw-chevron" tabIndex={-1} title={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
             onClick={(e) => { e.stopPropagation(); onToggleCollapse(node.id) }}>
             {node.collapsed ? '▸' : '▾'}
           </button>
         ) : <span className="tw-chevron" />}
         {editing === node.id ? (
-          <input className="rename-input" defaultValue={node.name} autoFocus
+          <input className="rename-input" defaultValue={node.name} autoFocus aria-label={t('Umbenennen')}
             onFocus={(e) => e.target.select()}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -207,7 +211,7 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
           />
         ) : (
           <span className={node.is_folder ? 'name folder' : 'name leaf'}>
-            {node.is_folder ? '📁' : '📄'} {node.name}
+            <span aria-hidden="true">{node.is_folder ? '📁' : '📄'}</span> {node.name}
           </span>
         )}
         {node.tags?.length > 0 && (
@@ -221,6 +225,7 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
               <span
                 key={i}
                 className={`sdot ${c}`}
+                data-shape={DOT_SHAPE[c]}
                 title={t(DOT_LABEL[c])}
                 role="img"
                 aria-label={t(DOT_LABEL[c])}
@@ -238,9 +243,9 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
         )}
       </div>
       {(forceExpand || !node.collapsed) && (node.children?.length > 0 || pending.some((p) => p.parentId === node.id)) && (
-        <ul>
+        <ul role="group">
           {node.children?.map((c, i, arr) => (
-            <TreeNode key={c.id} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}
+            <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}
               selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}
               editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
               onSelect={onSelect} onContext={onContext}
@@ -278,6 +283,9 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   const dragLabel = many ? t('{n} Elemente', { n: selectedIds.length }) : (dragNode?.name ?? '')
   const dragIcon = many ? '🗂' : (dragNode?.is_folder ? '📁' : '📄')
 
+  // R6-A6: roving tab stop — exactly ONE row is tabbable (the primary, else the first row).
+  const tabStopId = (primaryId && findNode(node, primaryId)) ? primaryId : (node.children?.[0]?.id ?? null)
+
   // F2 renames the primary-selected node inline (a content edit — allowed in views too).
   useEffect(() => {
     const onKey = (e) => {
@@ -303,7 +311,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   return (
     <ul className="tree" role="tree" onDragOver={(e) => { if (drag || hasFiles(e)) e.preventDefault() }} onDrop={dropOnRoot}>
       {(node.children ?? []).map((c, i, arr) => (
-        <TreeNode key={c.id} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
+        <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
           selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}
           editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
           onSelect={onSelect} onContext={onContext}

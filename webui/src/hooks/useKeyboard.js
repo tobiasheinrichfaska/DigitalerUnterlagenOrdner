@@ -26,6 +26,14 @@ export function useKeyboard({
     const onKey = (e) => {
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      // R6-A3: a key already handled by a widget (roving menu focus) is not ours; Delete/arrows
+      // typed on a button or inside a menu belong to that control (tree rows/chevrons excepted).
+      if (e.defaultPrevented) return
+      if (/^(Delete|Arrow(Up|Down|Left|Right))$/.test(e.key)) {
+        const el = e.target
+        if (el?.closest?.('[role="menu"], [role="menuitem"]')) return
+        if (el?.closest?.('button') && !el.closest('[role="tree"]')) return
+      }
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
 

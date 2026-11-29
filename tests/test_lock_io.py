@@ -196,3 +196,59 @@ def test_real_overwrite_short_write_raises(tmp_path):
                 lock.overwrite(b"X" * 100)
     finally:
         lock.release()
+
+
+# ---------------------------------------------------------------- R6-I-1 (audit r6)
+def _stage_interrupted(tmp_path):
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(TRUNC)
+    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    return p
+
+
+def test_restore_failure_keeps_bak_and_wip_then_retry_succeeds(tmp_path, monkeypatch):
+    import shutil
+    p = _stage_interrupted(tmp_path)
+
+    def boom(*a, **k):
+        raise PermissionError(32, "sharing violation")
+    monkeypatch.setattr(shutil, "copyfile", boom)
+    assert file_lock.restore_from_bak(str(p)) is False
+    assert (tmp_path / "doc.belegtool.bak").read_bytes() == GOOD   # safety net survives
+    assert (tmp_path / "doc.belegtool.wip").exists()
+    monkeypatch.undo()
+    assert file_lock.restore_from_bak(str(p)) is True
+    assert p.read_bytes() == GOOD
+    assert not (tmp_path / "doc.belegtool.bak").exists()
+    assert not (tmp_path / "doc.belegtool.wip").exists()
+
+
+def test_acquire_lock_raises_when_restore_fails(tmp_path, monkeypatch):
+    p = _stage_interrupted(tmp_path)
+    monkeypatch.setattr(file_lock, "restore_from_bak", lambda path, lock=None: False)
+    with pytest.raises(OSError):
+        file_lock.acquire_lock(str(p))
+
+
+def test_acquire_lock_takes_lock_before_restoring_and_restores_through_it(tmp_path, monkeypatch):
+    p = _stage_interrupted(tmp_path)
+    order = []
+
+    class Held(_FakeLock):
+        def release(self):
+            order.append("release")
+
+    held = Held(str(p))
+    monkeypatch.setattr(file_lock.FileLock, "acquire",
+                        lambda self: (order.append("lock"), held)[1])
+    real = file_lock.restore_from_bak
+
+    def spy(path, lock=None):
+        order.append("restore")
+        assert lock is held          # a held handle denies our own writes -> go through it
+        return real(path, lock)
+    monkeypatch.setattr(file_lock, "restore_from_bak", spy)
+    assert file_lock.acquire_lock(str(p)) is held
+    assert order == ["lock", "restore"]
+    assert p.read_bytes() == GOOD

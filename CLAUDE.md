@@ -522,7 +522,7 @@ and [`docs/datev-provenance.md`](docs/datev-provenance.md).
   then `CoreApi.datev_save_back` re-reads the server NOW and runs the **pure**
   [`datev/writeback.py`](https://github.com/tobiasheinrichfaska/datev-dokab/blob/main/datev/writeback.py) `decide_save_back` (not checked out · `change_date_time`
   unchanged vs baseline · server bytes == opened original). `ok` → backup the fetched server
-  bytes to `%APPDATA%\…\datev_backups\`, then `upload_document_file` → `update_structure_item`
+  bytes to `%LOCALAPPDATA%\…\datev_backups\` (since R6; swept after 30 days at startup, legacy Roaming dir too), then `upload_document_file` → `update_structure_item`
   (the **stable** structure-item id; DokAb overwrites, no revision). **Any non-ok verdict
   (`declined`/`locked`/`conflict_changed`/`conflict_content`/`no_structure_item`) writes
   NOTHING** and the UI falls back to a filesystem save.

@@ -37,12 +37,18 @@ from infra.log_config import diag, logger
 from version_info import APP_NAME
 
 
+# Temp prefixes we create ourselves (R6-P4): only these are ever swept.
+_STALE_TEMP_PREFIXES = ("beleg_view_", "beleg_datev_export_", "beleg_import_",
+                        "belegtool_office_", "datevprobe_")
+
+
 def sweep_stale_view_dirs(root=None, max_age_s=24 * 3600, now=None):
-    """Best-effort startup cleanup of leftover ``beleg_view_*`` temp dirs.
-    Materialized tag views are deleted when their window closes (close_session),
-    but a crash can strand them. Only dirs older than ``max_age_s`` are removed,
-    so a concurrently running instance's live view is never touched. Returns the
-    removed paths."""
+    """Best-effort startup cleanup of leftover temp dirs/files of ours (``beleg_view_*``,
+    ``beleg_datev_export_*``, ``beleg_import_*``, ``belegtool_office_*``, ``datevprobe_*``;
+    R6-P4). Materialized tag views are deleted when their window closes (close_session),
+    the others in a ``finally`` — but a crash can strand them. Only entries older than
+    ``max_age_s`` are removed, so a concurrently running instance's live work is never
+    touched. Returns the removed paths."""
     import glob
     import shutil
     import tempfile
@@ -50,13 +56,41 @@ def sweep_stale_view_dirs(root=None, max_age_s=24 * 3600, now=None):
     root = root or tempfile.gettempdir()
     now = now if now is not None else time.time()
     removed = []
-    for d in glob.glob(os.path.join(root, "beleg_view_*")):
-        try:
-            if os.path.isdir(d) and now - os.path.getmtime(d) > max_age_s:
-                shutil.rmtree(d, ignore_errors=True)
+    for prefix in _STALE_TEMP_PREFIXES:
+        for d in glob.glob(os.path.join(glob.escape(root), prefix + "*")):
+            try:
+                if now - os.path.getmtime(d) <= max_age_s:
+                    continue
+                if os.path.isdir(d):
+                    shutil.rmtree(d, ignore_errors=True)
+                else:
+                    os.remove(d)
                 removed.append(d)
-        except OSError:
-            continue
+            except OSError:
+                continue
+    return removed
+
+
+DATEV_BACKUP_MAX_AGE_S = 30 * 24 * 3600
+
+
+def sweep_old_datev_backups(dirs=None, max_age_s=DATEV_BACKUP_MAX_AGE_S, now=None):
+    """Startup cleanup (R6-P3): delete ``datev_backup_*.pdf`` older than 30 days from the
+    current backup dir AND the legacy roaming one. Pure filesystem — never imports datev."""
+    import glob
+    import time
+    now = now if now is not None else time.time()
+    if dirs is None:
+        dirs = [CoreApi._datev_backup_dir(), CoreApi._legacy_datev_backup_dir()]
+    removed = []
+    for d in dict.fromkeys(dirs):
+        for p in glob.glob(os.path.join(glob.escape(d), "datev_backup_*.pdf")):
+            try:
+                if now - os.path.getmtime(p) > max_age_s:
+                    os.remove(p)
+                    removed.append(p)
+            except OSError:
+                continue
     return removed
 
 
@@ -421,6 +455,9 @@ class CoreApi:
                 return {"ok": False, "code": "in_use",
                         "error": "Diese Datei wird bereits bearbeitet und kann nur von "
                                  "einer Person gleichzeitig geöffnet werden."}
+            except OSError as e:  # R6-I-1: the .bak restore failed — never load the truncated file
+                logger.warning("open: lock/restore failed for %r", path, exc_info=True)
+                return {"ok": False, "error": str(e)}
         load_warnings: list = []
         try:
             if path:
@@ -924,6 +961,15 @@ class CoreApi:
                 if store_alternatives:
                     from services.variant_store import embed_variants
                     embed_variants(path, document, self._engine)  # persist computed variants
+                if self._file_lock_enabled:
+                    # R6-I-2: the target was just written completely (atomic) — a stale
+                    # .bak/.wip pair of its PREVIOUS life is obsolete and would make a later
+                    # restore_from_bak overwrite this save with the old bytes.
+                    for suffix in (".bak", ".wip"):
+                        try:
+                            os.remove(path + suffix)
+                        except OSError:
+                            pass
                 self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
         except Exception as e:
             logger.exception("save failed")
@@ -967,7 +1013,7 @@ class CoreApi:
         self._release_lock(session)
         try:
             from infra import file_lock
-            lock = file_lock.acquire_lock(new_path)
+            lock = file_lock.FileLock(new_path).acquire()  # R6-I-2: lock only, never restore here
             if lock is not None:
                 with self._lock:
                     self._locks[session] = lock
@@ -1619,6 +1665,13 @@ class CoreApi:
 
     @staticmethod
     def _datev_backup_dir():
+        # R6-P3: local (not roaming) — a copy of a client document must not follow the profile
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, APP_NAME, "datev_backups")
+
+    @staticmethod
+    def _legacy_datev_backup_dir():
+        """Pre-R6 location (Roaming). Never migrated, only swept."""
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
         return os.path.join(base, APP_NAME, "datev_backups")
 
@@ -1678,7 +1731,7 @@ class CoreApi:
         is_checkout = bool(_parsed.get("doc_guid"))
         # breadcrumb (belegtool_diag.log next to the exe): whether this open was recognized as a
         # DATEV checkout. A "nicht verknüpft" write-back means is_checkout=False here.
-        diag(f"[datev] open: is_checkout={is_checkout} path={path!r}")
+        diag(f"[datev] open: is_checkout={is_checkout} file={os.path.basename(path)!r}")  # R6-P1: no full path
         svc = self._datev_get_service(block=False)  # ⚠️ never block the open on the SSO connect
         if svc is None and not is_checkout:
             return resp  # not a checkout and no service yet → nothing to capture, no wasted read

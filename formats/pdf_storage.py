@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 import io
+import re
 import json
 import datetime
 from typing import Optional, List, Union
@@ -209,6 +210,11 @@ class PDFStorage:
             self.root.collapsed = bool(structure["collapsed"])
         if structure.get("datev"):
             self.root.datev = structure["datev"]  # restore DATEV provenance (root only)
+        # R6-I-3: the root's own status/tags/period are written by to_dict — read them back
+        self.root.status = self._status(structure.get("status", ""), "root")
+        self.root.vz_start = self._vz(structure.get("vz_start"))
+        self.root.vz_end = self._vz(structure.get("vz_end"))
+        self.root.tags = self._tags(structure.get("tags"), "root")
         current_start = [0]  # mutable Seitenzähler
 
         reader = None
@@ -297,6 +303,7 @@ class PDFStorage:
             Neue Seitenzahl nach Einfügen der Inhalte.
         """
         current_page_index = page_offset
+        title = re.sub("[\ud800-\udfff]", "\ufffd", node.name)  # R6-I-4: outline strings must encode
 
         if not node.is_folder and node.current_pdf_data:
             reader = PdfReader(io.BytesIO(node.current_pdf_data))
@@ -307,7 +314,7 @@ class PDFStorage:
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(
-                title=node.name,
+                title=title,
                 page_number=current_page_index,
                 parent=parent_outline
             )
@@ -316,7 +323,7 @@ class PDFStorage:
         else:
             # Lesezeichen für Ordner, wenn nicht Root
             outline_entry = writer.add_outline_item(
-                title=node.name,
+                title=title,
                 page_number=current_page_index,
                 parent=parent_outline
             ) if node != self.root else None
@@ -498,6 +505,7 @@ class PDFStorage:
         if not isinstance(name, str):  # R2-03: a non-string name would crash export/TOC
             self.load_warnings.append(f"Knotenname ungültig ({name!r}) – ersetzt durch 'unnamed'")
             name = "unnamed"
+        name = re.sub("[\ud800-\udfff]", "\ufffd", name)  # R6-I-4: unpaired surrogates -> U+FFFD
         is_folder = node_data.get("is_folder", False)
 
         if is_folder:

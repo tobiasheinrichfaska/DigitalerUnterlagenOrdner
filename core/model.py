@@ -14,6 +14,7 @@ Canonical fields mirror the data contract (docs/DATA_CONTRACT.md). Page bytes
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -28,6 +29,9 @@ STATUS_DONE = "erfasst"
 STATUS_TODO = "zu erfassen"
 STATUS_PRIOR_YEAR = "vorjahreswert"
 STATUSES = (STATUS_NONE, STATUS_TODO, STATUS_DONE, STATUS_PRIOR_YEAR)
+
+
+_SURROGATES = re.compile("[\ud800-\udfff]")
 
 
 def new_id() -> str:
@@ -66,6 +70,16 @@ class Node:
     original_data: Optional[bytes] = None
     current_data: Optional[bytes] = None
     compression_method: Optional[str] = None  # jpg/png/pikepdf chosen for current_data; None = none/auto
+
+    def __post_init__(self):
+        # R6-I-4: an unpaired surrogate in a name (NTFS file name, JS rename) makes every
+        # save/export fail with UnicodeEncodeError — normalise it to U+FFFD at the source.
+        n = self.name
+        if isinstance(n, str) and not n.isascii():
+            try:
+                n.encode("utf-8")
+            except UnicodeEncodeError:
+                object.__setattr__(self, "name", _SURROGATES.sub("\ufffd", n))
 
     # --- serialisation (structure only — no bytes) ------------------------
     def to_dict(self, position: Optional[int] = None) -> Dict[str, Any]:

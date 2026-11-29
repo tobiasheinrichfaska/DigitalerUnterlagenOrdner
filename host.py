@@ -42,8 +42,9 @@ def _prewarm():
     """
     try:
         import tempfile
-        from core.api import sweep_stale_view_dirs
-        sweep_stale_view_dirs()  # clean up beleg_view_* temp dirs stranded by a crash
+        from core.api import sweep_stale_view_dirs, sweep_old_datev_backups
+        sweep_stale_view_dirs()  # clean up beleg_* temp dirs stranded by a crash
+        sweep_old_datev_backups()  # DATEV write-back backups older than 30 days
         from pypdf import PdfWriter
         from formats import pdf_storage  # noqa: F401  (the big one: universal_importer/COM/pikepdf)
         from core.bridge import save_belegtool, load_belegtool

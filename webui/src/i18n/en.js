@@ -299,6 +299,8 @@ export const en = {
     'This method yields no smaller version at this DPI.',
   'Sitzung nicht mehr vorhanden — bitte als Datei speichern':
     'Session no longer exists — please save as a file',
+  'Das Dokument hat mehrere Blätter oder eine Struktur — bitte im Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.':
+    'The document has several sheets or a structure — please open it in the organizer; the PDF-Tool would save only the first sheet.',
   'Lizenz & Quelltext': 'Licence & source code',
   'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md':
     'Free software under AGPL-3.0-or-later; licences of the components: THIRD_PARTY_NOTICES.md',

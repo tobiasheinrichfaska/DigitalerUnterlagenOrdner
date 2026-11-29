@@ -19,6 +19,7 @@ import re
 import sys
 import threading
 import time
+import weakref
 
 import webview
 
@@ -322,6 +323,23 @@ def _open_window(core, startup_path=None, restore=False,
     return {"ok": True}
 
 
+_HOST_APIS = weakref.WeakSet()  # every live HostApi (to find the window of an organizer session)
+
+
+def _notify_owner_refresh(owner_session):
+    """R4-PT2: a PDF-Tool save-back changed a node in the organizer session behind its back —
+    tell that organizer window to re-read its document (dirty flag, tree, preview). Best
+    effort: a window that is gone or busy must never fail the save."""
+    try:
+        for api in list(_HOST_APIS):
+            if api._session == owner_session:
+                win = api._win()
+                if win is not None:
+                    win.evaluate_js("window.__belegRefresh && window.__belegRefresh()")
+    except Exception:
+        logger.debug("owner refresh notification failed", exc_info=True)
+
+
 class HostApi:
     """JS-facing API for one window: shared CoreApi ops + native dialogs on *this*
     window. One HostApi per window; it stores only the window's uid (storing the
@@ -336,6 +354,7 @@ class HostApi:
         self._startup_session = None  # a pre-bound session (node binding) the surface fetches
         self._pdftool_session = None  # a node-bound pdf-tool session to release on close
         self._session = None  # this window's session id (for the close-time lock release)
+        _HOST_APIS.add(self)
 
     def set_dirty(self, value):
         self._dirty = bool(value)
@@ -381,6 +400,11 @@ class HostApi:
         cfg["dev"] = bool(os.environ.get("BELEG_DEV"))  # gate dev-only UI (Testmodus)
         return cfg
 
+    def doc_state(self, session):
+        """Current document response of a session (no mutation) — the organizer re-reads it
+        after a PDF-Tool save-back (R4-PT2)."""
+        return self._core.doc_state(session)
+
     def get_pdf_bytes(self, session):
         """PDF bytes of a PDF-bound session (base64) for the PDF-Tool surface."""
         return self._core.get_pdf_bytes(session)
@@ -392,12 +416,21 @@ class HostApi:
             res = self._core.open_node_in_pdftool(session, node_id)
             if not res.get("ok"):
                 return res
-            return _open_window(self._core, startup_kind="node", startup_session=res["session"])
+            try:
+                return _open_window(self._core, startup_kind="node", startup_session=res["session"])
+            except Exception:
+                # R4-PT4: the window never came up → nobody will ever close it, so release
+                # the node lock + the bound session here (else the node stays locked forever).
+                self._core.close_pdftool(res["session"])
+                raise
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
     def save_node_back(self, pdftool_session, data_b64=None):
-        return self._core.save_node_back(pdftool_session, data_b64)
+        res = self._core.save_node_back(pdftool_session, data_b64)
+        if res.get("ok"):
+            _notify_owner_refresh(res.get("owner"))
+        return res
 
     def save_pdf_bytes(self, session, data_b64=None):
         """The plain „Speichern" for a PDF-Tool **bridge** session (a directly-opened .pdf, no
@@ -750,6 +783,15 @@ def _is_datev_checkout_path(path):
     return False
 
 
+def _has_belegtool_structure(path):
+    """Cheap marker check: does the file carry the organizer's /JSONStructure?"""
+    try:
+        with open(path, "rb") as f:
+            return b"/JSONStructure" in f.read()
+    except OSError:
+        return False
+
+
 def _startup_target_from_argv(argv):
     """A document handed on the command line (file association / 'open with' /
     BelegTool.exe <file>): a .belegtool opens the organizer; a .pdf — OR a DATEV
@@ -767,6 +809,11 @@ def _startup_target_from_argv(argv):
     if low.endswith(".belegtool"):
         return {"path": path, "kind": "belegtool"}
     if low.endswith(".pdf") or _is_datev_checkout_path(path):
+        # R4-PT1: a structure-bearing file (the organizer saved its tree into a .pdf / an
+        # extension-less DATEV checkout) must open in the organizer — the PDF-Tool shows ONE
+        # sheet and a save would reduce the document to it.
+        if _has_belegtool_structure(path):
+            return {"path": path, "kind": "belegtool"}
         return {"path": path, "kind": "pdf"}
     return None
 

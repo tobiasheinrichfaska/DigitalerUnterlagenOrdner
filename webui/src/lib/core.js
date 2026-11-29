@@ -80,6 +80,7 @@ export const core = {
   saveFile: (session, storeAlternatives = true) => call('save_file', session, storeAlternatives),
   saveFileAs: (session, storeAlternatives = true) => call('save_file_as', session, storeAlternatives),
   dispatch: (session, command) => call('dispatch', session, command),
+  docState: (session) => call('doc_state', session),
   undo: (session) => call('undo', session),
   redo: (session) => call('redo', session),
   // (render/renderCompressed wrappers removed — every preview is windowed via

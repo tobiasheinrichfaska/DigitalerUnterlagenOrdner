@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(221)
+    expect(Object.keys(en).length).toBe(222)
   })
 })
 
@@ -82,6 +82,7 @@ describe('full-coverage languages', () => {
     // audit r2 (R2-C2, R2-08) error strings — de + en only, batch-translated later
     'Diese Methode liefert bei diesem DPI keine kleinere Fassung.',
     'Sitzung nicht mehr vorhanden — bitte als Datei speichern',
+    'Das Dokument hat mehrere Blätter oder eine Struktur — bitte im Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.',
     // AGPL §13 licence & source footer of the Help modal — de + en only, batch-translated later
     'Lizenz & Quelltext',
     'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md',

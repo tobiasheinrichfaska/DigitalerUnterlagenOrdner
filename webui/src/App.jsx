@@ -245,6 +245,13 @@ export default function App() {
     (command) => run(core.dispatch(session, command)).then(afterChange),
     [session, afterChange, run],
   )
+  // R4-PT2: the host calls this after a PDF-Tool save-back changed a node behind our back —
+  // re-read the document (tree, dirty flag; the new `selected` identity re-renders the preview).
+  useEffect(() => {
+    if (!session) return undefined
+    window.__belegRefresh = () => { core.docState(session).then(afterChange).catch(() => {}) }
+    return () => { delete window.__belegRefresh }
+  }, [session, afterChange])
   const undo = () => run(core.undo(session)).then(afterChange)
   const redo = () => run(core.redo(session)).then(afterChange)
 

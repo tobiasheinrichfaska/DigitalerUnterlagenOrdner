@@ -908,6 +908,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   source on save → re-compress/reset blocked, dropdown shows „bereits komprimiert (keine Quelle)".
 - **File lock has no graphical toggle** — single-writer locking is env-gated (`BELEG_FILE_LOCK=1`),
   off by default; no autosave/recover of unsaved changes, no read-only fallback when in use.
+- **PDF-Tool handles ONE sheet only (audit r4, R4-PT1).** `get_pdf_bytes`/`save_pdf_bytes`/`update_pdf_bytes` refuse a session with more than one leaf or any folder besides the root (German message, en.js key) so a save can never reduce a structured document to sheet 1; `host._startup_target_from_argv` routes a `.pdf`/DATEV checkout that carries `/JSONStructure` to the organizer. A save-back (`save_node_back`) refreshes the organizer window (`window.__belegRefresh` → `CoreApi.doc_state`), undo/redo refuse to touch a PDF-Tool-locked node, and the PDF-Tool save payload is not content-validated beyond base64 (R4-PT6, defence-in-depth only).
 - **PDF-Tool edits add to the PDF; they don't rewrite its original text.** The second surface (a
   `.pdf` or a node binding opens it) can now **add text (FreeText / typewriter) and fill AcroForms**,
   saved back into the node via `saveDocument()` → `save_node_back` → `SetNodeBytes`. Self-authored

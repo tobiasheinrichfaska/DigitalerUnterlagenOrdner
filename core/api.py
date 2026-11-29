@@ -629,11 +629,48 @@ class CoreApi:
                     ids.add(n.id)
         return ids
 
+    def _history_locked(self, session, redo: bool):
+        """R4-PT3: the locked node id the next undo/redo step would content-mutate, or
+        None. The step to be reverted/replayed is the top of the undo/redo stack; a
+        PDF-Tool save-back (``SetNodeBytes``) counts like any other content mutation."""
+        with self._lock:
+            s = self._sessions.get(session)
+            stack = (s._redo if redo else s._undo) if s is not None else None
+            if not stack:
+                return None
+            cmd = stack[-1][1]
+            ids = self._content_mutated_ids(cmd)
+            if type(cmd).__name__ == "SetNodeBytes":
+                ids = [cmd.node_id]
+            if type(cmd).__name__ in ("Delete", "DeleteMany") and ids:
+                ids = self._with_descendants(s.document, ids)
+            for nid in ids:
+                if (session, nid) in self._node_locks:
+                    return nid
+        return None
+
+    def _history_step(self, session, redo: bool) -> dict:
+        locked = self._history_locked(session, redo)
+        if locked is not None:
+            return {"ok": False, "code": "node_locked", "node_id": locked,
+                    "error": "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann "
+                             "nicht gleichzeitig geändert werden."}
+        return self._after_mutate(session, self._mutate(
+            session, (lambda s: s.redo()) if redo else (lambda s: s.undo())))
+
     def undo(self, session: str) -> dict:
-        return self._after_mutate(session, self._mutate(session, lambda s: s.undo()))
+        return self._history_step(session, False)
 
     def redo(self, session: str) -> dict:
-        return self._after_mutate(session, self._mutate(session, lambda s: s.redo()))
+        return self._history_step(session, True)
+
+    def doc_state(self, session: str) -> dict:
+        """The current document response of a session (tree, undo flags, dirty) without
+        mutating it — the organizer re-reads it after a PDF-Tool save-back (R4-PT2)."""
+        with self._lock:
+            if session not in self._sessions:
+                return {"ok": False, "error": "unknown session"}
+            return self._doc_response_locked(session)
 
     # ----------------------------------------------------------------------
     # Rendering: whole-doc (IPC/test-only) + windowed + render-cache stats
@@ -1229,6 +1266,18 @@ class CoreApi:
                     and not node.compression_no_gain):
                 s.apply_silent(SetNoGain((node_id,)))
 
+    _MULTI_SHEET_MSG = ("Das Dokument hat mehrere Blätter oder eine Struktur — bitte im "
+                        "Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.")
+
+    @staticmethod
+    def _is_single_sheet(s) -> bool:
+        """R4-PT1: the session holds exactly ONE leaf and no folder besides the root —
+        the only shape the PDF-Tool (one PDF) can round-trip without dropping content."""
+        root = s.document.root
+        nodes = list(root.iter())
+        leaves = [n for n in nodes if not n.is_folder]
+        return len(leaves) == 1 and all(n is root for n in nodes if n.is_folder)
+
     def get_pdf_bytes(self, session: str) -> dict:
         """Effective PDF bytes of a PDF-bound session (a single-leaf document, as
         produced by opening a plain .pdf) as base64 — handed to PDF.js in the
@@ -1238,6 +1287,8 @@ class CoreApi:
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
+            if not self._is_single_sheet(s):
+                return {"ok": False, "error": self._MULTI_SHEET_MSG}
             leaves = [n for n in s.document.root.iter() if not n.is_folder]
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
         if not data:
@@ -1330,21 +1381,27 @@ class CoreApi:
             leaves = [n for n in t.document.root.iter() if not n.is_folder]
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
             if data_b64 is not None and leaves:
+                # R4-PT5: a payload that is given but undecodable/empty is an error — never a
+                # silent fall-back to the old bytes reported as ok:True.
+                edited, err = self._decode_pdf_b64(data_b64)
+                if err:
+                    return err
                 try:
-                    edited = base64.b64decode(data_b64)
-                except Exception:
-                    edited = None
-                if edited:
                     # keep the tool session in sync (reopen shows + re-edits the additions)
                     # AND write these edited bytes to the owner — the immutable document means
                     # the post-dispatch leaf is a new object, so use `edited` directly here.
                     t.dispatch(SetNodeBytes(leaves[0].id, edited))
-                    data = edited
+                except CommandError as e:
+                    return {"ok": False, "error": str(e)}
+                data = edited
             if not data:
                 return {"ok": False, "error": "keine Daten zum Speichern"}
             if owner.document.find(node_id) is None:
                 return {"ok": False, "error": "Zielknoten nicht mehr vorhanden"}
-            owner.dispatch(SetNodeBytes(node_id, data))  # bypasses the dispatch lock guard (legit holder)
+            try:
+                owner.dispatch(SetNodeBytes(node_id, data))  # bypasses the dispatch lock guard (legit holder)
+            except CommandError as e:
+                return {"ok": False, "error": str(e)}
         return {"ok": True, "owner": owner_session, "node": node_id}
 
     @staticmethod
@@ -1354,9 +1411,12 @@ class CoreApi:
         if not data_b64:
             return None, {"ok": False, "error": "keine Daten zum Speichern"}
         try:
-            return base64.b64decode(data_b64), None
+            data = base64.b64decode(data_b64)
         except Exception:
             return None, {"ok": False, "error": "ungültige Daten"}
+        if not data:  # R4-PT5: garbage that decodes to nothing is not a save payload
+            return None, {"ok": False, "error": "ungültige Daten"}
+        return data, None
 
     def _dispatch_pdf_bytes(self, session, data):
         """SESSION-ONLY: write ``data`` into a PDF-Tool **bridge** session's first leaf
@@ -1369,6 +1429,8 @@ class CoreApi:
             leaves = [n for n in s.document.root.iter() if not n.is_folder]
             if not leaves:
                 return {"ok": False, "error": "kein PDF im Dokument"}
+            if not self._is_single_sheet(s):
+                return {"ok": False, "error": self._MULTI_SHEET_MSG}
             try:
                 s.dispatch(SetNodeBytes(leaves[0].id, data))
             except CommandError as e:

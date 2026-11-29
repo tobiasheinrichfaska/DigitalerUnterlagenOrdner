@@ -77,9 +77,9 @@ Umbauen des Baums mit der Tastatur, Löschen einer Mehrfachauswahl mit Rückfrag
 4. Einen Ordner und **alle** seine Inhalte markieren → **Entf**.
 
 **Erwartet:**
-- Schritt 1: Es erscheint die Warnung „Der Ordner „03 Vorjahr 2024“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?“. **OK** löscht den Ordner samt Inhalt, **Abbrechen** behält alles.
-- Schritt 2: Die Frage lautet „„01 Eingangsrechnungen“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)“. **OK** löscht den **ganzen Ordner**.
-- Schritt 3: Nach **Abbrechen** folgt die zweite Frage „Nur die ausgewählten Elemente verwenden und „01 Eingangsrechnungen“ ausschließen? (Abbrechen = Vorgang abbrechen)“. **OK** löscht **nur das markierte Dokument**; der Ordner bleibt. **Abbrechen** an dieser Stelle löscht nichts.
+- Schritt 1: Es erscheint die Warnung „Der Ordner „03 Vorjahr 2024“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?“. **OK** löscht den Ordner samt Inhalt, **Abbrechen** behält alles.
+- Schritt 2: Die Frage lautet „„01 Eingangsrechnungen“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)“. **OK** löscht den **ganzen Ordner**.
+- Schritt 3: Nach **Abbrechen** folgt die zweite Frage „Nur die ausgewählten Einträge verwenden und „01 Eingangsrechnungen“ ausschließen? (Abbrechen = Vorgang abbrechen)“. **OK** löscht **nur das markierte Dokument**; der Ordner bleibt. **Abbrechen** an dieser Stelle löscht nichts.
 - Schritt 4: *Nicht offensichtlich:* Sind **alle** Inhalte eines Ordners mitmarkiert, kommt **keine** Rückfrage – der Ordner deckt sie ohnehin ab.
 
 ---

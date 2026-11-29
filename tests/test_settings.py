@@ -71,6 +71,7 @@ def test_non_utf8_file_falls_back_to_defaults(tmp_path):
 
 def test_save_is_atomic_leaves_no_tmp_and_keeps_old_on_failure(tmp_path, monkeypatch):
     import os
+    import pytest
     p = str(tmp_path / "settings.json")
     save_settings({"datev_mode": True}, p)
     assert os.listdir(tmp_path) == ["settings.json"]  # no stray temp file
@@ -78,7 +79,31 @@ def test_save_is_atomic_leaves_no_tmp_and_keeps_old_on_failure(tmp_path, monkeyp
     def boom(*a, **k):
         raise OSError("replace failed")
     monkeypatch.setattr(os, "replace", boom)
-    save_settings({"datev_mode": False}, p)  # best-effort, must not raise
+    with pytest.raises(OSError):  # IO-6: a failed save is reported, not swallowed
+        save_settings({"datev_mode": False}, p)
     monkeypatch.undo()
     assert load_settings(p)["datev_mode"] is True  # old content intact
     assert os.listdir(tmp_path) == ["settings.json"]
+
+
+def test_failed_write_removes_tmp_and_raises(tmp_path, monkeypatch):
+    import builtins, errno, os, pytest
+    p = str(tmp_path / "settings.json")
+    orig = builtins.open
+
+    class W:
+        def __init__(w, f): w.f = f
+        def write(w, b): raise OSError(errno.ENOSPC, "full")
+        def __getattr__(w, k): return getattr(w.f, k)
+        def __enter__(w): w.f.__enter__(); return w
+        def __exit__(w, *a): return w.f.__exit__(*a)
+
+    def fopen(file, mode="r", *a, **k):
+        f = orig(file, mode, *a, **k)
+        return W(f) if "w" in mode and str(file).startswith(p) else f
+
+    monkeypatch.setattr(builtins, "open", fopen)
+    with pytest.raises(OSError):
+        save_settings({"datev_mode": True}, p)
+    monkeypatch.undo()
+    assert os.listdir(tmp_path) == []

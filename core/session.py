@@ -26,7 +26,9 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from core.commands import Command, apply
+from dataclasses import replace
+
+from core.commands import Command, Rename, SetDatev, apply
 from core.model import Document
 
 
@@ -43,14 +45,26 @@ class DocumentSession:
         # clears dirty instead of asking about "unsaved changes" that no longer exist
         # (I-6, QS 2026-11-04).
         self._saved_doc = document
+        # id(old) -> (old, new) for apply_silent successors (keeps ``old`` alive so the id
+        # stays unique); lets mark_saved(snapshot) see through derived facts (ST-1).
+        self._silent_next: dict = {}
 
     @property
     def dirty(self) -> bool:
         return self._dirty
 
-    def mark_saved(self) -> None:
-        self._dirty = False
-        self._saved_doc = self._doc
+    def mark_saved(self, doc: Optional[Document] = None) -> None:
+        """Record ``doc`` (the snapshot that was actually written; default: the current
+        document) as the saved state. An edit made while the write was in flight keeps
+        the session dirty (ST-1)."""
+        if doc is None:
+            doc = self._doc
+        else:
+            # a derived (silent) fact applied after the snapshot is not an edit
+            while doc is not self._doc and id(doc) in self._silent_next:
+                doc = self._silent_next[id(doc)][1]
+        self._saved_doc = doc
+        self._dirty = self._doc is not doc
 
     # --- state -------------------------------------------------------------
     @property
@@ -89,7 +103,34 @@ class DocumentSession:
         document WITHOUT recording undo/redo, marking dirty, or logging it. Use only
         for facts recomputable from the bytes — it intentionally relaxes the replay
         invariant for those fields (see module docstring)."""
+        old = self._doc
         self._doc = apply(self._doc, cmd, self._engine)
+        if self._doc is not old:
+            self._silent_next[id(old)] = (old, self._doc)
+        carry_root = None
+        if isinstance(cmd, SetDatev):
+            # origin metadata must survive undo/redo: carry it into every snapshot too
+            # (identity of the saved-state marker is preserved via the memo) (C-3)
+            carry_root = lambda r: replace(r, datev=cmd.provenance)  # noqa: E731
+        elif isinstance(cmd, Rename) and cmd.node_id == old.root.id:
+            # AC-3: the silent adopted document name is not an edit — undo/redo must keep it
+            carry_root = lambda r: replace(r, name=cmd.name)  # noqa: E731
+        if carry_root is not None:
+            memo: dict = {id(self._doc): self._doc}
+
+            def carry(d: Document) -> Document:
+                nd = memo.get(id(d))
+                if nd is None:
+                    nd = Document(carry_root(d.root))
+                    memo[id(d)] = nd
+                    # keep an existing successor (``old`` -> current doc): re-pointing it at
+                    # the carried copy made mark_saved(snapshot) miss the live document (R20 F1)
+                    self._silent_next.setdefault(id(d), (d, nd))
+                return nd
+            self._undo = [(carry(d), c) for d, c in self._undo]
+            self._redo = [(carry(d), c) for d, c in self._redo]
+            if self._saved_doc is not self._doc:
+                self._saved_doc = carry(self._saved_doc)
         if not self._dirty:
             # a silent fact on a clean document keeps it clean — move the marker along
             # so a later undo/redo identity check still recognises the saved state

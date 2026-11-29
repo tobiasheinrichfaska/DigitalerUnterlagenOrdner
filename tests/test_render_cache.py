@@ -219,18 +219,19 @@ def test_fill_until_idle_aborts_on_new_request():
     assert warmed < 50  # aborted early, did not warm all 50 pages
 
 
-def test_empty_render_is_not_cached_so_transient_failure_retries():
-    """R1-07: render_page returns b"" on any error; caching it pinned a blank page
+def test_failed_render_is_not_cached_audit_s1():
+    """R1-07 / S-1: render_page returns b"" on any error; caching it pinned a blank page
     until the next version. An empty result must not be cached."""
     calls = []
 
     def flaky(data, page, dpi):
         calls.append(page)
-        return b"" if len(calls) == 1 else b"PNG"
+        return b"" if len(calls) == 1 else b"png"
 
     svc = RenderService(flaky, budget_bytes=10**7)
-    assert svc.render_window("n", 1, b"x", 0, 1, 100) == [b""]
-    assert svc.render_window("n", 1, b"x", 0, 1, 100) == [b"PNG"]
+    assert svc.render_window("a", 1, b"d", 0, 1, 100) == [b""]
+    assert svc.render_window("a", 1, b"d", 0, 1, 100) == [b"png"]
+    assert len(calls) == 2
 
 
 # --- empty-render guards (NF-04) ---------------------------------------------

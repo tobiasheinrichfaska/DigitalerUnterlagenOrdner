@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction, createDirtyReporter } from './source.js'
+import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction, createDirtyReporter, saveFailure } from './source.js'
 
 describe('chooseSource', () => {
   it('uses the bridge when a .pdf is bound in the host', () => {
@@ -120,5 +120,18 @@ describe('createDirtyReporter (PDF-Tool -> host close guard)', () => {
     const bad = createDirtyReporter(() => ({ set_dirty: () => Promise.reject(new Error('x')) }))
     expect(() => bad.mark()).not.toThrow()
     await new Promise((res) => setTimeout(res, 0))
+  })
+})
+
+describe('saveFailure', () => {
+  it('is null on a clean save', () => {
+    expect(saveFailure({ ok: true })).toBeNull()
+  })
+  it('reports local_error even when ok is true (disk write failed)', () => {
+    expect(saveFailure({ ok: true, local_error: 'Zugriff verweigert' })).toBe('Zugriff verweigert')
+  })
+  it('reports error / unknown when not ok', () => {
+    expect(saveFailure({ ok: false, error: 'boom' })).toBe('boom')
+    expect(saveFailure(null)).toBe('unbekannt')
   })
 })

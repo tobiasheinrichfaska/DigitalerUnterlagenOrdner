@@ -22,7 +22,7 @@ export const ko = {
   'Speichern unter…': '다른 이름으로 저장…',
   'Export PDF': 'PDF 내보내기',
   'Komprimierungs-Alternativen speichern?': '압축 대안을 저장할까요?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n}개 문서에 계산된 압축 대안이 있습니다.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '"계획대로"는 대안을 파일에 보관합니다(용량이 크지만 다시 열 때 즉시 사용 가능). "원본"은 기본 버전만 저장합니다(용량이 작지만 다시 열 때 대안을 다시 계산함).',
@@ -31,7 +31,6 @@ export const ko = {
   'Abbrechen': '취소',
   'Als PDF mit Inhaltsverzeichnis exportieren (Auswahl, sonst das ganze Dokument)':
     '목차가 있는 PDF로 내보내기 (선택 항목, 없으면 전체 문서)',
-  'Auswahl': '선택',
   'Ordner': '폴더',
   'Rückgängig': '실행 취소',
   'Wiederholen': '다시 실행',
@@ -45,7 +44,7 @@ export const ko = {
 
   'Breite der Baumansicht ziehen': '드래그하여 트리 창 너비 조절',
 
-  'Knoten auswählen für die Vorschau': '미리 보려면 노드를 선택하세요',
+  'Eintrag auswählen für die Vorschau': '미리 보려면 노드를 선택하세요',
   'Keine Vorschau (Ordner oder leer)': '미리 보기 없음 (폴더이거나 비어 있음)',
   'Seite {page} / {total}': '페이지 {page} / {total}',
   '{total} Seiten': '{total} 페이지',
@@ -61,12 +60,12 @@ export const ko = {
   'Neuer Ordner': '새 폴더',
   'Umbenennen': '이름 바꾸기',
   'Neuer Name': '새 이름',
-  'Splitten': '분할',
+  'Aufteilen': '분할',
   'pro Seite': '페이지당',
-  'N Seiten pro Knoten…': '노드당 N페이지…',
+  'N Seiten pro Eintrag…': '노드당 N페이지…',
   'pro Seite → neuer Ordner': '페이지당 → 새 폴더',
   'N Seiten → neuer Ordner…': 'N페이지 → 새 폴더…',
-  'Seiten pro Knoten:': '노드당 페이지:',
+  'Seiten pro Eintrag:': '노드당 페이지:',
   'Ordner anlegen': '폴더 만들기',
   'Aufklappen': '펼치기',
   'Zuklappen': '접기',
@@ -76,11 +75,11 @@ export const ko = {
   'Als PDF exportieren': 'PDF로 내보내기',
   'Auswahl als PDF exportieren ({count})': '선택 항목을 PDF로 내보내기 ({count})',
   'Löschen': '삭제',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     '폴더 "{name}"에 포함될 선택되지 않은 항목이 있습니다. 계속할까요?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '"{name}": 폴더 전체를 포함할까요? (취소 = 선택한 항목만, 폴더 제외)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     '선택한 항목만 사용하고 "{name}"을(를) 제외할까요? (취소 = 작업 취소)',
   'Zusammenführen → 1 PDF ({count})': '병합 → PDF 1개 ({count})',
   'In neuen Ordner ({count})': '새 폴더로 ({count})',
@@ -96,9 +95,9 @@ export const ko = {
   'PNG (Graustufen)': 'PNG (회색조)',
   'Struktur (Farbe erhalten)': '구조 (색상 유지)',
   'Größe der aktuellen Auswahl bei diesem DPI': '이 DPI에서 현재 선택의 크기',
-  'Kompressions-DPI': '압축 DPI',
+  'Komprimierungs-DPI': '압축 DPI',
   'unkomprimierte Fassung': '비압축 버전',
-  'Kompression läuft …': '압축 중 …',
+  'Komprimierung läuft …': '압축 중 …',
   'bereits komprimiert (keine Quelle)': '이미 압축됨 (원본 없음)',
   'beste': '최적',
   'Lesbarkeit geprüft': '가독성 확인됨',
@@ -143,19 +142,19 @@ export const ko = {
   'Übersetzungsfehler melden:': '번역 오류 신고:',
 
   // 명령 오류 (백엔드)
-  'Knoten hat keine Daten zum Teilen.': '분할할 데이터가 노드에 없습니다.',
+  'Eintrag hat keine Daten zum Aufteilen.': '분할할 데이터가 노드에 없습니다.',
   'Der Wurzelknoten kann nicht geteilt werden.': '루트 노드는 분할할 수 없습니다.',
-  'Knoten hat keine Daten zum Komprimieren.': '압축할 데이터가 노드에 없습니다.',
-  'Knoten ist als nicht komprimierbar markiert.': '노드가 압축 불가로 표시되어 있습니다.',
-  'Knoten hat keine Daten zum Drehen.': '회전할 데이터가 노드에 없습니다.',
+  'Eintrag hat keine Daten zum Komprimieren.': '압축할 데이터가 노드에 없습니다.',
+  'Eintrag ist als nicht komprimierbar markiert.': '노드가 압축 불가로 표시되어 있습니다.',
+  'Eintrag hat keine Daten zum Drehen.': '회전할 데이터가 노드에 없습니다.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': '원본이 없어 초기화할 수 없습니다.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': '혼합 선택: 폴더와 그 안의 항목이 함께 선택되었습니다.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': '노드를 자기 자신이나 자신의 하위 트리로 이동할 수 없습니다.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': '혼합 선택: 폴더와 그 안의 항목이 함께 선택되었습니다.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': '노드를 자기 자신이나 자신의 하위 트리로 이동할 수 없습니다.',
   'Nichts zu gruppieren.': '그룹화할 항목이 없습니다.',
   'Der Name darf nicht leer sein.': '이름은 비워 둘 수 없습니다.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': '적용할 것이 없습니다 (현재/압축 버전 없음).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': '병합하려면 노드가 최소 두 개 필요합니다.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': '병합할 노드는 같은 상위 폴더에 있어야 합니다.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': '병합하려면 노드가 최소 두 개 필요합니다.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': '병합할 노드는 같은 상위 폴더에 있어야 합니다.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': '이 파일은 이미 편집 중이며 한 번에 한 사람만 열 수 있습니다.',
@@ -176,7 +175,7 @@ export const ko = {
   'Fenster nicht gefunden': '창을 찾을 수 없습니다',
   'in {target}': '{target} 안으로',
   '📥 importieren': '📥 가져오기',
-  '{n} Elemente': '항목 {n}개',
+  '{n} Einträge': '항목 {n}개',
   '{n} markiert': '{n}개 선택됨',
   'nur auf einigen markiert': '일부에만 적용됨',
   'Weitere Speicheroptionen': '추가 저장 옵션',

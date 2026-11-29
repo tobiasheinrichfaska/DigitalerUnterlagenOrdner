@@ -176,3 +176,29 @@ describe('navStep with duplicate rows (group-by-tag view)', () => {
     expect(navStep(order, 'x', 'down')).toBe('y') // without a key: first occurrence
   })
 })
+
+describe('FZ-2/FZ-3 safety', () => {
+  it('moveManyDrop refuses a drop into a carried folder', () => {
+    const t = { id: 'root', is_folder: true, children: [
+      { id: 'A', is_folder: true, children: [] },
+      { id: 'B', is_folder: false, children: [] },
+    ] }
+    const preview = applyMove(t, 'B', 'A', null)
+    expect(moveManyDrop(t, preview, ['A', 'B'], 'B')).toBeNull()
+  })
+  it('moveManyDrop refuses a drop into a carried folder\'s descendant', () => {
+    const t = { id: 'root', is_folder: true, children: [
+      { id: 'A', is_folder: true, children: [{ id: 'S', is_folder: true, children: [] }] },
+      { id: 'B', is_folder: false, children: [] },
+    ] }
+    const preview = applyMove(t, 'B', 'S', null)
+    expect(moveManyDrop(t, preview, ['A', 'B'], 'B')).toBeNull()
+  })
+  it('applyMove into its own subtree is a no-op', () => {
+    const t = { id: 'root', is_folder: true, children: [
+      { id: 'A', is_folder: true, children: [{ id: 'S', is_folder: true, children: [] }] },
+    ] }
+    expect(applyMove(t, 'A', 'S', null)).toBe(t)
+    expect(applyMove(t, 'A', 'A', null)).toBe(t)
+  })
+})

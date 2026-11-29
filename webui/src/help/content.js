@@ -11,51 +11,54 @@ export const HELP_FLAG_LANGS = ['de', 'en'] // the two authoritative versions (f
 const de = [
   { t: 'Überblick', items: [
     'BelegTool sammelt PDFs, Scans, Fotos, Office-Dateien, E-Mails und Archive in einem Ordnerbaum, komprimiert und exportiert alles als ein PDF mit Inhaltsverzeichnis.',
-    'Links der Baum, rechts die Seitenvorschau des gewählten Knotens.',
+    'Links der Baum, rechts die Seitenvorschau des gewählten Eintrags.',
   ] },
   { t: 'Öffnen & Speichern', items: [
     '📂 Öffnen lädt eine .belegtool-Datei. Per Kommandozeile / Doppelklick geöffnete Dateien werden direkt geöffnet.',
-    '💾 Speichern sichert in dieselbe Datei zurück; der kleine Pfeil daneben öffnet „Speichern unter…" (neuer Name). In einem Tag-Fenster, einem noch ungespeicherten Dokument oder einer beschädigt geöffneten Datei fragt Speichern immer nach einem Namen.',
+    '💾 Speichern sichert in dieselbe Datei zurück; der Pfeil ▾ daneben öffnet „Speichern unter…“ (neuer Name). In einem Tag-Fenster, einem noch ungespeicherten Dokument oder einer beschädigt geöffneten Datei fragt Speichern immer nach einem Namen.',
     'Gibt es berechnete Komprimierungs-Alternativen, fragt das Speichern, ob sie in die Datei eingebettet werden (größer, sofort beim Öffnen da) oder nicht (kleiner).',
+    'DATEV-Modus (Schalter „DATEV“ oben): Dokumente aus der DATEV-Ablage zurückschreiben bzw. neu ablegen; ein ausgechecktes Dokument wird nur lokal gespeichert und in DATEV eingecheckt.',
   ] },
   { t: 'Importieren', items: [
     '📥 Importieren oder Dateien per Drag-and-drop in den Baum ziehen.',
-    'Unterstützt: PDF, Bilder (JPG/JFIF/PNG/BMP/TIFF/GIF/WEBP/HEIC), Text/HTML (TXT/RTF/MD/HTML), Office (Word/Excel/PowerPoint – benötigt installiertes Office), E-Mail (EML/MSG), Archive (ZIP/TAR).',
-    'Mehrseitiges TIFF: nur die erste Seite; RTF wird als Rohtext übernommen.',
+    'Unterstützt: PDF, Bilder (JPG/JFIF/PNG/BMP/TIFF/GIF/WEBP/HEIC – jedes Bild wird eine A4-Seite, verlustfrei bzw. mit den Original-JPEG-Daten; bei TIFF nur die erste Seite), Text/HTML (TXT/RTF/MD/HTML; RTF wird als Rohtext übernommen), Office (Word/Excel/PowerPoint inkl. ODT/ODS/ODP – benötigt installiertes Office), E-Mail (EML/MSG), Archive (ZIP/TAR/TGZ).',
+    'Unlesbare PDFs (0 Seiten), als Programm getarnte Dateien und zu große Dateien werden mit Begründung abgelehnt; die übrigen Dateien einer Auswahl werden trotzdem importiert.',
   ] },
   { t: 'Baum & Drag-and-drop', items: [
-    'Klick wählt einen Knoten; Strg-Klick wählt mehrere, Umschalt-Klick einen Bereich.',
+    'Klick wählt einen Eintrag; Strg-Klick wählt mehrere, Umschalt-Klick einen Bereich.',
     'Eine Zeile auf eine andere ziehen: oberes Viertel = davor, unteres = danach, Mitte eines Ordners = hinein.',
     'Am unteren Ende einer Ebene zeigt ein Geist die Position – links/rechts wählt die Verschachtelungs-Ebene.',
   ] },
   { t: 'Tastatur', items: [
     '↑/↓ navigieren, ←/→ Ordner zu-/aufklappen (oder eine Ebene rein/raus).',
-    'Einfg „greift" den Knoten; mit Pfeilen optisch verschieben, Einfg lässt fallen (ein Schritt), Esc bricht ab.',
-    'F2 benennt den gewählten Knoten um.',
+    'Einfg „greift" den Eintrag; mit Pfeilen optisch verschieben, Einfg lässt fallen (ein Schritt), Esc bricht ab.',
+    'F2 benennt den gewählten Eintrag um.',
     'Strg+S speichern, Strg+O öffnen, Strg+E exportieren, Strg+N neues Fenster, Strg+Z/Y rückgängig/wiederholen, Entf löschen (fragt nach, wenn ein Ordner nur teilweise markiert ist; Rechtsklick → Löschen verhält sich genauso).',
+    'Rückgängig/Wiederholen ist gesperrt, solange ein Eintrag im PDF-Tool geöffnet ist (Rechtsklick → Im PDF-Tool öffnen) – erst das PDF-Tool schließen.',
   ] },
   { t: 'Status-Punkte', items: [
-    'Neue Knoten haben keinen Status (kein Punkt). Rechtsklick → Status setzt: Gelb = Zu erfassen, Grün = Erfasst, Rot = Vorjahr, oder Kein Status. Jeder Status hat zusätzlich eine eigene Form, nicht nur eine Farbe (rot = Quadrat, gelb = Dreieck, grün = Kreis, schwarz = Raute).',
-    'Status auf einem Ordner setzt alle enthaltenen Dokumente (Kinder und Enkel).',
+    'Neue Einträge haben keinen Status (kein Punkt). Rechtsklick → Status setzt: Gelb = Zu erfassen, Grün = Erfasst, Rot = Vorjahr, oder Kein Status. Jeder Status hat zusätzlich eine eigene Form, nicht nur eine Farbe (rot = Quadrat, gelb = Dreieck, grün = Kreis, schwarz = Raute).',
+    'Status auf einem Ordner setzt alle enthaltenen Belege (Kinder und Enkel).',
     'Ordner zeigen die enthaltenen Status als kleine Punkte; ein schwarzer Punkt heißt: teils mit, teils ohne Status.',
   ] },
   { t: 'Komprimierung', items: [
-    'Ein roter Ring vorne heißt: über die Komprimierung dieses Knotens ist noch nicht entschieden.',
+    'Ein roter Ring vorne heißt: über die Komprimierung dieses Eintrags ist noch nicht entschieden.',
     'Im Vorschaubereich eine Methode wählen und „Lesbarkeit geprüft" anwenden – der rote Ring verschwindet.',
     'Findet sich nichts Kleineres, gilt das als entschieden (kein roter Ring) und wird nicht erneut berechnet.',
-    'Achtung: Nach dem Speichern eines komprimierten Knotens ist das Original weg – die Komprimierung ist endgültig.',
+    'Achtung: Nach dem Speichern eines komprimierten Belegs ist das Original weg – die Komprimierung ist endgültig.',
   ] },
   { t: 'Tags', items: [
-    '🏷️ schaltet Tags ein. Knoten lassen sich frei beschriften.',
+    '🏷️ schaltet Tags ein. Einträge lassen sich frei beschriften.',
     'Damit nach Tags filtern oder gruppieren; eine Tag-Ansicht lässt sich in einem neuen Fenster als eigenes Dokument öffnen.',
     'Tags werden normalisiert: überzählige Leerzeichen werden zusammengefasst, „a  b" und „a b" sind dasselbe Tag.',
+    'Solange eine Tag-Suche oder Gruppierung aktiv ist, sind Struktur-Änderungen (verschieben, importieren, löschen, gruppieren, zusammenführen, aufteilen) gesperrt.',
   ] },
   { t: 'Exportieren', items: [
-    '⬇ Export PDF erzeugt ein PDF mit Inhaltsverzeichnis, klickbaren Links und Lesezeichen; bei einer Auswahl nur diese.',
-    'Im Export-Dialog lassen sich Inhaltsverzeichnis, Stichwortverzeichnis (nur mit Tags) und Lesezeichen einzeln abwählen und der Export ab einer Seitenzahl in mehrere Dateien aufteilen.',
+    '⬇ Export PDF fragt zuerst die Optionen: Inhaltsverzeichnis (mit Links), Stichwortverzeichnis nach Tags (nur mit Tags), PDF-Lesezeichen und optional „In mehrere Dateien aufteilen“ (max. Seiten, Trennen bei: oberste Ordner / jeder Ordnergrenze / mitten im Dokument). Bei einer Auswahl wird nur diese exportiert, sonst das ganze Dokument.',
+    'Beim Aufteilen erhält jede Datei ein eigenes Inhaltsverzeichnis; Stichwortverzeichnis und Lesezeichen gelten nur für den Export in eine Datei.',
   ] },
   { t: 'Rechtsklick-Menü', items: [
-    'Splitten (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, Drehen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen.',
+    'Aufteilen (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, Drehen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen.',
     'Mehrere markierte Tags lassen sich gemeinsam setzen.',
   ] },
   { t: 'DATEV-Modus', items: [
@@ -65,9 +68,9 @@ const de = [
     '„Speichern unter…" löst die DATEV-Verknüpfung: Die Kopie ist unverknüpft, das Original bleibt verknüpft.',
   ] },
   { t: 'PDF-Tool', items: [
-    'Rechtsklick auf ein Dokument → „Im PDF-Tool öffnen" öffnet es in einem eigenen Fenster: Text markieren, Formulare ausfüllen, mit „✎ Text" Text hinzufügen, „💾 Speichern" schreibt zurück in den Knoten.',
-    'Das PDF-Tool bearbeitet nur ein einzelnes Dokument; mehrblättrige Dateien oder Dateien mit Baumstruktur öffnen Sie im Organizer.',
-    'Solange der Knoten im PDF-Tool offen ist, ist er gesperrt: Ändern, Rückgängig und Wiederholen werden mit „Dieser Knoten wird gerade im PDF-Tool bearbeitet …" abgelehnt. Schließen Sie zuerst das PDF-Tool.',
+    'Rechtsklick auf einen Beleg → „Im PDF-Tool öffnen" öffnet ihn in einem eigenen Fenster: Text markieren, Formulare ausfüllen, mit „✎ Text" Text hinzufügen, „💾 Speichern" schreibt zurück in den Eintrag.',
+    'Das PDF-Tool bearbeitet nur einen einzelnen Beleg; mehrblättrige Dateien oder Dateien mit Baumstruktur öffnen Sie im Organizer.',
+    'Solange der Eintrag im PDF-Tool offen ist, ist er gesperrt: Ändern, Rückgängig und Wiederholen werden mit „Dieser Eintrag wird gerade im PDF-Tool bearbeitet …" abgelehnt. Schließen Sie zuerst das PDF-Tool.',
   ] },
   { t: 'Lizenz & Quelltext', items: [
     'BelegTool ist freie Software unter der AGPL-3.0-or-later. Quelltext: https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner',
@@ -83,13 +86,14 @@ const en = [
   ] },
   { t: 'Open & Save', items: [
     '📂 Open loads a .belegtool file. Files opened via the command line / double-click open directly.',
-    '💾 Save writes back to the same file; the small arrow next to it opens "Save as…" (new name). In a tag window, an unsaved document or a file that was opened damaged, Save always asks for a name.',
+    '💾 Save writes back to the same file; the ▾ arrow next to it opens "Save as…" (new name). In a tag window, an unsaved document or a file that was opened damaged, Save always asks for a name.',
     'If computed compression alternatives exist, saving asks whether to embed them in the file (larger, instantly available on reopen) or not (smaller).',
+    'DATEV mode (header toggle "DATEV"): write documents back to the DATEV filing or file them anew; a checked-out document is only saved locally and checked in via DATEV.',
   ] },
   { t: 'Import', items: [
     '📥 Import, or drag and drop files onto the tree.',
-    'Supported: PDF, images (JPG/JFIF/PNG/BMP/TIFF/GIF/WEBP/HEIC), text/HTML (TXT/RTF/MD/HTML), Office (Word/Excel/PowerPoint – needs Office installed), e-mail (EML/MSG), archives (ZIP/TAR).',
-    'Multi-page TIFF: first page only; RTF is imported as raw text.',
+    'Supported: PDF, images (JPG/JFIF/PNG/BMP/TIFF/GIF/WEBP/HEIC – each image becomes one A4 page, lossless / original JPEG data; TIFF: first page only), text/HTML (TXT/RTF/MD/HTML; RTF is imported as raw text), Office (Word/Excel/PowerPoint incl. ODT/ODS/ODP – needs Office installed), e-mail (EML/MSG), archives (ZIP/TAR/TGZ).',
+    'Unreadable PDFs (0 pages), disguised executables and oversized files are refused with a reason; the other files of a selection are still imported.',
   ] },
   { t: 'Tree & drag-and-drop', items: [
     'Click selects a node; Ctrl-click selects several, Shift-click a range.',
@@ -101,6 +105,7 @@ const en = [
     'Insert "grabs" the node; move it optically with the arrows, Insert drops it (one step), Esc cancels.',
     'F2 renames the selected node.',
     'Ctrl+S save, Ctrl+O open, Ctrl+E export, Ctrl+N new window, Ctrl+Z/Y undo/redo, Del delete (asks first if a folder is only partly selected; right-click → Delete behaves the same).',
+    'Undo/redo is blocked while a node is open in the PDF tool (right-click → Open in PDF tool) – close the PDF tool first.',
   ] },
   { t: 'Status dots', items: [
     'New nodes have no status (no dot). Right-click → Status sets: yellow = To record, green = Recorded, red = Prior year, or No status. Each status also has its own shape, not just a colour (red = square, yellow = triangle, green = circle, black = diamond).',
@@ -109,18 +114,19 @@ const en = [
   ] },
   { t: 'Compression', items: [
     'A red ring at the front means: no compression decision has been made for this node yet.',
-    'In the preview, pick a method and apply "Lesbarkeit geprüft" (readability checked) – the red ring disappears.',
+    'In the preview, pick a method and apply “Readability checked” – the red ring disappears.',
     'If nothing smaller is found, that counts as decided (no red ring) and is not recomputed.',
     'Note: after saving a compressed node the original is gone – compression is final.',
   ] },
   { t: 'Tags', items: [
-    '🏷️ turns tags on. Nodes can be freely labelled.',
+    '🏷️ turns tags on. Nodes can be freely labeled.',
     'Filter or group by tag; a tag view can be opened in a new window as its own document.',
     'Tags are normalised: extra spaces are collapsed, "a  b" and "a b" are the same tag.',
+    'While a tag search or group view is active, structure edits (move, import, delete, group, merge, split) are disabled.',
   ] },
   { t: 'Export', items: [
-    '⬇ Export PDF produces a PDF with a table of contents, clickable links and bookmarks; with a selection, only those.',
-    'In the export dialog, table of contents, tag index (only with tags) and bookmarks can be switched off individually, and the export can be split into several files above a page count.',
+    '⬇ Export PDF first asks for options: table of contents (with links), tag index (only with tags), PDF bookmarks and optionally "Split into several files" (max. pages, break at: top folders / every folder boundary / mid-document). With a selection only that is exported, otherwise the whole document.',
+    'When splitting, each file gets its own table of contents; the tag index and bookmarks apply to single-file export only.',
   ] },
   { t: 'Right-click menu', items: [
     'Split (per page or every N pages, optionally into a new folder), merge, rotate, group into a new folder, status, open in PDF tool.',
@@ -135,11 +141,11 @@ const en = [
   { t: 'PDF tool', items: [
     'Right-click a document → "Open in PDF tool" opens it in its own window: select text, fill in forms, add text with "✎ Text"; "💾 Save" writes back into the node.',
     'The PDF tool edits a single document only; multi-sheet files or files with a tree structure belong in the organizer.',
-    'While the node is open in the PDF tool it is locked: changing it, undo and redo are refused with "This node is currently being edited in the PDF-Tool …". Close the PDF tool first.',
+    'While the node is open in the PDF tool it is locked: changing it, undo and redo are refused with "This node is currently being edited in the PDF tool …". Close the PDF tool first.',
   ] },
-  { t: 'Licence & source code', items: [
+  { t: 'License & source code', items: [
     'BelegTool is free software under the AGPL-3.0-or-later. Source code: https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner',
-    'The licences of the bundled third-party components are listed in THIRD_PARTY_NOTICES.md and the licenses/ folder next to the program.',
+    'The licenses of the bundled third-party components are listed in THIRD_PARTY_NOTICES.md and the licenses/ folder next to the program.',
     'This project is not affiliated with DATEV eG; DATEV is a registered trademark of DATEV eG.',
   ] },
 ]

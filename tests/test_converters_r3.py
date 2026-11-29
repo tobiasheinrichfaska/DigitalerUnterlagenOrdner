@@ -33,7 +33,9 @@ def test_exif_orientation_is_applied(tmp_path, orientation, swapped):
     im.save(p, exif=ex)
     res = UniversalImporter.convert(str(p))
     (w, h), _ = _first_page(res.data.getvalue())
-    assert (round(w), round(h)) == ((100, 200) if swapped else (200, 100))
+    # Y-1: every image becomes an A4 page whose orientation follows the (EXIF-corrected) image
+    # shape -> swapped = portrait page, otherwise landscape.
+    assert (h > w) == swapped
 
 
 # ---- R3-02 transparency -> white -------------------------------------------
@@ -157,5 +159,5 @@ def test_r3n_5_16bit_grey_is_scaled_not_clipped(tmp_path):
         Image.new("I;16", (8, 8), value).save(p)
         res = converters.standard_image(str(p))
         _, img = _first_page(res.data.getvalue())
-        got = img.getpixel((4, 4))[0]
+        got = img.getpixel((img.width // 2, img.height // 2))[0]  # Y-1: image sits centred on an A4 page
         assert abs(got - expect) <= 3, (value, got)

@@ -15,7 +15,7 @@ export function SaveDialog({ count, onChoose, onCancel }) {
     <div className="modal-backdrop" onClick={onCancel}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Komprimierungs-Alternativen speichern?')}</h2>
-        <p>{t('{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.', { n: count })}</p>
+        <p>{t('{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.', { n: count })}</p>
         <p className="muted">
           {t('„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).')}
         </p>

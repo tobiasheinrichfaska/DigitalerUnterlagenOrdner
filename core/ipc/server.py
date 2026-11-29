@@ -85,7 +85,7 @@ class CoreServer:
             threading.Thread(target=self._serve_connection, args=(conn,), daemon=True).start()
 
     def _serve_connection(self, conn: PipeConnection):
-        owned = []  # sessions this connection created (hello / open without session)
+        owned: set = set()  # sessions this connection created (hello / open without session)
         with self._conns_lock:
             self._conns.add(conn)
         try:
@@ -104,23 +104,40 @@ class CoreServer:
                     continue
                 if req is None:
                     break  # client disconnected
-                resp = self._dispatch(req)
-                if (isinstance(req, dict) and isinstance(resp, dict) and resp.get("ok")
-                        and resp.get("session") and req.get("op") in ("hello", "open")
-                        and not req.get("session")):
-                    owned.append(resp["session"])
-                conn.send(resp)
+                conn.send(self._safe_dispatch(req, owned))
         except Exception as e:
             logger.warning("Verbindung beendet: %s", e)
         finally:
             with self._conns_lock:
                 self._conns.discard(conn)
-            for sid in owned:  # R3-C6: a closed connection must not leak its sessions
-                try:
-                    self.api.close_session(sid)
-                except Exception:
-                    logger.warning("close_session nach Verbindungsende fehlgeschlagen", exc_info=True)
+            self._cleanup_sessions(owned)  # R3-C6: a closed connection must not leak its sessions
             conn.close()
+
+    def _safe_dispatch(self, req, owned: set) -> dict:
+        """``_dispatch`` that never raises: an exception becomes an ``ok: False`` reply
+        (instead of a silently dropped connection) and sessions handed out are tracked."""
+        try:
+            resp = self._dispatch(req)
+        except Exception as e:
+            logger.exception("IPC op failed")
+            return {"ok": False, "error": str(e)}
+        # only sessions this connection CREATED (hello / open without a session) — an open into
+        # an existing (possibly foreign) session must not make us close it on disconnect
+        if (isinstance(req, dict) and isinstance(resp, dict) and resp.get("ok")
+                and resp.get("session") and req.get("op") in ("hello", "open")
+                and not req.get("session")):
+            owned.add(resp["session"])
+        return resp
+
+    def _cleanup_sessions(self, owned: set) -> None:
+        """Free the sessions (and file locks) of a disconnected client."""
+        for sid in list(owned):
+            try:
+                self.api.release(sid)
+                self.api.close_session(sid)
+            except Exception:
+                logger.warning("Sitzung %s konnte nicht freigegeben werden", sid, exc_info=True)
+        owned.clear()
 
     # --- dispatch (maps pipe ops onto the shared CoreApi) ------------------
     def _dispatch(self, req: dict) -> dict:

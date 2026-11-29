@@ -22,7 +22,7 @@ export const fr = {
   'Speichern unter…': 'Enregistrer sous…',
   'Export PDF': 'Exporter en PDF',
   'Komprimierungs-Alternativen speichern?': 'Enregistrer les variantes de compression ?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} document(s) possèdent des variantes de compression calculées.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '« Comme prévu » conserve les variantes dans le fichier (plus volumineux, disponibles immédiatement à la réouverture). « Original » n’enregistre que la version de base (plus petit ; les variantes sont recalculées à la réouverture).',
@@ -31,7 +31,6 @@ export const fr = {
   'Abbrechen': 'Annuler',
   'Als PDF mit Inhaltsverzeichnis exportieren (Auswahl, sonst das ganze Dokument)':
     'Exporter en PDF avec table des matières (sélection, sinon tout le document)',
-  'Auswahl': 'Sélection',
   'Ordner': 'Dossier',
   'Rückgängig': 'Défaire',
   'Wiederholen': 'Rétablir',
@@ -45,7 +44,7 @@ export const fr = {
 
   'Breite der Baumansicht ziehen': 'Glisser pour redimensionner le volet de l’arborescence',
 
-  'Knoten auswählen für die Vorschau': 'Sélectionnez un nœud pour l’aperçu',
+  'Eintrag auswählen für die Vorschau': 'Sélectionnez un nœud pour l’aperçu',
   'Keine Vorschau (Ordner oder leer)': 'Aucun aperçu (dossier ou vide)',
   'Seite {page} / {total}': 'Page {page} / {total}',
   '{total} Seiten': '{total} pages',
@@ -61,12 +60,12 @@ export const fr = {
   'Neuer Ordner': 'Nouveau dossier',
   'Umbenennen': 'Renommer',
   'Neuer Name': 'Nouveau nom',
-  'Splitten': 'Diviser',
+  'Aufteilen': 'Diviser',
   'pro Seite': 'par page',
-  'N Seiten pro Knoten…': 'N pages par nœud…',
+  'N Seiten pro Eintrag…': 'N pages par nœud…',
   'pro Seite → neuer Ordner': 'par page → nouveau dossier',
   'N Seiten → neuer Ordner…': 'N pages → nouveau dossier…',
-  'Seiten pro Knoten:': 'Pages par nœud :',
+  'Seiten pro Eintrag:': 'Pages par nœud :',
   'Ordner anlegen': 'Créer un dossier',
   'Aufklappen': 'Développer',
   'Zuklappen': 'Réduire',
@@ -76,11 +75,11 @@ export const fr = {
   'Als PDF exportieren': 'Exporter en PDF',
   'Auswahl als PDF exportieren ({count})': 'Exporter la sélection en PDF ({count})',
   'Löschen': 'Supprimer',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Le dossier « {name} » contient des éléments non sélectionnés qui seront inclus. Continuer ?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '« {name} » : inclure tout le dossier ? (Annuler = uniquement les éléments sélectionnés, exclure le dossier)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Utiliser uniquement les éléments sélectionnés et exclure « {name} » ? (Annuler = abandonner l’opération)',
   'Zusammenführen → 1 PDF ({count})': 'Fusionner → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'Dans un nouveau dossier ({count})',
@@ -96,9 +95,9 @@ export const fr = {
   'PNG (Graustufen)': 'PNG (niveaux de gris)',
   'Struktur (Farbe erhalten)': 'Structure (couleur préservée)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Taille du choix actuel à ce DPI',
-  'Kompressions-DPI': 'DPI de compression',
+  'Komprimierungs-DPI': 'DPI de compression',
   'unkomprimierte Fassung': 'version non compressée',
-  'Kompression läuft …': 'Compression en cours …',
+  'Komprimierung läuft …': 'Compression en cours …',
   'bereits komprimiert (keine Quelle)': 'déjà compressé (pas de source)',
   'beste': 'meilleure',
   'Lesbarkeit geprüft': 'Lisibilité vérifiée',
@@ -143,19 +142,19 @@ export const fr = {
   'Übersetzungsfehler melden:': 'Signaler une erreur de traduction :',
 
   // erreurs de commande (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Le nœud n’a aucune donnée à diviser.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Le nœud n’a aucune donnée à diviser.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Le nœud racine ne peut pas être divisé.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Le nœud n’a aucune donnée à compresser.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Le nœud est marqué comme non compressible.',
-  'Knoten hat keine Daten zum Drehen.': 'Le nœud n’a aucune donnée à pivoter.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Le nœud n’a aucune donnée à compresser.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Le nœud est marqué comme non compressible.',
+  'Eintrag hat keine Daten zum Drehen.': 'Le nœud n’a aucune donnée à pivoter.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Aucun original disponible — réinitialisation impossible.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Sélection mixte : un dossier et un élément qu’il contient sont tous deux sélectionnés.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Un nœud ne peut pas être déplacé dans lui-même ou dans son propre sous-arbre.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Sélection mixte : un dossier et un élément qu’il contient sont tous deux sélectionnés.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Un nœud ne peut pas être déplacé dans lui-même ou dans son propre sous-arbre.',
   'Nichts zu gruppieren.': 'Rien à grouper.',
   'Der Name darf nicht leer sein.': 'Le nom ne doit pas être vide.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Rien à appliquer (aucune version actuelle/compressée).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'La fusion nécessite au moins deux nœuds.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Les nœuds à fusionner doivent avoir le même dossier parent.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'La fusion nécessite au moins deux nœuds.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Les nœuds à fusionner doivent avoir le même dossier parent.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Ce fichier est déjà en cours de modification et ne peut être ouvert que par une seule personne à la fois.',
@@ -176,7 +175,7 @@ export const fr = {
   'Fenster nicht gefunden': 'Fenêtre introuvable',
   'in {target}': 'dans {target}',
   '📥 importieren': '📥 importer',
-  '{n} Elemente': '{n} éléments',
+  '{n} Einträge': '{n} éléments',
   '{n} markiert': '{n} sélectionné(s)',
   'nur auf einigen markiert': 'uniquement sur certains',
   'Weitere Speicheroptionen': 'Autres options d’enregistrement',

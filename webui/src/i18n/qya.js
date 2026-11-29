@@ -12,10 +12,9 @@ export const qya = {
   'Speichern': 'Hepa',          // hep- = to keep, retain
   'Gespeichert': 'Hépina',      // kept
   'Abbrechen': 'Pusta',         // pusta- = to stop, halt
-  'Auswahl': 'Cilmë',           // cilmë = choice, selection
 
   'Neuer Name': 'Essë vinya',   // essë = name
-  'Splitten': 'Hyara',          // hyar- = to cleave
+  'Aufteilen': 'Hyara',          // hyar- = to cleave
   'Löschen': 'Nancara',         // nancar- = to undo, destroy
   'Aufklappen': 'Panta',        // unfurl / expand
   'Alle aufklappen': 'Panta ilya',  // ilya = all

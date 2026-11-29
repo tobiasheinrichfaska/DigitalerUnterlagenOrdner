@@ -68,6 +68,16 @@ describe('App — DATEV mode', () => {
     expect(called(calls, 'set_datev_mode')[0].args[0]).toBe(false)
   })
 
+  it('a quick double-click on the toggle does not send the same value twice (AP-2)', async () => {
+    const calls = await renderApp({ set_datev_mode: (v) => new Promise((r) => setTimeout(() => r({ ok: true, datev_mode: v }), 30)) })
+    const btn = screen.getByTitle('DATEV-Modus ein-/ausschalten')
+    fireEvent.click(btn)
+    fireEvent.click(btn)
+    await waitFor(() => expect(called(calls, 'set_datev_mode').length).toBeGreaterThan(0))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(called(calls, 'set_datev_mode').map((c) => c.args[0])).toEqual([false])
+  })
+
   it('enabling DATEV mode at runtime re-polls and reflects the connection (not stuck offline)', async () => {
     // REGRESSION (audit): the status poll effect re-runs on the [datevMode] dep, so toggling DATEV
     // on mid-session resumes polling and the bar reaches connected — it used to latch on the single
@@ -103,6 +113,16 @@ describe('App — DATEV mode', () => {
     })
     fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
     // the fallback save is offered (save_info preflight → save_file), so the edit isn't lost
+    await waitFor(() => expect(called(calls, 'save_info').length + called(calls, 'save_file').length)
+      .toBeGreaterThan(0))
+  })
+
+  it('a maybe_written write-back shows the "check DATEV" message AND offers local save', async () => {
+    const calls = await renderApp({
+      save_to_datev: () => ({ ok: false, verdict: 'maybe_written' }),
+    })
+    fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
+    expect(await screen.findByText(/möglicherweise erhalten/)).toBeInTheDocument()
     await waitFor(() => expect(called(calls, 'save_info').length + called(calls, 'save_file').length)
       .toBeGreaterThan(0))
   })

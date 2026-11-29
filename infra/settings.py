@@ -43,6 +43,23 @@ def settings_path() -> str:
     return os.path.join(base, APP_NAME, _FILE_NAME)
 
 
+def guard_dir() -> str:
+    """Private per-user directory (``<settings dir>/guard``, mode 0700) for save-guard
+    backups when the target's own directory takes no new files (bb3 SE-3/SE-5) — never a
+    shared temp dir. POSIX: refuses a directory not owned by us / open to others.
+    (Windows: the per-user %APPDATA% profile ACL applies; no explicit ACL handling.)"""
+    d = os.path.join(os.path.dirname(settings_path()), "guard")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    if hasattr(os, "geteuid"):
+        st = os.lstat(d)
+        import stat as _stat
+        if not _stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+            raise PermissionError(f"guard directory not trustworthy: {d}")
+        if st.st_mode & 0o077:
+            os.chmod(d, 0o700)
+    return d
+
+
 def _coerce(values: dict) -> dict:
     """Defaults overlaid with only the KNOWN keys from ``values`` (unknown keys dropped,
     each coerced to its default's type where that is unambiguous)."""
@@ -52,7 +69,10 @@ def _coerce(values: dict) -> dict:
             continue
         val = values[key]
         if isinstance(default, bool):
-            out[key] = bool(val)
+            # S-4: only a real JSON bool counts ("false" string must not become True; 0/1 still accepted)
+            out[key] = bool(val) if isinstance(val, (bool, int)) else default
+        elif key == "dms_base_url":
+            out[key] = val.strip() if isinstance(val, str) and val.strip().lower().startswith("https://") else None
         else:
             out[key] = val
     return out
@@ -67,7 +87,7 @@ def load_settings(path: str = None) -> dict:
         if not isinstance(data, dict):
             return dict(DEFAULTS)
         return _coerce(data)
-    except (FileNotFoundError, ValueError):  # JSONDecodeError/UnicodeDecodeError ⊂ ValueError
+    except (FileNotFoundError, ValueError, RecursionError):  # ValueError ⊇ JSONDecodeError/UnicodeDecodeError (S-3)
         return dict(DEFAULTS)
     except OSError:
         logger.debug("settings load skipped", exc_info=True)
@@ -75,24 +95,24 @@ def load_settings(path: str = None) -> dict:
 
 
 def save_settings(values: dict, path: str = None) -> dict:
-    """Persist only the known keys (atomic: temp file + os.replace). Returns the
-    coerced dict that was written. Best-effort: a write error is logged, not raised."""
+    """Persist only the known keys (atomically enough for this tiny file). Returns the
+    coerced dict that was written. A write error is logged, the temp file removed and the
+    OSError re-raised (IO-6: callers must not claim a value that was not persisted)."""
     p = path or settings_path()
     coerced = _coerce(values)
+    tmp = f"{p}.tmp-{os.getpid()}"
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        tmp = f"{p}.tmp-{os.getpid()}"
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(coerced, f, indent=2)
-            os.replace(tmp, p)  # atomic: never a half-written settings.json
-        finally:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(coerced, f, indent=2)
+        os.replace(tmp, p)
     except OSError:
         logger.warning("settings save failed", exc_info=True)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     return coerced
 
 

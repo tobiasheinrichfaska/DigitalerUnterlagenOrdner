@@ -23,7 +23,7 @@ export const vie = {
   'Speichern unter…': 'Speichern unta…',
   'Export PDF': 'PDF aussagebn',
   'Komprimierungs-Alternativen speichern?': 'Druck-Alternativn speichern?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} Dokument(e) hobn ausgrechnete Druck-Alternativn.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '„Wia plant" behoidt d’Alternativn in da Datei (gressa, beim Aufmochn glei do). „Original" speichat nua d’Basis-Fassung (kleena; d’Alternativn wern beim Aufmochn neich ausgrechnet).',
@@ -32,7 +32,6 @@ export const vie = {
   'Abbrechen': 'Obrechn',
   'Als PDF mit Inhaltsverzeichnis exportieren (Auswahl, sonst das ganze Dokument)':
     'Ois PDF mitm Inhoitsvazeichnis aussagebn (Auswoi, sunst s gaunze Dokument)',
-  'Auswahl': 'Auswoi',
   'Ordner': 'Ordna',
   'Rückgängig': 'Zruck',
   'Wiederholen': 'Nuamoi',
@@ -46,7 +45,7 @@ export const vie = {
 
   'Breite der Baumansicht ziehen': 'D’Breitn vom Baam ziang',
 
-  'Knoten auswählen für die Vorschau': 'An Knotn auswöhn fia d’Vuaschau',
+  'Eintrag auswählen für die Vorschau': 'An Knotn auswöhn fia d’Vuaschau',
   'Keine Vorschau (Ordner oder leer)': 'Ka Vuaschau (Ordna oda leer)',
   'Seite {page} / {total}': 'Seitn {page} / {total}',
   '{total} Seiten': '{total} Seitn',
@@ -62,12 +61,12 @@ export const vie = {
   'Neuer Ordner': 'Neicha Ordna',
   'Umbenennen': 'Umtaufm',
   'Neuer Name': 'Neicha Nom',
-  'Splitten': 'Aufdäun',
+  'Aufteilen': 'Aufdäun',
   'pro Seite': 'pro Seitn',
-  'N Seiten pro Knoten…': 'N Seitn pro Knotn…',
+  'N Seiten pro Eintrag…': 'N Seitn pro Knotn…',
   'pro Seite → neuer Ordner': 'pro Seitn → neicha Ordna',
   'N Seiten → neuer Ordner…': 'N Seitn → neicha Ordna…',
-  'Seiten pro Knoten:': 'Seitn pro Knotn:',
+  'Seiten pro Eintrag:': 'Seitn pro Knotn:',
   'Ordner anlegen': 'Ordna mochn',
   'Aufklappen': 'Aufklappn',
   'Zuklappen': 'Zuaklappn',
@@ -77,11 +76,11 @@ export const vie = {
   'Als PDF exportieren': 'Ois PDF aussagebn',
   'Auswahl als PDF exportieren ({count})': 'Auswoi ois PDF aussagebn ({count})',
   'Löschen': 'Löschn',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Da Ordna „{name}" hot ned auswöhte Sochn dabei, de mitgnumma wern. Weidamochn?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": den gaunzn Ordna mitnehma? (Obrechn = nua de auswöhtn Sochn, Ordna auslossn)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Nua de auswöhtn Sochn nehma und „{name}" auslossn? (Obrechn = Vuagaung obrechn)',
   'Zusammenführen → 1 PDF ({count})': 'Zammführn → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'In an neichn Ordna ({count})',
@@ -132,10 +131,10 @@ export const vie = {
   'JPEG (Farbe)': 'JPEG (Farb)',
   'PNG (Graustufen)': 'PNG (Graustufn)',
   'Struktur (Farbe erhalten)': 'Struktur (Farb bleibt)',
-  'Kompressions-DPI': 'Druck-DPI',
+  'Komprimierungs-DPI': 'Druck-DPI',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Greßn vo da aktuön Auswoi bei dem DPI',
   'unkomprimierte Fassung': 'ned druckte Fassung',
-  'Kompression läuft …': 'Kompression rennt …',
+  'Komprimierung läuft …': 'Kompression rennt …',
   'bereits komprimiert (keine Quelle)': 'scho druckt (ka Quön)',
   'beste': 'beste',
   'Lesbarkeit geprüft': 'Lesbarkeit brüaft',
@@ -145,19 +144,19 @@ export const vie = {
   'links drehen': 'links drahn',
 
   // Befehl-Fehla (Backend)
-  'Knoten hat keine Daten zum Teilen.': 'Da Knotn hot kane Datn zum Aufdäun.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Da Knotn hot kane Datn zum Aufdäun.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Da Wurzlknotn kau ned aufdäut wern.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Da Knotn hot kane Datn zum Druckn.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Da Knotn is ois ned druckbor markiat.',
-  'Knoten hat keine Daten zum Drehen.': 'Da Knotn hot kane Datn zum Drahn.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Da Knotn hot kane Datn zum Druckn.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Da Knotn is ois ned druckbor markiat.',
+  'Eintrag hat keine Daten zum Drehen.': 'Da Knotn hot kane Datn zum Drahn.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Ka Original do – Zrucksetzn geht ned.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Gmischte Auswoi: a Ordna und a Element drin san beide auswöht.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'A Knotn kau ned in si söba oda in sein eignan Teilbaam gschobm wern.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Gmischte Auswoi: a Ordna und a Element drin san beide auswöht.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'A Knotn kau ned in si söba oda in sein eignan Teilbaam gschobm wern.',
   'Nichts zu gruppieren.': 'Nix zum Gruppiern.',
   'Der Name darf nicht leer sein.': 'Da Nom deaf ned leer sei.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Nix zum Übanehma (ka aktuön/druckte Fassung).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Zum Zammführn brauchts mindestns zwa Knotn.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'De zammzführendn Knotn miassn den söbn Eltern-Ordna haum.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Zum Zammführn brauchts mindestns zwa Knotn.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'De zammzführendn Knotn miassn den söbn Eltern-Ordna haum.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'De Datei wird grod scho beorbeit und kau nur vo ana Person gleichzeitig aufgmocht wern.',
@@ -178,7 +177,7 @@ export const vie = {
   'Fenster nicht gefunden': 'Fensta ned gfundn',
   'in {target}': 'in {target}',
   '📥 importieren': '📥 importiern',
-  '{n} Elemente': '{n} Sochn',
+  '{n} Einträge': '{n} Sochn',
   '{n} markiert': '{n} markiert',
   'nur auf einigen markiert': 'nur bei a poar',
   'Weitere Speicheroptionen': 'Mehr Speicheroptionen',

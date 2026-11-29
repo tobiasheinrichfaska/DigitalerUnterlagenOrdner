@@ -12,8 +12,10 @@ Every method returns a dict with ``ok: bool``; success carries ``session``,
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -28,6 +30,7 @@ from core.commands import _handler as _command_handler  # silent API-internal co
 from core.commands import (
     DEFAULT_COMPRESSION_DPI,
     CommandError,
+    Compress,
     command_from_dict,
 )
 from core.engine import RealEngine
@@ -49,25 +52,29 @@ def sweep_stale_view_dirs(root=None, max_age_s=24 * 3600, now=None):
     the others in a ``finally`` — but a crash can strand them. Only entries older than
     ``max_age_s`` are removed, so a concurrently running instance's live work is never
     touched. Returns the removed paths."""
-    import glob
     import shutil
     import tempfile
     import time
     root = root or tempfile.gettempdir()
     now = now if now is not None else time.time()
     removed = []
-    for prefix in _STALE_TEMP_PREFIXES:
-        for d in glob.glob(os.path.join(glob.escape(root), prefix + "*")):
-            try:
-                if now - os.path.getmtime(d) <= max_age_s:
-                    continue
-                if os.path.isdir(d):
-                    shutil.rmtree(d, ignore_errors=True)
-                else:
-                    os.remove(d)
-                removed.append(d)
-            except OSError:
+    try:  # names only (no glob: a temp root like ``Max[1]`` would be read as a character class)
+        with os.scandir(root) as it:
+            found = sorted(os.path.join(root, e.name) for e in it
+                           if e.name.startswith(_STALE_TEMP_PREFIXES))
+    except OSError:
+        return removed
+    for d in found:
+        try:
+            if now - os.path.getmtime(d) <= max_age_s:
                 continue
+            if os.path.isdir(d):
+                shutil.rmtree(d, ignore_errors=True)
+            else:
+                os.remove(d)
+            removed.append(d)
+        except OSError:
+            continue
     return removed
 
 
@@ -112,6 +119,8 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
         return f"{name}: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert"
     if "passwort" in low or "password" in low or "encrypted" in low:
         return f"{name}: Datei ist passwortgeschützt"
+    if "keine lesbaren seiten" in low:  # IM-1: plain PDF without a readable page
+        return f"{name}: Datei enthält keine lesbaren Seiten"
     if name.lower().endswith((".zip", ".tar", ".tgz", ".tar.gz", ".eml", ".msg")):
         return f"{name}: Archiv/E-Mail konnte nicht gelesen werden ({msg[:80]})"
     if "beschädigt – nicht importiert" in low:
@@ -124,32 +133,11 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
 
 
 def _write_file_atomic(path: str, data: bytes) -> None:
-    """temp sibling + fsync + os.replace, so a failure mid-write never truncates the
-    original. A target held open elsewhere (os.replace PermissionError) falls back to the
-    legacy in-place write, whose PermissionError the caller still reports as locked."""
-    if os.path.exists(path) and not os.access(path, os.W_OK):
-        with open(path, "wb") as f:  # read-only target: keep the legacy PermissionError semantics
-            f.write(data)
-        return
-    tmp = f"{path}.tmp-{os.getpid()}"
-    try:
-        with open(tmp, "wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            pass
-    finally:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-    with open(path, "wb") as f:
-        f.write(data)
+    """temp sibling + fsync + replace, so a failure mid-write never truncates the original
+    (audit r1 C4). Delegates to the shared, hardened writer (IO-5/R12-1/SE-2:
+    symlinks, read-only dirs, mode preservation, guarded in-place fallback)."""
+    from formats.pdf_storage import write_file_atomic
+    write_file_atomic(path, data)
 
 
 def _reid_conflicts(doc, nodes) -> list:
@@ -191,13 +179,39 @@ def _clear_no_gain(doc, cmd, engine=None):
     return doc
 
 
+# SEC-4: bounds for untrusted numeric bridge inputs (UI sends 50-300 DPI, <=~50 pages).
+MIN_DPI, MAX_DPI = 30, 600
+MAX_WINDOW_COUNT = 64
+MIN_BUDGET_MB, MAX_BUDGET_MB = 16, 4096
+
+
+def _clamp_int(value, lo, hi, default):
+    """int(value) clamped to [lo, hi]; non-numeric (or bool/NaN/inf) -> ``default``."""
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        v = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return max(lo, min(hi, v))
+
+
+MAX_EXPORT_PARTS = 500  # sane cap on files produced by one split export
+
+
 class CoreApi:
     def __init__(self, engine=None):
         # Lock order (never invert): CoreApi._lock → engine._dcache_lock → engine._mcache_lock.
         self._engine = engine or RealEngine()
         self._sessions = {}
+        self._live_sizes = {}  # session -> (root node object, leaf-source bytes); skip re-walk when unchanged
         self._paths = {}  # session -> on-disk path (so Speichern saves in place, not Save-As)
         self._lock = threading.Lock()
+        # Per-session mutation locks (audit v2 A-4): the slow engine work of a command
+        # (split/compress/merge) runs under ITS session's lock only, never under the
+        # global self._lock. Lock order: _slock(session) → self._lock (never invert).
+        self._slocks = {}
+        self._slocks_guard = threading.Lock()
         self._untitled = 0  # counter for "Dokument N" names (process-wide)
         self._render_service = None  # lazy windowed render cache (shared across windows)
         self._pcount = {}  # (node_id, version) -> page count, to avoid re-opening the PDF
@@ -209,6 +223,8 @@ class CoreApi:
         # Single-writer file lock (off by default; opt-in via BELEG_FILE_LOCK). When on,
         # opening a .belegtool holds an exclusive handle for the session's lifetime.
         self._file_lock_enabled = os.environ.get("BELEG_FILE_LOCK", "").lower() not in ("", "0", "false", "no")
+        self._save_locks = {}  # normalised target path -> [Lock, refcount] (HA-1)
+        self._save_locks_guard = threading.Lock()
         self._locks = {}  # session -> FileLock (only while file-lock is enabled)
         self._view_dirs = {}  # session -> temp beleg_view_* dir of its materialized view (deleted on close)
         self._pending_view_dirs = set()  # materialized view dirs not yet bound to their (new) session
@@ -226,6 +242,11 @@ class CoreApi:
         self._datev_service = None    # the live DatevService once the connect finishes
         self._datev_baseline = {}     # session -> {open_change_dt, was_checked_out_at_open, opened_sha256}
         self._datev_busy = set()      # sessions with a running datev_file/datev_export (audit r7 D3)
+        # R2-2: sessions whose last filing CREATED a DATEV document that could not be linked
+        # (package result created=True, ok=False). A repeat filing/export would silently create
+        # a duplicate (DokAb has no rollback) → refused unless the caller passes force_refile.
+        self._datev_created_unlinked = {}
+        self._datev_connect_error = None  # R2-1: text of the last failed connect (shown by datev_status)
         # The DATEV connect does a curl SSO handshake (Kerberos/NTLM → domain controller),
         # which costs 20-30 s on a domain box. It MUST NOT run on a bridge thread or it
         # freezes the UI (the v3.10.0 "startup takes 20-30 s" bug — datev_status() on mount
@@ -237,6 +258,8 @@ class CoreApi:
         self._datev_attempted = False   # a connect has been started since the last mode-on (test wait signal)
         self._datev_failed = False      # the last connect failed → don't auto-retry (status polls); a
                                         # mode toggle or an explicit op (force) clears it and retries
+        self._datev_clients_cache = None  # (service, epoch, monotonic ts, clients) — R12-6
+        self._datev_clients_ttl = 60.0
         self._datev_connect_epoch = 0   # bumped on every mode toggle; a connect worker only adopts
                                         # its result if its captured epoch still matches (no stale adopt)
         if self._datev_mode:
@@ -447,22 +470,30 @@ class CoreApi:
     def open(self, session: str = None, path: str = None) -> dict:
         import dataclasses
         lock = None
+        reused_lock = False
         if self._should_lock(path):
             from infra import file_lock
             from infra.file_lock import FileInUseError
-            try:
-                lock = file_lock.acquire_lock(path)
-            except FileInUseError:
-                return {"ok": False, "code": "in_use",
-                        "error": "Diese Datei wird bereits bearbeitet und kann nur von "
-                                 "einer Person gleichzeitig geöffnet werden."}
-            except OSError as e:  # R6-I-1: the .bak restore failed — never load the truncated file
-                logger.warning("open: lock/restore failed for %r", path, exc_info=True)
-                return {"ok": False, "error": str(e)}
+            with self._lock:
+                cur = self._locks.get(session) if session else None
+            if cur is not None and self._same_path(getattr(cur, "path", None), path):
+                lock, reused_lock = cur, True  # A-5: reopen of our OWN locked file — our handle would deny us
+            else:
+                try:
+                    lock = file_lock.acquire_lock(path)
+                except FileInUseError:
+                    return {"ok": False, "code": "in_use",
+                            "error": "Diese Datei wird bereits bearbeitet und kann nur von "
+                                     "einer Person gleichzeitig geöffnet werden."}
+                except OSError as e:  # R6-I-1: the .bak restore failed — never load the truncated file
+                    logger.warning("open: lock/restore failed for %r", path, exc_info=True)
+                    return {"ok": False, "error": str(e)}
         load_warnings: list = []
+        load_notices: list = []
         try:
             if path:
-                document = load_belegtool(path, collect_warnings=load_warnings)
+                document = load_belegtool(path, collect_warnings=load_warnings,
+                                          collect_notices=load_notices)
                 name = os.path.splitext(os.path.basename(path))[0] or "Dokument"
                 document = Document(dataclasses.replace(document.root, name=name))
                 try:  # rehydrate persisted compression variants (instant, no recompute)
@@ -472,41 +503,44 @@ class CoreApi:
                     logger.warning("[variants] seed on open failed", exc_info=True)
             else:
                 document = Document.empty(self._next_untitled_name())  # "Dokument N"
-        except Exception as e:
-            if lock is not None:
-                lock.release()  # never leak the handle if the load fails
-            if not path:
+        except BaseException as e:
+            if lock is not None and not reused_lock:
+                lock.release()  # never leak the handle if the load fails (IO-7: KeyboardInterrupt too)
+            if not isinstance(e, Exception):
                 raise
-            # unreadable / too-deep file: a clean {ok:false} (German, localized by the
-            # messages.js templates) instead of a raw exception through the bridge.
-            logger.warning("open failed for %r", path, exc_info=True)
-            msg = str(e) if isinstance(e, ValueError) else f"Fehler beim Laden des PDFs: {e}"
-            return {"ok": False, "error": msg}
+            # u4 BP-2: open never raises — the previous session stays untouched
+            logger.warning("open failed for %s", path, exc_info=True)
+            return {"ok": False, "error": _friendly_import_error(path or "", e)}
         # H-1 (QS 2026-11-04): a DEGRADED load (corrupt structure/pages) must never bind
         # the path — Ctrl+S would overwrite the still-rescuable original with the
         # degraded tree. Unbound, Speichern becomes Speichern-unter (host.save_file).
         degraded = bool(load_warnings)
-        with self._lock:
-            released = None
+        replaced = None
+        released = None
+        snap = None
+        try:
+          with self._lock:
             if session and session in self._sessions:
                 sid = session
-                old_session = self._sessions[sid]
+                replaced = self._sessions[sid]
+                # u4 BP-1: snapshot everything the swap touches so a failure while
+                # building the response rolls back to the previous session untouched.
+                snap = (replaced, self._paths.get(sid), sid in self._degraded,
+                        self._locks.get(sid), self._datev_baseline.get(sid),
+                        {k: v for k, v in self._node_locks.items() if k[0] == sid},
+                        {p: v for p, v in self._pdftool_bindings.items() if v[0] == sid})
                 self._sessions[sid] = DocumentSession(document, engine=self._engine)
-                # R3-C2: state of the REPLACED document (variants, page counts, tokens,
-                # pinned bytes) is freed like on close — except what the new one shares.
-                released = self._release_documents_locked(self._session_docs(old_session))
-                # C6: per-document runtime state of the REPLACED document must not leak
-                # into the new one (stale DATEV baseline; PDF-Tool locks of vanished nodes).
-                self._datev_baseline.pop(sid, None)
-                for key in [k for k in self._node_locks
-                            if k[0] == sid and document.find(k[1]) is None]:
+                # R-2: the old document's PDF-Tool node locks/bindings are meaningless for the
+                # new one and would make undo/redo refuse forever.
+                for key in [k for k in self._node_locks if k[0] == sid]:
                     self._node_locks.pop(key, None)
-                for pt in [k for k, b in self._pdftool_bindings.items()
-                           if b[0] == sid and document.find(b[1]) is None]:
-                    self._pdftool_bindings.pop(pt, None)  # N-5: binding of a vanished node
+                for pt in [p for p, (own, _n) in self._pdftool_bindings.items() if own == sid]:
+                    self._pdftool_bindings.pop(pt, None)
             else:
                 sid = self._new_locked(document)
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
+            self._datev_baseline.pop(sid, None)  # A-5: the old file's write-back baseline must not leak to the new one
+            self._datev_created_unlinked.pop(sid, None)  # R2-2: a (re)opened document is a fresh start
             self._paths[sid] = path if (path and not degraded) else None  # remember where it came from
             if path and os.path.dirname(path) in self._pending_view_dirs:
                 # R2-01: a materialized tag view is a temp copy — never bind its path,
@@ -521,12 +555,52 @@ class CoreApi:
             # a materialized tag view opened in its new window → bind the temp dir to
             # this session so close_session can delete it with the window.
             view_dir = os.path.dirname(path) if path else None
+            bound_view, old_view = None, self._view_dirs.get(sid)
             if view_dir and view_dir in self._pending_view_dirs:
                 self._pending_view_dirs.discard(view_dir)
                 self._view_dirs[sid] = view_dir
+                bound_view = view_dir
                 self._touch_view_dir(view_dir)  # live dir must never look stale to a sweep
-            resp = self._doc_response_locked(sid)
-        if prev_lock is not None:
+            try:
+                resp = self._doc_response_locked(sid)
+            except Exception:
+                if bound_view is not None:  # R9-4: undo the view-dir binding + drop the temp dir
+                    if old_view is None:
+                        self._view_dirs.pop(sid, None)
+                    else:
+                        self._view_dirs[sid] = old_view
+                    shutil.rmtree(bound_view, ignore_errors=True)
+                if snap is not None:
+                    (self._sessions[sid], path0, deg0, lock0, base0, nl0, pb0) = snap
+                    for k in [k for k in self._node_locks if k[0] == sid]:
+                        self._node_locks.pop(k, None)
+                    self._node_locks.update(nl0)
+                    self._pdftool_bindings.update(pb0)
+                    for d, v in ((self._paths, path0), (self._locks, lock0),
+                                 (self._datev_baseline, base0)):
+                        if v is None:
+                            d.pop(sid, None)
+                        else:
+                            d[sid] = v
+                    (self._degraded.add if deg0 else self._degraded.discard)(sid)
+                else:
+                    self._sessions.pop(sid, None)
+                    self._paths.pop(sid, None)
+                    self._locks.pop(sid, None)
+                    self._degraded.discard(sid)
+                raise
+            if replaced is not None:
+                # CC-1/3 + R3-C2: the replaced document's ids/state are gone (variants, page
+                # counts, tokens, pinned bytes — history-aware, except what other sessions
+                # share). R9-4: only AFTER the swap committed — a failed open must not abort
+                # the surviving document's tokens.
+                released = self._release_documents_locked(self._session_docs(replaced))
+        except Exception as e:
+            if lock is not None and not reused_lock:
+                lock.release()
+            logger.warning("open failed for %s", path, exc_info=True)
+            return {"ok": False, "error": _friendly_import_error(path or "", e)}
+        if prev_lock is not None and prev_lock is not lock:
             prev_lock.release()
         if released is not None:
             if self._render_service is not None:
@@ -535,13 +609,31 @@ class CoreApi:
         # uids persist in .belegtool: a node deleted (set token) in another window
         # must be compressible in this fresh session of the same file.
         self._revive_cancel_tokens(sid)
+        self._refresh_live_bytes()
         self._prewarm_cache(sid)  # start warming the cache immediately (no click needed)
         if degraded:
             resp["warning"] = "; ".join(load_warnings)
+        elif load_notices:  # a hint only: the path stays bound, the session healthy
+            resp["notice"] = "; ".join(load_notices)
         if self._datev_mode and path and not degraded:
             # degraded content must never feed a DATEV write-back baseline
             resp = self._datev_capture_on_open(sid, path, resp)
         return resp
+
+    @staticmethod
+    def _same_path(a, b) -> bool:
+        """Whether two spellings (case, slashes, '..') name the same file."""
+        if not a or not b:
+            return False
+        if a == b:
+            return True
+        na, nb = os.path.normcase(os.path.abspath(a)), os.path.normcase(os.path.abspath(b))
+        if na == nb:
+            return True
+        try:
+            return os.path.samefile(a, b)
+        except OSError:
+            return False
 
     def document_path(self, session: str):
         """The on-disk path this session is bound to (None if never saved/opened)."""
@@ -614,6 +706,12 @@ class CoreApi:
             cmd = command_from_dict(command)
         except Exception as e:
             return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
+        if isinstance(cmd, Compress):  # SEC-4: untrusted dpi
+            try:
+                cmd = dataclasses.replace(
+                    cmd, dpi=_clamp_int(cmd.dpi, MIN_DPI, MAX_DPI, DEFAULT_COMPRESSION_DPI))
+            except TypeError as e:
+                return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
         try:  # R5-F1: unhashable ids / session from a hand-built wire dict
             locked = self._locked_conflict(session, cmd)
             removed = self._removed_node_ids(session, cmd) if locked is None else None
@@ -621,7 +719,7 @@ class CoreApi:
             return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
         if locked is not None:
             return {"ok": False, "code": "node_locked", "node_id": locked,
-                    "error": "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann "
+                    "error": "Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann "
                              "nicht gleichzeitig geändert werden."}
         if removed:
             with self._lock:
@@ -647,10 +745,60 @@ class CoreApi:
         nodes' tokens set (their compress_options would return [] until the next
         successful edit)."""
         self._revive_cancel_tokens(session)
+        self._refresh_live_bytes()
+        with self._lock:
+            # CC-1: free _pcount of removed nodes. Cancel tokens stay (a SET token of a just-
+            # removed id is part of the open/import revive contract); close/open free them.
+            self._prune_dead_ids_locked(tokens=False)
         if resp.get("ok"):
             self._renderer().prune(self._all_live_node_ids())  # free vanished nodes' renders
             self._kick_prewarm(session)  # keep the cache warming around the new state
         return resp
+
+    def _refresh_live_bytes(self):
+        """Tell the engine how many leaf-source bytes all open sessions hold (sizes its
+        digest memo, PF-1). len() only, no hashing; a session whose root object is
+        unchanged is not re-walked. Never raises (a hint)."""
+        try:
+            set_hint = getattr(self._engine, "set_live_bytes", None)
+            if set_hint is None:
+                return
+            with self._lock:
+                total = 0
+                for sid in [k for k in self._live_sizes if k not in self._sessions]:
+                    del self._live_sizes[sid]
+                for sid, s in self._sessions.items():
+                    root = s.document.root
+                    ent = self._live_sizes.get(sid)
+                    if ent is None or ent[0] is not root:
+                        n = 0
+                        for node in root.iter():
+                            a, b = node.original_data, node.current_data
+                            if a is not None:
+                                n += len(a)
+                            if b is not None and b is not a:
+                                n += len(b)
+                        ent = self._live_sizes[sid] = (root, n)
+                    total += ent[1]
+            set_hint(total)
+        except Exception:
+            logger.exception("live-bytes hint failed")
+
+    def _prune_dead_ids_locked(self, tokens=True):
+        """Caller holds self._lock. Drop _pcount entries and cancel tokens of node ids
+        that are in no open document (pure caches; a set token is already observed by
+        any in-flight compression through its own Event reference). Undo that brings an
+        id back simply recreates a fresh token on demand."""
+        live = set()
+        for other in self._sessions.values():
+            live.update(n.id for n in other.document.root.iter())
+        for key in [k for k in self._pcount if k[0] not in live]:
+            del self._pcount[key]
+        if not tokens:
+            return
+        for nid in [k for k in self._cancel_tokens if k not in live]:
+            ev = self._cancel_tokens.pop(nid)
+            ev.set()  # abort any in-flight compression of a vanished node
 
     def _revive_cancel_tokens(self, session):
         """Drop SET cancel tokens of ids that are (back) in the document — a
@@ -676,31 +824,19 @@ class CoreApi:
                     ids.add(n.id)
         return ids
 
-    def _history_locked(self, session, redo: bool):
-        """R4-PT3: the locked node id the next undo/redo step would content-mutate, or
-        None. The step to be reverted/replayed is the top of the undo/redo stack; a
-        PDF-Tool save-back (``SetNodeBytes``) counts like any other content mutation."""
+    def _history_locked(self, session, redo: bool = False):
+        """Undo/redo may reverse ANY earlier command (incl. content changes of a node the
+        PDF-Tool holds), so they are refused while this session has a node locked
+        (audit v2 A-2; stricter than the per-step R4-PT3 check, which it subsumes).
+        Returns the locked node id or None."""
         with self._lock:
-            s = self._sessions.get(session)
-            stack = (s._redo if redo else s._undo) if s is not None else None
-            if not stack:
-                return None
-            cmd = stack[-1][1]
-            ids = self._content_mutated_ids(cmd)
-            if type(cmd).__name__ == "SetNodeBytes":
-                ids = [cmd.node_id]
-            if type(cmd).__name__ in ("Delete", "DeleteMany") and ids:
-                ids = self._with_descendants(s.document, ids)
-            for nid in ids:
-                if (session, nid) in self._node_locks:
-                    return nid
-        return None
+            return next((nid for (own, nid) in self._node_locks if own == session), None)
 
     def _history_step(self, session, redo: bool) -> dict:
         locked = self._history_locked(session, redo)
         if locked is not None:
             return {"ok": False, "code": "node_locked", "node_id": locked,
-                    "error": "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann "
+                    "error": "Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann "
                              "nicht gleichzeitig geändert werden."}
         return self._after_mutate(session, self._mutate(
             session, (lambda s: s.redo()) if redo else (lambda s: s.undo())))
@@ -718,6 +854,15 @@ class CoreApi:
             if session not in self._sessions:
                 return {"ok": False, "error": "unknown session"}
             return self._doc_response_locked(session)
+
+    def get_state(self, session: str) -> dict:
+        """Read-only current document state (same shape as a dispatch/undo response);
+        lets a window re-sync after e.g. another window/PDF-Tool changed the session."""
+        with self._slock(session):
+            with self._lock:
+                if session not in self._sessions:
+                    return {"ok": False, "error": "unknown session"}
+                return self._doc_response_locked(session)
 
     # ----------------------------------------------------------------------
     # Rendering: whole-doc (IPC/test-only) + windowed + render-cache stats
@@ -806,8 +951,10 @@ class CoreApi:
 
     def set_render_budget(self, mb: int) -> dict:
         """Set the render-cache budget (MB). Returns the refreshed stats."""
-        # R4-BI-4: upper bound — an absurd value (from JS) must not lift the RAM cap
-        mb = min(max(0, int(mb)), self.MAX_RENDER_BUDGET_MB)
+        # R4-BI-4 / SEC-4: bounded both ways — an absurd value (from JS) must not lift the RAM cap
+        mb = _clamp_int(mb, MIN_BUDGET_MB, self.MAX_RENDER_BUDGET_MB, None)
+        if mb is None:
+            return {"ok": False, "error": "ungültiger Wert"}
         self._renderer().set_budget(mb * 1024 * 1024)
         seed = self._last_seed  # snapshot once — close_session may null it concurrently (cf. line 198)
         if seed:  # fill the new headroom right away
@@ -850,6 +997,9 @@ class CoreApi:
                       count: int = 10, dpi: int = 100) -> dict:
         """Render only pages ``[first, first+count)`` of a leaf, cache-first via the
         shared RenderService. The windowed replacement for ``render`` (all pages)."""
+        first = _clamp_int(first, 0, 10**6, 0)
+        count = _clamp_int(count, 0, MAX_WINDOW_COUNT, 10)
+        dpi = _clamp_int(dpi, MIN_DPI, MAX_DPI, 100)
         with self._lock:
             s = self._sessions.get(session)
             if s is None:
@@ -884,6 +1034,9 @@ class CoreApi:
         instant and only the visible window renders. Never mutates the document.
         ``method`` None/"original" (or ``no_compression``) renders the original
         bytes, reusing the plain preview's cache."""
+        first = _clamp_int(first, 0, 10**6, 0)
+        count = _clamp_int(count, 0, MAX_WINDOW_COUNT, 10)
+        dpi = _clamp_int(dpi, MIN_DPI, MAX_DPI, DEFAULT_COMPRESSION_DPI)
         with self._lock:
             s = self._sessions.get(session)
             if s is None:
@@ -934,11 +1087,46 @@ class CoreApi:
         """Save the document to ``path``. When ``store_alternatives`` is False the
         computed compression variants are NOT embedded (smaller file; the options
         recompute on reopen) — the 'Original speichern' choice in the save dialog."""
+        if not isinstance(path, str) or not path.strip():  # IO-8: never write a file named "None"
+            return {"ok": False, "error": "Kein gültiger Speicherpfad."}
+        # HA-1: saves to one target run one after the other (key-repeat, two windows); the
+        # second reads the then-current document, so nothing is lost and no temp is shared.
+        with self._save_path_lock(path):
+            return self._save_locked(session, path, store_alternatives)
+
+    @contextmanager
+    def _save_path_lock(self, path):
+        try:
+            key = os.path.normcase(os.path.realpath(path))
+        except (OSError, ValueError):
+            key = path
+        with self._save_locks_guard:
+            ent = self._save_locks.get(key)
+            if ent is None:
+                ent = self._save_locks[key] = [threading.Lock(), 0]
+            ent[1] += 1
+        try:
+            with ent[0]:
+                yield
+        finally:
+            with self._save_locks_guard:
+                ent[1] -= 1
+                if ent[1] == 0:
+                    self._save_locks.pop(key, None)
+
+    def discard_view_dir(self, view_dir: str) -> None:
+        """Remove a materialized view temp dir whose window could not be opened (HA-3)."""
+        with self._lock:
+            self._pending_view_dirs.discard(view_dir)
+        shutil.rmtree(view_dir, ignore_errors=True)
+
+    def _save_locked(self, session: str, path: str, store_alternatives: bool) -> dict:
         with self._lock:
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
             document = s.document
+            snap_session, snap_doc = s, document  # ST-1/ST-2: what we write / whose it is
         document = self._bake_no_gain(document)  # persist auto-confirmed no-gain leaves
         with self._lock:
             old_path = self._paths.get(session)
@@ -951,8 +1139,18 @@ class CoreApi:
         if breaks_link:
             document = document.update_node(document.root.id, datev=None)
         lock = self._locks.get(session)
-        in_place_locked = (lock is not None and old_path is not None
-                           and _norm(path) == _norm(old_path))
+        # DV-1: Save As (target differs from the bound file) breaks the DATEV link — the copy
+        # must not carry the provenance. In-place saves keep it.
+        bound = old_path
+        was_untitled = bound is None and session not in self._degraded
+        is_save_as = not (self._same_path(path, bound)
+                          or (lock is not None and self._same_path(path, getattr(lock, "path", None))))
+        drop_datev = breaks_link or (is_save_as and document.root.datev is not None)
+        if drop_datev and document.root.datev is not None:
+            document = document.update_node(document.root.id, datev=None)
+        in_place_locked = lock is not None and (
+            self._same_path(path, old_path)
+            or self._same_path(path, getattr(lock, "path", None)))  # degraded session: _paths is None
         try:
             if in_place_locked:
                 self._save_through_lock(lock, path, document, store_alternatives)
@@ -976,20 +1174,53 @@ class CoreApi:
             logger.exception("save failed")
             return {"ok": False, "error": str(e)}
         with self._lock:
-            s = self._sessions.get(session)
-            if s is not None:
-                if breaks_link:
-                    from core.commands import SetDatev
-                    s.apply_silent(SetDatev(None))
-                s.mark_saved()
-            self._paths[session] = path  # bind the session to this file for in-place saves
-            if breaks_link:
+            same_session = self._sessions.get(session) is snap_session
+        if same_session:  # ST-2: never strip the provenance of a document opened meanwhile
+            if drop_datev:
+                self._datev_set_provenance(session, None)
                 self._datev_baseline.pop(session, None)
-            self._degraded.discard(session)  # the rescue is saved — a normal session again
+            if is_save_as:
+                self._datev_created_unlinked.pop(session, None)  # R2-2: the new file is a new document
+        stale = False
+        renamed = False
+        with self._lock:
+            s = self._sessions.get(session)
+            if s is not None and s is snap_session:
+                s.mark_saved(snap_doc)  # the snapshot we wrote, not edits made meanwhile (ST-1)
+                # CC-2: a session closed meanwhile must not be re-bound
+                self._paths[session] = path  # bind the session to this file for in-place saves
+                self._degraded.discard(session)  # the rescue is saved — a normal session again
+                if was_untitled:
+                    renamed = self._adopt_file_name_locked(s, path)  # AC-3
+            else:
+                # ST-2: closed or replaced (open on the same id) while we wrote: the file is
+                # written, but the new binding/dirty state belongs to the new document
+                stale = s is not None
             view_dir = self._view_dirs.get(session)
         if view_dir:
             self._touch_view_dir(view_dir)  # saving through a view keeps it sweep-safe
-        return {"ok": True, "session": session, "path": path}
+        out = {"ok": True, "session": session, "path": path}
+        if renamed:  # AC-3: the UI shows the new document name (root is not persisted in the file)
+            with self._lock:
+                if session in self._sessions:
+                    out.update(self._doc_response_locked(session))
+                    out["name"] = self._sessions[session].document.root.name
+        if stale:
+            out["stale"] = True
+        return out
+
+    @staticmethod
+    def _adopt_file_name_locked(s, path) -> bool:
+        """AC-3: the first Save-As of an untitled document gives it the new file's name
+        (what a re-open would show — the root name is not stored in the file). Silent: a
+        derived name, no undo step, no dirty. Caller holds ``self._lock``."""
+        from core.commands import Rename
+        stem = os.path.splitext(os.path.basename(str(path)))[0].strip()
+        root = s.document.root
+        if not stem or stem == root.name:
+            return False
+        s.apply_silent(Rename(root.id, stem))
+        return True
 
     def _save_through_lock(self, lock, path, document, store_alternatives) -> None:
         """Single-write save through the held handle (the lock denies our own open('wb')).
@@ -1098,6 +1329,16 @@ class CoreApi:
             self._degraded.discard(session)
             lock = self._locks.pop(session, None)
             self._datev_baseline.pop(session, None)  # free the DATEV write-back baseline
+            self._datev_created_unlinked.pop(session, None)
+            with self._slocks_guard:
+                self._slocks.pop(session, None)
+            # A-7: PDF-Tool sessions bound to nodes of this (organizer) window die with it
+            tool_sessions = [pt for pt, (own, _nid) in self._pdftool_bindings.items() if own == session]
+            for pt in tool_sessions:
+                binding = self._pdftool_bindings.pop(pt, None)
+                if binding is not None:
+                    self._node_locks.pop(binding, None)
+                self._sessions.pop(pt, None)
             view_dir = self._view_dirs.pop(session, None)
             if view_dir is not None:
                 self._view_touched.pop(view_dir, None)  # drop its keep-alive timestamp too
@@ -1113,7 +1354,29 @@ class CoreApi:
             self._render_service.prune(self._all_live_node_ids())
         if released is not None:
             self._release_documents_after(released)
+        self._refresh_live_bytes()
+        self._release_idle_caches()
         return {"ok": True}
+
+    def _release_idle_caches(self) -> None:
+        """SK-1: once NO session remains, free the byte-pinning caches (version memo, page
+        counts, cancel tokens, engine variant/digest memos, render cache) so an idle app
+        doesn't hold ~100 MB of closed documents. No-op while any window is open."""
+        with self._lock:
+            if self._sessions:
+                return
+            self._vcache.clear()
+            self._pcount.clear()
+            self._live_sizes.clear()
+            for ev in self._cancel_tokens.values():
+                ev.set()  # nothing is open: abort any in-flight compression
+            self._cancel_tokens.clear()
+            self._last_seed = None
+        if self._render_service is not None:
+            self._render_service.prune(())
+        release = getattr(self._engine, "release_all", None)
+        if release is not None:
+            release()
 
     # ----------------------------------------------------------------------
     # Export (PDF + TOC) and materialize-subset (tag view → new window)
@@ -1153,10 +1416,25 @@ class CoreApi:
         # Leaves with no pages are silently dropped from the export/TOC; collect
         # their names so the UI can tell the user what was left out.
         skipped = empty_leaf_names(nodes)
+        if count_total_pages(nodes) == 0:  # AC-2: only empty folders / 0-page leaves
+            return {"ok": False, "error": "nichts zu exportieren"}
         # #13: split into several files when a page threshold is set and exceeded.
+        if options is not None and not isinstance(options, dict):
+            return {"ok": False, "error": "ungültige Daten"}
         opts = options or {}
         split_pages = opts.get("split_pages")
         split_level = opts.get("split_level", "top")
+        if split_pages is not None and not isinstance(split_pages, bool):
+            try:
+                split_pages = int(split_pages)
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "ungültige Daten"}
+        elif split_pages is not None:
+            split_pages = None
+        if split_level not in ("top", "folder", "page"):
+            return {"ok": False, "error": "ungültige Daten"}
+        if split_pages is not None and split_pages < 1:
+            return {"ok": False, "error": "ungültige Daten"}
         will_split = bool(split_pages) and count_total_pages(nodes) > int(split_pages)
         planned = None
         if will_split:
@@ -1165,7 +1443,10 @@ class CoreApi:
             except Exception as e:
                 logger.exception("export planning failed")
                 return {"ok": False, "error": str(e)}
-            if len(planned) <= 1:
+            planned_n = len(planned)
+            if planned_n > MAX_EXPORT_PARTS:
+                return {"ok": False, "error": f"Zu viele Teile ({planned_n}, höchstens {MAX_EXPORT_PARTS}) – bitte größere Seitenzahl wählen"}
+            if planned_n <= 1:
                 will_split = False  # a single part is a plain export: user-confirmed path + options (C5)
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
@@ -1198,28 +1479,53 @@ class CoreApi:
     _RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL",
                        *(f"COM{i}" for i in range(1, 10)),
                        *(f"LPT{i}" for i in range(1, 10))}
+    _MAX_COMPONENT = 120
+    _MAX_PATH_BUDGET = 240
 
-    MAX_RENDER_BUDGET_MB = 2048  # R4-BI-4 ceiling for set_render_budget
+    MAX_RENDER_BUDGET_MB = MAX_BUDGET_MB  # R4-BI-4 ceiling for set_render_budget (SEC-4 bound)
 
     @classmethod
-    def _safe_filename(cls, name, default):
+    def _is_reserved_name(cls, name):
+        """Windows device name test: case-insensitive, superscript digits (COM¹..³) mapped,
+        and trailing spaces/dots before the extension ignored ('NUL .pdf', 'nul.tar.gz')."""
+        head = str(name).split(".")[0].rstrip(" ").upper()
+        head = head.translate({0xB9: "1", 0xB2: "2", 0xB3: "3"})
+        return head in cls._RESERVED_NAMES
+
+    @classmethod
+    def _safe_filename(cls, name, default, dir_len=None, ext_len=0):
         """A filesystem-safe base name (no extension) from an arbitrary user/tag/document
-        string: strip illegal chars, trailing dots/spaces, and Windows-reserved device names.
-        Used wherever such a name becomes a real temp/disk path with no native dialog to vet it
-        (materialize_subset's view title, datev_export's part files)."""
+        string: strip illegal chars, control/bidi chars, trailing dots/spaces (also per dotted
+        component), and Windows-reserved device names (also superscript/space variants).
+        Capped at ``_MAX_COMPONENT`` chars; when the target directory length ``dir_len`` is known
+        the whole path (dir + sep + name + ``ext_len``) stays below ``_MAX_PATH_BUDGET``, else the
+        default is used. Used wherever such a name becomes a real temp/disk path with no native
+        dialog to vet it (materialize_subset's view title, datev_export's part files)."""
         import re as _re
-        safe = _re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", (name or default)).strip().rstrip(". ")
-        # R9-E2/E3: cap the base name (extension kept) so a huge document/file name can't
-        # push a temp path past the OS limit.
-        stem, dot, ext = safe.rpartition(".")
-        if dot and 0 < len(ext) <= 8 and stem:
-            safe = stem[:120].rstrip(". ") + "." + ext
-        else:
-            safe = safe[:120].rstrip(". ")
-        # Windows reserves device names even WITH an extension ("NUL.pdf", "COM1.foo"), so test
-        # the part before the first dot, not the whole string.
-        if not safe or safe.split(".")[0].upper() in cls._RESERVED_NAMES:
+        raw = _re.sub("[\x00-\x1f\x7f-\x9f\u200b\u202a-\u202e\u2066-\u2069\ufeff]", "",
+                      str(name or default))
+        safe = _re.sub(r'[<>:"/\\|?*]', "_", raw)
+        safe = safe.strip().rstrip(". ")  # ZWJ/ZWNJ/LRM/RLM kept (R13-2)
+        limit = cls._MAX_COMPONENT
+        if dir_len is not None:
+            limit = min(limit, cls._MAX_PATH_BUDGET - int(dir_len) - 1 - int(ext_len))
+        if limit < 1:
             return default
+        # R9-E2/E3: cap the base name, keeping a short extension, so a huge document/file
+        # name can't push a temp path past the OS limit.
+        stem, dot, ext = safe.rpartition(".")
+        if (len(safe) > limit and dot and stem and 0 < len(ext) <= 8 and ext.isalnum()
+                and limit > len(ext) + 1):
+            safe = stem[:limit - len(ext) - 1].rstrip(". ") + "." + ext
+        else:
+            safe = safe[:limit].rstrip(". ")
+        if not safe or cls._is_reserved_name(safe):
+            return default
+        import unicodedata as _ud
+        if not any(_ud.category(c) not in ("Cf", "Zs", "Zl", "Zp", "Cc", "Cn")
+                   and not "\ufe00" <= c <= "\ufe0f" and not "\U000e0100" <= c <= "\U000e01ef"
+                   for c in safe):
+            return default  # R14-1: ZWJ/LRM/word-joiner/variation selectors only = invisible name
         return safe
 
     def materialize_subset(self, session: str, node_ids, name=None) -> dict:
@@ -1253,14 +1559,17 @@ class CoreApi:
         # open() titles a document from its FILE NAME (stem), so encode the wanted name
         # there — in its own temp dir to avoid mkstemp's random suffix in the title.
         # The name flows from a tag string → window title: make it a safe base name.
-        safe = self._safe_filename(name, "Ansicht")
-        path = os.path.join(tempfile.mkdtemp(prefix="beleg_view_"), f"{safe}.belegtool")
+        view_dir = tempfile.mkdtemp(prefix="beleg_view_")
+        safe = self._safe_filename(name, "Ansicht", dir_len=len(view_dir), ext_len=len(".belegtool"))
+        path = os.path.join(view_dir, f"{safe}.belegtool")
         try:
             save_belegtool(Document(new_root), path)
-        except Exception as e:
-            logger.exception("materialize_subset failed")
+        except BaseException as e:
             import shutil
-            shutil.rmtree(os.path.dirname(path), ignore_errors=True)  # don't orphan the empty temp dir
+            shutil.rmtree(os.path.dirname(path), ignore_errors=True)  # don't orphan the temp dir (IO-7)
+            if not isinstance(e, Exception):
+                raise
+            logger.exception("materialize_subset failed")
             return {"ok": False, "error": str(e)}
         with self._lock:  # remember the temp dir until its new window opens (then per-session)
             self._pending_view_dirs.add(os.path.dirname(path))
@@ -1271,6 +1580,7 @@ class CoreApi:
     # ----------------------------------------------------------------------
     def compress_options(self, session: str, node_id: str, dpi: int = 150) -> dict:
         """Available compression methods for a leaf at ``dpi`` (smallest first)."""
+        dpi = _clamp_int(dpi, MIN_DPI, MAX_DPI, 150)
         with self._lock:
             s = self._sessions.get(session)
             if s is None:
@@ -1283,8 +1593,14 @@ class CoreApi:
             return {"ok": True, "session": session, "node": node_id, "dpi": dpi,
                     "original_size": 0, "options": []}
         token = self._cancel_token(node_id)
-        with self._compressing():
-            sizes = self._engine.compress_methods(data, dpi, cancel=token.is_set)
+        try:
+            with self._compressing():
+                sizes = self._engine.compress_methods(data, dpi, cancel=token.is_set)
+        except Exception:
+            # CP-4: a failed evaluation is NOT a 'nothing smaller' verdict — log it, surface
+            # it, and never persist no-gain for it.
+            logger.exception("compress_options failed for node %s", node_id)
+            return {"ok": False, "error": "Komprimierung fehlgeschlagen."}
         options = sorted(
             ({"method": m, "size": sz} for m, sz in sizes.items()),
             key=lambda o: o["size"],
@@ -1319,7 +1635,7 @@ class CoreApi:
         leaf (no source dropped, not already applied/blocked/decided). Applied silently
         so it neither enters undo/redo nor marks the document dirty."""
         from core.commands import SetNoGain
-        with self._lock:
+        with self._slock(session), self._lock:
             s = self._sessions.get(session)
             if s is None:
                 return
@@ -1387,14 +1703,16 @@ class CoreApi:
     def _locked_conflict(self, session, cmd):
         """The locked node id a command would content-mutate, or None."""
         with self._lock:
-            ids = self._content_mutated_ids(cmd)
-            if type(cmd).__name__ in ("Delete", "DeleteMany") and ids:
-                s = self._sessions.get(session)
-                if s is not None:
-                    ids = self._with_descendants(s.document, ids)
-            for nid in ids:
+            s = self._sessions.get(session)
+            for nid in self._content_mutated_ids(cmd):
                 if (session, nid) in self._node_locks:
                     return nid
+                # deleting/merging an ANCESTOR folder content-mutates every descendant
+                node = s.document.find(nid) if s is not None else None
+                if node is not None and node.is_folder:
+                    for d in node.iter():
+                        if (session, d.id) in self._node_locks:
+                            return d.id
         return None
 
     def node_locked(self, session: str, node_id: str) -> bool:
@@ -1417,10 +1735,10 @@ class CoreApi:
                 return {"ok": False, "error": "Ordner können nicht im PDF-Tool geöffnet werden."}
             if (session, node_id) in self._node_locks:
                 return {"ok": False, "code": "node_locked",
-                        "error": "Dieser Knoten ist bereits im PDF-Tool geöffnet."}
+                        "error": "Dieser Eintrag ist bereits im PDF-Tool geöffnet."}
             data = node.current_data or node.original_data
             if not data:
-                return {"ok": False, "error": "Knoten hat keine PDF-Daten."}
+                return {"ok": False, "error": "Eintrag hat keine PDF-Daten."}
             leaf = Node(name=node.name, original_data=data, pdf_length=node.pdf_length)
             doc = Document(Node(name=node.name, is_folder=True, children=(leaf,)))
             pt = self._new_locked(doc)
@@ -1438,8 +1756,16 @@ class CoreApi:
         from core.commands import SetNodeBytes
         with self._lock:
             binding = self._pdftool_bindings.get(pdftool_session)
+            tool_alive = pdftool_session in self._sessions
+        if binding is None:
+            if not tool_alive:  # R2-08: the organizer window was closed (A-7 freed the tool session)
+                return {"ok": False, "error": "Sitzung nicht mehr vorhanden — bitte als Datei speichern"}
+            return {"ok": False, "error": "kein an einen Eintrag gebundenes PDF-Tool"}
+        owner_session, node_id = binding
+        with self._slock(owner_session), self._lock:
+            binding = self._pdftool_bindings.get(pdftool_session)
             if binding is None:
-                return {"ok": False, "error": "kein an einen Knoten gebundenes PDF-Tool"}
+                return {"ok": False, "error": "kein an einen Eintrag gebundenes PDF-Tool"}
             owner_session, node_id = binding
             t = self._sessions.get(pdftool_session)
             owner = self._sessions.get(owner_session)
@@ -1447,10 +1773,16 @@ class CoreApi:
                 return {"ok": False, "error": "Sitzung nicht mehr vorhanden — bitte als Datei speichern"}
             leaves = [n for n in t.document.root.iter() if not n.is_folder]
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
+            # A-8: validate the target BEFORE touching the tool session
+            if owner.document.find(node_id) is None:
+                return {"ok": False, "error": "Zieleintrag nicht mehr vorhanden"}
             if data_b64 is not None and leaves:
                 # R4-PT5: a payload that is given but undecodable/empty is an error — never a
                 # silent fall-back to the old bytes reported as ok:True.
                 edited, err = self._decode_pdf_b64(data_b64)
+                if err:
+                    return err
+                err = self._check_pdf_payload(edited, leaves[0].pdf_length)
                 if err:
                     return err
                 try:
@@ -1463,12 +1795,19 @@ class CoreApi:
                 data = edited
             if not data:
                 return {"ok": False, "error": "keine Daten zum Speichern"}
-            if owner.document.find(node_id) is None:
-                return {"ok": False, "error": "Zielknoten nicht mehr vorhanden"}
+            target = owner.document.find(node_id)
+            if target is None:
+                return {"ok": False, "error": "Zieleintrag nicht mehr vorhanden"}
+            if data == (target.current_data or target.original_data):
+                # PT-4 (audit x4): an unedited save must not replace the node's source (that
+                # would reset the compression decision and make the compressed bytes the
+                # "source"). Nothing changed → nothing to write.
+                return {"ok": True, "owner": owner_session, "node": node_id, "unchanged": True}
             try:
                 owner.dispatch(SetNodeBytes(node_id, data))  # bypasses the dispatch lock guard (legit holder)
             except CommandError as e:
                 return {"ok": False, "error": str(e)}
+        self._after_mutate(owner_session, {"ok": True})  # token revive / cache prune / prefetch kick
         return {"ok": True, "owner": owner_session, "node": node_id}
 
     @staticmethod
@@ -1481,15 +1820,30 @@ class CoreApi:
             data = base64.b64decode(data_b64)
         except Exception:
             return None, {"ok": False, "error": "ungültige Daten"}
-        if not data:  # R4-PT5: garbage that decodes to nothing is not a save payload
+        if not data:
             return None, {"ok": False, "error": "ungültige Daten"}
         return data, None
+
+    @staticmethod
+    def _check_pdf_payload(data, old_pages=None):
+        """T-4: ``None`` if ``data`` opens as a PDF with >= 1 page (0 pages only when the
+        node legitimately had 0), else an error dict. Nothing is changed by the caller then."""
+        import io
+        import pikepdf
+        try:
+            with pikepdf.open(io.BytesIO(data)) as pdf:
+                pages = len(pdf.pages)
+        except Exception:
+            return {"ok": False, "error": "ungültiges PDF"}
+        if pages < 1 and old_pages != 0:
+            return {"ok": False, "error": "ungültiges PDF"}
+        return None
 
     def _dispatch_pdf_bytes(self, session, data):
         """SESSION-ONLY: write ``data`` into a PDF-Tool **bridge** session's first leaf
         (``SetNodeBytes``). No disk write. Returns ``{ok}`` or an error dict."""
         from core.commands import SetNodeBytes  # CommandError is module-level (line 25)
-        with self._lock:
+        with self._slock(session), self._lock:  # R-1: serialise with the unlocked slow _mutate
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unbekannte Sitzung"}
@@ -1498,6 +1852,9 @@ class CoreApi:
                 return {"ok": False, "error": "kein PDF im Dokument"}
             if not self._is_single_sheet(s):
                 return {"ok": False, "error": self._MULTI_SHEET_MSG}
+            err = self._check_pdf_payload(data, leaves[0].pdf_length)
+            if err:
+                return err
             try:
                 s.dispatch(SetNodeBytes(leaves[0].id, data))
             except CommandError as e:
@@ -1546,6 +1903,12 @@ class CoreApi:
         with self._lock:
             return any(b[0] == session for b in self._pdftool_bindings.values())
 
+    def pdftool_owner(self, pdftool_session: str):
+        """Organizer session a node-bound PDF-Tool session belongs to (None if unbound)."""
+        with self._lock:
+            binding = self._pdftool_bindings.get(pdftool_session)
+        return binding[0] if binding else None
+
     def close_pdftool(self, pdftool_session: str) -> dict:
         """Close a PDF-Tool session: release its node lock and free the session."""
         with self._lock:
@@ -1553,6 +1916,11 @@ class CoreApi:
             if binding is not None:
                 self._node_locks.pop(binding, None)
             self._sessions.pop(pdftool_session, None)
+            with self._slocks_guard:
+                self._slocks.pop(pdftool_session, None)
+            self._prune_dead_ids_locked()  # R16-3: its page counts / cancel tokens
+        if self._render_service is not None:
+            self._render_service.prune(self._all_live_node_ids())
         return {"ok": True}
 
     # ----------------------------------------------------------------------
@@ -1567,6 +1935,7 @@ class CoreApi:
         mode-off — or after an off→on toggle already started a fresh connect — isn't adopted: a
         worker from a superseded epoch discards its result and leaves the current state untouched."""
         svc = None
+        err = None
         try:
             from datev import _log as datev_log
             from datev.inapp import DatevService
@@ -1579,11 +1948,13 @@ class CoreApi:
                 if h not in datev_log.logger.handlers:
                     datev_log.logger.addHandler(h)
             svc = DatevService.connect(load_settings())
-        except Exception:
+        except Exception as e:
             logger.warning("[datev] connect failed", exc_info=True)
+            err = str(e).strip() or None  # R2-1: keep the reason (e.g. broken datev.config.json)
         with self._datev_lock:
             if epoch != self._datev_connect_epoch:
                 return  # superseded by a newer connect epoch (mode toggled since) — discard silently
+            self._datev_connect_error = err if svc is None else None
             self._datev_service = svc if self._datev_mode else None  # drop a now-stale result
             self._datev_connecting = False
             self._datev_failed = self._datev_mode and svc is None
@@ -1600,6 +1971,7 @@ class CoreApi:
             self._datev_connecting = True
             self._datev_attempted = True
             self._datev_failed = False
+            self._datev_connect_error = None
             epoch = self._datev_connect_epoch
         threading.Thread(target=self._datev_connect_worker, args=(epoch,), daemon=True,
                          name="datev-connect").start()
@@ -1642,31 +2014,39 @@ class CoreApi:
             return st
         with self._datev_lock:
             connecting = self._datev_connecting
+            connect_error = self._datev_connect_error
         if connecting:
             return {"ok": True, "datev_mode": True, "connected": False, "connecting": True}
         return {"ok": True, "datev_mode": True, "connected": False,
-                "error": "Keine Verbindung zur DATEV-Schnittstelle."}
+                "error": connect_error or "Keine Verbindung zur DATEV-Schnittstelle."}
 
     def set_datev_mode(self, on: bool) -> dict:
         """Persist the DATEV-mode flag (per-user settings.json) and (re)build/drop the
         service. Returns the refreshed status."""
         from infra.settings import update_settings
         on = bool(on)
-        update_settings(datev_mode=on)
+        try:
+            update_settings(datev_mode=on)
+        except OSError:  # IO-6: don't claim a mode that was not persisted; runtime state unchanged
+            logger.warning("set_datev_mode: settings not persisted", exc_info=True)
+            return {"ok": False, "error": "DATEV-Einstellung konnte nicht gespeichert werden."}
         with self._datev_lock:
             self._datev_mode = on
             self._datev_service = None  # rebuild on next use (or drop when off)
+            self._datev_clients_cache = None
             # reset the connect flags so a re-enable starts a fresh connect (and a connect that
             # was in flight during a mode-off can't block the next start via a stale _connecting).
             self._datev_connecting = False
             self._datev_attempted = False
             self._datev_failed = False
+            self._datev_connect_error = None
             self._datev_connect_epoch += 1  # supersede any in-flight connect from the previous epoch
         if not on:
             # mode-off fully resets DATEV runtime state — no stale per-session baselines
             # linger until each window's close_session.
             with self._lock:
                 self._datev_baseline.clear()
+                self._datev_created_unlinked.clear()
         else:
             self._datev_start_connect()  # warm the connection in the background
         return self.datev_status()
@@ -1707,13 +2087,14 @@ class CoreApi:
     def _datev_provenance(self, session):
         with self._lock:
             s = self._sessions.get(session)
-            return (s.document.root.datev if s else None)
+            prov = s.document.root.datev if s else None
+            return prov if isinstance(prov, dict) else None  # u4 BP-7: never a non-dict
 
     def _datev_set_provenance(self, session, provenance):
         """Set/clear the root's provenance SILENTLY (origin metadata, not a user edit;
         no undo/dirty), so a later save persists it."""
         from core.commands import SetDatev
-        with self._lock:
+        with self._slock(session), self._lock:  # R-1
             s = self._sessions.get(session)
             if s is not None:
                 s.apply_silent(SetDatev(provenance))
@@ -1735,11 +2116,17 @@ class CoreApi:
         Trade-off when still connecting: the up-front 'already checked out by someone else' hint
         surfaces as a LOCKED verdict at write-back instead of on open — still safe, just later."""
         from datev.provenance import parse_checkout_path
-        _parsed = parse_checkout_path(path)
+        try:
+            _parsed = parse_checkout_path(path)
+        except Exception:  # e.g. '²' stem: isdigit() but int() fails → just not a checkout
+            logger.warning("[datev] checkout path not parseable: %r", os.path.basename(str(path)), exc_info=True)
+            _parsed = {}
         is_checkout = bool(_parsed.get("doc_guid"))
         # breadcrumb (belegtool_diag.log next to the exe): whether this open was recognized as a
         # DATEV checkout. A "nicht verknüpft" write-back means is_checkout=False here.
-        diag(f"[datev] open: is_checkout={is_checkout} file={os.path.basename(path)!r}")  # R6-P1: no full path
+        # S-6 (r20): basename + GUID only — the full path carries the Windows user name
+        diag(f"[datev] open: is_checkout={is_checkout} file={os.path.basename(str(path))!r} "
+             f"doc_guid={_parsed.get('doc_guid')!r}")
         svc = self._datev_get_service(block=False)  # ⚠️ never block the open on the SSO connect
         if svc is None and not is_checkout:
             return resp  # not a checkout and no service yet → nothing to capture, no wasted read
@@ -1763,7 +2150,7 @@ class CoreApi:
         elif is_checkout:
             # connect still in flight → cheap, service-free capture so the file opens instantly
             # and write-back stays enabled; the server half is filled at write-back.
-            parsed = parse_checkout_path(path)
+            parsed = _parsed
             prov = {"doc_guid": parsed.get("doc_guid"), "file_id": parsed.get("file_id"),
                     "structure_item_id": None, "correspondence_partner_guid": None,
                     "source_name": os.path.basename(str(path)) or None}
@@ -1836,6 +2223,9 @@ class CoreApi:
             # "no local path" error.
             from core.commands import SetNodeBytes
             with self._lock:
+                _b = self._pdftool_bindings.get(session)
+            # R-1: owner's per-session lock first (order _slock -> _lock), then re-read.
+            with (self._slock(_b[0]) if _b else threading.RLock()), self._lock:
                 binding = self._pdftool_bindings.get(session)
                 owner = self._sessions.get(binding[0]) if binding else None
                 node_id = binding[1] if binding else None
@@ -1854,7 +2244,8 @@ class CoreApi:
                     "local_error": None if save_res.get("ok") else save_res.get("error"),
                     "local_kind": "belegtool"}
         try:
-            _write_file_atomic(local_path, edited or b"")
+            from formats.pdf_storage import write_file_atomic
+            write_file_atomic(local_path, edited or b"")  # IO-5: temp + replace, .bak-guarded fallback
             with self._lock:  # the on-disk file now matches the session — keep dirty coherent
                 s = self._sessions.get(session)
                 if s is not None:
@@ -1987,6 +2378,34 @@ class CoreApi:
                 return None, {"ok": False, "error": str(e)}
         return None, None
 
+    def _datev_list_clients(self, svc):
+        """R12-6: the Mandant list, cached per service + connect epoch for a short TTL (one
+        filing = several calls; master data rarely changes). Only a non-empty successful
+        result is cached; a mode toggle / reconnect (new service or epoch) invalidates it."""
+        with self._datev_lock:
+            epoch = self._datev_connect_epoch
+            ent = self._datev_clients_cache
+        if (ent is not None and ent[0] is svc and ent[1] == epoch
+                and time.monotonic() - ent[2] < self._datev_clients_ttl):
+            return ent[3]
+        clients = svc.list_clients()
+        if clients:
+            with self._datev_lock:
+                self._datev_clients_cache = (svc, epoch, time.monotonic(), clients)
+        return clients
+
+    def _datev_require_clients(self, svc):
+        """Backend twin of the filing dialog's rule: without a readable, non-empty client
+        list there is no safe target, so filing is refused (None = ok)."""
+        try:
+            clients = self._datev_list_clients(svc)
+        except Exception:
+            logger.warning("[datev] list_clients failed", exc_info=True)
+            return {"ok": False, "error": "Mandantenliste nicht verfügbar"}
+        if not clients:
+            return {"ok": False, "error": "Keine Mandanten gefunden — DATEV-Ablage nicht möglich."}
+        return None
+
     def datev_clients(self) -> dict:
         """The DATEV client list for the filing dialog's searchable dropdown. Non-empty list ⇒
         DATEV filing is possible; an error/empty list ⇒ the UI DISABLES filing (no client data,
@@ -1995,7 +2414,7 @@ class CoreApi:
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
         try:
-            return {"ok": True, "clients": svc.list_clients()}
+            return {"ok": True, "clients": self._datev_list_clients(svc)}
         except Exception as e:
             logger.warning("[datev] list_clients failed", exc_info=True)
             return {"ok": False, "error": str(e)}
@@ -2012,14 +2431,30 @@ class CoreApi:
             logger.warning("[datev] list_placements failed", exc_info=True)
             return {"ok": False, "error": str(e)}
 
+    _DATEV_CREATED_UNLINKED_MSG = ("In DATEV angelegt, aber nicht verknüpft — NICHT erneut ablegen, "
+                                   "bitte zuerst in DATEV prüfen.")
+    _DATEV_MAYBE_CREATED_MSG = ("In DATEV möglicherweise angelegt — NICHT erneut ablegen, "
+                                "bitte zuerst in DATEV prüfen.")
+    _DATEV_REFILE_REFUSED_MSG = ("Dieses Dokument wurde bereits in DATEV angelegt, aber nicht verknüpft — "
+                                 "bitte zuerst in DATEV prüfen, bevor es erneut abgelegt wird.")
+
+    def _datev_refuse_refile(self, session, force_refile):
+        with self._lock:
+            pending = session in self._datev_created_unlinked
+        if pending and not force_refile:
+            return {"ok": False, "created_unlinked": True, "error": self._DATEV_REFILE_REFUSED_MSG}
+        return None
+
     def datev_file(self, session: str, client_guid: str = None, mandant_number=None,
                    description: str = None, domain_id: int = 1, folder_id=None,
                    register_id=None, document_date=None, fiscal_year=None,
-                   fiscal_month=None) -> dict:
+                   fiscal_month=None, force_refile: bool = False) -> dict:
         """File the working document as a NEW DATEV document (the create flow), then adopt
         its provenance (→ connected). ``client_guid`` direct, or ``mandant_number`` resolved.
         ``document_date`` (ISO) + ``fiscal_year``/``fiscal_month`` (Veranlagungszeitraum/-monat)
-        and ``folder_id``/``register_id`` are the optional metadata from the filing dialog."""
+        and ``folder_id``/``register_id`` are the optional metadata from the filing dialog.
+        R2-2: after a filing that CREATED a document without linking it, a repeat is refused
+        (it would silently duplicate) unless ``force_refile`` (explicit user confirmation)."""
         if self._datev_provenance(session):
             # A second filing would create a duplicate (DokAb has no rollback) — audit r7 D2.
             return {"ok": False, "error": "Dokument ist bereits mit DATEV verknüpft."}
@@ -2028,7 +2463,7 @@ class CoreApi:
         try:
             return self._datev_file_locked(session, client_guid, mandant_number, description,
                                            domain_id, folder_id, register_id, document_date,
-                                           fiscal_year, fiscal_month)
+                                           fiscal_year, fiscal_month, force_refile)
         finally:
             self._datev_busy_leave(session)
 
@@ -2045,10 +2480,16 @@ class CoreApi:
 
     def _datev_file_locked(self, session, client_guid, mandant_number, description,
                            domain_id, folder_id, register_id, document_date,
-                           fiscal_year, fiscal_month) -> dict:
+                           fiscal_year, fiscal_month, force_refile=False) -> dict:
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
+        refused = self._datev_refuse_refile(session, force_refile)
+        if refused:
+            return refused
+        err = self._datev_require_clients(svc)  # AC-4: no client list => no DATEV write
+        if err:
+            return err
         guid, err = self._datev_resolve_guid(svc, client_guid, mandant_number)
         if err:
             return err
@@ -2069,6 +2510,25 @@ class CoreApi:
         except Exception as e:  # never let a create error cross the bridge as a raw rejection
             logger.exception("[datev] file_document failed")
             return {"ok": False, "verdict": "error", "error": str(e)}
+        if res.get("created") and not res.get("ok"):
+            # R2-2: DATEV created the document but it could not be linked → no doc_guid to adopt;
+            # the host owns the warning text (old packages only carry `created` + their own text).
+            diag(f"[datev] file_document created-but-unlinked (file_id={res.get('file_id')})")
+            with self._lock:
+                self._datev_created_unlinked[session] = res.get("file_id") or True
+            res = dict(res)
+            res["error"] = self._DATEV_CREATED_UNLINKED_MSG
+            res["created_unlinked"] = True
+            return res
+        if res.get("maybe_created") and not res.get("ok"):
+            # The create timed out / failed with 5xx: the document MAY exist → same guard as above.
+            diag("[datev] file_document maybe-created (unconfirmed)")
+            with self._lock:
+                self._datev_created_unlinked[session] = res.get("file_id") or True
+            res = dict(res)
+            res["error"] = self._DATEV_MAYBE_CREATED_MSG
+            res["created_unlinked"] = True
+            return res
         if res.get("ok") and res.get("provenance"):
             with self._lock:
                 replaced = self._sessions.get(session) is not s0
@@ -2090,23 +2550,31 @@ class CoreApi:
 
     def datev_export(self, session: str, node_ids=None, options=None, client_guid: str = None,
                      mandant_number=None, description: str = None, domain_id: int = 1,
-                     folder_id=None, register_id=None) -> dict:
+                     folder_id=None, register_id=None, force_refile: bool = False) -> dict:
         """Export to PDF (single or **split**, honouring ``options``) and file EVERY produced
-        PDF as a new DATEV document under the same client. Returns ``{ok, filed, parts}``."""
+        PDF as a new DATEV document under the same client. Returns ``{ok, filed, parts}``.
+        R2-2: refused after a part was created-but-unlinked unless ``force_refile``."""
         if not self._datev_busy_enter(session):
             return {"ok": False, "error": "DATEV-Ablage läuft bereits."}
         try:
             return self._datev_export_locked(session, node_ids, options, client_guid,
                                              mandant_number, description, domain_id,
-                                             folder_id, register_id)
+                                             folder_id, register_id, force_refile)
         finally:
             self._datev_busy_leave(session)
 
     def _datev_export_locked(self, session, node_ids, options, client_guid, mandant_number,
-                             description, domain_id, folder_id, register_id) -> dict:
+                             description, domain_id, folder_id, register_id,
+                             force_refile=False) -> dict:
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
+        refused = self._datev_refuse_refile(session, force_refile)
+        if refused:
+            return refused
+        err = self._datev_require_clients(svc)  # AC-4: no client list => no DATEV write
+        if err:
+            return err
         guid, err = self._datev_resolve_guid(svc, client_guid, mandant_number)
         if err:
             return err
@@ -2121,13 +2589,19 @@ class CoreApi:
         # The document name becomes a real temp path here (no native dialog to vet it), so make
         # it a safe base name (path separators / illegal chars / reserved device names stripped)
         # — shared with materialize_subset via _safe_filename.
-        base_name = self._safe_filename(self.document_name(session), "Export")
         tmpdir = tempfile.mkdtemp(prefix="beleg_datev_export_")
+        # room for "_Teil_NN" + ".pdf" appended by the split export
+        base_name = self._safe_filename(self.document_name(session), "Export",
+                                        dir_len=len(tmpdir), ext_len=len("_Teil_99.pdf"))
         try:
             out = self.export(session, os.path.join(tmpdir, f"{base_name}.pdf"),
                               node_ids, options)
             if not out.get("ok"):
                 return out
+            if out.get("warning"):
+                # DV-2: incomplete export (failed page slices / skipped empty leaves) — DokAb has
+                # no revision/rollback, so never file truncated parts; surface the warning instead.
+                return {"ok": False, "error": out["warning"], "warning": out["warning"]}
             # defensive: an ok export must yield at least one path; never open(None).
             paths = [p for p in (out.get("paths") or [out.get("path")]) if p]
             if not paths:
@@ -2152,13 +2626,36 @@ class CoreApi:
                     r = {"ok": False, "error": str(e)}
                 filed.append({"name": label, "ok": r.get("ok"),
                               "doc_guid": (r.get("provenance") or {}).get("doc_guid"),
+                              "created": bool(r.get("created")),
+                              "maybe_created": bool(r.get("maybe_created")) and not r.get("created"),
                               "error": r.get("error")})
             done = sum(1 for f in filed if f["ok"])
+            unlinked = sum(1 for f in filed if f["created"] and not f["ok"])
+            maybe = sum(1 for f in filed if f["maybe_created"] and not f["ok"])
+            if unlinked or maybe:
+                with self._lock:
+                    self._datev_created_unlinked[session] = True
             ok = done == len(filed) and bool(filed)
             result = {"ok": ok, "filed": filed, "parts": len(filed), "filed_ok": done}
-            if out.get("warning"):
-                result["warning"] = out["warning"]  # export degradations must not vanish (D6)
-            if not ok:
+            if unlinked or maybe:
+                if unlinked:
+                    result["created_unlinked"] = unlinked
+                if maybe:
+                    result["maybe_created"] = maybe
+                if unlinked and maybe:
+                    result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                       f"{unlinked} weitere in DATEV angelegt, aber nicht verknüpft, "
+                                       f"{maybe} möglicherweise angelegt — "
+                                       "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+                elif unlinked:
+                    result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                       f"{unlinked} weitere in DATEV angelegt, aber nicht verknüpft — "
+                                       "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+                else:
+                    result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
+                                       f"{maybe} weitere möglicherweise in DATEV angelegt — "
+                                       "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+            elif not ok:
                 # DokAb has no rollback — a half-filed split leaves the OK parts in DATEV.
                 # Tell the user exactly how many landed (and where) so duplicates can be cleaned.
                 n_parts = len(filed)
@@ -2168,7 +2665,7 @@ class CoreApi:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
     # --- import ------------------------------------------------------------
-    def _import_path(self, path: str) -> list:
+    def _import_path(self, path: str, notices: list = None) -> list:
         """Import one file from disk into immutable Node(s):
         .belegtool/PDF/zip/tar/email via PDFStorage, everything else (images,
         Office, …) via UniversalImporter. Heavy; call outside the lock."""
@@ -2188,6 +2685,8 @@ class CoreApi:
             if getattr(storage, "load_warnings", None):
                 raise ValueError("Datei beschädigt – nicht importiert: "
                                  + "; ".join(storage.load_warnings))
+            if notices is not None:  # e.g. empty-password encrypted PDF: imported, but say so
+                notices.extend(getattr(storage, "load_notices", None) or [])
             return [node_from_pdfnode(create_wrapper_node(storage, path))]
         from formats.pdf_node import PDFNode
         from universal_importer import UniversalImporter
@@ -2201,14 +2700,14 @@ class CoreApi:
         """Import real file paths (from the native dialog) under a folder (or root),
         optionally at a position (index) within that folder."""
         from core.commands import InsertNodes
-        nodes, errors = [], []
+        nodes, errors, notices = [], [], []
         for path in paths:
             try:
-                nodes.extend(self._import_path(path))
+                nodes.extend(self._import_path(path, notices))
             except Exception as e:
                 logger.exception("import failed: %s", path)
                 errors.append(_friendly_import_error(path, e))
-        with self._lock:
+        with self._slock(session), self._lock:
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
@@ -2225,10 +2724,38 @@ class CoreApi:
         # re-importing a persisted uid that was deleted elsewhere (set token) must
         # leave the node compressible — same revive as dispatch/undo/redo.
         self._revive_cancel_tokens(session)
+        self._refresh_live_bytes()
         self._kick_prewarm(session)  # warm the freshly imported pages without a click
         if errors:
             resp["warning"] = "; ".join(errors)
+        if notices:
+            resp["notice"] = "; ".join(notices)
         return resp
+
+    @classmethod
+    def _safe_import_name(cls, name):
+        """A single, drive-/stream-free file name for the import temp dir (identical on every
+        platform: judged with ntpath rules). Keeps the extension."""
+        import ntpath
+        import re as _re
+        n = ntpath.splitdrive(str(name))[1]
+        n = _re.sub(r'[<>:"|?*/\\]', "_", n).lstrip(". ").rstrip(". ")
+        if not n:
+            return "Datei"
+        if cls._is_reserved_name(n):
+            n = "_" + n
+        return n
+
+    @staticmethod
+    def _inside_dir(path, directory):
+        import ntpath
+        if ntpath.splitdrive(os.path.basename(path))[0]:
+            return False
+        try:
+            rp, rd = os.path.realpath(path), os.path.realpath(directory)
+            return os.path.commonpath([rp, rd]) == rd and os.path.dirname(rp) == rd
+        except ValueError:
+            return False
 
     def import_bytes(self, session: str, name: str, data_b64: str, parent_id: str = None, index: int = None) -> dict:
         """Import a single dropped file given as base64 / data-URL — written to a
@@ -2240,10 +2767,20 @@ class CoreApi:
             data = base64.b64decode((data_b64 or "").split(",")[-1])
         except Exception as e:
             return {"ok": False, "error": f"ungültige Daten: {e}"}
+        from universal_importer.converters import sanitize_node_name
+        # R4-BI-2: keep only the last path component (sanitize_node_name), then neutralise
+        # ADS/reserved/illegal names; WP-1: never a leading dot / drive / stream name.
+        leaf = sanitize_node_name(name)
+        safe = self._safe_filename(leaf.lstrip(". "), "import.bin")
+        safe = self._safe_import_name(safe) if safe != "import.bin" else safe
+        if len(safe) > 100:  # keep the temp path under MAX_PATH; keep the extension
+            stem, ext = os.path.splitext(safe)
+            safe = stem[:100 - len(ext[:20])] + ext[:20]
         tmpdir = tempfile.mkdtemp(prefix="beleg_import_")
-        # R4-BI-2: keep only the last path component, then neutralise ADS/reserved/illegal names
-        leaf = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
-        path = os.path.join(tmpdir, self._safe_filename(leaf, "import.bin"))
+        path = os.path.join(tmpdir, safe)
+        if not self._inside_dir(path, tmpdir):  # defence in depth; never write outside tmpdir
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            return {"ok": False, "error": "Datei nicht importierbar: ungültiger Name"}
         try:
             try:
                 with open(path, "wb") as f:
@@ -2251,6 +2788,8 @@ class CoreApi:
             except OSError as e:  # R9-E2: never reject with the raw temp path
                 return {"ok": False, "error": f"{leaf[:80]}: nicht importiert ({e.strerror})"}
             return self.import_paths(session, [path], parent_id, index)
+        except OSError as e:
+            return {"ok": False, "error": f"Datei nicht importierbar: {e}"}
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -2267,9 +2806,22 @@ class CoreApi:
         self._sessions[sid] = DocumentSession(document, engine=self._engine)
         return sid
 
+    def _slock(self, session):
+        """The mutation lock of one session (RLock; created lazily, only for live sessions)."""
+        with self._slocks_guard:
+            lk = self._slocks.get(session)
+            if lk is None:
+                lk = threading.RLock()
+                if session in self._sessions:
+                    self._slocks[session] = lk
+            return lk
+
     def _mutate(self, session: str, action) -> dict:
-        with self._lock:
-            s = self._sessions.get(session)
+        # The (possibly slow) action runs outside the global lock, serialised per
+        # session, so one window's split/compress/merge never stalls the others.
+        with self._slock(session):
+            with self._lock:
+                s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
             try:
@@ -2279,7 +2831,10 @@ class CoreApi:
             except Exception as e:  # defensive — never crash the host
                 logger.exception("CoreApi op failed")
                 return {"ok": False, "error": str(e)}
-            return self._doc_response_locked(session)
+            with self._lock:
+                if self._sessions.get(session) is not s:  # closed/reopened meanwhile
+                    return {"ok": False, "error": "unknown session"}
+                return self._doc_response_locked(session)
 
     def _compression_undecided(self, node) -> bool:
         """Red-dot signal: a leaf whose compression has NOT been confirmed — neither

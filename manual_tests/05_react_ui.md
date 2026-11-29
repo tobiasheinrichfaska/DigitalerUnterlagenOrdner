@@ -42,7 +42,7 @@ Start, Öffnen und Speichern, Importieren per Ziehen, Bearbeiten des Baums, mehr
 
 ---
 
-## MT-32: Baum bearbeiten – verschieben, Ebene wählen, zusammenführen, gruppieren, splitten
+## MT-32: Baum bearbeiten – verschieben, Ebene wählen, zusammenführen, gruppieren, aufteilen
 
 **Beispieldateien:** `Beispielmappe.belegtool`
 
@@ -52,13 +52,13 @@ Start, Öffnen und Speichern, Importieren per Ziehen, Bearbeiten des Baums, mehr
 1. Einen Eintrag auf einen Ordner ziehen (hinein), zwischen zwei Zeilen ziehen (davor/dahinter) und am unteren Ende eines Ordners **nach links schieben**, um ihn eine Ebene höher abzulegen.
 2. Mit **Strg+Klick** `Telefon_2025-01.pdf` und `Strom_Abschlag_2025-01.pdf` markieren (gleicher Ordner) → Rechtsklick auf einen davon → **Zusammenführen → 1 PDF (2)**.
 3. Mit **Strg+Klick** zwei Einträge aus **verschiedenen** Ordnern markieren → Rechtsklick auf einen davon → **In neuen Ordner (2)**. Im Dialog „Name des neuen Ordners“ die Vorgabe **Neue Gruppe** bestätigen.
-4. Rechtsklick auf `Sammelrechnung_Wartung.pdf` (4 Seiten) → **Splitten ▸** → **pro Seite**.
+4. Rechtsklick auf `Sammelrechnung_Wartung.pdf` (4 Seiten) → **Aufteilen ▸** → **pro Seite**.
 
 **Erwartet:**
 - Schritt 1: Der Baum wird ohne Flackern oder Doppelungen neu gezeichnet; der Geist nennt das Ziel („in <Ordner>“ / „oberste Ebene“).
 - Schritt 2: **Zusammenführen** erscheint nur für mindestens zwei Dokumente **desselben Ordners** und ergibt ein PDF. Der Menüpunkt wird nur angeboten, wenn Sie auf **einen markierten** Eintrag rechtsklicken.
 - Schritt 3: **In neuen Ordner** funktioniert über Ebenen hinweg. Der neue Ordner entsteht im gemeinsamen übergeordneten Ordner (sonst auf der obersten Ebene); die Einträge bleiben getrennte Dokumente.
-- Schritt 4: **Splitten** ersetzt das Dokument durch einen Eintrag je Seite.
+- Schritt 4: **Aufteilen** ersetzt das Dokument durch einen Eintrag je Seite.
 
 ---
 
@@ -74,7 +74,7 @@ Start, Öffnen und Speichern, Importieren per Ziehen, Bearbeiten des Baums, mehr
 3. Wieder ein Verfahren wählen und auf **❓ Lesbarkeit geprüft** klicken. Einen anderen Eintrag anklicken und zurückkehren.
 
 **Erwartet:**
-- *Nicht offensichtlich:* Das Anklicken des Eintrags startet **keine** Komprimierung. Erst das Öffnen der Liste zeigt **„Kompression läuft …“** und danach die Verfahren.
+- *Nicht offensichtlich:* Das Anklicken des Eintrags startet **keine** Komprimierung. Erst das Öffnen der Liste zeigt **„Komprimierung läuft …“** und danach die Verfahren.
 - Verfahren und DPI zu wechseln zeigt nur eine Vorschau. Das Dokument ändert sich **erst** mit **Lesbarkeit geprüft** (ein Rückgängig-Schritt); die Schaltfläche zeigt dann **✓ übernommen**.
 - Nach der Rückkehr zum Eintrag ist das übernommene Verfahren eingestellt.
 
@@ -280,7 +280,7 @@ Ein großes PDF soll seine Vorschau **sofort** zeigen (nur die ersten Seiten) un
 11. Bei aktiver Suche den Hinweis **⚠ Ansicht gefiltert — Umsortieren aus** beachten und ausprobieren: eine Zeile ziehen, **Einfg** drücken, **Entf** drücken, auf **📥 Importieren** und **＋ Ordner** klicken, eine Datei aus dem Explorer auf den Baum ziehen, einen Eintrag rechtsklicken.
 
 **Erwartet (C):**
-- Die gefilterte Ansicht ist für die **Struktur schreibgeschützt**: Zeilen lassen sich nicht ziehen, Einfg und Entf bewirken nichts, **Importieren** und **＋ Ordner** sind ausgegraut, eine abgelegte Datei wird ignoriert, und im Kontextmenü fehlen **Löschen**, **Zusammenführen**, **In neuen Ordner**, **Splitten** und **Ordner anlegen**.
+- Die gefilterte Ansicht ist für die **Struktur schreibgeschützt**: Zeilen lassen sich nicht ziehen, Einfg und Entf bewirken nichts, **Importieren** und **＋ Ordner** sind ausgegraut, eine abgelegte Datei wird ignoriert, und im Kontextmenü fehlen **Löschen**, **Zusammenführen**, **In neuen Ordner**, **Aufteilen** und **Ordner anlegen**.
 - *Warum:* Ein gefilterter Ordner kann nicht passende Inhalte verbergen. Löschen oder Verschieben würde unbemerkt Zeilen treffen, die gerade nicht zu sehen sind.
 - **Inhaltliche Änderungen bleiben möglich**: Umbenennen, Status und Komprimierung funktionieren an den sichtbaren Zeilen.
 

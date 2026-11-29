@@ -47,12 +47,16 @@ their full history (`git filter-repo --subdirectory-filter`) into
 [`…/belegtool-archives`](https://github.com/tobiasheinrichfaska/belegtool-archives) and
 [`…/belegtool-compress`](https://github.com/tobiasheinrichfaska/belegtool-compress) (tag `v0.1.0`, branch `main`).
 `requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@<40-hex-SHA>  # v0.1.0` (commit SHA, tag only in the comment; non-editable; build needs git + network; guard `tests/test_requirements_pins.py`).
-**Change flow:** edit + test in the package repo → tag → bump the SHA (`git ls-remote <repo> refs/tags/<tag>`) in `requirements.txt` (the CI job `raster-parity` reads it from there) → re-run the
+**Change flow:** edit + test in the package repo **as a PR there (never only host-side)** → **audit rounds with adversarial refutation on that PR (reviewer → independent refuter → fix commits → re-audit). A state is CLEAN only when a COMPLETE audit of the whole state (not a delta review, not a mutation re-run, not green CI) ran without any objection; every fix makes the next round a full round again (owner definition 2026-11-28)** → owner merges + tags → bump the SHA (`git ls-remote <repo> refs/tags/<tag>`) in `requirements.txt` (the CI job `raster-parity` reads it from there) → re-run the
 full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned SHA before committing.
 Each package repo has its own CI (`.github/workflows/ci.yml`: ubuntu + windows, Python 3.13, pytest; green 2026-11-27). The host tests that
 read package metadata (`tests/test_no_agpl_pdf_deps.py`) now use the installed distribution's metadata; the CLA-copy test
 (`test_package_cla.py`) is gone — **the CLA exists in four `CONTRIBUTING.md` copies (this repo + the three packages); change them together by hand.**
-SPDX: `scripts/add_spdx_headers.py` only covers this repo now. The sections below describe the packages' design; file paths
+SPDX: `scripts/add_spdx_headers.py` only covers this repo now.
+
+> **Übergabe 2026-11-29:** Stand der Audit-Schleife, offene Befunde und beschlossene Änderungen (Namensschema „namenloser Anhang <Zeit>") stehen in [`docs/UEBERGABE_2026-11-29.md`](docs/UEBERGABE_2026-11-29.md); alle Berichte in `docs/audit-2026-11-package-rounds/`. Kein Paket ist als sauber freigegeben.
+
+**Open package PRs (2026-11-28) and what the host must do after merge + tag + pin bump:** [datev-dokab#1](https://github.com/tobiasheinrichfaska/datev-dokab/pull/1) (`backup_failed` verdict; host side already done) and [#2](https://github.com/tobiasheinrichfaska/datev-dokab/pull/2) (transport/config/client hardening; the host already tolerates `created`; **TODO host:** wrap `config.load_config` in `tools/datev_probe/probe_gui.py` in try/except, the package now raises on a broken config; README conflict between #1 and #2 = keep both paragraphs); [belegtool-archives#1](https://github.com/tobiasheinrichfaska/belegtool-archives/pull/1) (zip ratio guard degrades per member; **TODO host:** delete the host-side `_zip_ratio_guard` wrapper + constants in `universal_importer/archives.py` and repoint the S-5 tests in `tests/test_r20_hardening.py`) and the follow-up PR with the mail/resource hardening; [belegtool-compress#1](https://github.com/tobiasheinrichfaska/belegtool-compress/pull/1) (`strict`/`CompressionFailed`; **TODO host:** `engine._all_methods` passes `strict=True` and does not memoise on failure, `compress_options` returns `ok:false` without `_mark_no_gain`, the App.jsx sweep must tolerate `ok:false` without looping). The sections below describe the packages' design; file paths
 `packages/<name>/…` in them mean the root of the respective package repo.
 
 ### `packages/datev-dokab/` — separable DATEV library
@@ -60,9 +64,9 @@ SPDX: `scripts/add_spdx_headers.py` only covers this repo now. The sections belo
 `datev/` (import name stays `datev`) lives in `packages/datev-dokab/` with its own `pyproject.toml`
 (AGPL-3.0-or-later, no dependencies), README, LICENSE and its internal tests (`packages/datev-dokab/tests/`;
 `test_datev_coreapi`/`test_datev_provenance_roundtrip` stay in `tests/` because they need `core`). The main repo
-installs it (non-editable) via `./packages/datev-dokab` in `requirements.txt`; `belegtool.spec` collects it as a
+installs it (non-editable) from the git tag pinned in `requirements.txt` (`datev-dokab@v0.1.0`); `belegtool.spec` collects it as a
 hidden import; **Extracted 2026-11-27** into its own repo (tag `v0.1.0`). The package
-must not import host modules (guarded by `test_datev_standalone.py`). Dev runs: re-run `pip install ./packages/datev-dokab`
+must not import host modules (guarded by `test_datev_standalone.py`). Dev runs: `pip install -e <clone>` into the build venv (reinstall the pinned tag before committing)
 after every change to it; a non-frozen `datev.config.json` is read from `DATEV_CONFIG_DIR` (never the CWD).
 
 ### `packages/belegtool-archives/` — separable container-extraction library
@@ -79,8 +83,8 @@ extra `msg` (**2026-11-26: `extract-msg` GPLv3 + RTFDE LGPL removed completely**
 `tests/test_no_gpl_msg_deps.py`); without the extra `.msg` degrades to „nicht importierbar". Body order HTML > HTML unwrapped from
 encapsulated RTF > plain text as minimal HTML > raw `.rtf` (an ordinary RTF is not converted); an attached Outlook message is recursed.
 Pinned by `belegtool-archives`-Repo `tests/test_msg_parity.py` (written first against extract-msg) + `test_msg_reader.py`; **synthetic fixtures only**. Installed non-editable via
-`./packages/belegtool-archives` in `requirements.txt`; `belegtool.spec` collects it as a hidden import; CI has an isolated
-`belegtool-archives` job. Re-run `pip install ./packages/belegtool-archives` after every change to it.
+the commit SHA pinned in `requirements.txt` (`belegtool-archives@<SHA>  # v0.1.0`); `belegtool.spec` collects it as a hidden import; CI has
+import-smoke steps for it in the `pytest` job (`.github/workflows/ci.yml`), and the package has its own CI in its repo. After a change to it: test in the package repo, tag, bump the pinned SHA (or `pip install -e <clone>` for a dev loop).
 Extracted 2026-11-27. Host-side companions:
 `tests/test_zip_member_guard_host.py`, `tests/test_limits.py`.
 
@@ -95,9 +99,9 @@ logger `logging.getLogger("belegtool_compress")`. `formats/compress_pdf_bytes.py
 `tests/test_compress_reexports.py`; `core.engine` lazy-imports through the shim). `pixels.capped_dpi` is a deliberate small copy of
 `services/render.capped_dpi` (render.py stays in the host; keep both budgets in step). Stay in the host: `render.py`, `render_service.py`,
 `variant_store`/`variant_blobs`, `infra/limits`, and the engine-bound tests (`test_engine_compress_cancel.py`, `test_engine_jpg_color.py`).
-Installed non-editable via `./packages/belegtool-compress` in `requirements.txt`; `belegtool.spec` collects it; CI has an isolated
-`belegtool-compress` job plus a non-`-I` import check of the re-exports. Re-run `pip install ./packages/belegtool-compress` after every change
-to it. Extracted 2026-11-27 (history kept).
+Installed non-editable from the git tag pinned in `requirements.txt` (`belegtool-compress@v0.1.0`); `belegtool.spec` collects it; CI has
+import-smoke steps for it in the `pytest` job (`-I` for the package, a non-`-I` check of the re-exports), and the package has its own CI in its repo. After a change
+to it: test in the package repo, tag, bump the pin (or `pip install -e <clone>` for a dev loop). Extracted 2026-11-27 (history kept).
 
 **Non-raster work runs on pikepdf (2026-11-25, step 1 of [`docs/pymupdf-extract-msg-ersatz.md`](docs/pymupdf-extract-msg-ersatz.md)):** `belegtool_compress/pdfinfo.py` (`page_count`, `page_dims` = CropBox∩MediaBox, inherited attrs, /Rotate snapped to 90°, /UserUnit, MuPDF's
 Letter default for a missing/empty box; `services/render.page_count/page_dims` delegate), `RealEngine.split_chunks` (pikepdf page copy; **internal
@@ -268,7 +272,7 @@ render/compress path at startup.
 
 ### Import pipeline
 - **PDF / .belegtool** → loaded directly as nodes
-- **Images** (jpg/jpeg/jfif, png, bmp, tif/tiff, gif, webp, heic) → converted to PDF (EXIF orientation applied; transparency flattened onto WHITE; pixel cap 100 MP incl. every `data:` image in HTML (`MAX_IMAGE_PIXELS_IMPORT`))
+- **Images** (jpg/jpeg/jfif, png, bmp, tif/tiff, gif, webp, heic) → converted to PDF: placed on **A4 pages** (portrait/landscape by image orientation, fit, aspect kept); lossless sources stay lossless (owner decision 2026-11-28); EXIF orientation applied; transparency flattened onto WHITE; pixel cap 100 MP incl. every `data:` image in HTML (`MAX_IMAGE_PIXELS`)
 - **Office** (Word/Excel/PPT **+ OpenDocument .odt/.ods/.odp**) → Win32-COM → PDF
   (ODF opens through the matching app — Word/Excel/PowerPoint; **verified end-to-end on a
   real Office machine** by the golden round-trip test, [`tests/test_office_golden.py`](tests/test_office_golden.py))
@@ -556,6 +560,10 @@ and [`docs/datev-provenance.md`](docs/datev-provenance.md).
   unused value to strip.
 
 ### Persistence / save policy (v3.6.0)
+**Root node metadata is intentionally NOT persisted** (owner decision 2026-11-28): the ROOT node's own
+name/tags/status are not stored in the `.belegtool`; the document name comes from the file name and only
+descendants carry name/tags/status. Don't "fix" this as a round-trip gap.
+
 The file stores **only `current_pdf_data` per node** — never a separate original.
 So a **committed** node ("Lesbarkeit geprüft" = a `Compress` was applied) saves only
 its compressed result; its source is **dropped on save** (the file is never 2×).
@@ -596,7 +604,7 @@ the bloat. ⚠ Variants live in the file → it grows; not a separate sidecar.
 ## Build
 
 ### Prerequisites
-- Python 3.13 in PATH — the build pins it via the `py -3.13` launcher (`$PyVer` in `build.ps1`); running from source is CI-tested on 3.13 only (3.12/3.14 untested)
+- Python 3.13 in PATH — the build pins it via the `py -3.13` launcher (`$PyVer` in `build.ps1`); running from source is CI-tested on 3.12, 3.13 and 3.14 (pytest matrix; the build pins 3.13)
 - Node.js (the build runs `npm run build` in `webui/` first)
 - **Edge WebView2 Runtime** on the *target* machine (Win11 has it in-box; Win10 / minimal
   images / Windows Sandbox may not). Missing → the React UI renders **blank**. `host.py`
@@ -643,13 +651,13 @@ is a **separate** npm script (`test:e2e`, NOT part of `npm test`), so it is easy
 the drag-drop + preview-virtualization layer can regress unseen. Run every one:
 
 ```powershell
-.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; Linux-Lauf 2026-11-29: 1007 passed, 60 skipped, 1 xfailed, plus 4 Windows-/Root-abhängige Fails + 1 Collection-Error (test_core_ipc: win32file) dort — Windows-Zahl weicht ab)
+.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; Linux-Lauf 2026-11-29 nach Merge von PR #12: 1778 passed, 33 skipped, 1 xfailed — Windows-Zahl weicht ab)
 cd webui ; npm run lint                            # eslint — 0 errors
-cd webui ; npm run test:all                        # vitest jsdom (531, Stand 2026-11-29) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
+cd webui ; npm run test:all                        # vitest jsdom (721, Stand 2026-11-29) + Playwright REAL Chromium e2e (39; im Sandbox-Lauf ohne LFS-Objekte nur 31 lauffaehig, die 8 PDF-Tool-Specs brauchen die LFS-Fixtures — CI mit lfs:true) + CSP-Spec (4)
 cd webui ; npm run build                           # vite build must succeed
 ```
 
-(`npm run test:all` = `vitest run && playwright test && npm run test:csp` — runs both frontend layers so the
+(`npm run test:all` = `vitest run && playwright test && npm run test:csp` — runs all frontend layers so the
 e2e layer can't be skipped. First run on a fresh machine: `npx playwright install chromium`.
 You can still run them apart with `npm test` / `npm run test:e2e`.)
 
@@ -676,7 +684,7 @@ references are in `tests/data/expected/`.
 Step-by-step manual test instructions for a non-developer live in
 [`manual_tests/`](manual_tests/README.md) — **German since 2026-10-10** (workspace rule:
 product text incl. `manual_tests` is German). 11 areas (`00_installation` … `10_datev`),
-85 test cases. Keep them current when user-facing flows change (workspace convention).
+86 test cases. Keep them current when user-facing flows change (workspace convention).
 
 **Tester kit (generated).** The Markdown files are the single source; from them
 `scripts/build_testkit.py` builds [`manual_tests/testpakete/`](manual_tests/testpakete/):
@@ -859,6 +867,8 @@ no-client-list ⇒ no DATEV write** guard.
 
 ## Known Limitations
 
+- **Tester kit: Edge print can hang.** Headless Edge now and then never exits on a random page; `scripts/testkit/pdf.py` retries (3 attempts, 90 s each). Regenerating the kit needs Windows + Edge.
+
 Current accepted shortcomings and non-obvious behaviours (lift into release notes as needed).
 Deferred *features* and the full rationale live under **Open / deferred items** below.
 
@@ -1018,6 +1028,12 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   Offen aus dem Review (Medium/Low, nicht behoben): PIL ohne `formats=`-Allowlist, `.belegtool`-Seitenvervielfachung/Knotenlimit, DATEV-Backup nicht zwingend vor Write-back, mkstemp-Handles in `datev/transport.py`, Named-Pipe ohne FIRST_PIPE_INSTANCE, COM-Härtung (DisplayAlerts/TOCTOU/DDE).
 
 - **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib/bidi are collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in the main repo's Python sources (the packages' headers are checked in their own repos) (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (seit 2026-11-27 vergleicht kein Test die Kopien; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
+
+- **Audit-branch behaviour changes (2026-11-28) a maintainer must know:**
+  *Import:* images become ONE A4 page each (portrait/landscape by shape, fitted + centred, never cropped), lossless (JPEG keeps its DCT bytes, others Flate); a plain-PDF import refuses unreadable / 0-page / encrypted files with a reason. *Open:* transactional with field validation — invalid fields give the warning „Ungültige Felder…“ and the path stays UNBOUND (Save-As only). *JS bridge:* a facade exposed via `win.expose` (no attribute path to `CoreApi`; the page cannot set the export `overwrite` flag). *Clamps:* page count 0..64, dpi 30..600, render budget 16..4096 MB. *Sessions:* undo/redo are refused while a PDF-Tool lock is held on a node; Save As clears DATEV provenance; `datev_export` refuses when the export produced warnings. *DoS caps:* HTML/text import — 2 MB markup after stripping `data:` payloads, 50k tags, depth 200, text 1M chars; variants — a total decoded cap across blobs; seeded variants are dropped when their page count differs from the node. *a11y:* the tree has ARIA roles with a single tab stop (roving focus); status dots carry a ring and survive forced-colors mode.
+  *Later rounds (2026-11-28):* **Atomic writers** — `formats/pdf_storage.swap_file_in`/`write_file_atomic`: unique temp name per call + `os.replace`, target resolved via `realpath`; in a read-only dir the in-place fallback is guarded by a `<target>.<uuid>.bak` + `.swapwip` pair (or `<guard_dir>/<uuid>.*` in the private per-user `infra/settings.guard_dir()` when the sibling dir is not writable); the marker is JSON `{uuid, sha256, target}` and a restore happens ONLY when it parses, the uuid matches the file name, the `.bak` is a regular file (no symlink/FIFO) and its sha256 matches (restore on any failure incl. `KeyboardInterrupt`; only verified guard pairs are cleaned after success, a user's own `<target>.bak` is never touched). Temp/backup/guard files are created `O_EXCL|O_NOFOLLOW`, mode 0600 (`make_private_tmp`), and `apply_original_attrs` copies the original's mode (and best-effort uid/gid) before the replace; Windows copies the mode only (ACL not preserved — open item). `DocumentSession.mark_saved(snapshot)` marks the snapshot that was actually written (an edit during a save stays dirty); a save that finds its session replaced by `open()` keeps the written file, does not re-bind the new session and returns `stale: true`. `toc_export` split export stages ALL parts, then replaces them (rollback on failure); `infra/settings` + `variant_store` write atomically. **Save** is serialised per target path in `CoreApi` (UI in-flight guard, key-repeat of Ctrl+S ignored). **PDF-Tool:** dirty = own edit version vs a baseline snapshot (`onResetModified` ignored; user-touch only from real edit targets); marked clean only after a successful bridge write; no-op Save sends nothing; encrypted PDF asks for the password (stays encrypted on save); closing the organizer closes/asks for its tool windows. **Backend guards:** `AddFolder` with empty name rejected; export with zero pages refused; DATEV file/export need a readable client list; `set_datev_mode` returns `ok:false` if settings can't be persisted. **Memory:** digest memo `_dlive` = LRU by last use, cap `max(64 MiB, 2× live-bytes hint)` (`RealEngine.set_live_bytes` ← `CoreApi._refresh_live_bytes`; no `sys.getrefcount`, CPython 3.14 safe). Batch tree ops (`update_nodes`/`remove_nodes`/`insert_children`) are one pass; webui uses `buildIndex` + memoised selection derivations. **messages.js** templates are literal matchers (no regex backtracking), `localizeMessage`/display names capped (2000/600 chars), importer-generated labels localised at display time. **HTML import:** raw-tag complexity pre-pass + `html.parser` stack with implied end tags (50k tags, depth 200). **Windows names:** `_safe_filename` strips control/bidi-override/ZWSP (ZWJ/ZWNJ/LRM/RLM kept), reserved names incl. superscript digits, 120 per component + total path < 240; `_safe_import_name` handles drive/colon; scandir sweep. Rotate via pikepdf with `/Parent` cycle guard; `sanitize_pdf` rewrites when junk before `%PDF-` > 1024 bytes; page-level split export drops dead cross-part links. **a11y/layout:** single tab stop incl. collapsed ancestor, arrow keys not hijacked inside regions/dialogs, `<html lang>` maps vie→`de-AT-x-vie`; header/toolbar wrap, tooltips. **CI:** Windows pytest job exists (green), Dependabot config, `engines.node >=22.13.0`.
+
+- **Open owner decisions (2026-11-28):** *Decided:* Y-1/Y-2 (images = A4, lossless), V-1 (root not persisted); manual-test patch + kit rebuild done 2026-11-28 (Windows PC). *Decided + implemented (2026-11-28, own branch step):* **German terminology** — tree entry = „Eintrag“ (never Knoten/Element), leaf PDF = „Beleg“, whole `.belegtool` = „Dokument“, „Komprimierung“ (never Kompression), „Aufteilen“ (never Splitten/Teilen); renamed keys in `en.js` + all language files + backend German strings + help; **PDF-Tool + native dialogs localised** (PDF-Tool: `pdftool/lang.js` `toolT`/`applyStaticText`, static markup via `data-i18n*`, same `beleg.lang` as the organizer; native host dialogs: `infra/dialog_text.py` (de source + en), language pushed by the page via `HostApi.set_language`, guarded against `en.js` by `tests/test_dialog_text.py`; other languages fall back to German until the batch pass; the WebView2-missing startup message is not localised); **Yiddish RTL** = text only (`html[data-text-dir="rtl"]` + `unicode-bidi: plaintext`, `dir="auto"` on row names/messages; `<html dir>` is never set → no layout mirroring); **PDF-Tool zoom + page navigation** (`pdftool/zoom.js` pure + tests; buttons, Ctrl+wheel about the pointer, Ctrl +/−/0, fit-width, PgUp/PgDn, jump box; PDFViewer scales canvas/text/form layers together, dirty model untouched; e2e `pdftool-zoom.spec.js`). *Decided + implemented (2026-11-28, later):* CP-6 → import/open of an empty-password-encrypted PDF shows a non-error `notice` (also for archive/mail members); CP-4 → `core/engine.is_text_only_pdf` (deduped, 4 MB/stream + 64 MB/doc decode caps) short-circuits `compress_options` for text-only PDFs, a failure is logged and never marks no-gain; R12-6 → `list_clients` cached 60 s per service/epoch; SK-1 → `release_all` frees the engine/api caches when the last session closes; AC-3 → first Save-As of an untitled document adopts the file stem (silent, undo-safe); DP-2 → CI pytest matrix Python 3.12/3.13/3.14 (raster-parity pins + SHA-pinned actions stay open); IO-4 → host handles the new `backup_failed` verdict; the package fix is [datev-dokab#1](https://github.com/tobiasheinrichfaska/datev-dokab/pull/1) — **after merge + tag, bump the pin in `requirements.txt` and the CI job `raster-parity`** (until then v0.1.0 still overwrites after a failed backup). *Hardening 2026-11-28 (r20, hostile inputs):* `.belegtool` load caps the summed page-slice bytes (max(128 MiB, 4× file), ≤ 1 GiB) and the node count (50000) with a load warning (degraded/unbound open); image import refuses > 100 MP before decoding; wire commands type-check names (≤ 1000 chars) and `new_id` (str, unique, never the root id); a zip member > 100 MiB with ratio > 200 refuses the archive (host-side guard — the proper cap belongs in `belegtool-archives`); the diag log writes basenames only. *Tester kit:* rebuilt on Windows by the owner (PR #13); the terminology renames in [`docs/OFFEN_terminologie_2026-11-28.md`](docs/OFFEN_terminologie_2026-11-28.md) are still to be applied to `manual_tests/` + one more kit rebuild on Windows. *Still undecided/open:* FreeText appearance streams (PT-3); Windows ACL preservation on atomic replace. Windows PC run 2026-11-28: [`docs/windows-pc-testlauf-ergebnis-2026-11-28.md`](docs/windows-pc-testlauf-ergebnis-2026-11-28.md).
 
 - **Open findings from 2026-10-10 (tester-kit build ran every sample through `CoreApi`; none
   fixed yet — triage pending):**
@@ -1503,10 +1519,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**266 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**379 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
-filing dialog, Bezeichnung, checked-out-self notice; the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 266`), which also asserts every full-coverage language's
+filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 379`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

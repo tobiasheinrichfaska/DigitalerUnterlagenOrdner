@@ -36,6 +36,11 @@ describe('Tree', () => {
     expect(screen.getByText(/doc2/)).toBeInTheDocument()
   })
 
+  it('row names resolve their own text direction (dir=auto) so mixed-script names stay readable', () => {
+    renderTree()
+    expect(screen.getByText(/doc2/)).toHaveAttribute('dir', 'auto')
+  })
+
   it('click selects with modifier flags', () => {
     const { onSelect } = renderTree()
     fireEvent.click(screen.getByText(/doc2/))
@@ -157,5 +162,39 @@ describe('Tree', () => {
     expect(onContext).toHaveBeenCalledWith(
       expect.any(Number), expect.any(Number), expect.objectContaining({ id: 'L2' }),
     )
+  })
+  it('X-1: dropping a dragged row onto itself is a no-op (does not bubble to the root drop)', () => {
+    const { onMove, onMoveMany } = renderTree()
+    const row = screen.getByText(/doc1/).closest('.row')
+    const dataTransfer = { effectAllowed: '', dropEffect: '', files: [], types: [] }
+    fireEvent.dragStart(row, { dataTransfer })
+    fireEvent.dragOver(row, { dataTransfer })
+    fireEvent.drop(row, { dataTransfer })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onMoveMany).not.toHaveBeenCalled()
+  })
+
+  it('X-1: dropping a folder onto itself is a no-op as well', () => {
+    const { onMove } = renderTree()
+    const row = screen.getByText(/Ordner/).closest('.row')
+    const dataTransfer = { effectAllowed: '', dropEffect: '', files: [], types: [] }
+    fireEvent.dragStart(row, { dataTransfer })
+    fireEvent.dragOver(row, { dataTransfer })
+    fireEvent.drop(row, { dataTransfer })
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('R10-2: exactly one Tab stop even when the primary node is hidden in a collapsed folder', () => {
+    renderTree({ node: collapsedTree, selectedIds: ['L1'], primaryId: 'L1' })
+    const stops = screen.getAllByRole('treeitem').filter((el) => el.tabIndex === 0)
+    expect(stops).toHaveLength(1)
+    expect(stops[0].textContent).toMatch(/Ordner/) // nearest visible ancestor
+  })
+
+  it('R10-2: a visible primary stays the single Tab stop', () => {
+    renderTree({ selectedIds: ['L1'], primaryId: 'L1' })
+    const stops = screen.getAllByRole('treeitem').filter((el) => el.tabIndex === 0)
+    expect(stops).toHaveLength(1)
+    expect(stops[0].textContent).toMatch(/doc1/)
   })
 })

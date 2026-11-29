@@ -564,6 +564,7 @@ def _parent_id_map(root: Node) -> dict:
 def _top_level_ids(doc: Document, ids):
     """Drop ids that already sit inside another selected id (so a folder + one of
     its descendants only moves the folder). O(n) via a single parent map."""
+    ids = list(dict.fromkeys(ids))  # duplicate ids would move/insert the same node twice (C7)
     id_set = set(ids)
     pmap = _parent_id_map(doc.root)
     out = []
@@ -831,7 +832,7 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
 @_handler(Merge)
 def _merge(doc: Document, cmd: Merge, engine=None) -> Document:
     _require_engine(engine)
-    ids = list(cmd.node_ids)
+    ids = list(dict.fromkeys(cmd.node_ids))  # C7: (a, a) must not self-merge
     if len(ids) < 2:
         raise CommandError("Zum Zusammenführen sind mindestens zwei Knoten nötig.")
     nodes = [_require_leaf(doc, nid) for nid in ids]

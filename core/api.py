@@ -87,6 +87,57 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     return f"{name}: {msg}"
 
 
+def _write_file_atomic(path: str, data: bytes) -> None:
+    """temp sibling + fsync + os.replace, so a failure mid-write never truncates the
+    original. A target held open elsewhere (os.replace PermissionError) falls back to the
+    legacy in-place write, whose PermissionError the caller still reports as locked."""
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        with open(path, "wb") as f:  # read-only target: keep the legacy PermissionError semantics
+            f.write(data)
+        return
+    tmp = f"{path}.tmp-{os.getpid()}"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            pass
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def _reid_conflicts(doc, nodes) -> list:
+    """Give every node (recursively) whose id already exists in ``doc`` — or earlier in
+    ``nodes`` itself — a fresh id, so an imported ``.belegtool`` (which persists node uids)
+    never creates duplicate ids (a Delete/Move on one would hit both)."""
+    import dataclasses
+    from core.model import new_id
+    seen = {n.id for n in doc.root.iter()}
+
+    def fix(n):
+        kids = tuple(fix(c) for c in n.children)
+        nid = n.id
+        if nid in seen:
+            nid = new_id()
+        seen.add(nid)
+        if nid == n.id and all(a is b for a, b in zip(kids, n.children)):
+            return n
+        return dataclasses.replace(n, id=nid, children=kids)
+
+    # parents first would be needed for id order only; uniqueness is what matters
+    return [fix(n) for n in nodes]
+
+
 class CoreApi:
     def __init__(self, engine=None):
         # Lock order (never invert): CoreApi._lock → engine._dcache_lock → engine._mcache_lock.
@@ -376,6 +427,12 @@ class CoreApi:
             if session and session in self._sessions:
                 sid = session
                 self._sessions[sid] = DocumentSession(document, engine=self._engine)
+                # C6: per-document runtime state of the REPLACED document must not leak
+                # into the new one (stale DATEV baseline; PDF-Tool locks of vanished nodes).
+                self._datev_baseline.pop(sid, None)
+                for key in [k for k in self._node_locks
+                            if k[0] == sid and document.find(k[1]) is None]:
+                    self._node_locks.pop(key, None)
             else:
                 sid = self._new_locked(document)
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
@@ -654,6 +711,18 @@ class CoreApi:
         return {"ok": True, "session": session, "node": node_id,
                 "dims": [[w, h] for (w, h) in page_dims(data)]}
 
+    _MAX_WINDOW = 32  # pages per render_window call (bridge input is untrusted — R1-06)
+
+    def _clamp_window(self, session, node_id, version, data, first, count):
+        """Clamp a requested window to [0, page_count) and at most ``_MAX_WINDOW`` pages."""
+        try:
+            first, count = int(first), int(count)
+        except (TypeError, ValueError):
+            return 0, 0
+        total = self._count_for(node_id, version, data, session=session)
+        first = max(0, first)
+        return first, max(0, min(count, self._MAX_WINDOW, total - first))
+
     def render_window(self, session: str, node_id: str, first: int = 0,
                       count: int = 10, dpi: int = 100) -> dict:
         """Render only pages ``[first, first+count)`` of a leaf, cache-first via the
@@ -672,6 +741,7 @@ class CoreApi:
         if not data:
             return {"ok": True, "session": session, "node": node_id, "first": first, "pages": []}
         from base64 import b64encode
+        first, count = self._clamp_window(session, node_id, version, data, first, count)
         # render the requested (small) window now — foreground priority — then ask
         # the middleware to warm the cache around it in the background.
         pages = self._renderer().render_window(node_id, version, data, first, count, dpi)
@@ -711,6 +781,7 @@ class CoreApi:
                                                 cancel=self._cancel_token(node_id).is_set) or data
         version = zlib.crc32(variant)  # variant bytes → its own cache identity
         from base64 import b64encode
+        first, count = self._clamp_window(session, node_id, version, variant, first, count)
         pages = self._renderer().render_window(node_id, version, variant, first, count, 100)
         self._seed_single(node_id, version, variant, first, 100)  # warm this variant's pages
         self._seed_around(session, node_id, first, 100)  # keep warming the whole document
@@ -745,6 +816,14 @@ class CoreApi:
                 return {"ok": False, "error": "unknown session"}
             document = s.document
         document = self._bake_no_gain(document)  # persist auto-confirmed no-gain leaves
+        with self._lock:
+            old_path = self._paths.get(session)
+        # Save As breaks the DATEV link (D1, audit r1): a save to a DIFFERENT path than the
+        # bound one must neither write the provenance into the copy nor keep it in the session.
+        breaks_link = (old_path is not None and path != old_path
+                       and document.root.datev is not None)
+        if breaks_link:
+            document = document.update_node(document.root.id, datev=None)
         lock = self._locks.get(session)
         in_place_locked = lock is not None and path == self._paths.get(session)
         try:
@@ -763,8 +842,13 @@ class CoreApi:
         with self._lock:
             s = self._sessions.get(session)
             if s is not None:
+                if breaks_link:
+                    from core.commands import SetDatev
+                    s.apply_silent(SetDatev(None))
                 s.mark_saved()
             self._paths[session] = path  # bind the session to this file for in-place saves
+            if breaks_link:
+                self._datev_baseline.pop(session, None)
             self._degraded.discard(session)  # the rescue is saved — a normal session again
             view_dir = self._view_dirs.get(session)
         if view_dir:
@@ -897,6 +981,8 @@ class CoreApi:
         split_pages = opts.get("split_pages")
         split_level = opts.get("split_level", "top")
         will_split = bool(split_pages) and count_total_pages(nodes) > int(split_pages)
+        if will_split and len(plan_split_paths(nodes, path, int(split_pages), split_level)) <= 1:
+            will_split = False  # a single part is a plain export: user-confirmed path + options (C5)
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
         if will_split and not opts.get("overwrite"):
@@ -908,7 +994,7 @@ class CoreApi:
         try:
             if will_split:
                 paths = export_pdf_split_with_toc(nodes, path, int(split_pages), split_level,
-                                                  problems=problems)
+                                                  problems=problems, options=options)
             else:
                 export_pdf(nodes, path, options)
                 paths = [path]
@@ -1016,11 +1102,11 @@ class CoreApi:
             # verdict so the red 'undecided' dot stays resolved across moves/reopen.
             # A cancelled run (token set) ALSO yields no options but wasn't evaluated,
             # so it is skipped. Silent: this is not a human edit (no undo, no dirty).
-            self._mark_no_gain(session, node_id)
+            self._mark_no_gain(session, node_id, data)
         return {"ok": True, "session": session, "node": node_id, "dpi": dpi,
                 "original_size": len(data), "options": options}
 
-    def _mark_no_gain(self, session: str, node_id: str) -> None:
+    def _mark_no_gain(self, session: str, node_id: str, evaluated=None) -> None:
         """Record the derived 'nothing smaller found' verdict on a still-compressible
         leaf (no source dropped, not already applied/blocked/decided). Applied silently
         so it neither enters undo/redo nor marks the document dirty."""
@@ -1030,7 +1116,11 @@ class CoreApi:
             if s is None:
                 return
             node = s.document.find(node_id)
+            # C3: only if the node still holds the bytes that were evaluated (a Rotate /
+            # SetNodeBytes during a slow evaluation replaced them → verdict is stale).
             if (node is not None and not node.is_folder and node.original_data is not None
+                    and (evaluated is None or node.original_data is evaluated
+                         or node.original_data == evaluated)
                     and not node.is_compressed and not node.no_compression
                     and not node.compression_no_gain):
                 s.apply_silent(SetNoGain((node_id,)))
@@ -1063,10 +1153,24 @@ class CoreApi:
             return list(cmd.node_ids)
         return []
 
+    @staticmethod
+    def _with_descendants(doc, ids) -> list:
+        """``ids`` plus every descendant id — deleting a FOLDER removes the locked leaf below it."""
+        out = []
+        for nid in ids:
+            node = doc.find(nid)
+            out.extend(n.id for n in node.iter()) if node is not None else out.append(nid)
+        return out
+
     def _locked_conflict(self, session, cmd):
         """The locked node id a command would content-mutate, or None."""
         with self._lock:
-            for nid in self._content_mutated_ids(cmd):
+            ids = self._content_mutated_ids(cmd)
+            if type(cmd).__name__ in ("Delete", "DeleteMany") and ids:
+                s = self._sessions.get(session)
+                if s is not None:
+                    ids = self._with_descendants(s.document, ids)
+            for nid in ids:
                 if (session, nid) in self._node_locks:
                     return nid
         return None
@@ -1505,8 +1609,7 @@ class CoreApi:
                     "local_error": None if save_res.get("ok") else save_res.get("error"),
                     "local_kind": "belegtool"}
         try:
-            with open(local_path, "wb") as f:
-                f.write(edited or b"")
+            _write_file_atomic(local_path, edited or b"")
             with self._lock:  # the on-disk file now matches the session — keep dirty coherent
                 s = self._sessions.get(session)
                 if s is not None:
@@ -1760,6 +1863,8 @@ class CoreApi:
             done = sum(1 for f in filed if f["ok"])
             ok = done == len(filed) and bool(filed)
             result = {"ok": ok, "filed": filed, "parts": len(filed), "filed_ok": done}
+            if out.get("warning"):
+                result["warning"] = out["warning"]  # export degradations must not vanish (D6)
             if not ok:
                 # DokAb has no rollback — a half-filed split leaves the OK parts in DATEV.
                 # Tell the user exactly how many landed (and where) so duplicates can be cleaned.
@@ -1818,6 +1923,7 @@ class CoreApi:
                 return {"ok": False, "error": "; ".join(errors) or "nichts importiert"}
             node = s.document.find(parent_id) if parent_id else None
             target = parent_id if (node is not None and node.is_folder) else s.document.root.id
+            nodes = _reid_conflicts(s.document, nodes)  # C1: a re-imported .belegtool keeps its uids
             try:
                 s.dispatch(InsertNodes(parent_id=target, nodes=tuple(nodes), index=index))
             except CommandError as e:

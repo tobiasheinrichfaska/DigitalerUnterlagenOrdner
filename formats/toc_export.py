@@ -704,7 +704,8 @@ def plan_split_paths(nodes: List[PDFNode], base_path: str, max_pages: int,
 
 def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
                                max_pages: int, level: str = 'top',
-                               problems: list = None) -> List[str]:
+                               problems: list = None,
+                               options: Optional[dict] = None) -> List[str]:
     """
     Aufteilen in mehrere Dateien. Jede Datei hat einen TOC mit Querverweisen
     auf die anderen Dateien. Gibt Liste der erstellten Pfade zurück.
@@ -719,7 +720,9 @@ def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
         return []  # nothing to export (empty forest) — write no file, report no paths
 
     if len(groups) == 1:
-        export_pdf_with_toc(top, base_path)
+        # ONE part only: this is a plain single-file export — honour the user's options
+        # (toc/index/bookmarks) instead of the all-on defaults (audit C5).
+        export_pdf(top, base_path, options)
         return [base_path]
 
     paths = _part_paths(base_path, len(groups))

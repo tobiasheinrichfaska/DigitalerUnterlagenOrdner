@@ -202,7 +202,8 @@ class RenderService:
         if hit is not None:
             return hit
         rendered = self._render_page(data, page, dpi)
-        self.cache.put(key, rendered, evict=True)  # foreground may evict to fit
+        if rendered:  # never cache a failed/empty render (transient error → blank page pinned)
+            self.cache.put(key, rendered, evict=True)  # foreground may evict to fit
         return rendered
 
     def invalidate(self, node_id: str) -> None:
@@ -238,6 +239,8 @@ class RenderService:
         nid, page = target
         version = next(ver for n, ver, _cnt in node_specs if n == nid)
         rendered = self._render_page(data_for(nid), page, dpi)
+        if not rendered:
+            return False
         return self.cache.put((nid, version, page, dpi), rendered, evict=False)
 
     def _pool_exec(self):
@@ -301,6 +304,8 @@ class RenderService:
                 if self.generation != gen:    # a foreground request landed mid-batch
                     stop = True
                     break
+                if not rendered:              # failed render: don't cache, try others
+                    continue
                 if not self.cache.put(key, rendered, evict=False):  # free space only
                     stop = True
                     break

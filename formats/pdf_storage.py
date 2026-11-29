@@ -488,6 +488,17 @@ class PDFStorage:
         writer.write(buf)
         return buf.getvalue()
 
+    @staticmethod
+    def _dpi(raw):
+        """R9-E1: a persisted dpi must be a finite positive number → int, else None
+        (NaN/Infinity would make the bridge response invalid JSON)."""
+        import math
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            return None
+        if isinstance(raw, float) and not math.isfinite(raw):
+            return None
+        return int(raw) if raw > 0 else None
+
     def _tags(self, raw, name):
         """R2-03: tags must be a list of strings; anything else is dropped with a
         warning (a bare string is NOT split into characters)."""
@@ -586,18 +597,19 @@ class PDFStorage:
         node.set_original_and_current_data(
             original_data=pages,
             current_data=None,
-            dpi_original=node_data.get("dpi_original"),
-            dpi_current=node_data.get("dpi_current"),
-            no_compression=node_data.get("no_compression", False),
+            dpi_original=self._dpi(node_data.get("dpi_original")),
+            dpi_current=self._dpi(node_data.get("dpi_current")),
+            no_compression=node_data.get("no_compression") is True,
         )
         # Restore the persisted is_compressed flag instead of unconditionally resetting it.
         # set_original_and_current_data only sets is_compressed=True when current_data is
         # provided; loading from disk always passes current_data=None, so we must read the
         # flag back from the serialised structure explicitly.
         node.is_compressed = is_compressed
-        node.compression_method = node_data.get("compression_method")
-        node.dpi_current = node_data.get("dpi_current")    # was lost when current_data=None
-        node.dpi_original = node_data.get("dpi_original")
+        cm = node_data.get("compression_method")
+        node.compression_method = cm if isinstance(cm, str) else None   # R9-E1
+        node.dpi_current = self._dpi(node_data.get("dpi_current"))    # was lost when current_data=None
+        node.dpi_original = self._dpi(node_data.get("dpi_original"))
 
         # Reload coherence: a committed ("Lesbarkeit geprüft") node's persisted
         # pages ARE the chosen compression — its source was dropped on save.

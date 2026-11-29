@@ -1208,7 +1208,14 @@ class CoreApi:
         Used wherever such a name becomes a real temp/disk path with no native dialog to vet it
         (materialize_subset's view title, datev_export's part files)."""
         import re as _re
-        safe = _re.sub(r'[<>:"/\\|?*]', "_", (name or default)).strip().rstrip(". ")
+        safe = _re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", (name or default)).strip().rstrip(". ")
+        # R9-E2/E3: cap the base name (extension kept) so a huge document/file name can't
+        # push a temp path past the OS limit.
+        stem, dot, ext = safe.rpartition(".")
+        if dot and 0 < len(ext) <= 8 and stem:
+            safe = stem[:120].rstrip(". ") + "." + ext
+        else:
+            safe = safe[:120].rstrip(". ")
         # Windows reserves device names even WITH an extension ("NUL.pdf", "COM1.foo"), so test
         # the part before the first dot, not the whole string.
         if not safe or safe.split(".")[0].upper() in cls._RESERVED_NAMES:
@@ -2238,8 +2245,11 @@ class CoreApi:
         leaf = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
         path = os.path.join(tmpdir, self._safe_filename(leaf, "import.bin"))
         try:
-            with open(path, "wb") as f:
-                f.write(data)
+            try:
+                with open(path, "wb") as f:
+                    f.write(data)
+            except OSError as e:  # R9-E2: never reject with the raw temp path
+                return {"ok": False, "error": f"{leaf[:80]}: nicht importiert ({e.strerror})"}
             return self.import_paths(session, [path], parent_id, index)
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)

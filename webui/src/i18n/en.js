@@ -198,6 +198,7 @@ export const en = {
 
   // host-level errors/warnings (host.py + core/api.py; dynamic ones via lib/messages.js templates)
   'Fenster nicht gefunden': 'Window not found',
+  'Antwort enthält ungültige Werte': 'The response contains invalid values',
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.':
     'This file is already being edited and can only be opened by one person at a time.',
   'nichts zu exportieren': 'nothing to export',

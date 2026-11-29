@@ -12,6 +12,7 @@ Run:
   - prod: cd webui && npm run build ; then  python host.py
 """
 
+import functools
 import inspect
 import io
 import json
@@ -291,6 +292,24 @@ def _save_geometry(win):
         logger.debug("window geometry save skipped", exc_info=True)
 
 
+def _finite_json_guard(fn):
+    """R9-E1: pywebview json.dumps()es the result with allow_nan=True and the JS side
+    JSON.parse()s it — a NaN/Infinity literal leaves the promise pending forever. Check
+    every answer strictly and turn an invalid one into an ordinary error reply."""
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        res = fn(*a, **k)
+        try:
+            json.dumps(res, allow_nan=False)
+        except ValueError:
+            logger.error("bridge response of %s contains NaN/Infinity", fn.__name__)
+            return {"ok": False, "error": "Antwort enthält ungültige Werte"}
+        except TypeError:
+            pass  # not our concern (pywebview reports unserialisable results itself)
+        return res
+    return wrapper
+
+
 def _expose_api(win, api):
     """R4-BI-1: register ONLY the public HostApi methods on the window via ``expose()``.
     With ``js_api=api`` pywebview resolves any dotted attribute chain sent over the
@@ -298,7 +317,8 @@ def _expose_api(win, api):
     the guards of the public methods; ``expose()`` entries are looked up by exact name
     and ``window._js_api`` stays None. pywebview 6.2.1 (util.js_bridge_call); behaviour on
     other versions / under Windows not verified here."""
-    public = [m for n, m in inspect.getmembers(api, inspect.ismethod) if not n.startswith("_")]
+    public = [_finite_json_guard(m) for n, m in inspect.getmembers(api, inspect.ismethod)
+              if not n.startswith("_")]
     win.expose(*public)
 
 
@@ -345,14 +365,17 @@ def _notify_owner_refresh(owner_session):
     """R4-PT2: a PDF-Tool save-back changed a node in the organizer session behind its back —
     tell that organizer window to re-read its document (dirty flag, tree, preview). Best
     effort: a window that is gone or busy must never fail the save."""
-    try:
-        for api in list(_HOST_APIS):
-            if api._session == owner_session:
-                win = api._win()
-                if win is not None:
-                    win.evaluate_js("window.__belegRefresh && window.__belegRefresh()")
-    except Exception:
-        logger.debug("owner refresh notification failed", exc_info=True)
+    def _do():
+        try:
+            for api in list(_HOST_APIS):
+                if api._session == owner_session:
+                    win = api._win()
+                    if win is not None:
+                        win.evaluate_js("window.__belegRefresh && window.__belegRefresh()")
+        except Exception:
+            logger.debug("owner refresh notification failed", exc_info=True)
+    # R9-W8: evaluate_js can hang forever on a dying WebView2 → never block the reply
+    threading.Thread(target=_do, daemon=True).start()
 
 
 class HostApi:
@@ -615,11 +638,11 @@ class HostApi:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         if not win.create_confirmation_dialog(
                 "In DATEV aktualisieren?",
-                "Ja:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV "
+                "OK:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV "
                 "Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; "
                 "eine lokale Sicherung wird vorher angelegt.\n\n"
-                "Nein:  nur die ausgecheckte Datei lokal speichern — Sie checken später in "
-                "DATEV ein."):
+                "Abbrechen:  nicht nach DATEV schreiben, nur die ausgecheckte Datei lokal "
+                "speichern — Sie checken später in DATEV ein."):
             return {"ok": False, "verdict": "declined"}
         return self._core.datev_save_back(session, confirmed=True)
 

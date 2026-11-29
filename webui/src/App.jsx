@@ -128,6 +128,9 @@ export default function App() {
   }, [])
 
   const session = state?.session
+  // Bumped whenever another document replaces the current one in this window (open). CoreApi.open
+  // may reuse the session id, so the id alone can't tell a late async result it is stale (R5N-3).
+  const docEpoch = useRef(0)
 
   // Unified preview state for the selected node. Folders → [] (no pages — folders
   // carry no bytes, no bridge roundtrip needed). Leaves (plain stored bytes AND the
@@ -482,6 +485,7 @@ export default function App() {
     run(core.openFile(session)).then((resp) => {
       apply(resp)
       if (resp?.ok) {
+        docEpoch.current += 1
         setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(false)
         setDatevOpen(resp.datev || null) // refresh the DATEV badge/checked-out hint for the new file
         if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
@@ -583,8 +587,10 @@ export default function App() {
     if (mode === 'as') {
       // Save As to another path drops the DATEV link in the backend (the save response carries
       // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).
+      const epoch = docEpoch.current
       core.docState(session).then((r) => {
-        if (!r?.ok) return
+        // another document was opened meanwhile → this answer belongs to the old one (R5N-3)
+        if (!r?.ok || epoch !== docEpoch.current || (r.session && r.session !== session)) return
         patchProvenance(r.tree?.datev || null)
         if (!r.tree?.datev) setDatevOpen(null)
       }).catch(() => {})

@@ -74,6 +74,11 @@ describe('resolveSelection', () => {
     expect(resolveSelection(nested, ['c1', 'd'], never).sort()).toEqual(['c1', 'd'])
   })
 
+  it('R5N-2: an unrecognised partial answer keeps both → the top-most filter still drops the descendant', () => {
+    // folder + one of its two children selected, ask answers neither 'all' nor 'exclude'
+    expect(resolveSelection(tree, ['f', 'c1'], () => 'keep-both')).toEqual(['f'])
+  })
+
   it('isAncestor works', () => {
     expect(isAncestor(tree, 'f', 'c1')).toBe(true)
     expect(isAncestor(tree, 'c1', 'f')).toBe(false)

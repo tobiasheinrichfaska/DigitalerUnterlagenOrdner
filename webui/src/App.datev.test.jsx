@@ -266,3 +266,26 @@ describe('App — Speichern unter löst die DATEV-Verknüpfung in der Anzeige (R
     expect(screen.getByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
   })
 })
+
+describe('App — Speichern-unter-Nachlauf bei Dokumentwechsel (R5N-3)', () => {
+  it('a late doc_state of the OLD document does not touch the newly opened one', async () => {
+    let resolveState
+    const calls = await renderApp({
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/kopie.belegtool' }),
+      doc_state: () => new Promise((res) => { resolveState = res }),
+      // same session id on purpose: CoreApi.open reuses it in the same window
+      open_file: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, can_undo: false, can_redo: false,
+                          datev: { connected: true, source_name: 'Rechnung.pdf', checked_out_at_open: false } }),
+    })
+    expect(await screen.findByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    await waitFor(() => expect(called(calls, 'doc_state').length).toBe(1))
+    // another (DATEV-linked) document is opened while the follow-up is still pending
+    fireEvent.click(screen.getByLabelText('Öffnen'))
+    await waitFor(() => expect(called(calls, 'open_file').length).toBe(1))
+    resolveState({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+  })
+})

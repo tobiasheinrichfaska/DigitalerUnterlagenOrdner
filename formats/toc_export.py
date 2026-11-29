@@ -9,6 +9,7 @@ PDF-Export mit gedrucktem Inhaltsverzeichnis und optionaler Aufteilung.
 """
 import io
 import os
+import unicodedata
 from infra.log_config import logger
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -296,16 +297,24 @@ def _index_leaves(nodes: List[PDFNode]):
     return out
 
 
+def _tag_sort_key(s: str):
+    """Locale-independent Sortierschluessel (R9-T1): NFKD(casefold) ohne Kombinationszeichen, dann das
+    Original (Codepoint) als Tiebreak. Dieselbe Regel steht in webui/src/lib/tags.js (`tagSortCompare`);
+    gemeinsame Fixture tests/tag_sort_cases.json. Kein CLDR: Ä sortiert wie A (nicht Ae), ß=ss, ø/æ/ł falten nicht."""
+    fold = unicodedata.normalize("NFKD", s.casefold())
+    return ("".join(c for c in fold if not unicodedata.combining(c)), s)
+
+
 def _build_index_items(nodes: List[PDFNode]) -> List[_IndexEntry]:
     """Flache Liste für das Stichwortverzeichnis: pro Tag eine Überschrift, darunter die
-    zugehörigen Dokumente (in Inhaltsreihenfolge). Tags alphabetisch (case-insensitiv).
+    zugehörigen Dokumente (in Inhaltsreihenfolge). Tags alphabetisch (Faltung siehe _tag_sort_key).
     Leer, wenn keine Tags vergeben sind."""
     tag_map: dict = {}
     for name, page, tags in _index_leaves(nodes):
         for tag in tags:
             tag_map.setdefault(tag, []).append((name, page))
     items: List[_IndexEntry] = []
-    for tag in sorted(tag_map, key=lambda s: s.lower()):
+    for tag in sorted(tag_map, key=_tag_sort_key):
         items.append(_IndexEntry(True, tag))
         for name, page in tag_map[tag]:
             items.append(_IndexEntry(False, name, page))

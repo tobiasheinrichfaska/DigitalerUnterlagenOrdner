@@ -12,6 +12,17 @@ export const normTag = (t) => (typeof t === 'string' ? t.normalize('NFC').split(
 const tagKey = (t) => normTag(t).toLowerCase()
 const keysOf = (n) => (n.tags || []).map(tagKey).filter(Boolean)
 
+/** Locale-independent tag order (R9-T1) — the SAME rule as formats/toc_export.py `_tag_sort_key`:
+ *  key = NFKD(casefold(s)) without combining marks, tiebreak = the original by code unit.
+ *  (casefold approximated by toLowerCase + ß→ss + ς→σ; shared fixture tests/tag_sort_cases.json.)
+ *  No localeCompare: its order depends on the UI language (sv puts Ä behind Z). */
+const tagFold = (s) => s.toLowerCase().replace(/ß/g, 'ss').replace(/ς/g, 'σ').normalize('NFKD').replace(/\p{M}/gu, '')
+export const tagSortCompare = (a, b) => {
+  const fa = tagFold(a), fb = tagFold(b)
+  if (fa !== fb) return fa < fb ? -1 : 1
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 /** Every distinct tag used anywhere in the tree, sorted (for autocomplete). */
 export function allTags(root) {
   const set = new Set()
@@ -21,7 +32,7 @@ export function allTags(root) {
     for (const c of n.children || []) walk(c)
   }
   walk(root)
-  return [...set].sort((a, b) => a.localeCompare(b))
+  return [...set].sort(tagSortCompare)
 }
 
 /** Effective tags of `nodeId` = its own ∪ all ancestor folders' tags (DOWNWARD
@@ -124,7 +135,7 @@ export function groupByTag(root, { untaggedLabel = 'Ohne Tags' } = {}) {
     return kept.length ? { ...n, children: kept } : null
   }
 
-  const children = [...ownTags].sort((a, b) => a[1].localeCompare(b[1])).map(([tag, label]) => ({
+  const children = [...ownTags].sort((a, b) => tagSortCompare(a[1], b[1])).map(([tag, label]) => ({
     id: `${GROUP_PREFIX}${tag}`, name: label, is_folder: true, tags: [], collapsed: false, children: subtreeFor(tag),
   }))
   const untagged = (root.children || []).map(untaggedWalk).filter(Boolean)

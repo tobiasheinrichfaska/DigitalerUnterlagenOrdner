@@ -184,3 +184,20 @@ describe('normTag parity with core.model.normalize_tag (R7N-5)', () => {
     for (const c of parityCases) expect(normTag(c.input), JSON.stringify(c)).toBe(c.expected)
   })
 })
+
+// R9-T1: tag sort order — fixed fold rule (NFKD(casefold) minus marks, then codepoint), shared fixture with Python.
+import sortCases from '../../../tests/tag_sort_cases.json'
+import { tagSortCompare } from './tags'
+describe('tag sort parity with formats.toc_export (R9-T1)', () => {
+  it('orders every case of the shared fixture exactly like Python', () => {
+    expect(sortCases.length).toBeGreaterThanOrEqual(1)
+    for (const c of sortCases) {
+      const shuffled = [...c.input].reverse()
+      expect([...new Set(shuffled)].sort(tagSortCompare), JSON.stringify(c)).toEqual(c.expected)
+    }
+  })
+  it('is independent of the runtime locale (umlaut folds to its base letter)', () => {
+    expect(['Zoll', 'Ärzte', 'Österreich', 'Apfel', 'Aerzte'].sort(tagSortCompare))
+      .toEqual(['Aerzte', 'Apfel', 'Ärzte', 'Österreich', 'Zoll'])
+  })
+})

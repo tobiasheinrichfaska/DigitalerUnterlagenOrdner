@@ -340,7 +340,12 @@ class ProbeApp:
 
     # --- actions -----------------------------------------------------------
     def connect(self):
-        self.client = self._make_client()
+        try:
+            self.client = self._make_client()
+        except Exception as e:  # bad base URL / config: report in the UI, never raise into Tk
+            self.client = None
+            self._err("Verbinden", e)
+            return
 
         def on_ok(info):
             feat = (info or {}).get("feature", "?")

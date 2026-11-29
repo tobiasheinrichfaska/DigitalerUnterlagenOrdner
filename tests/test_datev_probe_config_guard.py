@@ -34,6 +34,13 @@ def test_probe_config_calls_are_guarded():
         assert _calls_outside_try(tree, name) == [], f"{name} called outside try/except"
 
 
+def test_probe_make_client_is_guarded():
+    """A bad base URL typed into the GUI must be reported, not raised into the Tk callback
+    (round-15 F3: connect() called _make_client() outside any try)."""
+    tree = ast.parse(SRC.read_text(encoding="utf-8"))
+    assert _calls_outside_try(tree, "_make_client") == []
+
+
 def test_probe_shows_config_error():
     text = SRC.read_text(encoding="utf-8")
     assert "showerror" in text and "_cfg_error" in text

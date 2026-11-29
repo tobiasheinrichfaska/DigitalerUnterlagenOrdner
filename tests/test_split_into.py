@@ -57,10 +57,11 @@ def test_into_folder_chunks():
     assert [c.pdf_length for c in folder.children] == [2, 2, 1]
 
 
-def test_in_place_single_chunk_is_noop():
+def test_in_place_single_chunk_is_an_error():
+    """R7-L3: a split that cannot split says so (was a silent ok:true no-op)."""
     doc, nid = _doc(3)
-    d = apply(doc, SplitInto(node_id=nid, size=10, into_folder=False), engine=ENGINE)
-    assert d.root.children[0].id == nid  # one chunk would == original → unchanged
+    with pytest.raises(CommandError):
+        apply(doc, SplitInto(node_id=nid, size=10, into_folder=False), engine=ENGINE)
 
 
 def test_no_data_rejected():

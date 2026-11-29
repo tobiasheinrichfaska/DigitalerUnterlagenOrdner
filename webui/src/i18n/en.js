@@ -297,6 +297,11 @@ export const en = {
     'A month without a year is not possible — please choose a year.',
   'Diese Methode liefert bei diesem DPI keine kleinere Fassung.':
     'This method yields no smaller version at this DPI.',
+  'Die komprimierte Fassung hat eine andere Seitenzahl und wird verworfen.':
+    'The compressed version has a different page count and is discarded.',
+  'Das Dokument hat nur eine Seite und kann nicht geteilt werden.':
+    'The document has only one page and cannot be split.',
+  'Das Dokument hat keine Seiten zum Teilen.': 'The document has no pages to split.',
   'Sitzung nicht mehr vorhanden — bitte als Datei speichern':
     'Session no longer exists — please save as a file',
   'Das Dokument hat mehrere Blätter oder eine Struktur — bitte im Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.':

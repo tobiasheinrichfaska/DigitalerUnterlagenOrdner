@@ -145,3 +145,32 @@ describe('tagSelectionState / tagsOnAll (multi-select tagging, #7)', () => {
     expect(tagsOnAll([A])).toEqual(['Steuer', '2024'])
   })
 })
+
+describe('R7-L6 tag normalisation in views', () => {
+  const leaf = (id, tags) => ({ id, name: id, is_folder: false, tags, children: [] })
+  const root = (...c) => ({ id: 'root', name: 'r', is_folder: true, tags: [], children: c })
+  const nfc = 'étude'
+  const nfd = 'étude'.normalize('NFD')
+
+  it('NFC and NFD spellings form ONE group and the filter finds both', () => {
+    const g = groupByTag(root(leaf('a', [nfc]), leaf('b', [nfd])))
+    expect(g.children).toHaveLength(1)
+    expect(g.children[0].children.map((x) => x.id).sort()).toEqual(['a', 'b'])
+    expect(filterTree(root(leaf('b', [nfd])), nfc).children).toHaveLength(1)
+  })
+
+  it('case variants share one group (consistent with the case-insensitive filter)', () => {
+    const g = groupByTag(root(leaf('a', ['Steuer']), leaf('b', ['steuer'])))
+    expect(g.children).toHaveLength(1)
+    expect(g.children[0].name).toBe('Steuer')
+  })
+
+  it('whitespace variants and empty tags are normalised away', () => {
+    const g = groupByTag(root(leaf('a', ['x']), leaf('b', ['x ']), leaf('c', [' x'])))
+    expect(g.children.map((c) => c.name)).toEqual(['x'])
+    const g2 = groupByTag(root(leaf('a', ['']), leaf('u', [])))
+    const ids = g2.children.map((c) => c.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(g2.children.map((c) => c.name)).toEqual(['Ohne Tags'])
+  })
+})

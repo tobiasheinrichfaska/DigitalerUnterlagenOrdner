@@ -17,6 +17,7 @@ from pikepdf import open as pike_open
 import pikepdf
 from infra.tools import sanitize_pdf
 from infra.log_config import logger
+from core.model import normalize_tag
 
 # Reject pathologically deep .belegtool trees at parse time: to_dict/export/prune
 # re-walk the tree recursively outside the load guard, so a hostile file could blow
@@ -495,10 +496,11 @@ class PDFStorage:
         if not isinstance(raw, list):
             self.load_warnings.append(f"{name}: Tags ungültig – verworfen")
             return []
-        good = [t for t in raw if isinstance(t, str)]
-        if len(good) != len(raw):
+        strs = [t for t in raw if isinstance(t, str)]
+        if len(strs) != len(raw):
             self.load_warnings.append(f"{name}: ungültige Tags verworfen")
-        return good
+        # R7-L6: same canonical form as SetTags/TagMany (NFC, trimmed, no empties, no dups)
+        return list(dict.fromkeys(n for n in (normalize_tag(t) for t in strs) if n))
 
     def _uid(self, raw, name):
         """R2N-3: a persisted node id must be a non-empty string (it becomes a dict key /

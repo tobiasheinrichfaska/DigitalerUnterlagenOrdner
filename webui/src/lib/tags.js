@@ -1,6 +1,13 @@
 // Pure, UI-free tag helpers (mirrors the model's per-node `tags`). More land here
 // in 3c/3d (effectiveTags / filterTree / groupByTag); 3b just needs the catalog.
 
+/** Canonical tag text — mirrors core.model.normalize_tag (NFC, trimmed, inner
+ *  whitespace collapsed). '' = not a tag. */
+export const normTag = (t) => (typeof t === 'string' ? t.normalize('NFC').split(/\s+/).filter(Boolean).join(' ') : '')
+/** Comparison key for grouping/filtering: normalised + case-folded (R7-L6). */
+const tagKey = (t) => normTag(t).toLowerCase()
+const keysOf = (n) => (n.tags || []).map(tagKey).filter(Boolean)
+
 /** Every distinct tag used anywhere in the tree, sorted (for autocomplete). */
 export function allTags(root) {
   const set = new Set()
@@ -40,9 +47,9 @@ export function effectiveTagsOf(root, nodeId) {
  *  folder containing one tagged item shows only that path (not its other children).
  *  Returns a new (pruned) root; empty query → the original root unchanged. */
 export function filterTree(root, query) {
-  const q = (query || '').trim().toLowerCase()
+  const q = tagKey(query)
   if (!q || !root) return root
-  const hit = (s) => (s || '').toLowerCase().includes(q)
+  const hit = (s) => tagKey(s).includes(q)
   const walk = (node, ancestorTags) => {
     const eff = [...ancestorTags, ...(node.tags || [])]
     if (eff.some(hit)) return node // tag match → whole subtree inherits the tag
@@ -88,14 +95,18 @@ export function displayedNodeIds(view) {
  *  headers carry synthetic ids (isGroupNode) and are never persisted — pure view. */
 export function groupByTag(root, { untaggedLabel = 'Ohne Tags' } = {}) {
   if (!root) return root
-  const ownTags = new Set()
-  const collect = (n) => { for (const tg of n.tags || []) ownTags.add(tg); (n.children || []).forEach(collect) }
+  // key -> display name (first spelling seen); NFC/case/whitespace variants share one group
+  const ownTags = new Map()
+  const collect = (n) => {
+    for (const tg of n.tags || []) { const k = tagKey(tg); if (k && !ownTags.has(k)) ownTags.set(k, normTag(tg)) }
+    (n.children || []).forEach(collect)
+  }
   ;(root.children || []).forEach(collect)
 
   // paths to nodes whose OWN tags include `tag`; a tagged node keeps its whole subtree
   const subtreeFor = (tag) => {
     const walk = (n) => {
-      if ((n.tags || []).includes(tag)) return n // tagged → keep node + whole subtree
+      if (keysOf(n).includes(tag)) return n // tagged → keep node + whole subtree
       const kept = (n.children || []).map(walk).filter(Boolean)
       return kept.length ? { ...n, children: kept } : null // else keep only as a container
     }
@@ -103,18 +114,18 @@ export function groupByTag(root, { untaggedLabel = 'Ohne Tags' } = {}) {
   }
   // paths entirely free of tags (the leftover documents)
   const untaggedWalk = (n) => {
-    if ((n.tags || []).length) return null // a tagged node belongs to a tag group, not here
+    if (keysOf(n).length) return null // a tagged node belongs to a tag group, not here
     if (!n.is_folder) return n
     const kept = (n.children || []).map(untaggedWalk).filter(Boolean)
     return kept.length ? { ...n, children: kept } : null
   }
 
-  const children = [...ownTags].sort((a, b) => a.localeCompare(b)).map((tag) => ({
-    id: `${GROUP_PREFIX}${tag}`, name: tag, is_folder: true, tags: [], collapsed: false, children: subtreeFor(tag),
+  const children = [...ownTags].sort((a, b) => a[1].localeCompare(b[1])).map(([tag, label]) => ({
+    id: `${GROUP_PREFIX}${tag}`, name: label, is_folder: true, tags: [], collapsed: false, children: subtreeFor(tag),
   }))
   const untagged = (root.children || []).map(untaggedWalk).filter(Boolean)
   if (untagged.length) {
-    children.push({ id: GROUP_PREFIX, name: untaggedLabel, is_folder: true, tags: [], collapsed: false, children: untagged })
+    children.push({ id: `${GROUP_PREFIX}\u0000`, name: untaggedLabel, is_folder: true, tags: [], collapsed: false, children: untagged })
   }
   return { ...root, children }
 }

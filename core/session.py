@@ -9,8 +9,11 @@ path, with the invariant:
 
     apply_all(session.initial, session.log, engine) == session.document
 
-so a session is fully reconstructable / persistable from its initial document
-plus its command log (the basis for the core service's audit / sync).
+so a session is reconstructable from its initial document plus its command log
+— but ONLY while every id is deterministic: Split/SplitInto/Merge mint random
+(uuid4) ids (no ``new_id`` field), so a later command that names such an id fails
+on replay ("node not found"). The log is therefore a test/debug aid, not (yet) a
+persistence or sync basis; that would need id fields on those commands.
 
 ``apply_silent`` is the one deliberate exception: it applies a *derived* fact (the
 compression "no gain" verdict) straight onto the current document without touching

@@ -15,9 +15,18 @@ Canonical fields mirror the data contract (docs/DATA_CONTRACT.md). Page bytes
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+
+def normalize_tag(tag) -> str:
+    """Canonical tag text (R7-L6): NFC, trimmed, inner whitespace runs collapsed.
+    Empty string = not a tag. Shared by SetTags/TagMany and the .belegtool loader."""
+    if not isinstance(tag, str):
+        return ""
+    return " ".join(unicodedata.normalize("NFC", tag).split())
 
 # Status values. NO_STATUS ("" — the new default) means the node has no status
 # yet: nothing is set on a freshly drawn/imported/generated node. The three

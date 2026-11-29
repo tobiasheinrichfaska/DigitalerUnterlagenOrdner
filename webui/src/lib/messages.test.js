@@ -105,6 +105,7 @@ describe('r4: user-visible backend strings are localized', () => {
     ['Knoten A: ungültige Tags verworfen', 'Knoten A: invalid tags discarded'],
     ['Knoten A: Knoten-ID ungültig – neu vergeben', 'Knoten A: node ID invalid – reassigned'],
     ['Knoten A: Status ungültig – verworfen', 'Knoten A: invalid status – discarded'],
+    ['Knoten-ID doppelt – 2 neu vergeben', 'Duplicate node IDs – 2 reassigned'],
     ['Baumtiefe überschreitet das Limit von 200 Ebenen.', 'Tree depth exceeds the limit of 200 levels.'],
     ["Knotenname ungültig (5) – ersetzt durch 'unnamed'", "Invalid node name (5) – replaced by 'unnamed'"],
     ['0 lesbare Seiten trotz Dokumentknoten', '0 readable pages despite document nodes'],

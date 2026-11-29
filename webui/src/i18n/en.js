@@ -319,6 +319,8 @@ export const en = {
   '{name}: ungültige Tags verworfen': '{name}: invalid tags discarded',
   '{name}: Knoten-ID ungültig – neu vergeben': '{name}: node ID invalid – reassigned',
   '{name}: Status ungültig – verworfen': '{name}: invalid status – discarded',
+  'Knoten-ID doppelt – {n} neu vergeben': 'Duplicate node IDs – {n} reassigned',
+  'Ungültige Baumstruktur: doppelte Knoten-IDs.': 'Invalid tree structure: duplicate node IDs.',
   'Baumtiefe überschreitet das Limit von {n} Ebenen.': 'Tree depth exceeds the limit of {n} levels.',
   "Knotenname ungültig ({value}) – ersetzt durch 'unnamed'": "Invalid node name ({value}) – replaced by 'unnamed'",
   '0 lesbare Seiten trotz Dokumentknoten': '0 readable pages despite document nodes',

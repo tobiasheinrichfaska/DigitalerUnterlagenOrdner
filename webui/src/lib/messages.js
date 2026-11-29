@@ -37,6 +37,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: ungültige Tags verworfen' },
   { tpl: '{name}: Knoten-ID ungültig – neu vergeben' },
   { tpl: '{name}: Status ungültig – verworfen' },
+  { tpl: 'Knoten-ID doppelt – {n} neu vergeben' },
   { tpl: 'Baumtiefe überschreitet das Limit von {n} Ebenen.' },
   { tpl: "Knotenname ungültig ({value}) – ersetzt durch 'unnamed'" },
   { tpl: 'Fehler beim Laden des PDFs: {error}', whole: true },

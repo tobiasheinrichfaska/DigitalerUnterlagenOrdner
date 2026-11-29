@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 import io
+import uuid
 import re
 import json
 import datetime
@@ -67,8 +68,26 @@ class PDFStorage:
         self.root = PDFNode(name="root", is_folder=True)
         if source:
             self._load_pdf(source)
+            self._reid_duplicate_uids()
         ext = os.path.splitext(self.filename)[1].lower() if self.filename else ""
         self.save_path: Optional[str] = self.filename if ext == ".belegtool" else None
+
+    def _reid_duplicate_uids(self):
+        """Audit r6 (R5N-1): a crafted/damaged file can persist the same node uid twice.
+        Duplicates make parent maps cyclic and Delete/Move ambiguous, so every repeat
+        (pre-order) gets a fresh uid; one warning is added."""
+        seen = set()
+        fixed = 0
+        stack = [self.root]
+        while stack:
+            n = stack.pop()
+            if n.uid in seen:
+                n.uid = str(uuid.uuid4())
+                fixed += 1
+            seen.add(n.uid)
+            stack.extend(reversed(n.children))
+        if fixed:
+            self.load_warnings.append(f"Knoten-ID doppelt – {fixed} neu vergeben")
 
     def mark_dirty(self):
         self.is_dirty = True

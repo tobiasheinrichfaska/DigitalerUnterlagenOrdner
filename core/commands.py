@@ -536,11 +536,9 @@ def _delete_many(doc: Document, cmd: DeleteMany, engine=None) -> Document:
     id_set = set(ids)
     pmap = _parent_id_map(doc.root)
     for i in ids:
-        pid = pmap.get(i)
-        while pid is not None:
+        for pid in _ancestor_ids(pmap, i):
             if pid in id_set:  # an ancestor of i is selected too
                 raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.")
-            pid = pmap.get(pid)
     return doc.remove_nodes(ids)  # one pass (R5-S2), same result as k remove_node calls
 
 
@@ -552,6 +550,20 @@ def _move(doc: Document, cmd: Move, engine=None) -> Document:
     if node.find(cmd.new_parent_id) is not None:
         raise CommandError("Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
     return doc.move_node(cmd.node_id, cmd.new_parent_id, cmd.index)
+
+
+def _ancestor_ids(pmap: dict, node_id: str):
+    """Yield the ancestor ids of ``node_id`` via ``pmap``. Progress guarantee (audit r6,
+    R5N-1): duplicate node ids in a (loaded) tree can turn the map into a cycle; more
+    steps than map entries means a cycle → CommandError instead of an endless loop."""
+    pid = pmap.get(node_id)
+    steps = 0
+    while pid is not None:
+        steps += 1
+        if steps > len(pmap):
+            raise CommandError("Ungültige Baumstruktur: doppelte Knoten-IDs.")
+        yield pid
+        pid = pmap.get(pid)
 
 
 def _parent_id_map(root: Node) -> dict:
@@ -574,13 +586,7 @@ def _top_level_ids(doc: Document, ids):
     pmap = _parent_id_map(doc.root)
     out = []
     for nid in ids:
-        pid = pmap.get(nid)
-        nested = False
-        while pid is not None:
-            if pid in id_set:
-                nested = True
-                break
-            pid = pmap.get(pid)
+        nested = any(pid in id_set for pid in _ancestor_ids(pmap, nid))
         if not nested:
             out.append(nid)
     # document (pre-order) order, not click order: the group keeps the order it has in the

@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "pdfjs-dist": "^6.5.438",
-    "react": "^19.2.6",
+    "react": "^19.3.1",
     "react-dom": "^19.2.6"
   },
   "overrides": {
@@ -28,7 +28,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
-    "@types/react": "^19.2.14",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "eslint": "^10.3.0",

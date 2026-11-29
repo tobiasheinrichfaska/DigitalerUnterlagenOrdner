@@ -63,6 +63,8 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     if (!session || !nodeId) { setCount(0); setDims([]); return }
     const cached = geomCache.get(nodeId)
     if (cached) { setCount(cached.count); setDims(cached.dims) }
+    // F1 (audit r1): `node` is in the deps — an edit that keeps the id (rotate) yields a
+    // new node object; the cached geometry above is shown meanwhile, then refreshed.
     let alive = true
     Promise.all([core.pageCount(session, nodeId), core.pageDims(session, nodeId)])
       .then(([c, d]) => {
@@ -76,7 +78,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
       })
       .catch(() => { if (alive) setLoadError(true) })
     return () => { alive = false }
-  }, [session, nodeId])
+  }, [session, nodeId, node])
 
   // drop rendered images when the node OR variant changes (keyed by the node OBJECT
   // so an edit — new object — also refetches). The warm middleware cache makes the

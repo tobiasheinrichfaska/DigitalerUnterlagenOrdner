@@ -103,8 +103,9 @@ async function bakeEdits() {
 
 // Bake edits into the SESSION ONLY (no disk) before a guarded DATEV op — the on-disk .pdf is
 // written by the DATEV op AFTER a successful verdict, so a refused/declined write-back never
-// clobbers the local checkout. DATEV is offered for a 'bridge' .pdf only (setupDatevUi), so
-// update_pdf_bytes is always the right primitive here.
+// clobbers the local checkout. DATEV is offered for a bridge .pdf AND a node binding
+// ('session', file-anew only — setupDatevUi); both bake through update_pdf_bytes
+// (session-only write, no disk).
 async function bakeForDatev() {
   const b64 = uint8ToBase64(await pdfDoc.saveDocument())
   return bridge.update_pdf_bytes(boundSession, b64)

@@ -19,6 +19,11 @@ const FOCUSABLE = [
 export function useModal({ onClose }) {
   const dialogRef = useRef(null)
   const previousFocus = useRef(null)
+  // Keep the latest onClose in a ref: callers pass inline arrows (new identity every
+  // render), and an [onClose] dependency re-ran the effect on every parent render —
+  // stealing focus back to the first control (F2, audit r1).
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose })
 
   useEffect(() => {
     // Remember who had focus before the dialog opened so we can restore it on unmount.
@@ -35,7 +40,7 @@ export function useModal({ onClose }) {
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose()
+        closeRef.current()
         return
       }
       if (e.key !== 'Tab') return
@@ -58,7 +63,7 @@ export function useModal({ onClose }) {
         previousFocus.current.focus()
       }
     }
-  }, [onClose])
+  }, [])
 
   return dialogRef
 }

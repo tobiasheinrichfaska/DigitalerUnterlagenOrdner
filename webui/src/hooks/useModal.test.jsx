@@ -83,3 +83,23 @@ describe('ExportDialog — uses useModal (smoke)', () => {
     expect(onCancel).toHaveBeenCalled()
   })
 })
+
+describe('useModal — parent re-render keeps focus (F2, audit r1)', () => {
+  it('an inline onClose arrow (new identity every render) does not steal focus', () => {
+    const Parent = ({ n }) => <TestDialog onClose={() => { void n }} />
+    const { rerender } = render(<Parent n={1} />)
+    screen.getByTestId('btn3').focus()
+    expect(document.activeElement).toBe(screen.getByTestId('btn3'))
+    rerender(<Parent n={2} />)
+    expect(document.activeElement).toBe(screen.getByTestId('btn3'))
+  })
+
+  it('Escape calls the LATEST onClose', () => {
+    const a = vi.fn(); const b = vi.fn()
+    const { rerender } = render(<TestDialog onClose={a} />)
+    rerender(<TestDialog onClose={b} />)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(a).not.toHaveBeenCalled()
+    expect(b).toHaveBeenCalledTimes(1)
+  })
+})

@@ -245,7 +245,6 @@ export const en = {
   'in DATEV ausgecheckt': 'checked out in DATEV',
   'Nach DATEV zurückschreiben': 'Write back to DATEV',
   'Nach DATEV ablegen': 'File to DATEV',
-  'Mandantennummer für die DATEV-Ablage': 'Client number for filing to DATEV',
   'Nach DATEV zurückgeschrieben': 'Written back to DATEV',
   'Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.':
     'Written back to DATEV, but not saved locally.',

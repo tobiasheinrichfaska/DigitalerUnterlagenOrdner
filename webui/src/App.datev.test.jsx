@@ -219,3 +219,24 @@ describe('App — DATEV mode', () => {
     expect(await screen.findByText(/In DATEV abgelegt \(3 Dokumente\)/)).toBeInTheDocument()
   })
 })
+
+describe('App — shortcuts are off while the DATEV filing dialog is open (F3, audit r1)', () => {
+  it('Delete on a dialog button does not delete the selected tree node', async () => {
+    const calls = await renderApp({
+      open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+      dispatch: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: true, can_redo: false }),
+    })
+    fireEvent.click(screen.getByText(/seite1/))                  // select a node
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))      // open the filing dialog
+    const cancel = await screen.findByText('Abbrechen')
+    cancel.focus()
+    fireEvent.keyDown(cancel, { key: 'Delete' })
+    await new Promise((r) => setTimeout(r, 50)) // the bridge call is async — give it time to (wrongly) fire
+    expect(called(calls, 'dispatch').length).toBe(0)
+    // control: after the dialog closed the very same key DOES delete (the test can fail)
+    fireEvent.click(cancel)
+    await waitFor(() => expect(screen.queryByText('Abbrechen')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    await waitFor(() => expect(called(calls, 'dispatch').length).toBe(1))
+  })
+})

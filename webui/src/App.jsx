@@ -233,10 +233,12 @@ export default function App() {
         // save → clean, I-6); older responses without the field keep the safe default
         setDirty(resp.dirty ?? true)
         setSelectedIds((ids) => ids.filter((id) => findNode(resp.tree, id))) // drop vanished ids
-        if (selected) setSelected(findNode(resp.tree, selected.id))
+        // functional update: refresh whatever is selected NOW, not the (possibly stale)
+        // selection this callback closed over when a long operation started (F4, audit r1)
+        setSelected((cur) => (cur ? findNode(resp.tree, cur.id) : cur))
       }
     },
-    [apply, selected, setSelected, setSelectedIds],
+    [apply, setSelected, setSelectedIds],
   )
 
   const dispatch = useCallback(
@@ -637,6 +639,7 @@ export default function App() {
     newWindow: () => core.newWindow(), undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
+    datevFileOpen: !!datevFileDialog?.open,
   })
 
   if (!state && !error) {

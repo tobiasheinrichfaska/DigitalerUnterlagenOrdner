@@ -119,7 +119,7 @@ def _zip_ratio_guard(fn):
                                 and info.file_size > ZIP_SUSPECT_RATIO * max(info.compress_size, 1)):
                             raise ValueError(
                                 "ZIP-Archiv enthält einen Eintrag mit unplausibler Kompressionsrate")
-            except zipfile.BadZipFile:
+            except (zipfile.BadZipFile, NotImplementedError):    # unsupported "version needed to extract" (R5-5)
                 pass  # the real extractor reports it
         return fn(path_or_bytes, *args, **kwargs)
     return wrapper

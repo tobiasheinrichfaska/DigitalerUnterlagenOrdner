@@ -158,7 +158,6 @@ def test_s5_nested_zip_covered(monkeypatch):
     assert "big.pdf" not in json.dumps(res)
 
 
-@pytest.mark.xfail(strict=True, reason="R5-5 host hole, fixed in the next commit")
 def test_s5_ratio_guard_hands_an_unsupported_zip_version_to_the_extractor():
     """R5-5: ``ZipFile()`` raises NotImplementedError for a "version needed to extract" above 6.3. The guard must not leak
     that raw error; like for BadZipFile it hands the archive on, so the extractor reports it."""

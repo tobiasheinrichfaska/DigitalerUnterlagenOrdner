@@ -301,6 +301,8 @@ export const en = {
     'The compressed version has a different page count and is discarded.',
   'Das Dokument hat nur eine Seite und kann nicht geteilt werden.':
     'The document has only one page and cannot be split.',
+  'Die Teilgröße ist nicht kleiner als die Seitenzahl des Dokuments – es würde nur ein Teil entstehen.':
+    'The part size is not smaller than the number of pages – only one part would result.',
   'Das Dokument hat keine Seiten zum Teilen.': 'The document has no pages to split.',
   'Sitzung nicht mehr vorhanden — bitte als Datei speichern':
     'Session no longer exists — please save as a file',

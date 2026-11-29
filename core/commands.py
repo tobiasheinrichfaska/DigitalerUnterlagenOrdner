@@ -831,6 +831,10 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
     if not chunks:
         raise CommandError("Das Dokument hat keine Seiten zum Teilen.")  # R7-L2
     if not cmd.into_folder and len(chunks) < 2:
+        if chunks[0][1] > 1:  # R8-H15: more than one page, but part size >= page count
+            raise CommandError(
+                "Die Teilgröße ist nicht kleiner als die Seitenzahl des Dokuments – "
+                "es würde nur ein Teil entstehen.")
         raise CommandError("Das Dokument hat nur eine Seite und kann nicht geteilt werden.")  # R7-L3
     # into_folder: the new folder carries the tags (inherited by tag views), the
     # parts only the per-node metadata — see _split_meta.

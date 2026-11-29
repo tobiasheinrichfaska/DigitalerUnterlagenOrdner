@@ -93,6 +93,18 @@ def test_split_single_page_is_an_error():
         apply(d0, SplitInto("a", 5, False), ENGINE)
 
 
+def test_split_into_size_not_smaller_than_pages_has_own_message():
+    # R8-H15: 3 pages, size >= 3 -> one chunk; message must not claim "one page"
+    d0 = _doc(Node(name="a", id="a", pdf_length=3, original_data=b"1|2|3"))
+    for size in (10, 3):
+        with pytest.raises(CommandError, match="Teilgröße"):
+            apply(d0, SplitInto("a", size, False), ENGINE)
+    out = apply(d0, SplitInto("a", 2, False), ENGINE)
+    assert [c.name for c in out.root.children] == ["a_1", "a_2"]
+    one = apply(d0, SplitInto("a", 10, True), ENGINE)  # into_folder: one part allowed
+    assert len(one.root.children) == 1
+
+
 def test_split_into_folder_on_zero_page_leaf_is_an_error():
     class Zero(FakeEngine):
         def split_chunks(self, b, size):

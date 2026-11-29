@@ -67,7 +67,7 @@ def load_settings(path: str = None) -> dict:
         if not isinstance(data, dict):
             return dict(DEFAULTS)
         return _coerce(data)
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (FileNotFoundError, ValueError):  # JSONDecodeError/UnicodeDecodeError ⊂ ValueError
         return dict(DEFAULTS)
     except OSError:
         logger.debug("settings load skipped", exc_info=True)
@@ -75,14 +75,22 @@ def load_settings(path: str = None) -> dict:
 
 
 def save_settings(values: dict, path: str = None) -> dict:
-    """Persist only the known keys (atomically enough for this tiny file). Returns the
+    """Persist only the known keys (atomic: temp file + os.replace). Returns the
     coerced dict that was written. Best-effort: a write error is logged, not raised."""
     p = path or settings_path()
     coerced = _coerce(values)
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(coerced, f, indent=2)
+        tmp = f"{p}.tmp-{os.getpid()}"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(coerced, f, indent=2)
+            os.replace(tmp, p)  # atomic: never a half-written settings.json
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
     except OSError:
         logger.warning("settings save failed", exc_info=True)
     return coerced

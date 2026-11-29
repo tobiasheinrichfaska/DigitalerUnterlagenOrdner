@@ -11,6 +11,19 @@ export function findNode(node, id) {
   return null
 }
 
+/** One pass over the tree: id -> node and id -> parent node (root's parent is null). First
+ *  occurrence wins, like findNode/findParent. Lets callers resolve k ids in O(n + k). */
+export function indexTree(root) {
+  const nodes = new Map()
+  const parents = new Map()
+  const walk = (n, parent) => {
+    if (!nodes.has(n.id)) { nodes.set(n.id, n); parents.set(n.id, parent) }
+    for (const c of n.children ?? []) walk(c, n)
+  }
+  if (root) walk(root, null)
+  return { nodes, parents }
+}
+
 export function findParent(node, id, parent = null) {
   if (node.id === id) return parent
   for (const c of node.children ?? []) {

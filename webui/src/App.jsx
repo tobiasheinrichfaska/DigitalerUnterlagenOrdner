@@ -12,7 +12,7 @@ import { DatevBar } from './DatevBar'
 import { DatevFileDialog } from './DatevFileDialog'
 import { isDatevConnected, datevVerdictKey, datevSavedNotice } from './lib/datev'
 import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds } from './lib/tags'
-import { findNode, findParent, isAncestorOf, afterLevels, newFolderTarget } from './lib/tree'
+import { findNode, findParent, indexTree, isAncestorOf, afterLevels, newFolderTarget } from './lib/tree'
 import { sweepCandidates } from './lib/status'
 import { useResizablePane } from './hooks/useResizablePane'
 import { useOsFileDrop } from './hooks/useOsFileDrop'
@@ -433,14 +433,15 @@ export default function App() {
   const mergeable = mergeableIds(state?.tree, selectedIds)
 
   // the selected node objects (for the multi-select tag editor, #7)
-  const selectedNodes = state?.tree ? selectedIds.map((id) => findNode(state.tree, id)).filter(Boolean) : []
+  const treeIndex = useMemo(() => indexTree(state?.tree), [state?.tree])
+  const selectedNodes = state?.tree ? selectedIds.map((id) => treeIndex.nodes.get(id)).filter(Boolean) : []
 
   // 2+ selected nodes (any depth) → group into a new folder. The folder goes in
   // their common parent if they share one, else at the root (always safe).
   const groupable = (() => {
     if (selectedIds.length < 2 || !state?.tree) return null
-    if (selectedIds.some((id) => !findNode(state.tree, id))) return null
-    const parents = selectedIds.map((id) => findParent(state.tree, id)?.id)
+    if (selectedIds.some((id) => !treeIndex.nodes.has(id))) return null
+    const parents = selectedIds.map((id) => treeIndex.parents.get(id)?.id)
     const parentId = new Set(parents).size === 1 && parents[0] != null ? parents[0] : state.tree.id
     return { ids: selectedIds, parentId }
   })()
@@ -576,9 +577,21 @@ export default function App() {
     })
   }
 
-  const onSaved = (resp) => { if (resp?.ok) { setDirty(false); setNotice(t('Gespeichert')) } }
+  const onSaved = (resp, mode) => {
+    if (!resp?.ok) return
+    setDirty(false); setNotice(t('Gespeichert'))
+    if (mode === 'as') {
+      // Save As to another path drops the DATEV link in the backend (the save response carries
+      // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).
+      core.docState(session).then((r) => {
+        if (!r?.ok) return
+        patchProvenance(r.tree?.datev || null)
+        if (!r.tree?.datev) setDatevOpen(null)
+      }).catch(() => {})
+    }
+  }
   const doSave = (mode, store) =>
-    run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store)).then(onSaved)
+    run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store)).then((resp) => onSaved(resp, mode))
   // Preflight: only ask about alternatives when there are some to embed; else save straight.
   const preflightSave = (mode) => run(core.saveInfo(session)).then((info) => {
     if (info?.ok && info.has_alternatives) setSaveAsk({ mode, count: info.count })

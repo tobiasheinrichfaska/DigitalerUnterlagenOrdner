@@ -240,3 +240,29 @@ describe('App — shortcuts are off while the DATEV filing dialog is open (F3, a
     await waitFor(() => expect(called(calls, 'dispatch').length).toBe(1))
   })
 })
+
+describe('App — Speichern unter löst die DATEV-Verknüpfung in der Anzeige (R5-D2b)', () => {
+  it('badge and write-back button disappear after Save As when the backend dropped the link', async () => {
+    const calls = await renderApp({
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/kopie.belegtool' }),
+      doc_state: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+    })
+    expect(await screen.findByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    await waitFor(() => expect(called(calls, 'save_file_as').length).toBe(1))
+    await waitFor(() => expect(screen.queryByText(/Mit DATEV verknüpft/)).toBeNull())
+    expect(screen.queryByText('Nach DATEV zurückschreiben')).toBeNull()
+  })
+
+  it('control: the link stays when the backend kept it (same-path Save As)', async () => {
+    const calls = await renderApp({
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/orig.belegtool' }),
+      doc_state: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, can_undo: false, can_redo: false }),
+    })
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    await waitFor(() => expect(called(calls, 'doc_state').length).toBe(1))
+    expect(screen.getByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+  })
+})

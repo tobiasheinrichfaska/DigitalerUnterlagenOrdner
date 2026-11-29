@@ -11,7 +11,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 from scripts import add_spdx_headers as sp
 
@@ -65,20 +64,6 @@ def test_foreign_identifier_is_reported_not_overwritten():
     txt = "# SPDX-License-Identifier: MIT\nx = 1\n"
     assert sp.conflicting_id(txt) == "MIT"
     assert sp.add_header(txt, CR) == txt
-
-
-def test_every_package_source_has_the_header():
-    cr = sp.copyright_line()
-    files = sp.source_files(sp.package_roots())
-    if not files:
-        pytest.skip("packages live in their own repos since 2026-11-27 (belegtool-archives, belegtool-compress, datev-dokab)")
-    bad = []
-    for f in files:
-        text = f.read_text(encoding="utf-8")
-        head = "\n".join(text.splitlines()[:15])
-        if not (sp.has_header(text) and f"SPDX-FileCopyrightText: {cr}" in head):
-            bad.append(f.relative_to(ROOT).as_posix())
-    assert not bad, f"{len(bad)} file(s) without SPDX header, run scripts/add_spdx_headers.py: {bad[:10]}"
 
 
 def test_every_main_repo_source_has_the_header():

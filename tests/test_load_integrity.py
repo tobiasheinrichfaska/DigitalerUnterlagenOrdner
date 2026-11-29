@@ -222,8 +222,7 @@ def test_structure_in_object_stream_still_loads(tmp_path):
         pdf.save(rewritten, object_stream_mode=pikepdf.ObjectStreamMode.generate,
                  compress_streams=True)
     raw = Path(rewritten).read_bytes()
-    if b"/JSONStructure" in raw:
-        pytest.skip("pikepdf kept the marker raw — vector not reproducible here")
+    assert b"/JSONStructure" not in raw, "pikepdf hat den Marker roh gelassen: H-1b-Vektor nicht mehr reproduzierbar, Testvektor neu bauen"
     storage = PDFStorage(rewritten)
     names = [c.name for c in storage.root.children]
     assert names == ["F"], (names, storage.load_warnings)  # structure survived

@@ -67,7 +67,7 @@ file these as bugs** — they're known limitations of the unsigned zip.
 
 ### Path B — From source
 1. Install **Python 3.12 or newer** (on PATH) and **Node.js**. *(3.13 and 3.14 work for
-   running from source; the official prebuilt `.exe` is currently built with 3.12.)*
+   running from source; the official prebuilt `.exe` is built with Python 3.13 (see `build.ps1`).)*
 2. In the project folder:
    ```powershell
    pip install -r requirements.txt

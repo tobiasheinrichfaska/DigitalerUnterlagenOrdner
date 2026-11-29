@@ -78,7 +78,7 @@ never imports the host (`infra`/`core`/`formats`/`universal_importer`, guarded b
 extra `msg` (**2026-11-26: `extract-msg` GPLv3 + RTFDE LGPL removed completely** — see *Findings from 2026-10-18*, guard
 `tests/test_no_gpl_msg_deps.py`); without the extra `.msg` degrades to „nicht importierbar". Body order HTML > HTML unwrapped from
 encapsulated RTF > plain text as minimal HTML > raw `.rtf` (an ordinary RTF is not converted); an attached Outlook message is recursed.
-Pinned by `tests/test_msg_parity.py` (written first against extract-msg) + `test_msg_reader.py`; **synthetic fixtures only**. Installed non-editable via
+Pinned by `belegtool-archives`-Repo `tests/test_msg_parity.py` (written first against extract-msg) + `test_msg_reader.py`; **synthetic fixtures only**. Installed non-editable via
 `./packages/belegtool-archives` in `requirements.txt`; `belegtool.spec` collects it as a hidden import; CI has an isolated
 `belegtool-archives` job. Re-run `pip install ./packages/belegtool-archives` after every change to it.
 Extracted 2026-11-27. Host-side companions:
@@ -643,13 +643,13 @@ is a **separate** npm script (`test:e2e`, NOT part of `npm test`), so it is easy
 the drag-drop + preview-virtualization layer can regress unseen. Run every one:
 
 ```powershell
-.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; ~498)
+.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; ~850 passed, 60 skipped)
 cd webui ; npm run lint                            # eslint — 0 errors
-cd webui ; npm run test:all                        # vitest jsdom (~281) + Playwright REAL Chromium e2e (3)
+cd webui ; npm run test:all                        # vitest jsdom (~441) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
 cd webui ; npm run build                           # vite build must succeed
 ```
 
-(`npm run test:all` = `vitest run && playwright test` — runs both frontend layers so the
+(`npm run test:all` = `vitest run && playwright test && npm run test:csp` — runs both frontend layers so the
 e2e layer can't be skipped. First run on a fresh machine: `npx playwright install chromium`.
 You can still run them apart with `npm test` / `npm run test:e2e`.)
 
@@ -785,7 +785,7 @@ although the structure has leaves; a successful repair stays degraded ("Seitenba
 bitte als neue Datei speichern"); (H-1b) a `.belegtool` whose `/JSONStructure` marker moved into
 a compressed object stream (qpdf/Acrobat rewrite) now loads its structure — the app's own
 extension always does the full metadata read, and a `.belegtool` WITHOUT a structure degrades
-loudly ("Dokumentstruktur fehlt"); (H-1c) pages beyond what the structure describes warn
+loudly ("Dokumentstruktur fehlt"); (the H-1b test is red as soon as pikepdf changes the vector, no longer skipped); (H-1c) pages beyond what the structure describes warn
 ("… Seiten mehr als die Struktur beschreibt") instead of being dropped on the next save;
 (H-1d) Save-As of a degraded session suggests `<name> (wiederhergestellt)`
 (`CoreApi.session_degraded`, cleared on save/healthy reopen/close) so Enter+Ersetzen cannot hit
@@ -1006,7 +1006,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   `tests/test_html_import_e2e.py` (local HTTP server).
   (H-2) `datev/config.py`: `datev.config.json` is never read from the CWD again (only next to the exe /
   source root), `base_url` https-only without userinfo, curl with `--proto =https --proto-redir =https`;
-  tests `tests/test_datev_config_security.py`.
+  tests im datev-dokab-Repo (hier nicht vorhanden; Repo-Pfad nicht in diesem Repo verifiziert).
   (H-3) Bridge: `HostApi.open` accepts only the host-assigned `startup_path`; `webui/src/lib/dropGuard.js`
   blocks navigation by drop/link in organizer and PDF-Tool; `?file=` only in the dev build.
   (H-4) `UniversalImporter._EXPECTED_MAGIC` pins .docx/.xlsx/.pptx/.odt/.ods/.odp to ZIP magic and
@@ -1014,7 +1014,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   CSP: erledigt (`vite.config.js` Plugin `csp-meta`, nur Production-Build, `<meta http-equiv>` in `index.html` + `pdf-tool.html`: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; object-src/base-uri/form-action none). Guard: `webui/e2e/csp.spec.js` via `npm run test:csp` (vite preview, Port 5179; in `test:all`). Nicht verifiziert: WebView2 unter Windows.
   Offen aus dem Review (Medium/Low, nicht behoben): PIL ohne `formats=`-Allowlist, `.belegtool`-Seitenvervielfachung/Knotenlimit, DATEV-Backup nicht zwingend vor Write-back, mkstemp-Handles in `datev/transport.py`, Named-Pipe ohne FIRST_PIPE_INSTANCE, COM-Härtung (DisplayAlerts/TOCTOU/DDE).
 
-- **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib/bidi are collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in all `packages/*/**/*.py` AND the main repo's Python sources (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (`tests/test_package_cla.py` compares; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
+- **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib/bidi are collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in the main repo's Python sources (the packages' headers are checked in their own repos) (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (seit 2026-11-27 vergleicht kein Test die Kopien; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
 
 - **Open findings from 2026-10-10 (tester-kit build ran every sample through `CoreApi`; none
   fixed yet — triage pending):**
@@ -1059,7 +1059,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
     package metadata, the code and the bundle (`belegtool.spec` excludes them; guard `tests/test_no_gpl_msg_deps.py`: requirements, pyproject,
     AST import scan, spec). Replacement: the own reader `belegtool_archives/msg_reader.py` on **olefile 0.47 (BSD-2-Clause)** and
     **compressed-rtf 1.0.7 (MIT)** (licences verified on PyPI + in the wheels 2026-11-26; `docs/licence-audit.md`). Done test-first: the parity suite
-    `tests/test_msg_parity.py` (42 cases) was written and green against extract-msg 0.58.3 on the synthetic files, then the reader replaced it
+    `belegtool-archives`-Repo `tests/test_msg_parity.py` (42 cases) was written and green against extract-msg 0.58.3 on the synthetic files, then the reader replaced it
     with the suite unchanged. **Deliberate deviations** (`test_msg_reader.py`): an embedded `.msg` attachment is recursed into a folder (extract-msg
     degraded it to „nicht importierbar"); an attachment without data / a by-reference attachment is marked and no longer fails the whole mail;
     unreadable strings/RTF degrade instead of raising; the other string type (…001E/…001F) is a fallback; HTML unwrapped from `\fromhtml1` RTF
@@ -1503,7 +1503,7 @@ Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source
 `t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**219 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice; the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 218`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 219`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker
@@ -1544,7 +1544,7 @@ renders `LANGUAGE_NAMES`.
   maps a legacy/generic `en` (stored or `navigator.language`) → `en-US`, and matches an exact
   browser locale (`en-GB`) before the 2-letter fallback. **`en.js` stays as the base/coverage
   reference — don't register it as a selectable language.**
-- **Completeness (2026-06-08):** **19 languages are 100% (all pre-2026-11-04 keys, incl. error messages; the 9 QS load/export-integrity keys are de+en pending batch)** — de (source),
+- **Completeness (2026-06-08):** **19 languages are 100% (all pre-2026-11-04 keys, incl. error messages; the 12 QS load/export-integrity keys and the other `PENDING_TRANSLATIONS` entries of `i18n.test.js` are de+en pending batch)** — de (source),
   en-US, en-GB, fr, es, ca, ru, uk, hr, ko (professional), la (scholarly Latin), mnn (Minionese
   joke), the German dialects bar/nds/vie, and the Celtic + Yiddish best-effort cy/ga/gd/yi
   (**native review still welcome** — see each file's header). Intentional **partials** (only

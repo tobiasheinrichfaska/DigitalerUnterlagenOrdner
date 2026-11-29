@@ -179,8 +179,7 @@ def test_case_page_shows_samples_version_and_sections(areas):
 
 def test_kit_on_disk_matches_the_sources(areas):
     """Editing a test without regenerating the kit leaves a tester with an outdated PDF."""
-    if not build_testkit.MANIFEST.is_file():
-        pytest.skip("Testpaket nicht erzeugt (python scripts/build_testkit.py)")
+    assert build_testkit.MANIFEST.is_file(), "Testpaket-Manifest fehlt: python scripts/build_testkit.py"
     docs = build_testkit.documents(areas)
     recorded = json.loads(build_testkit.MANIFEST.read_text(encoding="utf-8"))
     assert recorded == build_testkit.manifest(docs), "Testpaket veraltet: python scripts/build_testkit.py"

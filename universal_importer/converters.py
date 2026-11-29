@@ -118,7 +118,7 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
             y -= 14
             if y < margin:
                 pages += 1
-                if pages >= MAX_TEXT_PAGES:
+                if pages > MAX_TEXT_PAGES:
                     raise ValueError("Textdatei zu groß")
                 c.showPage()
                 c.setFont(font_name, font_size)  # font resets on a new page
@@ -160,6 +160,10 @@ def block_remote_link(uri: str, rel: str):
     return _BLOCKED_PLACEHOLDER  # block remote + local/file/relative
 
 
+class _TooManyPages(Exception):
+    pass
+
+
 def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF:
     if _exceeds_byte_cap(html):  # bound the parse/render like txt_to_pdf (byte-accurate)
         raise ValueError("HTML-Datei zu groß")
@@ -183,10 +187,14 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     raw = buffer.read()
     try:
         with pikepdf.open(io.BytesIO(raw)) as pdf:
+            if len(pdf.pages) > MAX_TEXT_PAGES:  # page cap for HTML too (NF-03)
+                raise _TooManyPages()
             normalized = io.BytesIO()
             pdf.save(normalized, compress_streams=True)
         normalized.seek(0)
         return ConvertedPDF(name=name, data=normalized)
+    except _TooManyPages:
+        raise ValueError("HTML-Datei zu groß")
     except Exception:
         return ConvertedPDF(name=name, data=io.BytesIO(raw))
 

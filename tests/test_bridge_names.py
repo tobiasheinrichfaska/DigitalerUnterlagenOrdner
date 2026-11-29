@@ -10,7 +10,10 @@ PDF-Tool (``webui/src/pdftool/``) against the public methods of ``HostApi``.
 import re
 from pathlib import Path
 
-import host
+import pytest
+
+pytest.importorskip("webview", reason="host.py needs pywebview (Windows host dependency)")
+import host  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "webui" / "src"
@@ -33,13 +36,16 @@ def _pdftool_names():
         text = p.read_text(encoding="utf-8")
         names |= set(re.findall(r"\b(?:bridge|api)\.([a-z_][a-z_0-9]*)\s*\(", text))
         names |= set(re.findall(r"\bbridge\.([a-z_][a-z_0-9]*)\b", text))
+        # string list of required bridge methods (BRIDGE_METHODS = ['config', ...])
+        for m in re.finditer(r"BRIDGE_METHODS\s*=\s*\[([^\]]*)\]", text):
+            names |= set(re.findall(r"['\"]([a-z_][a-z_0-9]*)['\"]", m.group(1)))
     return names
 
 
 def test_extraction_finds_names():
     # guard against the regexes silently matching nothing (a vacuous pass)
     assert len(_core_js_names()) > 20
-    assert {"save_pdf_bytes", "datev_status"} <= _pdftool_names()
+    assert {"save_pdf_bytes", "datev_status", "config", "get_pdf_bytes", "open"} <= _pdftool_names()
 
 
 def test_core_js_calls_exist_on_hostapi():

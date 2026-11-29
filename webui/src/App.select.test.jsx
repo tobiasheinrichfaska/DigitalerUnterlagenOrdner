@@ -182,5 +182,11 @@ describe('selection — a change landing late keeps the newer selection (F4, aud
     resolve({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false })
     await new Promise((r) => setTimeout(r, 50))
     expect(primaryText()).toMatch(/gamma/)
+    // `selected` itself (the preview driver) must be gamma too — the stale-closure
+    // bug reset it to alpha while selectedIds/primary still showed gamma. The preview
+    // geometry fetch is keyed by `selected`, so the LAST page_count call names it.
+    const pc = calls.filter((c) => c.method === 'page_count')
+    expect(pc.length).toBeGreaterThan(0)
+    expect(pc[pc.length - 1].args[1]).toBe('C')
   })
 })

@@ -245,3 +245,22 @@ def test_text_and_html_have_their_own_lower_byte_cap():
         txt_to_pdf(big)
     with pytest.raises(ValueError, match="zu groß"):
         html_to_pdf(b"<p>" + big)
+
+
+def test_txt_page_cap_is_inclusive(monkeypatch):
+    # NF-03: exactly MAX_TEXT_PAGES pages are allowed (was off-by-one: max-1).
+    from universal_importer import converters
+    monkeypatch.setattr(converters, "MAX_TEXT_PAGES", 2)
+    txt_to_pdf("x\n" * 105)  # 53 lines/page -> 2 pages
+    with pytest.raises(ValueError, match="zu groß"):
+        txt_to_pdf("x\n" * 107)  # 3 pages
+
+
+def test_html_has_a_page_cap_too(monkeypatch):
+    # NF-03: the "plus a page cap" comment now holds for HTML as well.
+    from universal_importer import converters
+    monkeypatch.setattr(converters, "MAX_TEXT_PAGES", 2)
+    html_to_pdf("<p>kurz</p>")
+    many = "".join(f"<p style='page-break-after:always'>{i}</p>" for i in range(5))
+    with pytest.raises(ValueError, match="zu groß"):
+        html_to_pdf(many)

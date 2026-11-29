@@ -439,7 +439,7 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
                     return prepend_count + it.page_start - 1
             return prepend_count
 
-        if with_bookmarks and toc_items:
+        if with_bookmarks and toc_items and len(pdf.pages) > 0:
             with pdf.open_outline() as outline:
                 outline.root.clear()
                 depth_parents: dict = {-1: outline.root}

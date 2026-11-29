@@ -225,6 +225,7 @@ class CoreApi:
         self._datev_mode = bool(load_settings().get("datev_mode"))
         self._datev_service = None    # the live DatevService once the connect finishes
         self._datev_baseline = {}     # session -> {open_change_dt, was_checked_out_at_open, opened_sha256}
+        self._datev_busy = set()      # sessions with a running datev_file/datev_export (audit r7 D3)
         # The DATEV connect does a curl SSO handshake (Kerberos/NTLM → domain controller),
         # which costs 20-30 s on a domain box. It MUST NOT run on a bridge thread or it
         # freezes the UI (the v3.10.0 "startup takes 20-30 s" bug — datev_status() on mount
@@ -2012,6 +2013,32 @@ class CoreApi:
         its provenance (→ connected). ``client_guid`` direct, or ``mandant_number`` resolved.
         ``document_date`` (ISO) + ``fiscal_year``/``fiscal_month`` (Veranlagungszeitraum/-monat)
         and ``folder_id``/``register_id`` are the optional metadata from the filing dialog."""
+        if self._datev_provenance(session):
+            # A second filing would create a duplicate (DokAb has no rollback) — audit r7 D2.
+            return {"ok": False, "error": "Dokument ist bereits mit DATEV verknüpft."}
+        if not self._datev_busy_enter(session):
+            return {"ok": False, "error": "DATEV-Ablage läuft bereits."}
+        try:
+            return self._datev_file_locked(session, client_guid, mandant_number, description,
+                                           domain_id, folder_id, register_id, document_date,
+                                           fiscal_year, fiscal_month)
+        finally:
+            self._datev_busy_leave(session)
+
+    def _datev_busy_enter(self, session) -> bool:
+        with self._lock:
+            if session in self._datev_busy:
+                return False
+            self._datev_busy.add(session)
+            return True
+
+    def _datev_busy_leave(self, session):
+        with self._lock:
+            self._datev_busy.discard(session)
+
+    def _datev_file_locked(self, session, client_guid, mandant_number, description,
+                           domain_id, folder_id, register_id, document_date,
+                           fiscal_year, fiscal_month) -> dict:
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
@@ -2020,6 +2047,8 @@ class CoreApi:
             return err
         if not guid:
             return {"ok": False, "error": "Kein Mandant angegeben."}
+        with self._lock:
+            s0 = self._sessions.get(session)
         data = self._datev_effective_bytes(session)
         if not data:
             return {"ok": False, "error": "Keine Daten zum Ablegen."}
@@ -2034,6 +2063,15 @@ class CoreApi:
             logger.exception("[datev] file_document failed")
             return {"ok": False, "verdict": "error", "error": str(e)}
         if res.get("ok") and res.get("provenance"):
+            with self._lock:
+                replaced = self._sessions.get(session) is not s0
+            if replaced:
+                # The window's document was swapped (open/new) while the upload ran: the DATEV
+                # document exists, but its link must NOT be adopted into / persisted over the
+                # NEW document (audit r7 D1).
+                return {"ok": True, "stale": True, "provenance": res["provenance"],
+                        "local_saved": None,
+                        "local_error": "Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen."}
             self._datev_set_provenance(session, res["provenance"])
             with self._lock:
                 self._datev_baseline.pop(session, None)  # a fresh create resets the baseline
@@ -2048,6 +2086,17 @@ class CoreApi:
                      folder_id=None, register_id=None) -> dict:
         """Export to PDF (single or **split**, honouring ``options``) and file EVERY produced
         PDF as a new DATEV document under the same client. Returns ``{ok, filed, parts}``."""
+        if not self._datev_busy_enter(session):
+            return {"ok": False, "error": "DATEV-Ablage läuft bereits."}
+        try:
+            return self._datev_export_locked(session, node_ids, options, client_guid,
+                                             mandant_number, description, domain_id,
+                                             folder_id, register_id)
+        finally:
+            self._datev_busy_leave(session)
+
+    def _datev_export_locked(self, session, node_ids, options, client_guid, mandant_number,
+                             description, domain_id, folder_id, register_id) -> dict:
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}

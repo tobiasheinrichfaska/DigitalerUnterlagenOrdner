@@ -104,3 +104,12 @@ def test_export_bookmarks_toggle(tmp_path):
         assert len(list(p.open_outline().root)) > 0
     with pikepdf.open(nobm) as p:
         assert len(list(p.open_outline().root)) == 0
+
+
+def test_r7_d4_bookmarks_without_any_page_do_not_crash(tmp_path):
+    # Folder-only / empty-leaf documents with the TOC switched off have 0 pages: the
+    # bookmark pass used min(dest, -1) -> IndexError.
+    from formats.pdf_node import PDFNode
+    from formats.toc_export import export_pdf
+    f = PDFNode(name="A", is_folder=True)
+    export_pdf([f], str(tmp_path / "o.pdf"), {"toc": False, "index": False, "bookmarks": True})

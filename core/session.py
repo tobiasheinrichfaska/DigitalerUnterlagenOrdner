@@ -94,15 +94,28 @@ class DocumentSession:
         return self._doc
 
     def _keep_datev(self, snap: Document) -> Document:
-        """DATEV provenance is origin metadata applied silently, not part of the undo
-        history: carry the CURRENT root.datev over a restored snapshot (D2, audit r1).
-        Returns the snapshot object itself when nothing differs (identity = saved marker)."""
+        """Carry the silently-applied facts (DATEV provenance, no-gain verdicts) of the
+        CURRENT document over a restored snapshot. Returns the snapshot object itself when
+        nothing differs (identity = saved marker)."""
+        new = snap
         cur = self._doc.root.datev
-        if snap.root.datev == cur:
-            return snap
-        new = snap.update_node(snap.root.id, datev=cur)
-        if snap is self._saved_doc:
-            self._saved_doc = new  # provenance is not a user edit: still "the saved state"
+        if snap.root.datev != cur:
+            # DATEV provenance is origin metadata applied silently, not part of the undo
+            # history (D2, audit r1).
+            new = new.update_node(new.root.id, datev=cur)
+        # R3N-2 (audit r4): the no-gain verdict is a derived fact of the BYTES, applied
+        # silently - a snapshot must not resurrect a withdrawn (or drop a new) verdict for a
+        # leaf whose bytes are unchanged. A leaf with different bytes keeps the snapshot's
+        # verdict (it describes those bytes).
+        cur_leaves = {n.id: n for n in self._doc.root.iter() if not n.is_folder}
+        for n in snap.root.iter():
+            c = cur_leaves.get(n.id)
+            if (c is not None and not n.is_folder
+                    and c.compression_no_gain != n.compression_no_gain
+                    and c.original_data == n.original_data and c.current_data == n.current_data):
+                new = new.update_node(n.id, compression_no_gain=c.compression_no_gain)
+        if new is not snap and snap is self._saved_doc:
+            self._saved_doc = new  # derived/origin facts are not user edits: still "the saved state"
         return new
 
     def undo(self) -> Document:

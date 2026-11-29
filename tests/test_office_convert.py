@@ -36,7 +36,7 @@ def test_word_docx_readonly_no_linkupdate_pdf(tmp_path):
     doc.SaveAs.side_effect = lambda out, *a, **k: open(out, "wb").write(_PDF)
 
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch", return_value=word) as disp:
+    with ci, cu, patch("win32com.client.DispatchEx", return_value=word) as disp:
         result = office_via_com(str(src), ".docx")
 
     disp.assert_called_once_with("Word.Application")
@@ -60,7 +60,7 @@ def test_excel_xlsx_readonly_no_linkupdate_pdf(tmp_path):
     wb.ExportAsFixedFormat.side_effect = lambda fmt, out, *a, **k: open(out, "wb").write(_PDF)
 
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch", return_value=excel) as disp:
+    with ci, cu, patch("win32com.client.DispatchEx", return_value=excel) as disp:
         result = office_via_com(str(src), ".xlsx")
 
     disp.assert_called_once_with("Excel.Application")
@@ -82,7 +82,7 @@ def test_powerpoint_pptx_readonly_pdf(tmp_path):
     ppt.SaveAs.side_effect = lambda out, fmt, *a, **k: open(out, "wb").write(_PDF)
 
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch", return_value=pp) as disp:
+    with ci, cu, patch("win32com.client.DispatchEx", return_value=pp) as disp:
         result = office_via_com(str(src), ".pptx")
 
     disp.assert_called_once_with("PowerPoint.Application")
@@ -100,7 +100,7 @@ def test_unsupported_office_type_raises(tmp_path):
     src = tmp_path / "x.rtf"
     src.write_bytes(b"stub")
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch") as disp:
+    with ci, cu, patch("win32com.client.DispatchEx") as disp:
         with pytest.raises(ValueError, match="Nicht unterstützter"):
             office_via_com(str(src), ".rtf")
     disp.assert_not_called()                                  # bails before any COM app
@@ -125,7 +125,7 @@ def test_odf_types_route_to_office_app(tmp_path):
         word.Presentations.Open.return_value.SaveAs.side_effect = \
             lambda out, *a, **k: open(out, "wb").write(b"%PDF-1.7\n")
         ci, cu = _no_com()
-        with ci, cu, patch("win32com.client.Dispatch", return_value=word) as disp:
+        with ci, cu, patch("win32com.client.DispatchEx", return_value=word) as disp:
             result = office_via_com(str(src), ext)
         disp.assert_called_once_with(app)
         assert result.data.getvalue().startswith(b"%PDF")
@@ -140,7 +140,7 @@ def test_nonpdf_output_rejected(tmp_path):
     doc.SaveAs.side_effect = lambda out, *a, **k: open(out, "wb").write(b"not a pdf")
 
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch", return_value=word):
+    with ci, cu, patch("win32com.client.DispatchEx", return_value=word):
         with pytest.raises(ValueError, match="kein gültiges PDF"):
             office_via_com(str(src), ".docx")
 
@@ -229,7 +229,7 @@ def test_office_via_com_refuses_unscannable_zip(tmp_path):
         'Target="https://evil.example/t.dotm" TargetMode="External"/>')
     _corrupt_rels_local_header(p)
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch") as disp:
+    with ci, cu, patch("win32com.client.DispatchEx") as disp:
         with pytest.raises(ValueError, match="externe Vorlage/Quelle"):
             office_via_com(p, ".docx")
     disp.assert_not_called()
@@ -266,7 +266,7 @@ def test_office_via_com_refuses_oversized_rels(tmp_path):
             'Target="https://evil.example/t.dotm" TargetMode="External"/>')
     p = _docx_with_rels(tmp_path, rels)
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch") as disp:
+    with ci, cu, patch("win32com.client.DispatchEx") as disp:
         with pytest.raises(ValueError, match="externe Vorlage/Quelle"):
             office_via_com(p, ".docx")
     disp.assert_not_called()
@@ -277,7 +277,7 @@ def test_office_via_com_refuses_external_template_before_any_com(tmp_path):
         '<Relationship Id="rId1" Type=".../attachedTemplate" '
         'Target="https://evil.example/t.dotm" TargetMode="External"/>')
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch") as disp:
+    with ci, cu, patch("win32com.client.DispatchEx") as disp:
         with pytest.raises(ValueError, match="externe Vorlage/Quelle"):
             office_via_com(p, ".docx")
     disp.assert_not_called()  # refused BEFORE Word could resolve the template
@@ -292,7 +292,7 @@ def test_word_quit_runs_even_when_conversion_fails(tmp_path):
     doc.SaveAs.side_effect = RuntimeError("COM exploded")
 
     ci, cu = _no_com()
-    with ci, cu, patch("win32com.client.Dispatch", return_value=word):
+    with ci, cu, patch("win32com.client.DispatchEx", return_value=word):
         with pytest.raises(RuntimeError, match="COM exploded"):
             office_via_com(str(src), ".docx")
     assert doc.Close.called and word.Quit.called
@@ -416,3 +416,19 @@ def test_scan_accepts_exact_internal_and_absent_targetmode(tmp_path):
         'Target="styles.xml" TargetMode="Internal"/>'
         '<Relationship Id="rId2" Type=".../styles" Target="styles.xml"/>')
     assert scan_ooxml_external_targets(p) is None
+
+
+def test_office_uses_private_dispatchex_instance_not_running_app(tmp_path):
+    """R1-03: Dispatch() attaches to the user's running Word and our finally-Quit()
+    would close their session; DispatchEx starts a private instance."""
+    src = tmp_path / "x.docx"
+    src.write_bytes(b"stub")
+    word = MagicMock()
+    word.Documents.Open.return_value.SaveAs.side_effect = (
+        lambda out, *a, **k: open(out, "wb").write(_PDF))
+    ci, cu = _no_com()
+    with ci, cu, patch("win32com.client.DispatchEx", return_value=word) as ex, \
+            patch("win32com.client.Dispatch") as plain:
+        office_via_com(str(src), ".docx")
+    ex.assert_called_once_with("Word.Application")
+    plain.assert_not_called()

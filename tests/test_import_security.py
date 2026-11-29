@@ -226,3 +226,22 @@ def test_path_import_refuses_rtf_disguised_as_docx(tmp_path):
     f.write_bytes(rb"{\rtf1{\*\template \\attacker\share\evil.dotm}}")
     with pytest.raises(ValueError, match="Unerwarteter Inhalt"):
         UniversalImporter.convert(str(f))
+
+
+def test_txt_to_pdf_rejects_page_bomb_quickly():
+    # R1-05: 5M newlines are only 5 MB (under any byte cap) but ~100k pages.
+    import time
+    t = time.time()
+    with pytest.raises(ValueError, match="zu groß"):
+        txt_to_pdf("\n" * 5_000_000)
+    assert time.time() - t < 30
+
+
+def test_text_and_html_have_their_own_lower_byte_cap():
+    from universal_importer import converters
+    assert converters.TEXT_CAP_BYTES < BOMB_CAP_BYTES
+    big = b"a" * (converters.TEXT_CAP_BYTES + 1)
+    with pytest.raises(ValueError, match="zu groß"):
+        txt_to_pdf(big)
+    with pytest.raises(ValueError, match="zu groß"):
+        html_to_pdf(b"<p>" + big)

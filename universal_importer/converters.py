@@ -54,6 +54,12 @@ def modern_image(path: str) -> ConvertedPDF:
     return ConvertedPDF(name=os.path.basename(path) + ".pdf", data=buffer)
 
 
+# Text/HTML are rendered line by line (reportlab/xhtml2pdf) — far costlier per byte
+# than archive extraction — so they get their own, much lower budget plus a page cap.
+TEXT_CAP_BYTES = 20 * 1024 * 1024
+MAX_TEXT_PAGES = 2000
+
+
 def _exceeds_byte_cap(data: Union[str, bytes]) -> bool:
     """True if a text/HTML payload is over the decoded BYTE budget. Bytes are
     measured directly; a str is measured by its UTF-8 byte length — a str's char
@@ -61,9 +67,10 @@ def _exceeds_byte_cap(data: Union[str, bytes]) -> bool:
     several N bytes). The char count short-circuits the encode: chars > cap already
     implies bytes > cap (UTF-8 is ≥ 1 byte/char), so the encode only runs when the
     string is already within the cap by characters (bounded work)."""
+    _cap = min(BOMB_CAP_BYTES, TEXT_CAP_BYTES)
     if isinstance(data, (bytes, bytearray)):
-        return len(data) > BOMB_CAP_BYTES
-    return len(data) > BOMB_CAP_BYTES or len(data.encode("utf-8")) > BOMB_CAP_BYTES
+        return len(data) > _cap
+    return len(data) > _cap or len(data.encode("utf-8")) > _cap
 
 
 def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
@@ -83,6 +90,7 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
     max_width = width - 2 * margin
     c.setFont(font_name, font_size)
     y = height - margin
+    pages = 1
 
     def _wrap(line: str) -> list:
         # Wrap by MEASURED width, not a fixed character count — a long line (e.g. a
@@ -109,6 +117,9 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
             c.drawString(margin, y, chunk)
             y -= 14
             if y < margin:
+                pages += 1
+                if pages >= MAX_TEXT_PAGES:
+                    raise ValueError("Textdatei zu groß")
                 c.showPage()
                 c.setFont(font_name, font_size)  # font resets on a new page
                 y = height - margin
@@ -324,7 +335,7 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
 
     try:
         if ext in [".doc", ".docx", ".odt"]:
-            word = win32com.client.Dispatch("Word.Application")
+            word = win32com.client.DispatchEx("Word.Application")
             try:
                 # Makros/DDE-Ausführung deaktivieren (msoAutomationSecurityForceDisable = 3)
                 word.AutomationSecurity = 3
@@ -343,7 +354,7 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
                 word.Quit()  # immer — sonst leakt ein fehlgeschlagener Import WINWORD
 
         elif ext in [".xls", ".xlsx", ".ods"]:
-            excel = win32com.client.Dispatch("Excel.Application")
+            excel = win32com.client.DispatchEx("Excel.Application")
             try:
                 excel.AutomationSecurity = 3
                 try:
@@ -360,7 +371,7 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
                 excel.Quit()
 
         elif ext in [".ppt", ".pptx", ".odp"]:
-            powerpoint = win32com.client.Dispatch("PowerPoint.Application")
+            powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
             try:
                 powerpoint.AutomationSecurity = 3
                 # PowerPoint kennt kein UpdateLinks-Argument beim Open; verknüpfte

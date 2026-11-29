@@ -433,6 +433,9 @@ class CoreApi:
                 for key in [k for k in self._node_locks
                             if k[0] == sid and document.find(k[1]) is None]:
                     self._node_locks.pop(key, None)
+                for pt in [k for k, b in self._pdftool_bindings.items()
+                           if b[0] == sid and document.find(b[1]) is None]:
+                    self._pdftool_bindings.pop(pt, None)  # N-5: binding of a vanished node
             else:
                 sid = self._new_locked(document)
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
@@ -714,7 +717,9 @@ class CoreApi:
     _MAX_WINDOW = 32  # pages per render_window call (bridge input is untrusted — R1-06)
 
     def _clamp_window(self, session, node_id, version, data, first, count):
-        """Clamp a requested window to [0, page_count) and at most ``_MAX_WINDOW`` pages."""
+        """Clamp a requested window to [0, page_count) and at most ``_MAX_WINDOW`` pages.
+        Accepted (N-3): a longer contiguous request is silently cut to 32 pages; the caller
+        (Preview.jsx fetchMissing) fills the remainder on the next scroll event."""
         try:
             first, count = int(first), int(count)
         except (TypeError, ValueError):
@@ -820,12 +825,15 @@ class CoreApi:
             old_path = self._paths.get(session)
         # Save As breaks the DATEV link (D1, audit r1): a save to a DIFFERENT path than the
         # bound one must neither write the provenance into the copy nor keep it in the session.
-        breaks_link = (old_path is not None and path != old_path
+        def _norm(p):
+            return os.path.normcase(os.path.normpath(os.path.abspath(p)))
+        breaks_link = (old_path is not None and _norm(path) != _norm(old_path)
                        and document.root.datev is not None)
         if breaks_link:
             document = document.update_node(document.root.id, datev=None)
         lock = self._locks.get(session)
-        in_place_locked = lock is not None and path == self._paths.get(session)
+        in_place_locked = (lock is not None and old_path is not None
+                           and _norm(path) == _norm(old_path))
         try:
             if in_place_locked:
                 self._save_through_lock(lock, path, document, store_alternatives)
@@ -981,12 +989,18 @@ class CoreApi:
         split_pages = opts.get("split_pages")
         split_level = opts.get("split_level", "top")
         will_split = bool(split_pages) and count_total_pages(nodes) > int(split_pages)
-        if will_split and len(plan_split_paths(nodes, path, int(split_pages), split_level)) <= 1:
-            will_split = False  # a single part is a plain export: user-confirmed path + options (C5)
+        planned = None
+        if will_split:
+            try:  # N-2: plan ONCE (page level slices pages), reuse for the guard
+                planned = plan_split_paths(nodes, path, int(split_pages), split_level)
+            except Exception as e:
+                logger.exception("export planning failed")
+                return {"ok": False, "error": str(e)}
+            if len(planned) <= 1:
+                will_split = False  # a single part is a plain export: user-confirmed path + options (C5)
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
         if will_split and not opts.get("overwrite"):
-            planned = plan_split_paths(nodes, path, int(split_pages), split_level)
             existing = [p for p in planned if os.path.exists(p)]
             if existing:
                 return {"ok": False, "code": "exists", "existing": existing, "paths": planned}

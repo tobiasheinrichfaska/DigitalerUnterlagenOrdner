@@ -12,6 +12,7 @@ import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction, c
 import { openFileDialog } from './fileDialog.js'
 import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
+import { exclusive } from '../lib/exclusive.js'
 
 // A file/link dropped on this window must never navigate it: pywebview would re-inject the JS
 // bridge into the dropped page (security review 2026-11-25, H-3).
@@ -185,7 +186,7 @@ async function datevWriteBack() {
 // Not-connected .pdf → file it as a NEW DATEV document. Opens the same filing dialog as the
 // organizer (searchable Mandant + folder/register + Belegdatum + Veranlagung year/month). No
 // client data ⇒ filing is refused (the user's rule) rather than a blind prompt.
-async function datevFileNew() {
+const datevFileNew = exclusive(async () => {
   if (!hasBinding()) { setStatus('Kein gebundenes Dokument'); return }
   setStatus('Mandanten werden geladen…')
   let clientsRes, placeRes
@@ -215,9 +216,10 @@ async function datevFileNew() {
       dirtyRep.clear()
       setStatus(datevSavedNotice('In DATEV abgelegt ✓', res)
         + (res.local_error ? ` — lokal: ${res.local_error}` : ''))
+      if (datevBtn) datevBtn.hidden = true  // linked now — a second click would file a duplicate (R7-D2)
     } else setStatus(`DATEV: ${(res && res.error) || 'fehlgeschlagen'}`)
   } catch (e) { setStatus(`Fehler: ${e}`) }
-}
+})
 
 // Reveal the DATEV button for a PDF opened in DATEV mode — either a directly-opened .pdf
 // ('bridge') or a node opened "in PDF-Tool" ('session'). A connected checkout (.pdf only)

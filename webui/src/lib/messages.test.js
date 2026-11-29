@@ -137,3 +137,16 @@ describe('r4: user-visible backend strings are localized', () => {
   })
 })
 
+
+describe('audit r7 D7 — DATEV filing messages', () => {
+  it('localizes the split-partial message with its numbers', () => {
+    expect(localizeMessage(t, 'Nur 1 von 3 Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.'))
+      .toBe('Only 1 of 3 part(s) filed to DATEV — the ones already filed remain in DATEV.')
+  })
+  it('localizes the static filing errors', () => {
+    expect(localizeMessage(t, 'Kein Mandant angegeben.')).toBe('No client specified.')
+    expect(localizeMessage(t, 'Keine Daten zum Ablegen.')).toBe('No data to file.')
+    expect(localizeMessage(t, 'Dokument ist bereits mit DATEV verknüpft.')).toBe('Document is already linked to DATEV.')
+    expect(localizeMessage(t, 'DATEV-Ablage läuft bereits.')).toBe('A DATEV filing is already running.')
+  })
+})

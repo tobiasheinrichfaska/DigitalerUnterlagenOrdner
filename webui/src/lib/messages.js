@@ -26,6 +26,8 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)' },
   { tpl: 'ungültige Daten: {error}', whole: true },
   { tpl: 'Ohne Seiten übersprungen: {names}', whole: true },
+  // audit r7 D7: split export → DATEV partial failure (core/api.py datev_export)
+  { tpl: 'Nur {done} von {n} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.' },
   { tpl: '{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)' },
   { tpl: '{name}: Dateityp {ext} wird nicht unterstützt' },
   { tpl: '{name}: Datei ist passwortgeschützt' },

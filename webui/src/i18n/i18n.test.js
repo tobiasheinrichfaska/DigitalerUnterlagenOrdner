@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222, PLUS 28 audit r4 backend strings (R4-I18N-1/-2/-3: load warnings, PDF-Tool/DATEV/export errors, import/converter/save errors, generic per-file fallback) = 250, PLUS 1 audit r5 command error (R5-F2 duplicate new_id) = 251, PLUS 2 audit r6 strings (R5N-1: duplicate-uid load warning + cyclic-tree command error) = 253, PLUS 3 audit r7 command errors (R7-M1 page-count mismatch, R7-L3 single page, R7-L2 no pages) = 256.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222, PLUS 28 audit r4 backend strings (R4-I18N-1/-2/-3: load warnings, PDF-Tool/DATEV/export errors, import/converter/save errors, generic per-file fallback) = 250, PLUS 1 audit r5 command error (R5-F2 duplicate new_id) = 251, PLUS 2 audit r6 strings (R5N-1: duplicate-uid load warning + cyclic-tree command error) = 253, PLUS 3 audit r7 command errors (R7-M1 page-count mismatch, R7-L3 single page, R7-L2 no pages) = 256, PLUS 8 audit r7 DATEV filing strings (D1/D2/D3 backend errors, D7 three backend sentences + 'Nicht abgelegt', D5 Belegdatum) = 264.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(256)
+    expect(Object.keys(en).length).toBe(264)
   })
 })
 
@@ -113,6 +113,12 @@ describe('full-coverage languages', () => {
     'Im PDF-Tool öffnen',
     // audit r2 (R2-C2, R2-08) error strings — de + en only, batch-translated later
     'Diese Methode liefert bei diesem DPI keine kleinere Fassung.',
+    // audit r7 (D1/D2/D3/D5/D7) DATEV filing strings
+    'Dokument ist bereits mit DATEV verknüpft.', 'DATEV-Ablage läuft bereits.',
+    'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.',
+    'Kein Mandant angegeben.', 'Keine Daten zum Ablegen.',
+    'Nur {done} von {n} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.',
+    'Nicht abgelegt: {names}', 'Bitte ein gültiges Belegdatum wählen.',
     // audit r7 (R7-M1/L2/L3) command errors
     'Die komprimierte Fassung hat eine andere Seitenzahl und wird verworfen.',
     'Das Dokument hat nur eine Seite und kann nicht geteilt werden.',

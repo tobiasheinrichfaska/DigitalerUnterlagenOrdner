@@ -32,10 +32,12 @@ export function registersFor(placements, folderId) {
 export const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 
 // A sensible year list for the Veranlagungsjahr dropdown: current year back N (default 8).
-export function yearChoices(currentYear, back = 8) {
+// Audit r7 D5: the following year (a filing for next year's assessment) down to 15 years back
+// (tax files reach further than 8 years).
+export function yearChoices(currentYear, back = 15, forward = 1) {
   const y = Number(currentYear)
   if (!Number.isFinite(y)) return []
-  return Array.from({ length: back + 1 }, (_, i) => y - i)
+  return Array.from({ length: back + forward + 1 }, (_, i) => y + forward - i)
 }
 
 // Validate a filing form state. A client is REQUIRED (no client → no safe target, the user's
@@ -49,6 +51,13 @@ export function validateFiling(state) {
   }
   if (state.fiscalMonth && !state.fiscalYear) {
     return { ok: false, error: 'Monat ohne Jahr ist nicht möglich — bitte ein Jahr wählen.' }
+  }
+  if (state.documentDate) {
+    // a date input accepts years like 0024 / 20245 — refuse implausible ones (audit r7 D5)
+    const m = /^(\d{1,6})-\d{2}-\d{2}/.exec(String(state.documentDate))
+    const maxYear = (Number(state.currentYear) || new Date().getFullYear()) + 1
+    const yr = m ? Number(m[1]) : NaN
+    if (!m || yr < 1900 || yr > maxYear) return { ok: false, error: 'Bitte ein gültiges Belegdatum wählen.' }
   }
   return { ok: true, error: null }
 }

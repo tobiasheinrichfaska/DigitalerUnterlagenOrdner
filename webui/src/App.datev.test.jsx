@@ -289,3 +289,76 @@ describe('App — Speichern-unter-Nachlauf bei Dokumentwechsel (R5N-3)', () => {
     expect(screen.getByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
   })
 })
+
+
+describe('App — DATEV filing races (audit r7 D1/D3/D6/D7)', () => {
+  const UNLINKED = () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false })
+  const deferred = () => { let resolve; const p = new Promise((r) => { resolve = r }); return { p, resolve } }
+
+  it('D6: a client list arriving after Abbrechen does not re-open the dialog', async () => {
+    const d = deferred()
+    await renderApp({ open: UNLINKED, datev_clients: () => d.p })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.click(await screen.findByText('Abbrechen'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    d.resolve({ ok: true, clients: [{ guid: 'cg-1', number: '1', name: 'X' }] })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('D1: Öffnen is refused while a DATEV filing is running', async () => {
+    const d = deferred()
+    const calls = await renderApp({ open: UNLINKED, datev_file: () => d.p })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_file').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(called(calls, 'open_file').length).toBe(0)
+    d.resolve({ ok: true, provenance: { doc_guid: 'g', file_id: 1 } })
+    expect(await screen.findByText(/In DATEV abgelegt/)).toBeInTheDocument()
+    expect(screen.queryByText(/läuft bereits/)).toBeNull()  // the refusal hint is cleared on success
+  })
+
+  it('D1: a stale filing result is not adopted (no link badge, no clean state) and says why', async () => {
+    await renderApp({
+      open: UNLINKED,
+      datev_file: () => ({ ok: true, stale: true, provenance: { doc_guid: 'g', file_id: 1 },
+                           local_saved: null,
+                           local_error: 'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.' }),
+    })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    expect(await screen.findByText(/Verknüpfung nicht übernommen/)).toBeInTheDocument()
+    expect(screen.queryByText(/Mit DATEV verknüpft/)).toBeNull()
+  })
+
+  it('D3: a second export is refused while an export → DATEV is running', async () => {
+    const d = deferred()
+    const calls = await renderApp({ datev_export: () => d.p })
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    fireEvent.click(await screen.findByText(/Nach DATEV ablegen \(gleicher Mandant\)/))
+    fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
+    await waitFor(() => expect(called(calls, 'datev_export').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('button', { name: 'Exportieren' })).toBeNull()
+    d.resolve({ ok: true, parts: 1 })
+    await screen.findByText(/In DATEV abgelegt \(1 Dokumente\)/)
+  })
+
+  it('D7: a partial split failure names the parts that were NOT filed', async () => {
+    await renderApp({
+      datev_export: () => ({ ok: false, parts: 2, filed_ok: 1,
+        error: 'Nur 1 von 2 Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.',
+        filed: [{ name: 'Teil A', ok: true }, { name: 'Teil B', ok: false, error: 'boom' }] }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    fireEvent.click(await screen.findByText(/Nach DATEV ablegen \(gleicher Mandant\)/))
+    fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
+    expect(await screen.findByText(/Teil B/)).toBeInTheDocument()
+    expect(screen.queryByText(/Teil A/)).toBeNull()
+  })
+})

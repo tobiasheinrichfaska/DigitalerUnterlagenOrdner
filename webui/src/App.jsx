@@ -131,6 +131,16 @@ export default function App() {
   // Bumped whenever another document replaces the current one in this window (open). CoreApi.open
   // may reuse the session id, so the id alone can't tell a late async result it is stale (R5N-3).
   const docEpoch = useRef(0)
+  // A DATEV filing (file-anew / export → DATEV) is running: the UI is not modal, so Öffnen /
+  // Export / a second filing must be refused meanwhile (audit r7 D1/D3). fileDlgTok invalidates
+  // a still-loading filing dialog after Abbrechen / document change (D6).
+  const filingRef = useRef(false)
+  const fileDlgTok = useRef(0)
+  const refuseWhileFiling = () => {
+    if (!filingRef.current) return false
+    setError(t('DATEV-Ablage läuft bereits.'))
+    return true
+  }
 
   // Unified preview state for the selected node. Folders → [] (no pages — folders
   // carry no bytes, no bridge roundtrip needed). Leaves (plain stored bytes AND the
@@ -481,11 +491,13 @@ export default function App() {
   }
 
   const openFile = () => {
+    if (refuseWhileFiling()) return
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
     run(core.openFile(session)).then((resp) => {
       apply(resp)
       if (resp?.ok) {
         docEpoch.current += 1
+        fileDlgTok.current += 1
         setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(false)
         setDatevOpen(resp.datev || null) // refresh the DATEV badge/checked-out hint for the new file
         if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
@@ -552,8 +564,11 @@ export default function App() {
     if (datevServiceConnected !== true) {  // never attempt filing without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht abgelegt.')); return
     }
+    if (refuseWhileFiling()) return
+    const tok = ++fileDlgTok.current
     setDatevFileDialog({ open: true, loading: true, clients: [], placements: [], error: null })
     Promise.all([core.datevClients(), core.datevPlacements()]).then(([c, p]) => {
+      if (tok !== fileDlgTok.current) return  // cancelled / document changed meanwhile (R7-D6)
       if (!c?.ok) {
         setDatevFileDialog({ open: true, loading: false, clients: [], placements: [],
           error: c?.error || t('Mandantenliste nicht verfügbar') })
@@ -561,13 +576,24 @@ export default function App() {
       }
       setDatevFileDialog({ open: true, loading: false, clients: c.clients || [],
         placements: (p?.ok && p.folders) || [], error: null })
-    }).catch((e) => setDatevFileDialog({ open: true, loading: false, clients: [], placements: [],
-      error: String(e) }))
+    }).catch((e) => {
+      if (tok !== fileDlgTok.current) return
+      setDatevFileDialog({ open: true, loading: false, clients: [], placements: [], error: String(e) })
+    })
   }
   const submitDatevFile = (opts) => {
+    fileDlgTok.current += 1
     setDatevFileDialog(null)
+    if (refuseWhileFiling()) return
+    filingRef.current = true
+    const epoch = docEpoch.current
     run(core.datevFile(session, opts)).then((res) => {
-      if (res?.ok) {
+      if (res?.ok && (res.stale || epoch !== docEpoch.current)) {
+        // The document was replaced while filing: the DATEV document exists, but its link was
+        // NOT adopted into the new document — don't touch its provenance/dirty state (R7-D1).
+        setNotice(null)
+        setError(`${t('In DATEV abgelegt')} — ${t(res.local_error || 'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.')}`)
+      } else if (res?.ok) {
         if (res.provenance) patchProvenance(res.provenance)
         if (res.local_error) {
           // Filed to DATEV, but the bound .belegtool couldn't be saved with the new link.
@@ -575,10 +601,11 @@ export default function App() {
           setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${res.local_error}`)
         } else {
           setDirty(false)
+          setError(null)
           setNotice(datevSavedNotice(t('In DATEV abgelegt'), res))
         }
       } else if (res) setError(res.error || t('DATEV-Ablage fehlgeschlagen.'))
-    })
+    }).finally(() => { filingRef.current = false })
   }
 
   const onSaved = (resp, mode) => {
@@ -609,6 +636,7 @@ export default function App() {
   // export to a TOC PDF. nodeIds = null → the WHOLE document (toolbar button);
   // the context menu passes specific ids for an explicit selection export.
   const exportPdf = (nodeIds = null) => {
+    if (refuseWhileFiling()) return undefined
     let ids = nodeIds
     if (Array.isArray(nodeIds)) {  // a selection → resolve folder/child overlaps first
       ids = resolveSel(nodeIds)
@@ -623,10 +651,17 @@ export default function App() {
     // #export-to-DATEV: file the exported PDF(s) as new DATEV document(s) under the same
     // client instead of writing to disk (every split part becomes its own document).
     if (options?.to_datev) {
+      if (refuseWhileFiling()) return undefined
+      filingRef.current = true
       return run(core.datevExport(session, ids, options)).then((res) => {
         if (res?.ok) { setError(null); setNotice(t('In DATEV abgelegt ({n} Dokumente)', { n: res.parts })) }
-        else if (res) setError(res.error || t('DATEV-Ablage fehlgeschlagen.'))
-      })
+        else if (res) {
+          // name the parts that did NOT land so the user can retry exactly those (R7-D7)
+          const failed = (res.filed || []).filter((f) => !f.ok).map((f) => f.name).filter(Boolean)
+          const base = res.error ? localizeMessage(t, res.error) : t('DATEV-Ablage fehlgeschlagen.')
+          setError(failed.length ? `${base} ${t('Nicht abgelegt: {names}', { names: failed.join(', ') })}` : base)
+        }
+      }).finally(() => { filingRef.current = false })
     }
     return run(core.exportPdf(session, ids, options)).then((resp) => {
       if (resp?.ok) {
@@ -777,7 +812,7 @@ export default function App() {
           clients={datevFileDialog.clients} placements={datevFileDialog.placements}
           loading={datevFileDialog.loading} error={datevFileDialog.error}
           currentYear={new Date().getFullYear()} defaultName={baseTree?.name || ''}
-          onSubmit={submitDatevFile} onCancel={() => setDatevFileDialog(null)} />
+          onSubmit={submitDatevFile} onCancel={() => { fileDlgTok.current += 1; setDatevFileDialog(null) }} />
       )}
 
       {helpOpen && (

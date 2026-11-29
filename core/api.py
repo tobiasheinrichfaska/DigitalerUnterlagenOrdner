@@ -2154,8 +2154,8 @@ class CoreApi:
             if not ok:
                 # DokAb has no rollback — a half-filed split leaves the OK parts in DATEV.
                 # Tell the user exactly how many landed (and where) so duplicates can be cleaned.
-                result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt — "
-                                   "die bereits abgelegten bleiben in DATEV.")
+                n_parts = len(filed)
+                result["error"] = f"Nur {done} von {n_parts} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV."
             return result
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)

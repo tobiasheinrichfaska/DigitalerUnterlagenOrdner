@@ -56,7 +56,7 @@ describe('registersFor', () => {
 
 describe('yearChoices', () => {
   it('current year back N, descending', () => {
-    expect(yearChoices(2026, 3)).toEqual([2026, 2025, 2024, 2023])
+    expect(yearChoices(2026, 3, 0)).toEqual([2026, 2025, 2024, 2023])
   })
   it('empty for a non-number', () => expect(yearChoices('nope')).toEqual([]))
 })
@@ -115,4 +115,20 @@ describe('buildFileOpts', () => {
 
 describe('MONTHS', () => {
   it('is 1..12', () => expect(MONTHS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+})
+
+describe('audit r7 D5 — Veranlagungsjahr list + Belegdatum range', () => {
+  it('default list reaches the following year and 15 years back', () => {
+    const ys = yearChoices(2026)
+    expect(ys[0]).toBe(2027)
+    expect(ys[ys.length - 1]).toBe(2011)
+  })
+  it('refuses an implausible Belegdatum year (typed 6-digit / 0024)', () => {
+    const base = { clientGuid: 'g1', description: 'X' }
+    expect(validateFiling({ ...base, documentDate: '0024-05-01' }).ok).toBe(false)
+    expect(validateFiling({ ...base, documentDate: '20245-05-01' }).ok).toBe(false)
+    expect(validateFiling({ ...base, documentDate: '1899-12-31' }).ok).toBe(false)
+    expect(validateFiling({ ...base, documentDate: '2025-03-14' }).ok).toBe(true)
+    expect(validateFiling({ ...base, documentDate: '' }).ok).toBe(true)
+  })
 })

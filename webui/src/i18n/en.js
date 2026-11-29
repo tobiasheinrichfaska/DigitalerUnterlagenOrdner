@@ -317,6 +317,17 @@ export const en = {
   'Knoten hat keine PDF-Daten.': 'The node has no PDF data.',
   'Export lieferte keine Datei.': 'The export produced no file.',
   'Keine Daten zum Zurückschreiben.': 'No data to write back.',
+  // audit r7 (D1/D2/D3/D5/D7) DATEV filing
+  'Dokument ist bereits mit DATEV verknüpft.': 'Document is already linked to DATEV.',
+  'DATEV-Ablage läuft bereits.': 'A DATEV filing is already running.',
+  'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.':
+    'The document was switched while filing – link not adopted.',
+  'Kein Mandant angegeben.': 'No client specified.',
+  'Keine Daten zum Ablegen.': 'No data to file.',
+  'Nur {done} von {n} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.':
+    'Only {done} of {n} part(s) filed to DATEV — the ones already filed remain in DATEV.',
+  'Nicht abgelegt: {names}': 'Not filed: {names}',
+  'Bitte ein gültiges Belegdatum wählen.': 'Please choose a valid document date.',
   'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.': 'This document is not (validly) linked to DATEV.',
   'Ausgecheckte Datei ist nicht beschreibbar.': 'The checked-out file is not writable.',
   'PDF-Tool konnte nicht geöffnet werden.': 'The PDF-Tool could not be opened.',

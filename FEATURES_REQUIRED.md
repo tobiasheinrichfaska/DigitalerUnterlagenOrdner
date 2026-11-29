@@ -86,6 +86,11 @@ package is never imported and none of this is reachable.
   a `.belegtool` (organizer) keeps structure + provenance; a checkout `.pdf` (PDF-Tool) is
   overwritten with clean effective PDF bytes — and the success notice **names the saved file** so
   the user can tell which format landed (`local_kind`).
+- **Save As breaks the DATEV link**: saving to a *different* path than the bound one clears the
+  provenance + write-back baseline in the session AND in the written copy (a later write-back
+  reports „nicht verknüpft"); an in-place save keeps the link. DATEV provenance is also not part
+  of undo/redo (undo/redo never drops or rewinds it). Guards: `test_save_as_clears_datev_link_and_copy_carries_none`,
+  `test_save_in_place_keeps_datev_link`, `test_provenance_survives_undo_redo` (`tests/test_datev_coreapi.py`).
 - Acceptance: with mode **off**, a normal launch never touches DATEV and the badge/actions are
   absent. With mode **on** + a fake/real service, the verdicts above are honoured and a refused
   write-back never overwrites the server. (Live end-to-end = `manual_tests/10_datev.md`.)

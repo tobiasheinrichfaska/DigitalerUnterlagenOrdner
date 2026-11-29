@@ -67,7 +67,7 @@ describe('A3 global shortcuts ignore buttons / menus', () => {
     return (
       <div>
         <button data-testid="btn">undo</button>
-        <div role="menu"><button role="menuitem" data-testid="mi">x</button></div>
+        <div role="menu"><button role="menuitem" data-testid="mi">x</button><div role="menuitem" tabIndex={-1} data-testid="mi-div">y</div></div>
         <div role="tree"><div role="treeitem" tabIndex={-1} data-testid="row"><button data-testid="chev">▾</button></div></div>
       </div>
     )
@@ -78,6 +78,14 @@ describe('A3 global shortcuts ignore buttons / menus', () => {
   })
   it('ArrowDown on a menuitem does not move the tree selection', () => {
     const s = setup(); fireEvent.keyDown(screen.getByTestId('mi'), { key: 'ArrowDown' }); expect(s.select).not.toHaveBeenCalled()
+  })
+  // R7: a non-button menuitem is only covered by the [role=menu] guard (no defaultPrevented shortcut)
+  it('ArrowDown/Delete on a non-button menuitem (not defaultPrevented) is ignored', () => {
+    const s = setup(); const el = screen.getByTestId('mi-div')
+    const ev = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+    el.dispatchEvent(ev); expect(ev.defaultPrevented).toBe(false)
+    fireEvent.keyDown(el, { key: 'Delete' })
+    expect(s.select).not.toHaveBeenCalled(); expect(s.del).not.toHaveBeenCalled()
   })
   it('an already-handled (defaultPrevented) key is ignored', () => {
     const s = setup(); const ev = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })

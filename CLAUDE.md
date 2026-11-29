@@ -643,9 +643,9 @@ is a **separate** npm script (`test:e2e`, NOT part of `npm test`), so it is easy
 the drag-drop + preview-virtualization layer can regress unseen. Run every one:
 
 ```powershell
-.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; Linux-Lauf 2026-11-29: 850 passed, 60 skipped, plus 4 Windows-/Root-abhängige Fails dort — Windows-Zahl weicht ab)
+.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; Linux-Lauf 2026-11-29: 1007 passed, 60 skipped, 1 xfailed, plus 4 Windows-/Root-abhängige Fails + 1 Collection-Error (test_core_ipc: win32file) dort — Windows-Zahl weicht ab)
 cd webui ; npm run lint                            # eslint — 0 errors
-cd webui ; npm run test:all                        # vitest jsdom (496, Stand 2026-11-29) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
+cd webui ; npm run test:all                        # vitest jsdom (531, Stand 2026-11-29) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
 cd webui ; npm run build                           # vite build must succeed
 ```
 
@@ -1504,7 +1504,7 @@ Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source
 `t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**253 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice; the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 250`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 253`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

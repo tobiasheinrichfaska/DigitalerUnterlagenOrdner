@@ -54,10 +54,15 @@ export function validateFiling(state) {
   }
   if (state.documentDate) {
     // a date input accepts years like 0024 / 20245 — refuse implausible ones (audit r7 D5)
-    const m = /^(\d{1,6})-\d{2}-\d{2}/.exec(String(state.documentDate))
+    const m = /^(\d{1,6})-(\d{2})-(\d{2})/.exec(String(state.documentDate))
     const maxYear = (Number(state.currentYear) || new Date().getFullYear()) + 1
     const yr = m ? Number(m[1]) : NaN
     if (!m || yr < 1900 || yr > maxYear) return { ok: false, error: 'Bitte ein gültiges Belegdatum wählen.' }
+    // calendar validity (R9-T8): 2025-02-30 / 2025-13-45 must not pass — Date.UTC round trip
+    const mo = Number(m[2]), d = Number(m[3]), dt = new Date(Date.UTC(yr, mo - 1, d))
+    if (dt.getUTCFullYear() !== yr || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+      return { ok: false, error: 'Bitte ein gültiges Belegdatum wählen.' }
+    }
   }
   return { ok: true, error: null }
 }

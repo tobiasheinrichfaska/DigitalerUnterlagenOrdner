@@ -132,3 +132,14 @@ describe('audit r7 D5 — Veranlagungsjahr list + Belegdatum range', () => {
     expect(validateFiling({ ...base, documentDate: '' }).ok).toBe(true)
   })
 })
+
+// R9-T8: calendar validity of the document date (Date.UTC round trip)
+describe('validateFiling calendar validity (R9-T8)', () => {
+  const ok = (d) => validateFiling({ clientGuid: 'g1', description: 'x', documentDate: d, currentYear: 2025 }).ok
+  it('refuses impossible dates', () => {
+    for (const d of ['2025-02-30', '2025-13-45', '2025-00-00', '2023-02-29', '2025-04-31']) expect(ok(d), d).toBe(false)
+  })
+  it('accepts real dates incl. leap day', () => {
+    for (const d of ['2024-02-29', '2025-12-31', '2025-01-01']) expect(ok(d), d).toBe(true)
+  })
+})

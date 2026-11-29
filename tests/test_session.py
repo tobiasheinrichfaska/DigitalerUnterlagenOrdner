@@ -2,6 +2,9 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Unit tests for the editing session (core/session.py)."""
 
+import pytest
+
+from core.commands import CommandError
 from core.model import Document, Node
 from core.commands import (
     AddFolder,
@@ -64,10 +67,11 @@ def test_new_dispatch_clears_redo():
     assert s.document.find("a").name == "A2"
 
 
-def test_noop_command_is_not_recorded():
+def test_failed_command_is_not_recorded():
     s = DocumentSession(doc(), engine=_NoGainEngine())
     before = s.document
-    s.dispatch(Compress("a"))  # engine returns None → no change
+    with pytest.raises(CommandError):  # R2-C2: engine returns None → error, no change
+        s.dispatch(Compress("a"))
     assert s.document is before
     assert not s.can_undo()
     assert s.log == []

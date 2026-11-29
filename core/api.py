@@ -440,6 +440,10 @@ class CoreApi:
                 sid = self._new_locked(document)
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
             self._paths[sid] = path if (path and not degraded) else None  # remember where it came from
+            if path and os.path.dirname(path) in self._pending_view_dirs:
+                # R2-01: a materialized tag view is a temp copy — never bind its path,
+                # or Ctrl+S saves into the temp dir that close_session then deletes.
+                self._paths[sid] = None
             if degraded:
                 self._degraded.add(sid)
             else:
@@ -1111,7 +1115,9 @@ class CoreApi:
             ({"method": m, "size": sz} for m, sz in sizes.items()),
             key=lambda o: o["size"],
         )
-        if not options and not token.is_set():
+        if not options and not token.is_set() and dpi <= DEFAULT_COMPRESSION_DPI:
+            # R2-C1: only an evaluation at the reference DPI (or lower) may decide
+            # 'no gain' — an empty list at 300 says nothing about 150.
             # Genuinely evaluated, nothing smaller -> persist the derived 'no gain'
             # verdict so the red 'undecided' dot stays resolved across moves/reopen.
             # A cancelled run (token set) ALSO yields no options but wasn't evaluated,
@@ -1236,7 +1242,7 @@ class CoreApi:
             t = self._sessions.get(pdftool_session)
             owner = self._sessions.get(owner_session)
             if t is None or owner is None:
-                return {"ok": False, "error": "Sitzung nicht mehr vorhanden"}
+                return {"ok": False, "error": "Sitzung nicht mehr vorhanden — bitte als Datei speichern"}
             leaves = [n for n in t.document.root.iter() if not n.is_folder]
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
             if data_b64 is not None and leaves:
@@ -1321,6 +1327,11 @@ class CoreApi:
             if pt is not None:
                 self._pdftool_bindings.pop(pt, None)
         return {"ok": True}
+
+    def has_open_pdftool(self, session: str) -> bool:
+        """R2-08: whether PDF-Tool windows are still bound to this organizer session."""
+        with self._lock:
+            return any(b[0] == session for b in self._pdftool_bindings.values())
 
     def close_pdftool(self, pdftool_session: str) -> dict:
         """Close a PDF-Tool session: release its node lock and free the session."""
@@ -2011,6 +2022,18 @@ class CoreApi:
             return True  # smaller version available, not applied
         return not getattr(eng, "evaluated", lambda b: False)(node.original_data)
 
+    def _evaluated_at_ref(self, data) -> bool:
+        """R2-C1: the engine evaluated this source at the reference DPI or lower (an
+        evaluation at 300 alone must not bake a 'no gain' verdict). Engines without a
+        variant memo (fakes) are taken at their word."""
+        eng = self._engine
+        if not (hasattr(eng, "_mcache") and hasattr(eng, "_digest")):
+            return True
+        digest = eng._digest(data)
+        with eng._mcache_lock:
+            keys = list(eng._mcache) + list(eng._persisted)
+        return any(d == digest and dpi <= DEFAULT_COMPRESSION_DPI for d, dpi in keys)
+
     def _bake_no_gain(self, document):
         """Persist the auto-confirmed 'nothing smaller found' decision: any leaf the
         engine evaluated with no smaller variant gets ``compression_no_gain=True`` so it
@@ -2021,6 +2044,7 @@ class CoreApi:
             return document
         for n in document.root.iter():
             if (not n.is_folder and n.original_data is not None
+                    and self._evaluated_at_ref(n.original_data)  # R2-C1
                     and not n.is_compressed and not n.no_compression
                     and not n.compression_no_gain
                     and eng.evaluated(n.original_data)

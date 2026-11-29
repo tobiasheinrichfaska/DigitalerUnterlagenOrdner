@@ -653,7 +653,8 @@ def _compress(doc: Document, cmd: Compress, engine=None) -> Document:
         raise CommandError("Knoten hat keine Daten zum Komprimieren.")
     result = engine.compress(node.original_data, cmd.dpi, cmd.method)
     if result is None:
-        return doc  # this method / the best didn't beat the original → unchanged
+        # R2-C2: never a silent no-op (ok:true, no undo step) — tell the user.
+        raise CommandError("Diese Methode liefert bei diesem DPI keine kleinere Fassung.")
     return doc.update_node(cmd.node_id, current_data=result,
                            is_compressed=True, dpi_current=cmd.dpi,
                            compression_method=cmd.method)

@@ -295,6 +295,10 @@ export const en = {
   'Bitte eine Bezeichnung eingeben.': 'Please enter a name.',
   'Monat ohne Jahr ist nicht möglich — bitte ein Jahr wählen.':
     'A month without a year is not possible — please choose a year.',
+  'Diese Methode liefert bei diesem DPI keine kleinere Fassung.':
+    'This method yields no smaller version at this DPI.',
+  'Sitzung nicht mehr vorhanden — bitte als Datei speichern':
+    'Session no longer exists — please save as a file',
   'Lizenz & Quelltext': 'Licence & source code',
   'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md':
     'Free software under AGPL-3.0-or-later; licences of the components: THIRD_PARTY_NOTICES.md',

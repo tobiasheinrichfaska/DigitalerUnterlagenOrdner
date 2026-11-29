@@ -218,6 +218,15 @@ def _bind_close(win, api):
             if api._dirty:
                 return False
         try:
+            if (api._session and api._core.has_open_pdftool(api._session)
+                    and not win.create_confirmation_dialog(
+                        "PDF-Tool noch offen",
+                        "Zu diesem Dokument ist noch ein PDF-Tool-Fenster geöffnet. Beim "
+                        "Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?")):
+                return False
+        except Exception:
+            logger.exception("Close-Prüfung auf offene PDF-Tool-Fenster fehlgeschlagen")
+        try:
             if api._pdftool_session:
                 # node-bound PDF-Tool window: release the node lock + free the bound
                 # session. (Save-back-on-close prompt is a deferred GUI item — see

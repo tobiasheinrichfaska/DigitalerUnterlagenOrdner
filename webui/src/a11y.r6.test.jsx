@@ -102,7 +102,8 @@ describe('A4 status dots: shape + contrast', () => {
   }
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
   const colorOf = (sel) => {
-    const m = css.match(new RegExp(`${sel.replace(/\./g, '\\.')}\\s*\\{[^}]*?(?:background\\s*:|border-color\\s*:|border\\s*:\\s*\\d+px solid)\\s*(#[0-9a-fA-F]{3,6})\\b`))
+    const esc = sel.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+    const m = css.match(new RegExp(`${esc}\\s*\\{[^}]*?(?:background\\s*:|border-color\\s*:|border\\s*:\\s*\\d+px solid)\\s*(#[0-9a-fA-F]{3,6})\\b`))
     expect(m, `${sel} colour`).not.toBeNull()
     const h = m[1]
     return h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h

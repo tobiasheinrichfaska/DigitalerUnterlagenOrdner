@@ -473,6 +473,17 @@ class PDFStorage:
             self.load_warnings.append(f"{name}: ungültige Tags verworfen")
         return good
 
+    def _uid(self, raw, name):
+        """R2N-3: a persisted node id must be a non-empty string (it becomes a dict key /
+        variant key later; a list/dict crashed the bridge). Invalid → dropped with a
+        warning, the node then simply gets a fresh id."""
+        if not raw:
+            return None
+        if isinstance(raw, str):
+            return raw
+        self.load_warnings.append(f"{name}: Knoten-ID ungültig – neu vergeben")
+        return None
+
     def _status(self, raw, name):
         if isinstance(raw, str):
             return raw
@@ -490,8 +501,9 @@ class PDFStorage:
 
         if is_folder:
             node = PDFNode(name=name, is_folder=True)
-            if node_data.get("uid"):
-                node.uid = node_data["uid"]  # restore persisted id
+            uid = self._uid(node_data.get("uid"), name)
+            if uid:
+                node.uid = uid  # restore persisted id
             node.status = self._status(node_data.get("status", ""), name)  # default: no status
             node.vz_start = self._vz(node_data.get("vz_start"))
             node.vz_end = self._vz(node_data.get("vz_end"))
@@ -531,8 +543,9 @@ class PDFStorage:
 
 
         node = PDFNode(name=name)
-        if node_data.get("uid"):
-            node.uid = node_data["uid"]  # restore persisted id
+        uid = self._uid(node_data.get("uid"), name)
+        if uid:
+            node.uid = uid  # restore persisted id
         node.status = self._status(node_data.get("status", ""), name)  # default: no status
         node.vz_start = self._vz(node_data.get("vz_start"))  # Veranlagungszeitraum (was dropped on reload)
         node.vz_end = self._vz(node_data.get("vz_end"))

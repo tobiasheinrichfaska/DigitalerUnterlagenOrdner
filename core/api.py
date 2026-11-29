@@ -20,9 +20,11 @@ import uuid
 import zlib
 from collections import OrderedDict
 from contextlib import contextmanager
+from dataclasses import dataclass
 
 from core import CORE_VERSION
 from core.bridge import load_belegtool
+from core.commands import _handler as _command_handler  # silent API-internal commands
 from core.commands import (
     DEFAULT_COMPRESSION_DPI,
     CommandError,
@@ -136,6 +138,23 @@ def _reid_conflicts(doc, nodes) -> list:
 
     # parents first would be needed for id order only; uniqueness is what matters
     return [fix(n) for n in nodes]
+
+
+@dataclass(frozen=True)
+class _ClearNoGain:
+    """API-internal, SILENT counterpart of ``SetNoGain`` (R2N-2): withdraw the derived
+    'nothing smaller found' verdict when a later evaluation (other DPI) finds a variant.
+    Never on the JS wire (not in ``_COMMAND_TYPES``); applied via ``apply_silent``."""
+    node_ids: tuple
+
+
+@_command_handler(_ClearNoGain)
+def _clear_no_gain(doc, cmd, engine=None):
+    for nid in cmd.node_ids:
+        node = doc.find(nid)
+        if node is not None and not node.is_folder and node.compression_no_gain:
+            doc = doc.update_node(nid, compression_no_gain=False)
+    return doc
 
 
 class CoreApi:
@@ -1174,8 +1193,22 @@ class CoreApi:
             # A cancelled run (token set) ALSO yields no options but wasn't evaluated,
             # so it is skipped. Silent: this is not a human edit (no undo, no dirty).
             self._mark_no_gain(session, node_id, data)
+        elif options:
+            # R2N-2: a variant exists at THIS dpi → 'nothing smaller' no longer holds for
+            # the document; withdraw a persisted verdict from an earlier evaluation.
+            self._clear_no_gain(session, node_id, data)
         return {"ok": True, "session": session, "node": node_id, "dpi": dpi,
                 "original_size": len(data), "options": options}
+
+    def _clear_no_gain(self, session: str, node_id: str, evaluated) -> None:
+        with self._lock:
+            s = self._sessions.get(session)
+            if s is None:
+                return
+            node = s.document.find(node_id)
+            if (node is not None and not node.is_folder and node.compression_no_gain
+                    and (node.original_data is evaluated or node.original_data == evaluated)):
+                s.apply_silent(_ClearNoGain((node_id,)))
 
     def _mark_no_gain(self, session: str, node_id: str, evaluated=None) -> None:
         """Record the derived 'nothing smaller found' verdict on a still-compressible

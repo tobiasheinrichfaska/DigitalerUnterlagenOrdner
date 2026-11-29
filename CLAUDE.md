@@ -1119,7 +1119,7 @@ when it ships, update the named `manual_tests` cases and rebuild the kit in the 
 3. **DPI handling is defective — verified 2026-10-10** (repro with
    `Farbscan_Rechnung_3_Seiten.pdf` from the kit; options at 50–150 DPI = jpg + jpg_color
    (plus png at 50), 200/250 = jpg only, **300 = none**):
-   - a. **[FIXED 2026-11-29, audit R2-C1: the verdict is only set for dpi <= DEFAULT_COMPRESSION_DPI, also in `_bake_no_gain`]** **A "nothing smaller" result at ONE dpi marks the document no-gain for ALL.**
+   - a. **[FIXED 2026-11-29, audit R2-C1 + R2N-2: the verdict is only set for dpi <= DEFAULT_COMPRESSION_DPI (also in `_bake_no_gain`), and a later evaluation at ANY dpi that finds a variant withdraws it silently (`CoreApi._clear_no_gain`); a verdict set at <=150 for a document that only compresses at a lower dpi is thus corrected only once that lower dpi is evaluated]** **A "nothing smaller" result at ONE dpi marks the document no-gain for ALL.**
      `CoreApi.compress_options` calls `_mark_no_gain` whenever the evaluated DPI yields no
      option. Evaluating 300 sets `compression_no_gain=True` (persisted) although 50–250 offer
      variants; a later evaluation at 150 returns options but the flag stays, the red dot stays

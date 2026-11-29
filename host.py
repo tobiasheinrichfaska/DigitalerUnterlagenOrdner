@@ -225,7 +225,10 @@ def _bind_close(win, api):
                         "Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?")):
                 return False
         except Exception:
-            logger.exception("Close-Prüfung auf offene PDF-Tool-Fenster fehlgeschlagen")
+            # Fail SAFE like the dirty guard: unknown whether a PDF-Tool window holds
+            # unsaved edits → keep the window open rather than discard them unasked.
+            logger.exception("Close-Prüfung auf offene PDF-Tool-Fenster fehlgeschlagen — Fenster bleibt offen")
+            return False
         try:
             if api._pdftool_session:
                 # node-bound PDF-Tool window: release the node lock + free the bound

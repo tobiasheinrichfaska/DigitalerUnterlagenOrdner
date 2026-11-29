@@ -5,6 +5,8 @@ R2-08 organizer close vs. open PDF-Tool windows, R2-C1 no-gain verdict only at t
 DPI, R2-C2 compress with a method that yields nothing is an error."""
 import os
 
+import pytest
+
 from core.api import CoreApi
 from core.bridge import save_belegtool
 from core.model import Document, Node
@@ -49,6 +51,7 @@ def test_r2_08_has_open_pdftool_and_message():
 
 
 def test_r2_08_close_guard_asks_when_pdftool_open():
+    pytest.importorskip("webview")  # host imports pywebview (absent on headless CI boxes)
     import host
     captured = []
 
@@ -86,7 +89,12 @@ def test_r2_c1_no_gain_only_from_reference_dpi(monkeypatch):
     flag = lambda: api._sessions[sid].document.find("L").compression_no_gain
     assert api.compress_options(sid, "L", 300)["options"] == []
     assert not flag()
-    # saving after a 300-only evaluation must not bake the verdict either
+    # saving after a 300-only evaluation must not bake the verdict either. R2N-1: the
+    # monkeypatch above bypasses the engine memo, so record the 300-only evaluation the
+    # way the real engine does — otherwise _bake_no_gain is a no-op for another reason.
+    data = api._sessions[sid].document.find("L").original_data
+    api._engine._mcache[(api._engine._digest(data), 300)] = {}
+    assert api._engine.evaluated(data)
     baked = api._bake_no_gain(api._sessions[sid].document)
     assert not baked.find("L").compression_no_gain
     api.compress_options(sid, "L", 150)

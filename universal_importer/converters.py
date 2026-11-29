@@ -5,6 +5,8 @@ into a single PDF (`ConvertedPDF`). No detection/dispatch logic lives here — t
 `UniversalImporter` class decides *which* converter to call.
 """
 
+import base64
+import codecs
 import io
 import os
 import re
@@ -16,7 +18,7 @@ from typing import Optional, Union
 import pikepdf
 import pythoncom
 import win32com.client
-from PIL import Image
+from PIL import Image, ImageOps
 from pi_heif import register_heif_opener
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -37,8 +39,36 @@ def passthrough(path: str) -> ConvertedPDF:
         return ConvertedPDF(name=os.path.basename(path), data=io.BytesIO(f.read()))
 
 
+# Pixel cap applied to Image.size BEFORE any decode (Pillow's own bomb error only fires
+# above ~178 MP; a 13000x13000 1-bit PNG of 20 KB still costs ~900 MB RSS below that).
+MAX_IMAGE_PIXELS_IMPORT = 100_000_000
+
+
+def _check_pixels(img: "Image.Image") -> None:
+    w, h = img.size
+    if w * h > MAX_IMAGE_PIXELS_IMPORT:
+        raise ValueError("Bild zu groß (Pixel)")
+
+
+def _open_rgb(source) -> "Image.Image":
+    """Open an image as RGB: pixel cap first (lazy size, no decode), EXIF orientation
+    applied (phone photos), transparency flattened onto WHITE (not black)."""
+    try:
+        img = Image.open(source)
+    except Image.DecompressionBombError:
+        raise ValueError("Bild zu groß (Pixel)")
+    _check_pixels(img)
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGB", rgba.size, "white")
+        bg.paste(rgba, mask=rgba.getchannel("A"))
+        return bg
+    return img.convert("RGB")
+
+
 def standard_image(path: str) -> ConvertedPDF:
-    img = Image.open(path).convert("RGB")
+    img = _open_rgb(path)
     buffer = io.BytesIO()
     img.save(buffer, format="PDF")
     buffer.seek(0)
@@ -47,11 +77,38 @@ def standard_image(path: str) -> ConvertedPDF:
 
 def modern_image(path: str) -> ConvertedPDF:
     register_heif_opener()
-    img = Image.open(path).convert("RGB")
+    img = _open_rgb(path)
     buffer = io.BytesIO()
     img.save(buffer, format="PDF")
     buffer.seek(0)
     return ConvertedPDF(name=os.path.basename(path) + ".pdf", data=buffer)
+
+
+def _decode_text(b: bytes) -> str:
+    """BOM (UTF-8/UTF-16) -> that; else strict UTF-8; else cp1252 (typical German
+    Windows .txt). Cyrillic/CJK stay unsupported (Helvetica/WinAnsi only)."""
+    if b.startswith(codecs.BOM_UTF8):
+        return b[3:].decode("utf-8", "replace")
+    if b.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return b.decode("utf-16", "replace")
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("cp1252", "replace")
+
+
+_META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.I)
+
+
+def _decode_html(b: bytes) -> str:
+    if not b.startswith((codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        m = _META_CHARSET.search(b[:4096])
+        if m:
+            try:
+                return b.decode(m.group(1).decode("ascii"))
+            except (LookupError, UnicodeDecodeError):
+                pass
+    return _decode_text(b)
 
 
 # Text/HTML are rendered line by line (reportlab/xhtml2pdf) — far costlier per byte
@@ -80,7 +137,8 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
     if _exceeds_byte_cap(text):
         raise ValueError("Textdatei zu groß")
     if isinstance(text, bytes):
-        text = text.decode("utf-8", errors="replace")
+        text = _decode_text(text)
+    text = text.expandtabs(4)
 
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
@@ -155,6 +213,18 @@ def block_remote_link(uri: str, rel: str):
          (Local File Inclusion / Datenabfluss beim Teilen des Exports).
     """
     u = (uri or "").strip().lower()
+    if u.startswith("data:image/") and ";base64," in u:
+        # Pixel cap also for inline images (size is read lazily, no decode).
+        try:
+            raw = base64.b64decode(uri.strip().split(",", 1)[1], validate=False)
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.size[0] * im.size[1] > MAX_IMAGE_PIXELS_IMPORT:
+                    return _BLOCKED_PLACEHOLDER
+        except Image.DecompressionBombError:
+            return _BLOCKED_PLACEHOLDER
+        except Exception:
+            pass  # not a Pillow-readable raster (e.g. svg) -> unchanged behaviour
+        return uri
     if u.startswith(("data:", "cid:")):
         return uri  # self-contained inline content only
     return _BLOCKED_PLACEHOLDER  # block remote + local/file/relative
@@ -168,7 +238,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     if _exceeds_byte_cap(html):  # bound the parse/render like txt_to_pdf (byte-accurate)
         raise ValueError("HTML-Datei zu groß")
     if isinstance(html, bytes):
-        html = html.decode("utf-8", errors="replace")
+        html = _decode_html(html)
 
     buffer = io.BytesIO()
     pisa_status = pisa.CreatePDF(src=html, dest=buffer, link_callback=block_remote_link)

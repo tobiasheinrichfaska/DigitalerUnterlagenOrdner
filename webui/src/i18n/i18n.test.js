@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222, PLUS 28 audit r4 backend strings (R4-I18N-1/-2/-3: load warnings, PDF-Tool/DATEV/export errors, import/converter/save errors, generic per-file fallback) = 250, PLUS 1 audit r5 command error (R5-F2 duplicate new_id) = 251, PLUS 2 audit r6 strings (R5N-1: duplicate-uid load warning + cyclic-tree command error) = 253, PLUS 3 audit r7 command errors (R7-M1 page-count mismatch, R7-L3 single page, R7-L2 no pages) = 256, PLUS 8 audit r7 DATEV filing strings (D1/D2/D3 backend errors, D7 three backend sentences + 'Nicht abgelegt', D5 Belegdatum) = 264, PLUS 1 audit r8 command error (R8-H15 part size >= page count) = 265.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted).
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(266)
+    expect(Object.keys(en).length).toBe(379)
   })
 })
 
@@ -127,8 +127,86 @@ describe('full-coverage languages', () => {
     'Das Dokument hat keine Seiten zum Teilen.',
     'Sitzung nicht mehr vorhanden — bitte als Datei speichern',
     'Das Dokument hat mehrere Blätter oder eine Struktur — bitte im Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.',
+    'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.', // maybe_written
+    'In DATEV möglicherweise angelegt — NICHT erneut ablegen, bitte zuerst in DATEV prüfen.',
+    'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {unlinked} weitere in DATEV angelegt, aber nicht verknüpft, {maybe} möglicherweise angelegt — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.',
+    'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {maybe} weitere möglicherweise in DATEV angelegt — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.', // maybe_created
+    'In DATEV angelegt, aber nicht verknüpft — NICHT erneut ablegen, bitte zuerst in DATEV prüfen.', // R2-2
+    'Dieses Dokument wurde bereits in DATEV angelegt, aber nicht verknüpft — bitte zuerst in DATEV prüfen, bevor es erneut abgelegt wird.', // R2-2
+    'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {unlinked} weitere in DATEV angelegt, aber nicht verknüpft — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.', // R2-2
+    'Zu viele Teile ({n}, höchstens {max}) – bitte größere Seitenzahl wählen', // R17 export part cap
+    'Kein gültiger Speicherpfad.', // R16-2 backend error
+    'kein an einen Eintrag gebundenes PDF-Tool', // R16-2 backend error
+    'Sitzung nicht mehr vorhanden', // R16-2 backend error
+    'Zieleintrag nicht mehr vorhanden', // R16-2 backend error
+    'ungültige Daten', // R16-2 backend error
+    'kein PDF im Dokument', // R16-2 backend error
+    '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren', // 5b (encrypted PDF import notice)
+    'Komprimierung fehlgeschlagen.', // CP-4 (compress_options failure)
+    'Dialog konnte nicht geöffnet werden.', // R14-2 (native dialog failure)
+    'DATEV-Einstellung konnte nicht gespeichert werden.', // IO-6 (set_datev_mode write failure)
+    'DATEV: Sicherung fehlgeschlagen — nichts überschrieben, bitte lokal speichern.', // IO-4 backup_failed
+    // TX-1..4 (audit x2) — de + en only, batch-translated later
+    '{name}: Textdatei zu groß',
+    '{name}: Bild zu groß (mehr als 100 Megapixel)', // S-2 (r20)
+    'Der Name ist zu lang.', // S-3 (r20)
+    'Zu viele Einträge in der Dokumentstruktur – übrige Einträge übersprungen', // S-4 (r20)
+    'Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen', // S-1 (r20)
+    '{name}: HTML-Datei zu groß',
+    '{name}: HTML-Datei zu komplex (zu groß)',
+    '{name}: HTML-Datei zu tief verschachtelt (zu groß)',
+    '{name}: Fehler beim Laden des PDFs: {error}',
+    '{name}: Baumtiefe überschreitet das Limit von {n} Ebenen.',
+    'Baumtiefe überschreitet das Limit von {n} Ebenen.',
+    '{name}: Unerwarteter Inhalt für \'{file}\': die Datei beginnt nicht wie ein {ext}.',
+    '{name}: \'{file}\' sieht aus wie {label}, nicht wie {ext} – abgelehnt.',
+    'Windows-Programm (EXE/DLL)',
+    'ELF-Binärdatei',
+    'Mach-O-/Java-Binärdatei',
+    'Skript (Shebang)',
+    '{name}: Ungültige PDF-Daten erzeugt für: {file}',
+    '{name}: Ungültige PDF-Daten erzeugt aus Datei: {file}',
+    'DATEV-Modus ist aus.',
+    'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.',
+    'Keine Daten zum Zurückschreiben.',
+    'Keine Daten zum Ablegen.',
+    'Kein Mandant angegeben.',
+    'Keine Verbindung zur DATEV-Schnittstelle.',
+    'Export lieferte keine Datei.',
+    'Kein lokaler Speicherort gebunden.',
+    'Ausgecheckte Datei ist nicht beschreibbar.',
+    'Nur {done} von {total} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.',
+    'Keine Daten zum Speichern.',
+    'Ungültiger Befehl: {error}',
+    'Datei nicht importierbar: {error}',
+    'Dieser Pfad darf nicht direkt geöffnet werden',
+    'ungültiger Wert',
+    'Unvollständig geschrieben: {written} von {n} Bytes',
+    'Konnte die vorhandene Datei vor dem Speichern nicht sichern: {path}',
+    '{name} – nicht importierbar',
+    '{name} – nicht importierbar ({reason})',
+    'zu groß',
+    'Limit überschritten',
+    'zu tief verschachtelt',
+    'Weitere Einträge',
+    'Weitere Anhänge',
+    'Weitere Teile',
+    '{name}: Datei enthält keine lesbaren Seiten', // IM-1
+    'Im PDF-Tool öffnen',
+    'ungültiges PDF', // T-4 save payload refusal
+    // PDF-Tool open/lock errors (W-9, audit v4) — de + en only, batch-translated later
+    'Dieser Eintrag ist bereits im PDF-Tool geöffnet.',
+    'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
+    'Ordner können nicht im PDF-Tool geöffnet werden.', 'Eintrag hat keine PDF-Daten.',
+    'PDF-Tool konnte nicht geöffnet werden.',
     // AGPL §13 licence & source footer of the Help modal — de + en only, batch-translated later
     'Lizenz & Quelltext',
+    // accessibility names (W4 AX-1/2/5) — de + en only, batch-translated later
+    'Dokumentstruktur', 'Komprimierungsmethode', 'Seitenvorschau',
+    // PDF-Tool password prompt + unedited save (audit x4) — de + en only, batch-translated later
+    'Passwort erforderlich', 'Dieses PDF ist passwortgeschützt. Bitte Passwort eingeben.',
+    'Falsches Passwort. Bitte erneut versuchen.', 'Passwort',
+    'Passwort-Eingabe abgebrochen – das Dokument wurde nicht geöffnet.', 'Keine Änderungen zu speichern.',
     'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md',
     // DATEV mode (v3.10.0) — de + en only for now, batch-translated later
     'DATEV-Modus ein-/ausschalten', 'Mit DATEV verknüpft', 'in DATEV ausgecheckt',
@@ -170,6 +248,52 @@ describe('full-coverage languages', () => {
     'Seitenbaum repariert – bitte als neue Datei speichern',
     '{n} Seiten mehr als die Struktur beschreibt – nicht zugeordnet',
     'Seite konnte nicht geladen werden',
+    'Ungültige Felder in der Dokumentstruktur – korrigiert',
+    'Ungültige DATEV-Verknüpfung ignoriert',
+    // PDF-Tool surface + native host dialogs (2026-11-28) — de + en only, batch-translated later
+    '{message} — lokal: {error}',
+    'Kein gebundener Beleg',
+    'Speichern…',
+    'Fehler: {error}',
+    'unbekannt',
+    'Nur lokal gespeichert (nicht in DATEV)',
+    'Fehler beim lokalen Speichern: {error}',
+    'DATEV: {error}',
+    'fehlgeschlagen',
+    '{message} — lokal gesichert',
+    'Ablegen…',
+    'ausgecheckt (💾 Speichern → in DATEV einchecken)',
+    'Beleg konnte nicht geladen werden: {error}',
+    'Öffnen fehlgeschlagen: {error}',
+    '✎ Text',
+    'Textfeld einfügen (Schreibmaschine)',
+    '💾 Speichern',
+    'Änderungen in den Beleg speichern',
+    'Zoom',
+    'Verkleinern (Strg + −)',
+    'Verkleinern',
+    'Vergrößern (Strg + +)',
+    'Vergrößern',
+    'Seitenbreite',
+    'An Seitenbreite anpassen',
+    'Seitennavigation',
+    'Vorherige Seite (Bild ↑)',
+    'Vorherige Seite',
+    'Seite',
+    'Zur Seite springen',
+    'Nächste Seite (Bild ↓)',
+    'Nächste Seite',
+    'Mit DATEV verknüpftes Dokument zurückschreiben / ablegen',
+    'Ungespeicherte Änderungen',
+    'Das Fenster schließen und die ungespeicherten Änderungen verwerfen?',
+    'Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. Alle Fenster schließen und die Änderungen verwerfen?',
+    'Dateien überschreiben?',
+    'Diese Dateien existieren bereits und werden überschrieben:',
+    'In DATEV aktualisieren?',
+    'OK:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; eine lokale Sicherung wird vorher angelegt.',
+    'Abbrechen:  nicht nach DATEV schreiben, nur die ausgecheckte Datei lokal speichern — Sie checken später in DATEV ein.',
+    'Alle Dateien (*.*)',
+    'Unterstützte Dateien ({pattern})',
   ])
 
   it.each(FULL)('"%s" has the en key set (minus pending-translation keys)', (code) => {
@@ -233,6 +357,20 @@ describe('translation coverage', () => {
 
   it('found a meaningful number of literal t() calls', () => {
     expect(used.size).toBeGreaterThan(30)
+  })
+
+  it('every toolT("German") literal of the PDF-Tool surface + its static markup has an English translation', () => {
+    const toolRe = /\btoolT\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
+    const keys = new Set()
+    for (const f of ['pdftool/main.js', 'pdftool/fileDialog.js', 'pdftool/passwordDialog.js']) {
+      const src = readFileSync(resolve(srcDir, f), 'utf8')
+      let m
+      while ((m = toolRe.exec(src))) keys.add(m[2].replace(/\\'/g, "'"))
+    }
+    const html = readFileSync(resolve(srcDir, '..', 'pdf-tool.html'), 'utf8')
+    for (const m of html.matchAll(/data-i18n(?:-title|-aria)?="([^"]*)"/g)) keys.add(m[1])
+    expect(keys.size).toBeGreaterThan(30)
+    expect([...keys].filter((g) => !(g in en))).toEqual([])
   })
 
   it('every t("German") literal has an English translation', () => {

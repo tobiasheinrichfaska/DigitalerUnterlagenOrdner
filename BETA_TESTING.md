@@ -11,8 +11,9 @@ thing as a single bookmarked PDF with a table of contents.
 > Hrvatski, 한국어, Latina, the dialects **Boarisch, Plattdüütsch, Weanerisch**, and the
 > best-effort **ייִדיש (Yiddish), Gàidhlig (Scottish Gaelic), Gaeilge (Irish),
 > Cymraeg (Welsh)** — these last four are complete but **would genuinely benefit from
-> a native eye**. A few are partial just for fun (**Quenya** & **Sindarin** Elvish and
-> **tlhIngan Hol** / Klingon — these fall back to German — plus **Minionese** 🍌). If
+> a native eye**; the joke language **Minionese** 🍌 is complete too. A few are partial
+> just for fun (**Quenya** & **Sindarin** Elvish and
+> **tlhIngan Hol** / Klingon — these fall back to German). If
 > you speak one of the best-effort ones, please send corrections (see *Translations*
 > below). Feedback in German is always welcome. 🇩🇪
 
@@ -65,7 +66,7 @@ The signed Microsoft Store version (see above) does not show these warnings. **P
 file these as bugs** — they're known limitations of the unsigned zip.
 
 ### Path B — From source
-1. Install **Python 3.13** (on PATH) and **Node.js**. *(Only 3.13 is tested in CI and used for the official prebuilt `.exe` (see `build.ps1`); other versions are untested.)*
+1. Install **Python 3.12 or newer** (on PATH) and **Node.js**. *(CI tests 3.12, 3.13 and 3.14; the official prebuilt `.exe` is built with 3.13, see `build.ps1`.)*
 2. In the project folder:
    ```powershell
    pip install -r requirements.txt
@@ -122,7 +123,7 @@ contents and bookmarks), and **save & reload** a `.belegtool` file.
 6. **Open + Save on a plain `.pdf`** writes the BelegTool-structured PDF over that file.
 
 > Large exports now offer a split: the export dialog lets you split into multiple
-> PDFs by page count and break level (top node / any folder / mid-document), so a
+> PDFs by page count and break level (top-level folders / any folder boundary / mid-document), so a
 > big tree no longer has to be one giant file.
 
 ---

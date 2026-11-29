@@ -12,3 +12,11 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 #root { min-height: 100vh; }
+
+/* Yiddish (and any future RTL language): only the TEXT runs right-to-left. `unicode-bidi: plaintext`
+   is the CSS equivalent of dir="auto" per element, so mixed German/Hebrew-script names and
+   messages resolve per paragraph — the page layout (toolbar, panes, flex rows) is NOT mirrored.
+   See i18n/LanguageProvider.jsx (sets data-text-dir, never <html dir>). */
+html[data-text-dir="rtl"] :is(label, h1, h2, h3, p, li, th, td, option, button, summary, .name, .error, .notice, .status) {
+  unicode-bidi: plaintext;
+}

@@ -66,14 +66,16 @@ def test_c3_no_gain_verdict_for_replaced_bytes_is_dropped():
 def test_c4_atomic_write_keeps_original_on_failure(tmp_path, monkeypatch):
     p = tmp_path / "a.pdf"
     p.write_bytes(b"ORIGINAL")
-    real_replace = os.replace
 
     def boom(*a, **k):
         raise OSError("disk full")
-    monkeypatch.setattr(os, "replace", boom)
+    # merge 2026-11-29: the shared writer falls back to a GUARDED in-place write when only
+    # os.replace is refused (IO-5); a failure while writing the temp itself must still
+    # leave the original untouched and no temp behind.
+    monkeypatch.setattr(os, "fsync", boom)
     with pytest.raises(OSError):
         _write_file_atomic(str(p), b"NEW")
-    monkeypatch.setattr(os, "replace", real_replace)
+    monkeypatch.undo()
     assert p.read_bytes() == b"ORIGINAL"
     assert [x.name for x in tmp_path.iterdir()] == ["a.pdf"]  # no temp left behind
     _write_file_atomic(str(p), b"NEW")
@@ -141,7 +143,7 @@ def test_c4_local_persist_call_site_is_atomic(tmp_path, monkeypatch):
 
     def boom(*a, **k):
         raise OSError("disk full")
-    monkeypatch.setattr(os, "replace", boom)
+    monkeypatch.setattr(os, "fsync", boom)  # merge: see test_c4_atomic_write_keeps_original_on_failure
     try:
         api._datev_local_persist(sid, b"NEW")
     except OSError:

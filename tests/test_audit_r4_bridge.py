@@ -70,7 +70,8 @@ def test_open_window_does_not_pass_js_api(monkeypatch):
         return win
     monkeypatch.setattr(host.webview, "create_window", fake_create)
     host._open_window(CoreApi())
-    assert "js_api" not in seen or seen["js_api"] is None
+    # never the HostApi itself: either nothing/None or the attribute-less stand-in (SEC-1)
+    assert "js_api" not in seen or seen["js_api"] is None or seen["js_api"] is host._NO_JS_API
     assert win._js_api is None
     assert "open" in win._functions and "set_dirty" in win._functions
 
@@ -162,4 +163,4 @@ def test_set_render_budget_is_capped():
     assert r["ok"] is True
     assert api._renderer().cache.budget <= CoreApi.MAX_RENDER_BUDGET_MB * 1024 * 1024
     assert api.set_render_budget(-5)["ok"] is True
-    assert api._renderer().cache.budget == 0
+    assert api._renderer().cache.budget == 16 * 1024 * 1024  # merge: SEC-4 lower bound 16 MB

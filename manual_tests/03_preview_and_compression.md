@@ -40,7 +40,7 @@ Die Vorschau (rechts) mit Zoom, die Regler für DPI und Komprimierung darüber, 
 
 **Erwartet:**
 - Schritt 1: Das Anklicken verändert das Dokument nicht. Weil der Eintrag **mehr als 5 Seiten** hat, wird auch noch nichts berechnet; die Liste steht auf „unkomprimierte Fassung“.
-- Schritt 2: Die Liste zeigt zunächst **„Kompression läuft …“**, dann die Verfahren mit ihrer Größe.
+- Schritt 2: Die Liste zeigt zunächst **„Komprimierung läuft …“**, dann die Verfahren mit ihrer Größe.
 - Es erscheinen **nur** Verfahren, deren Ergebnis **kleiner als das Original** ist. Möglich sind **JPEG (Graustufen)**, **JPEG (Farbe)**, **PNG (Graustufen)** und **Struktur (Farbe erhalten)**; bei der Beispieldatei sind es die beiden JPEG-Verfahren. Das kleinste trägt den Zusatz **„· beste“**.
 - Die Größe des Originals steht am Eintrag **„unkomprimierte Fassung — … KB“**.
 - Schritt 3: Verfahren und DPI zu wechseln zeigt nur eine **Vorschau** – das Dokument ist noch nicht verändert (**↶** kommt dadurch nicht hinzu). Ein bereits angesehenes Verfahren erscheint beim Zurückwechseln sofort.
@@ -85,7 +85,7 @@ Die Vorschau (rechts) mit Zoom, die Regler für DPI und Komprimierung darüber, 
 - Schritt 2: Die Seiten stehen wieder aufrecht.
 - Schritt 3: Nach vier Drehungen ist die Ausgangslage wieder erreicht.
 - Schritt 4: Jede Drehung ist ein eigener Rückgängig-Schritt; **↶** nimmt nur die letzte zurück.
-- *Nicht offensichtlich:* Gedreht wird immer das **ganze Dokument**, nicht eine einzelne Seite. Um nur eine Seite zu drehen, das Dokument erst splitten (Bereich 02, MT-06), die Seite drehen und wieder zusammenführen.
+- *Nicht offensichtlich:* Gedreht wird immer das **ganze Dokument**, nicht eine einzelne Seite. Um nur eine Seite zu drehen, das Dokument erst aufteilen (Bereich 02, MT-06), die Seite drehen und wieder zusammenführen.
 - *Nicht offensichtlich:* Nach dem Drehen wird die Komprimierung neu bewertet; der rote Punkt vorn in der Zeile kann deshalb kurz wieder erscheinen.
 
 ---

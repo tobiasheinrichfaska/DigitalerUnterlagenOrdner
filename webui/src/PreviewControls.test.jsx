@@ -226,6 +226,6 @@ describe('PreviewControls — loadOptions .catch guard', () => {
     // Trigger loadOptions via focus
     act(() => { select.dispatchEvent(new Event('focus', { bubbles: true })) })
     // Loading spinner should clear when the rejection is caught
-    await waitFor(() => expect(screen.queryByText(/Kompression läuft/)).toBeFalsy())
+    await waitFor(() => expect(screen.queryByText(/Komprimierung läuft/)).toBeFalsy())
   })
 })

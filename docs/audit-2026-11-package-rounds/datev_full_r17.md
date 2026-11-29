@@ -1,0 +1,44 @@
+# datev-dokab PR #2 @bc0cc82 - audit round 17 (full, read-only)
+Verified: refs/pull/2/head = bc0cc82cf597 (fetched by refspec, detached worktree $S/r17wt); API: 67 commits, head bc0cc82, 6 CI check-runs success; PR body numbers (67 commits, 1557 tests = 1556+1 skip, 47 R16-1 tests, 6 jobs) match.
+Run (all -B -X dev -W error -W error::ResourceWarning, cold caches): 3.12/3.13/3.14 each 1556 passed + 1 skipped (3 sessions concurrently); fullvenv(pikepdf) 3.13: 1557 passed;
+`-m compileall -f` clean on 3.12/3.13/3.14; per-commit cold-cache: 42a6346 1516, 1ad07f2 1523, 79382d5 1545, ff9f7b4 1557 passed; wheel built (--no-build-isolation) + installed in a fresh venv, `python -I -W error -X dev -c` imports every module + all __all__ names;
+`pip install -e .[dev]` + pytest (README fence) 1556 passed/1 skipped; no host imports in datev/; SPDX on every tracked .py; CLA section identical to host (only a trailing blank line differs); v0.1.0 tag exists.
+Host: all 25 host test files mentioning datev (incl. test_datev_coreapi, provenance_roundtrip, probe_config_guard) against THIS head via PYTHONPATH: 505 passed, 5 skipped, 1 failed = the known flaky test_variants_persist (unrelated). Host never imports DatevNotSent (generic except -> fine).
+Mutations: 200 fresh AST mutants (seed 17; NEW operators negop/tupdrop/regex/defval/kwval/binop/retempty/dropelse/bytes/unaryneg/isi/exctup/dropfinally/dropmeth(identity)/negidx/dropwith/ifexp/dropreturn/strcase/constassign),
+2 not applicable (kwdefval type error), 168 killed, 30 survived (analysis below). Harness $S/r17/m/mut17.py, outputs all.txt, per-survivor diffs `python3 diffs.py`.
+Probes of the round-16 commits: control chars - every argv element sourced from a caller value (method, URL, each header name+value, out/body/header/curl paths) is validated; C0/DEL refused; C1 (U+0080-9F), U+2028/2029, U+0085, bidi, U+FEFF are NOT refused but are harmless:
+real curl 8.5 percent-encodes them in the request line (/a%c2%85b, /a%e2%80%a8b) and sends header values as raw UTF-8 (no line break) - verified against a local TLS server (r17/p2.py) => not a finding.
+DatevNotSent is semantically right for curl pre-flight (nothing sent; client.create_document re-raises it plain; writeback excludes it from maybe_written). urllib `checked`: file:/FILE:/ file/\tfile/<URL:file:>/ftp/data/jar/http:/x/''/None/bytes all refused before I/O; 302 -> file:// is NOT followed (returned as 302); redirect handler ok (r17/p3.py).
+
+## R17-1 (low, probe-only urllib transport; conservative direction) pre-flight failures of the urllib transport are not DatevNotSent
+R16-1 made curl refuse bad method/URL/header values as DatevNotSent; the urllib transport (same contract) lets http.client's checks escape raw or as a maybe-sent error:
+ repro `python3 r17/r17_1.py <worktree>` (listener records connections: 0 arrive):
+ - POST /documents with base_url "http://127.0.0.1:P/a b"  -> DatevMaybeCreated "Transportfehler: InvalidURL" (request never sent; should be a plain error / NotSent)
+ - POST /documents with a non-ASCII base_url (".../é")     -> DatevMaybeCreated "Verbindungsfehler ... 'ascii' codec" ; GET /info -> raw UnicodeEncodeError
+ - GET with header "x\r\nB: 1" or method "GET\r\nX: y"      -> raw ValueError ; header "x " -> raw UnicodeEncodeError ; header with NUL is SENT (http.client does not reject NUL)
+ Effect: probe typed base_url only (in-app = curl); a never-sent POST is reported "maybe created" (blocks a safe retry), GET InvalidURL is retried after 2 s.
+ Fix: in `checked` (transport.py) apply the same validation as build_curl_args (ASCII, no whitespace/control in URL; method letters; header values latin-1 without C0/DEL) -> DatevNotSent, and map http.client.InvalidURL / UnicodeEncodeError / ValueError from the pre-send phase to DatevNotSent (or document curl-only scope in README/CHANGELOG, which currently say "the method, URL, header values ... refused as DatevNotSent" without scope).
+## R17-2 (low/info) validate_base_url accepts IPvFuture literals with arbitrary characters
+ `validate_base_url("https://[vF.{a,b}]:58452")`, `"https://[v1.-o]"`, `"https://[v1.\"x]"` are ACCEPTED (3.12/3.13/3.14; `[V1.x]` also on 3.13) and `dms_base_url` pins the DMS path onto them. urlparse only checks `v<hex>.<anything>`; the hostname-label loop is skipped for any "[...]" host.
+ README/CHANGELOG/PR body promise "valid hostname labels"; this is also the only way `{ } " -o` reach a validated in-app base (R16-2 said the in-app base is safe because of validation). Harmless today: --globoff, `--url`, and real curl answers rc 3 "Bad IPv6 address" => DatevNotSent (repro r17/r17_2.py).
+ Fix: for a bracketed host require `ipaddress.IPv6Address(inner)` (reject v<hex>.* literals); pin with a test.
+## R17-3 (info) a deterministic pre-flight refusal of a GET/HEAD is retried after 2 s
+ DatevNotSent is a DatevError, so with_get_retry (curl transport) sleeps 2 s and re-runs the refusal: `r17/r17_3.py`: GET with bad URL refused after 2.0 s, POST after 0.0 s. Not harmful; fix: validate before the retry wrapper (as `checked` does for urllib) or do not retry pre-flight refusals.
+## R17-4 (low, test gaps; each reproduced by running the full suite on the mutated copy = 1556/1557 passed, and by a behaviour demo r17/m/demo*.py original vs mutant)
+ G1 config.validate_base_url `hostport.find("]") + 1` -> `- 1`: an IPv6 literal ending in a colon, `https://[1::]`, then raises "ungültiger Port" (orig accepts). No test uses an IPv6 literal ending in "::".
+ G2 config._safe_host `candidate[:-1]` -> `[:+1]`: `_safe_host("a$b.")` returns "a$b." instead of None and `_url_hint("https://u:p@Sup3r$ecret.")` ECHOES 'https://sup3r$ecret.' instead of the placeholder - a credentials-leak guard (R14-1) without a pin for the trailing-dot branch.
+ G3 inapp.pick_connection_user fallback (first active user) return key "sid" ('SID' survives): the public result's sid of the fallback user is unpinned.
+ G4 inapp.is_my_checkout(non-dict) must be False: `isinstance(doc, dict)` -> object survives (AttributeError for None / []).
+ G5 client._error_from_body fallback text: a 500 with an empty body must give "DATEV <name> fehlgeschlagen (500)"; mutant yields the message 'False'.
+ G6 client._check_envelope `.strip()`: a 2xx envelope with leading whitespace/newline (`\n{"error":"No License found K0001928"}`, BOM+space) is accepted as success by update_structure_item/delete_document when the strip is dropped.
+ G7 transport.parse_header_dump: `if b.strip()` (whitespace-only block, "A: b\n\n\n" -> {} without it) and `block.lstrip()` (a later HTTP/ block after 3 newlines keeps the earlier 401 header www-authenticate).
+ G8 inapp.pick_connection_user `active.strip()`: active " false" / "False " / "no " / " 0" must count as inactive; mutant treats them as active.
+ G9 transport lower-case methods: `method.upper()` dropped in make_curl_sso_transport (a lower-case "get" with curl rc 18 returns the truncated body 200 instead of DatevError; "head" keeps the header block as body) - build_curl_args/with_get_retry/WRITE already .upper().
+## Equivalent survivors (justified)
+ config:181 drop "Zp" (U+2029 isspace) ; config:215 `[-1]`->`[0]` (no '@' can remain: refused earlier) ; config:272 `.lower()` of a lower-case constant ; config:48 BOM bytes `\xff\xfe`->`\xff` / `\xfe\xff`->`\xfe` (valid BOMs still match, other 0xFE/0xFF starts are invalid UTF-8 and either way DatevError) ;
+ config:151 x2 / :154 x3 `.lower()` in the credentials-free hint (message case only; p.scheme is already lower-case) ; inapp:154 and :739 `[^)]+`->`[^)]*` ("()" gives sess_user "" = the no-match value) ; inapp:745 x2 `.strip()/.lower()` (diag-only duplicate of is_my_checkout) ;
+ inapp:128 'COMPUTERNAME' key (my_machine is diag-only; Windows env is case-insensitive) ; inapp:196 `what` string (unused when label is given) ; inapp:664 placeholder file_id 1->2 (pre-validation payload is discarded) ; inapp:425 `or {}`->`or not {}` (AttributeError swallowed by the same `except Exception: pass` => same baseline, as r16) ;
+ transport:189 "-sS"->"-Ss" (curl short flags commute) ; transport:320 `.strip()` of curl stderr (message whitespace) ; transport:327 `(0, None)`->`(0,)` (returncode is an int after wait()).
+## Verdict: NOT clean by the owner definition: R17-1, R17-2 (low), R17-3 (info), R17-4 G1-G9 (test gaps, G2 security-adjacent).
+Everything else in the checklist (config policy, URL validation, writeback ordering/backup atomicity (backup fsync+replace before upload), curl rc/status classification, with_get_retry, repr without password, py3.12-3.14, wheel, boundary, SPDX/CLA, README/CHANGELOG/PR body accuracy) had NO objection.
+README note (info, not reproduced because the sandbox forces its own proxy): proxy paragraph names HTTPS_PROXY/https_proxy/NO_PROXY; curl also honours ALL_PROXY/all_proxy.

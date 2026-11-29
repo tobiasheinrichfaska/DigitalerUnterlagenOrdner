@@ -1,7 +1,10 @@
 // DOM-wiring tests for the vanilla PDF-Tool filing dialog (the React surface has its own
 // DatevFileDialog.test.jsx; the shared pure logic is in datevFiling.test.js). jsdom env.
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach } from 'vitest'
 import { openFileDialog } from './fileDialog'
+
+// The dialog follows the organizer's stored UI language; these assertions use the German source text.
+beforeEach(() => { localStorage.setItem('beleg.lang', 'de') })
 
 // Close any still-open dialog (Escape) so its document-level keydown listener doesn't leak.
 afterEach(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); document.body.innerHTML = '' })

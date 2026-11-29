@@ -128,13 +128,14 @@ function refDesc(node) {
 }
 function refResolve(root, ids, ask, { warnNone = false } = {}) {
   const set = new Set(ids)
+  const orig = new Set(ids) // FZ-1: counts from the original selection, not the mutated set
   const folders = ids.filter((id) => { const n = refFind(root, id); return n && n.is_folder })
   for (const fid of folders) {
     if (!set.has(fid)) continue
     const node = refFind(root, fid)
     const desc = refDesc(node)
     if (desc.length === 0) continue
-    const sel = desc.filter((d) => set.has(d))
+    const sel = desc.filter((d) => orig.has(d))
     if (sel.length === 0) {
       if (warnNone && ask('none', node.name) !== 'proceed') return null
     } else if (sel.length === desc.length) {
@@ -194,4 +195,19 @@ describe('resolveSelection — R5-S1 equivalence + scale', () => {
     expect(out.length).toBe(500)
     expect(dt).toBeLessThan(300)
   })
+})
+
+describe('resolveSelection — order independence (FZ-1)', () => {
+  const nested = {
+    id: 'root', is_folder: true, name: 'root', children: [
+      { id: 'F', is_folder: true, name: 'F', children: [
+        { id: 'G', is_folder: true, name: 'G', children: [{ id: 'L', is_folder: false, name: 'L' }] },
+      ] },
+    ],
+  }
+  for (const order of [['G', 'F', 'L'], ['L', 'G', 'F'], ['F', 'G', 'L']]) {
+    it(`fully selected nested folders never prompt (${order.join(',')})`, () => {
+      expect(resolveSelection(nested, order, never)).toEqual(['F'])
+    })
+  }
 })

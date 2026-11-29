@@ -88,7 +88,7 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | attrs | 26.1.0 | MIT | 1 (`licenses/attrs/`) | aiohttp |
 | belegtool-archives | 0.1.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-archives/`) | requirements.txt |
 | belegtool-compress | 0.1.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-compress/`) | requirements.txt |
-| bottle | 0.13.4 | MIT | 1 (`licenses/bottle/`) | pywebview |
+| bottle | 0.13.5 | MIT | 1 (`licenses/bottle/`) | pywebview |
 | certifi | 2026.11.20 | MPL-2.0 | 1 (`licenses/certifi/`) | pyhanko-certvalidator |
 | cffi | 2.1.1 | MIT-0 | 1 (`licenses/cffi/`) | clr_loader |
 | charset-normalizer | 3.5.3 | MIT | 1 (`licenses/charset-normalizer/`) | reportlab |
@@ -100,14 +100,14 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | frozenlist | 1.8.0 | Apache-2.0 | 1 (`licenses/frozenlist/`) | aiohttp |
 | html5lib | 1.1 | MIT License | 1 (`licenses/html5lib/`) | xhtml2pdf |
 | idna | 3.20 | BSD-3-Clause | 1 (`licenses/idna/`) | yarl |
-| lxml | 6.1.3 | BSD-3-Clause | 2 (`licenses/lxml/`) | pikepdf |
+| lxml | 6.2.0 | BSD-3-Clause | 2 (`licenses/lxml/`) | pikepdf |
 | multidict | 7.2.1 | Apache-2.0 | 1 (`licenses/multidict/`) | aiohttp |
 | olefile | 0.47 | BSD | 4 (`licenses/olefile/`) | requirements.txt |
 | oscrypto | 1.3.0 | MIT | 1 (`licenses/oscrypto/`) | pyhanko-certvalidator |
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | 3 (`licenses/packaging/`) | pyinstaller |
 | pefile | 2024.8.26 | MIT | 1 (`licenses/pefile/`) | pyinstaller |
 | pi_heif | 1.4.0 | BSD-3-Clause | 2 (`licenses/pi-heif/`) | requirements.txt |
-| pikepdf | 10.18.2 | MPL-2.0 | 13 (`licenses/pikepdf/`) | requirements.txt |
+| pikepdf | 10.7.3 | MPL-2.0 | 2 (`licenses/pikepdf/`) | requirements.txt |
 | pillow | 13.0.0 | MIT-CMU | 1 (`licenses/pillow/`) | requirements.txt |
 | propcache | 0.5.4 | Apache-2.0 | 2 (`licenses/propcache/`) | aiohttp |
 | proxy_tools | 0.1.0 | MIT | keine (Sdist ohne Lizenzdatei; Metadaten: MIT (Jonathan Tushman), siehe docs/licence-audit.md) | pywebview |
@@ -116,7 +116,7 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | pyhanko-certvalidator | 0.33.0 | MIT | 1 (`licenses/pyhanko-certvalidator/`) | xhtml2pdf |
 | pyinstaller | 6.20.0 | GNU General Public License v2 (GPLv2) | 1 (`licenses/pyinstaller/`) | requirements.txt |
 | pyinstaller-hooks-contrib | 2026.10 | Apache Software License; GNU General Public License v2 (GPLv2) | 1 (`licenses/pyinstaller-hooks-contrib/`) | pyinstaller |
-| pypdf | 7.1.1 | BSD-3-Clause | 1 (`licenses/pypdf/`) | requirements.txt |
+| pypdf | 6.21.4 | BSD-3-Clause | 1 (`licenses/pypdf/`) | requirements.txt |
 | pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0, dependency licenses | 37 (`licenses/pypdfium2/`) | requirements.txt |
 | python-bidi | 0.6.12 | GNU Library or Lesser General Public License (LGPL) | 4 (`licenses/python-bidi/`) | xhtml2pdf |
 | pythonnet | 3.1.0 | MIT | 2 (`licenses/pythonnet/`) | requirements.txt |
@@ -126,9 +126,10 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | reportlab | 4.5.1 | BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. | 1 (`licenses/reportlab/`) | requirements.txt |
 | setuptools | 84.2.1 | MIT | 6 (`licenses/setuptools/`) | pyinstaller |
 | six | 1.17.0 | MIT | 1 (`licenses/six/`) | html5lib |
-| svglib | 2.4.0 | LGPL-3.0-or-later | 1 (`licenses/svglib/`) | xhtml2pdf |
+| svglib | 2.5.0 | LGPL-3.0-or-later | 1 (`licenses/svglib/`) | xhtml2pdf |
 | tinycss2 | 1.5.1 | BSD License | 1 (`licenses/tinycss2/`) | svglib |
 | typing_extensions | 4.16.0 | PSF-2.0 | 1 (`licenses/typing-extensions/`) | pypdf |
+| tzdata | 2026.6 | Apache-2.0 | 2 (`licenses/tzdata/`) | tzlocal |
 | tzlocal | 5.4.5 | MIT | 1 (`licenses/tzlocal/`) | pyHanko |
 | uritools | 7.0.1 | MIT | 1 (`licenses/uritools/`) | pyhanko-certvalidator |
 | webencodings | 0.6.1 | BSD License | 1 (`licenses/webencodings/`) | html5lib |

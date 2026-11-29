@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { findNode, isAncestorOf } from './lib/tree'
+import { displayName } from './lib/displayName'
 import { aggregateStatus, DOT_LABEL } from './lib/status'
 
 const INDENT = 18 // px per nesting level (matches ul padding-left)
@@ -22,7 +23,7 @@ const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files'
 // import; stopPropagation keeps the parent list from accepting it instead.
 function PendingRow({ name, depth }) {
   return (
-    <li>
+    <li role="none">
       <div className="row pending" style={{ paddingLeft: `${depth * INDENT + 6}px` }}
         onDragOver={(e) => e.stopPropagation()}
         onDrop={(e) => { e.preventDefault(); e.stopPropagation() }}>
@@ -193,6 +194,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
         </span>
         {node.is_folder ? (
           <button className="tw-chevron" tabIndex={-1} title={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
+            aria-label={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
             onClick={(e) => { e.stopPropagation(); onToggleCollapse(node.id) }}>
             {node.collapsed ? '▸' : '▾'}
           </button>
@@ -210,8 +212,8 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
             onBlur={(e) => { onRename(node.id, e.target.value); setEditing(null) }}
           />
         ) : (
-          <span className={node.is_folder ? 'name folder' : 'name leaf'}>
-            <span aria-hidden="true">{node.is_folder ? '📁' : '📄'}</span> {node.name}
+          <span className={node.is_folder ? 'name folder' : 'name leaf'} dir="auto">
+            <span aria-hidden="true">{node.is_folder ? '📁' : '📄'}</span> {displayName(t, node.name)}
           </span>
         )}
         {node.tags?.length > 0 && (
@@ -261,6 +263,23 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
   )
 }
 
+// Deepest ROW on the path to `id` that is actually rendered (a collapsed folder hides its
+// subtree), else the first row — so the tree always has exactly one Tab stop.
+function visibleTabStop(root, id, forceExpand) {
+  const first = root.children?.[0]?.id
+  if (!id) return first
+  const path = (n) => { // ancestors-first list of nodes from n down to id, or null
+    if (n.id === id) return [n]
+    for (const c of n.children || []) { const r = path(c); if (r) return [n, ...r] }
+    return null
+  }
+  const p = path(root)
+  if (!p) return first
+  // outermost collapsed folder above the target hides it; that row is the visible stop
+  const hider = !forceExpand && p.slice(1, -1).find((n) => n.collapsed)
+  return hider ? hider.id : id
+}
+
 export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reorderDisabled = false, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, onRename, onDropFiles, pending = [] }) {
   // `node` is the implicit root container — don't render it; show its children.
   const { t } = useT()
@@ -280,11 +299,10 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   // ids that can't be dropped on: the dragged row itself and anything inside a dragged node
   const dragIds = drag ? (many ? selectedIds : [drag]) : []
   const forbidden = (id) => id === drag || dragIds.some((d) => isAncestorOf(node, d, id))
-  const dragLabel = many ? t('{n} Elemente', { n: selectedIds.length }) : (dragNode?.name ?? '')
+  // AX-12 / R6-A6: roving tabindex — the primary row (else the first row) is the tree's single Tab stop.
+  const tabStopId = visibleTabStop(node, primaryId, forceExpand)
+  const dragLabel = many ? t('{n} Einträge', { n: selectedIds.length }) : displayName(t, dragNode?.name ?? '')
   const dragIcon = many ? '🗂' : (dragNode?.is_folder ? '📁' : '📄')
-
-  // R6-A6: roving tab stop — exactly ONE row is tabbable (the primary, else the first row).
-  const tabStopId = (primaryId && findNode(node, primaryId)) ? primaryId : (node.children?.[0]?.id ?? null)
 
   // F2 renames the primary-selected node inline (a content edit — allowed in views too).
   useEffect(() => {
@@ -309,7 +327,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
     setDrag(null)
   }
   return (
-    <ul className="tree" role="tree" onDragOver={(e) => { if (drag || hasFiles(e)) e.preventDefault() }} onDrop={dropOnRoot}>
+    <ul className="tree" role="tree" aria-multiselectable="true" aria-label={t('Dokumentstruktur')} onDragOver={(e) => { if (drag || hasFiles(e)) e.preventDefault() }} onDrop={dropOnRoot}>
       {(node.children ?? []).map((c, i, arr) => (
         <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
           selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}

@@ -40,7 +40,11 @@ export function SaveSplitButton({ onSave, onSaveAs, dirty = false }) {
         title={t('Weitere Speicheroptionen')} aria-label={t('Weitere Speicheroptionen')}
         onClick={() => setOpen((o) => !o)}>▾</button>
       {open && (
-        <div className="save-menu" role="menu" onKeyDown={(e) => rovingFocusKeydown(e.currentTarget, e)}>
+        <div className="save-menu" role="menu" onKeyDown={(e) => {
+          // AX-10: Escape returns focus to the caret (the menu unmounts, focus would drop to <body>)
+          if (e.key === 'Escape') caretRef.current?.focus()
+          else rovingFocusKeydown(e.currentTarget, e)
+        }}>
           <button ref={itemRef} role="menuitem" className="save-menu-item" onClick={chooseSaveAs}>
             {t('Speichern unter…')}
           </button>

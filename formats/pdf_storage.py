@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+import errno
 import io
 import uuid
 import re
 import json
+import shutil
+import stat
 import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
 from formats.pdf_node import PDFNode
+from core.model import STATUSES
 import os
 # NOTE: universal_importer is imported lazily inside the archive/e-mail branches
 # below — it pulls in win32com/COM, pi-heif, the .msg reader (~2.6 s) which a plain
@@ -23,6 +27,16 @@ from core.model import normalize_tag
 # re-walk the tree recursively outside the load guard, so a hostile file could blow
 # Python's recursion limit downstream. A real tree is a handful of levels deep.
 _MAX_TREE_DEPTH = 200
+
+
+# S-4 (r20): a structure with 100k leaves took 17 s to open and produced a 43 MiB UI response.
+_MAX_NODES = 50_000
+# S-1 (r20): every leaf gets its OWN page slice with every shared resource copied in, so N
+# leaves over one 2 MB image multiply to N x 2 MB. Cap the SUM of slice bytes: a generous
+# multiple of the file size, never below the floor, never above the ceiling.
+_SLICE_BYTES_FLOOR = 128 * 1024 * 1024
+_SLICE_BYTES_CEILING = 1024 * 1024 * 1024
+_SLICE_BYTES_RATIO = 4
 
 
 class StructureTooDeep(ValueError):
@@ -56,6 +70,419 @@ def create_wrapper_node(storage: 'PDFStorage', filename: str) -> PDFNode:
         child.parent = wrapper
     return wrapper
 
+def _carry_acroform(writer: PdfWriter, sources) -> None:
+    """Y-6: pypdf copies pages (widgets survive) but never the catalog /AcroForm.
+    Rebuild it from the widgets on the writer's pages; /DR /DA /NeedAppearances come
+    from the first source form. ``sources`` = readers whose /AcroForm may be carried."""
+    try:
+        from pypdf.generic import (ArrayObject, BooleanObject, DictionaryObject,
+                                   NameObject, TextStringObject)
+        base = None
+        for r in sources:
+            af = r.trailer["/Root"].get("/AcroForm")
+            if af is not None:
+                base = af.get_object()
+                break
+        if base is None:
+            return
+        fields, seen = [], set()
+        claimed, own, cur = set(), set(), None  # names of earlier nodes / of the current node
+        # page -> source node (readers are appended in page order; fallback: all one node)
+        bounds, acc = [], 0
+        for r in sources:
+            acc += len(r.pages)
+            bounds.append(acc)
+        if acc != len(writer.pages):
+            bounds = [len(writer.pages)]
+        for pi, page in enumerate(writer.pages):
+            node_idx = next((i for i, b in enumerate(bounds) if pi < b), 0)
+            if node_idx != cur:
+                claimed |= own
+                own, cur = set(), node_idx
+            for a in page.get("/Annots") or []:
+                w = a.get_object()
+                if w.get("/Subtype") != "/Widget":
+                    continue
+                top = a
+                for _hop in range(64):  # R13-1: bounded against a cyclic /Parent chain
+                    if "/Parent" not in top.get_object():
+                        break
+                    top = top.get_object()["/Parent"]
+                key = top.idnum if hasattr(top, "idnum") and top.idnum else id(top)
+                if key not in seen:
+                    seen.add(key)
+                    fields.append(top)
+                    # Z-1: fully-qualified names must be unique across nodes, else
+                    # viewers treat colliding top-level fields as ONE field.
+                    tobj = top.get_object()
+                    if "/T" in tobj:
+                        t = str(tobj["/T"])
+                        if t in claimed:
+                            n = 2
+                            while f"{t}_{n}" in claimed or f"{t}_{n}" in own:
+                                n += 1
+                            t = f"{t}_{n}"
+                            tobj[NameObject("/T")] = TextStringObject(t)
+                        own.add(t)
+        if not fields:
+            return
+        form = DictionaryObject()
+        form[NameObject("/Fields")] = ArrayObject(fields)
+        for k in ("/DR", "/DA", "/Q", "/NeedAppearances"):
+            if k in base:
+                v = base[k]
+                form[NameObject(k)] = v.clone(writer) if hasattr(v, "clone") and not isinstance(v, BooleanObject) else v
+        writer._root_object[NameObject("/AcroForm")] = writer._add_object(form)
+    except Exception as e:  # never fail a save over form metadata
+        logger.warning("[save] AcroForm konnte nicht übernommen werden: %s", e)
+
+
+
+
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_BINARY = getattr(os, "O_BINARY", 0)
+_HEX32 = frozenset("0123456789abcdef")
+
+
+def _is_uuid_hex(s: str) -> bool:
+    return len(s) == 32 and set(s) <= _HEX32
+
+
+def _excl_opener(path, flags):
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)
+
+
+def _excl_create(path: str, data: bytes = b"") -> None:
+    """Create ``path`` NEW (O_EXCL, never through a symlink), mode 0600, write ``data``,
+    fsync (bb3 SE-1/SE-3/SE-5)."""
+    with open(path, "wb", opener=_excl_opener) as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _regular_opener(path, flags):
+    fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | getattr(os, "O_NONBLOCK", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, "not a regular file", path)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _read_regular(path: str) -> bytes:
+    """Read ``path`` only if it is a REGULAR file reached without following a symlink
+    (a FIFO/device/symlink raises instead of blocking or leaking)."""
+    with open(path, "rb", opener=_regular_opener) as f:
+        return f.read()
+
+
+def _read_marker(path: str) -> bytes:
+    """Same guarantees as :func:`_read_regular`, at os level (small marker files)."""
+    fd = _regular_opener(path, 0)
+    with os.fdopen(fd, "rb") as f:
+        return f.read(65536)
+
+
+def make_private_tmp(target: str, kind: str = "tmp") -> str:
+    """A NEW, unpredictable (uuid4), 0600 file next to ``target`` created O_EXCL|O_NOFOLLOW
+    — never follows a pre-planted link (bb3 SE-1). Raises like open() when the directory
+    takes no new files."""
+    import uuid
+    p = f"{os.path.abspath(target)}.{kind}-{uuid.uuid4().hex}"
+    with open(p, "wb", opener=_excl_opener):
+        pass
+    return p
+
+
+def apply_original_attrs(tmp: str, target: str) -> None:
+    """Right before ``tmp`` replaces ``target``: carry over the original's permission bits
+    (a NEW target gets the normal umask-based mode instead of mkstemp's 0600) and, best
+    effort (root/owner), uid/gid — bb3 SE-2. Windows: ``shutil.copymode`` only (the DACL /
+    owner / ADS of the original are NOT carried over: out of scope, see CLAUDE.md)."""
+    try:
+        st = os.stat(target)
+    except OSError:
+        if os.name != "nt":
+            um = os.umask(0)
+            os.umask(um)
+            try:
+                os.chmod(tmp, 0o666 & ~um)
+            except OSError:
+                pass
+        return
+    try:
+        shutil.copymode(target, tmp)
+    except OSError:
+        pass
+    if hasattr(os, "chown"):
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except (OSError, AttributeError):
+            pass
+
+
+def _sha256(data: bytes) -> str:
+    import hashlib
+    return hashlib.sha256(data).hexdigest()
+
+
+def _guard_dirs(target: str):
+    """Locations a guard pair may live in: next to the target, else the private per-user
+    guard directory (never a shared temp dir, bb3 SE-3)."""
+    yield os.path.dirname(os.path.abspath(target))
+    try:
+        from infra import settings
+        yield settings.guard_dir()
+    except Exception:  # noqa: BLE001 - no private dir available: sibling only
+        return
+
+
+def _guard_names(target: str, d: str, u: str):
+    """(bak, marker) paths of guard ``u`` inside directory ``d``."""
+    if d == os.path.dirname(os.path.abspath(target)):
+        base = os.path.join(d, f"{os.path.basename(target)}.{u}")
+    else:
+        base = os.path.join(d, u)
+    return base + ".bak", base + ".swapwip"
+
+
+def _find_guards(target: str):
+    """Yield (bak, wip, info) for every marker file that LOOKS like one of ours for
+    ``target``; ``info`` is the parsed marker dict, or None when unreadable/bogus."""
+    base = os.path.basename(target)
+    for d in _guard_dirs(target):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".swapwip"):
+                continue
+            stem = n[:-len(".swapwip")]
+            if d == os.path.dirname(os.path.abspath(target)):
+                if not stem.startswith(base + "."):
+                    continue
+                u = stem[len(base) + 1:]
+            else:
+                u = stem
+            if not _is_uuid_hex(u):
+                continue
+            bak, wip = _guard_names(target, d, u)
+            info = None
+            try:
+                m = json.loads(_read_marker(wip).decode("utf-8"))
+                if (isinstance(m, dict) and m.get("uuid") == u
+                        and m.get("target") == target and isinstance(m.get("sha256"), str)):
+                    info = m
+            except Exception:  # noqa: BLE001
+                info = None
+            yield bak, wip, info
+
+
+def _verified_bak(bak: str, info) -> Optional[bytes]:
+    """The .bak's bytes iff it is a regular file whose sha256 matches the marker."""
+    if not info:
+        return None
+    try:
+        data = _read_regular(bak)
+    except OSError:
+        return None
+    return data if _sha256(data) == info["sha256"] else None
+
+
+def _is_denied(e: BaseException) -> bool:
+    import errno
+    return isinstance(e, PermissionError) or (
+        isinstance(e, OSError) and e.errno in (errno.EACCES, errno.EPERM, errno.EROFS))
+
+
+def _overwrite_in_place(path: str, data: bytes) -> None:
+    with open(path, "r+b") as f:
+        f.write(data)
+        f.truncate()
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _recover_interrupted(target: str) -> None:
+    """R12-3: a marker left by an in-place write that failed means the target may be a
+    hybrid. Restore the (good) ``.bak`` BEFORE anything may refresh it from the target;
+    when that is impossible refuse, leaving the ``.bak`` untouched.
+    bb3 SE-3: only a guard pair that is provably OURS is acted on — the marker must parse
+    and name this target + the uuid in its file name, and the ``.bak`` must be a regular
+    file whose sha256 matches the marker; anything else is ignored (foreign files are
+    never written into the user's document)."""
+    for bak, wip, info in list(_find_guards(target)):
+        old = _verified_bak(bak, info)
+        if old is None:
+            if info is None:
+                logger.warning("[save] ignoring unverifiable guard marker %s", wip)
+            else:  # ours by name/uuid but the bak is gone/foreign: nothing to protect
+                _quiet_remove(wip)
+            continue
+        # A marker means an in-place write never finished cleanly; whether the target
+        # still happens to parse is no proof (a hybrid can), so the .bak always wins.
+        try:
+            _overwrite_in_place(target, old)
+        except Exception as e:
+            raise OSError(getattr(e, "errno", None),
+                          f"{e} (vorherige Fassung: {bak})") from e
+        _quiet_remove(wip)
+        _quiet_remove(bak)
+
+
+def _clear_stale_guard(target: str) -> None:
+    """R13-3: the target was just replaced completely, so a marker (+ its ``.bak``) left by
+    an earlier failed in-place write is obsolete and must never be restored over this
+    newer state. bb3 SE-4: only pairs whose marker identifies them as OURS (uuid + target
+    + sha256 of the ``.bak``) are removed — an unrelated ``<target>.bak`` never is."""
+    for bak, wip, info in list(_find_guards(target)):
+        if info is None:
+            continue
+        if _verified_bak(bak, info) is not None:
+            _quiet_remove(bak)
+        _quiet_remove(wip)
+
+
+def _make_guard(target: str):
+    """Create the backup copy + in-flight marker: next to the target, else (directory takes
+    no new files) in the private per-user guard dir. Names carry a per-save uuid, files are
+    created O_EXCL|O_NOFOLLOW with mode 0600, and the marker is JSON {uuid, sha256 of the
+    bak, target}. Returns (bak, wip); leaves nothing behind on failure."""
+    import uuid
+    data = _read_regular(target)
+    digest = _sha256(data)
+    last = None
+    for d in _guard_dirs(target):
+        u = uuid.uuid4().hex
+        bak, wip = _guard_names(target, d, u)
+        try:
+            _excl_create(bak, data)
+            _excl_create(wip, json.dumps({"uuid": u, "sha256": digest, "target": target}).encode("utf-8"))
+            return bak, wip
+        except BaseException as e:
+            _quiet_remove(bak)
+            _quiet_remove(wip)
+            if not _is_denied(e):
+                raise  # e.g. ENOSPC: a full disk is no reason to switch location
+            last = last or e
+    raise last
+
+
+def swap_file_in(tmp: str, target: str) -> None:
+    """Make the finished, verified ``tmp`` become ``target`` WITHOUT ever leaving the
+    previous ``target`` truncated (audit y4 IO-1/2/5). ``os.replace`` first; when that is
+    refused (target held open elsewhere / read-only directory) fall back to an in-place
+    write that is guarded by a ``.bak`` of the previous bytes plus an in-flight marker:
+    on ANY failure (BaseException included) the original is restored and the error
+    re-raised. A symlink target is resolved first. ``tmp`` is removed on success and after
+    a clean restore; only if even the restore fails are ``tmp`` AND ``.bak`` kept (both
+    hold a complete copy) and the raised error names the ``.bak``. A retry never refreshes
+    the ``.bak`` from a possibly damaged target (marker, R12-3)."""
+    target = os.path.realpath(target)
+    try:
+        apply_original_attrs(tmp, target)  # SE-2: mode (+uid/gid) of the original survive
+        os.replace(tmp, target)  # atomic on the same NTFS volume
+        _clear_stale_guard(target)  # R13-3
+        return
+    except (KeyboardInterrupt, SystemExit, GeneratorExit):
+        _quiet_remove(tmp)
+        raise
+    except OSError:
+        logger.warning("[save] atomic replace refused for %s – guarded in-place fallback", target)
+    try:
+        _recover_interrupted(target)
+        with open(tmp, "rb") as f:
+            data = f.read()
+        had_original = os.path.exists(target)
+        bak = wip = None
+        if had_original:
+            bak, wip = _make_guard(target)
+        try:
+            f = open(target, "r+b" if had_original else "wb")
+        except BaseException:
+            # nothing was touched: the original is intact
+            if had_original:
+                _quiet_remove(bak)
+                _quiet_remove(wip)
+            raise
+    except BaseException:
+        _quiet_remove(tmp)
+        raise
+    try:
+        with f:
+            f.write(data)
+            f.truncate()
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException as e:
+        restored = not had_original
+        if had_original:
+            try:
+                with open(bak, "rb") as src:
+                    old = src.read()
+                _overwrite_in_place(target, old)
+                restored = True
+            except BaseException:
+                logger.error("[save] restore failed; previous version kept in %s, new in %s", bak, tmp)
+        if restored:
+            _quiet_remove(bak) if bak else None
+            _quiet_remove(wip) if wip else None
+            _quiet_remove(tmp)
+            if not had_original:
+                _quiet_remove(target)
+        elif isinstance(e, Exception):
+            raise OSError(getattr(e, "errno", None),
+                          f"{e} (vorherige Fassung: {bak})") from e
+        raise
+    if bak:
+        _quiet_remove(bak)
+        _quiet_remove(wip)
+    _quiet_remove(tmp)
+
+
+def unique_tmp_name(target: str) -> str:
+    """A NEW private temp sibling (mkstemp: unpredictable name, O_EXCL, 0600), unique per
+    CALL so concurrent saves of one target can never share or delete each other's temp
+    file (audit aa4 HA-1) and a pre-planted symlink is never followed (bb3 SE-1)."""
+    return make_private_tmp(target, "tmp")
+
+
+def write_file_atomic(target: str, data: bytes) -> None:
+    """Write ``data`` to ``target`` via a fsync'd sibling temp + :func:`swap_file_in`.
+    A symlink is resolved first; when no sibling temp can be created (read-only directory)
+    but ``target`` is an existing file, the data is staged in the temp dir and written in
+    place under the same guarded protocol (R12-1)."""
+    target = os.path.realpath(target)
+    try:
+        tmp = unique_tmp_name(target)
+    except OSError as e:
+        if not (_is_denied(e) and os.path.isfile(target)):
+            raise
+        import tempfile
+        fd, tmp = tempfile.mkstemp(prefix="belegtool-stage-")
+        os.close(fd)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        _quiet_remove(tmp)
+        raise
+    swap_file_in(tmp, target)  # owns tmp from here (kept only if a restore failed)
+
+
+def _quiet_remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 class PDFStorage:
     def __init__(self, source: Optional[Union[str, bytes, io.BytesIO]] = None):
         self.filename: Optional[str] = None
@@ -66,6 +493,9 @@ class PDFStorage:
         # reach the user (CoreApi.open surfaces them and refuses to bind the path) —
         # a silently degraded open followed by Ctrl+S would destroy the original.
         self.load_warnings: List[str] = []
+        # Non-degrading hints (the file loaded fine): shown to the user, never refuse the load.
+        self.load_notices: List[str] = []
+        self._init_parse_state()
         self.root = PDFNode(name="root", is_folder=True)
         if source:
             self._load_pdf(source)
@@ -115,7 +545,9 @@ class PDFStorage:
         try:
             if filename.endswith(".zip"):
                 from universal_importer import extract_zip_to_structure
-                struktur = extract_zip_to_structure(data)
+                from universal_importer.archives import collect_notices
+                with collect_notices(self.load_notices):
+                    struktur = extract_zip_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "ZIP-Datei erfolgreich geladen"
                 self.root = PDFNode(name="root", is_folder=True)
@@ -124,7 +556,9 @@ class PDFStorage:
 
             if filename.endswith((".tar", ".tar.gz", ".tgz")):
                 from universal_importer import extract_tar_to_structure
-                struktur = extract_tar_to_structure(data)
+                from universal_importer.archives import collect_notices
+                with collect_notices(self.load_notices):
+                    struktur = extract_tar_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "TAR-Archiv erfolgreich geladen"
                 self.root = PDFNode(name="root", is_folder=True)
@@ -133,7 +567,9 @@ class PDFStorage:
 
             if filename.endswith((".eml", ".msg")):
                 from universal_importer import extract_email_to_structure
-                struktur = extract_email_to_structure(data)
+                from universal_importer.archives import collect_notices
+                with collect_notices(self.load_notices):
+                    struktur = extract_email_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "E-Mail erfolgreich geladen"
                 self.root = PDFNode(name="root", is_folder=True)
@@ -201,6 +637,39 @@ class PDFStorage:
             # when the file already reads cleanly, so .belegtool/structured PDFs
             # (handled above) never reach this and valid plain PDFs are untouched.
             data = sanitize_pdf(data)
+            # IM-1: a plain PDF must yield >=1 readable page, else it would become an
+            # unrenderable 0-page ghost leaf (truncated / bit-flipped / cyclic tree).
+            try:
+                with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as _pk:
+                    _pages = len(_pk.pages)
+                    if _pk.is_encrypted:
+                        # opened with the EMPTY user password: derived data (preview,
+                        # compression, export) is written decrypted, so the owner's
+                        # restrictions (print/copy) are lost on edit — tell the user.
+                        _fn = os.path.basename(self.filename) if self.filename else "PDF"
+                        self.load_notices.append(
+                            f"{_fn}: verschlüsseltes PDF – Einschränkungen des Eigentümers "
+                            "(Drucken/Kopieren) gehen beim Bearbeiten verloren")
+            except pikepdf.PasswordError:
+                raise ValueError("Datei ist passwortgeschützt")
+            except Exception:
+                _pages = 0
+            if _pages < 1:
+                # R9-5: a tolerant reader (pdfium) may still read pages pikepdf can't
+                # (e.g. /Root /Pages pointing straight at a /Page) → accept those.
+                try:
+                    from belegtool_compress import raster
+                    _doc = raster.open_pdf(data)
+                    try:
+                        _pages = _doc.page_count
+                        if _pages >= 1:
+                            _doc.page_size(0)  # a cyclic tree counts a page that never loads
+                    finally:
+                        _doc.close()
+                except Exception:
+                    _pages = 0
+            if _pages < 1:
+                raise ValueError("Datei enthält keine lesbaren Seiten")
             self.root = PDFNode(name="root", is_folder=True)
             name = os.path.splitext(os.path.basename(self.filename))[0] if self.filename else "importiert"
             node = PDFNode(name=name)
@@ -214,6 +683,8 @@ class PDFStorage:
             self.root.add_child(node)
 
         except Exception as e:
+            if "passwortgeschützt" in str(e) or "keine lesbaren Seiten" in str(e):
+                raise ValueError(str(e))
             raise ValueError(f"Fehler beim Laden des PDFs: {e}")
 
 
@@ -223,13 +694,18 @@ class PDFStorage:
 
     def _parse_json_structure(self, structure, data):
         self.root = PDFNode(name="root", is_folder=True)
+        self._init_parse_state(len(data))
         root_uid = self._uid(structure.get("uid"), "root")  # R5-F3: type-checked like child uids
         if root_uid:
             self.root.uid = root_uid  # restore the root's id too (not just children)
+            self._seen_uids.add(root_uid)
         if structure.get("collapsed"):
-            self.root.collapsed = bool(structure["collapsed"])
+            self.root.collapsed = self._bool(structure["collapsed"])
         if structure.get("datev"):
-            self.root.datev = structure["datev"]  # restore DATEV provenance (root only)
+            if isinstance(structure["datev"], dict):
+                self.root.datev = structure["datev"]  # restore DATEV provenance (root only)
+            else:  # u4 BP-7: a non-dict provenance would crash every DATEV consumer
+                self.load_warnings.append("Ungültige DATEV-Verknüpfung ignoriert")
         # R6-I-3: the root's own status/tags/period are written by to_dict — read them back
         self.root.status = self._status(structure.get("status", ""), "root")
         self.root.vz_start = self._vz(structure.get("vz_start"))
@@ -303,6 +779,10 @@ class PDFStorage:
             extra = total_pages - current_start[0]
             self.load_warnings.append(
                 f"{extra} Seiten mehr als die Struktur beschreibt – nicht zugeordnet")
+        if self._dup_uids:  # R5N-1: repeats got a fresh uid at parse time
+            self.load_warnings.append(f"Knoten-ID doppelt – {self._dup_uids} neu vergeben")
+        if self._coerced:  # u4 BP-3: invalid field values were replaced by safe defaults
+            self.load_warnings.append("Ungültige Felder in der Dokumentstruktur – korrigiert")
 
     def _append_pages_with_outline(
         self,
@@ -331,6 +811,9 @@ class PDFStorage:
 
             for page in reader.pages:
                 writer.add_page(page)
+            if not hasattr(writer, '_beleg_forms'):
+                writer._beleg_forms = []
+            writer._beleg_forms.append(reader)
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(
@@ -368,6 +851,7 @@ class PDFStorage:
         buffer = io.BytesIO()
         writer = PdfWriter()
         self._append_pages_with_outline(writer, self.root)
+        _carry_acroform(writer, getattr(writer, '_beleg_forms', []))
         writer.add_metadata({"/JSONStructure": structure_json})
         writer.write(buffer)
         raw_pdf = buffer.getvalue()
@@ -405,26 +889,7 @@ class PDFStorage:
         target = path or self.filename
         if not target:
             raise ValueError("No path specified and no original filename stored.")
-        tmp = f"{target}.tmp-{os.getpid()}"
-        try:
-            with open(tmp, 'wb') as f:
-                f.write(final_pdf)
-                f.flush()
-                os.fsync(f.fileno())
-            try:
-                os.replace(tmp, target)  # atomic on the same NTFS volume
-            except OSError:
-                # target held open elsewhere → legacy in-place write (non-atomic, but
-                # the save must not start failing where it used to succeed)
-                logger.warning("[save] atomic replace refused for %s – in-place fallback", target)
-                with open(target, 'wb') as f:
-                    f.write(final_pdf)
-        finally:
-            if os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    logger.warning("[save] temp file could not be removed: %s", tmp)
+        write_file_atomic(target, final_pdf)
 
         self.clear_dirty()
         if path:
@@ -461,6 +926,37 @@ class PDFStorage:
             return False
         return walk(structure.get("children", []) or [])
 
+    def _bool(self, value):
+        """Real bool from persisted JSON; anything else is coerced + flagged (u4 BP-3)."""
+        if isinstance(value, bool):
+            return value
+        self._coerced = True
+        return bool(value) if isinstance(value, (int, float)) else False
+
+    def _init_parse_state(self, data_len: int = 0):
+        """Per-parse bookkeeping (uid dedupe, node/slice budgets, coercion flag)."""
+        self._seen_uids = set()
+        self._dup_uids = 0
+        self._coerced = False
+        self._node_count = 0
+        self._slice_bytes = 0
+        self._slice_cap = min(_SLICE_BYTES_CEILING,
+                              max(_SLICE_BYTES_FLOOR, _SLICE_BYTES_RATIO * data_len))
+        self._limit_warned = set()
+
+    def _common_fields(self, node, node_data, name):
+        """Validated uid/status/tags shared by folders and leaves. Invalid values are
+        replaced by a safe default (warning per field; duplicates counted once)."""
+        uid = self._uid(node_data.get("uid"), name)
+        if uid:
+            if uid in self._seen_uids:  # duplicate -> keep the fresh uuid
+                self._dup_uids += 1
+            else:
+                node.uid = uid  # restore persisted id
+        self._seen_uids.add(node.uid)
+        node.status = self._status(node_data.get("status", ""), name)  # default: no status
+        node.tags = self._tags(node_data.get("tags"), name)
+
     @staticmethod
     def _vz(value):
         """Veranlagungszeitraum field from persisted JSON: int or None. Hand-edited/
@@ -484,20 +980,22 @@ class PDFStorage:
         for i in range(start, end + 1):
             if 0 <= i < len(reader.pages):
                 writer.add_page(reader.pages[i])
+        _carry_acroform(writer, [reader])
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()
 
-    @staticmethod
-    def _dpi(raw):
+    def _dpi(self, raw):
         """R9-E1: a persisted dpi must be a finite positive number → int, else None
         (NaN/Infinity would make the bridge response invalid JSON)."""
         import math
-        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        if raw is None:
             return None
-        if isinstance(raw, float) and not math.isfinite(raw):
+        if (isinstance(raw, bool) or not isinstance(raw, (int, float))
+                or (isinstance(raw, float) and not math.isfinite(raw)) or raw <= 0):
+            self._coerced = True
             return None
-        return int(raw) if raw > 0 else None
+        return int(raw)
 
     def _tags(self, raw, name):
         """R2-03: tags must be a list of strings; anything else is dropped with a
@@ -526,30 +1024,38 @@ class PDFStorage:
 
     def _status(self, raw, name):
         if isinstance(raw, str):
-            return raw
+            if raw in STATUSES:
+                return raw
+            self._coerced = True  # unknown status string -> safe default (u4 BP-3)
+            return ""
         self.load_warnings.append(f"{name}: Status ungültig – verworfen")
         return ""
+
+    def _warn_once(self, key: str, msg: str) -> None:
+        if key not in self._limit_warned:
+            self._limit_warned.add(key)
+            self.load_warnings.append(msg)
 
     def _parse_node(self, node_data: dict, reader: PdfReader, current_start: List[int], total_pages: int, depth: int = 0) -> Optional['PDFNode']:
         if depth > _MAX_TREE_DEPTH:
             raise StructureTooDeep(f"Baumtiefe überschreitet das Limit von {_MAX_TREE_DEPTH} Ebenen.")
+        self._node_count += 1
+        if self._node_count > _MAX_NODES:
+            self._warn_once("nodes", "Zu viele Einträge in der Dokumentstruktur – übrige Einträge übersprungen")
+            return None
         name = node_data.get("name", "unnamed")
         if not isinstance(name, str):  # R2-03: a non-string name would crash export/TOC
             self.load_warnings.append(f"Knotenname ungültig ({name!r}) – ersetzt durch 'unnamed'")
             name = "unnamed"
-        name = re.sub("[\ud800-\udfff]", "\ufffd", name)  # R6-I-4: unpaired surrogates -> U+FFFD
-        is_folder = node_data.get("is_folder", False)
+        name = re.sub("[\ud800-\udfff]", "�", name)  # R6-I-4: unpaired surrogates -> U+FFFD
+        is_folder = self._bool(node_data.get("is_folder", False))
 
         if is_folder:
             node = PDFNode(name=name, is_folder=True)
-            uid = self._uid(node_data.get("uid"), name)
-            if uid:
-                node.uid = uid  # restore persisted id
-            node.status = self._status(node_data.get("status", ""), name)  # default: no status
+            self._common_fields(node, node_data, name)
             node.vz_start = self._vz(node_data.get("vz_start"))
             node.vz_end = self._vz(node_data.get("vz_end"))
-            node.collapsed = bool(node_data.get("collapsed", False))
-            node.tags = self._tags(node_data.get("tags"), name)
+            node.collapsed = self._bool(node_data.get("collapsed", False))
             for child_data in node_data.get("children", []):
                 child_node = self._parse_node(child_data, reader, current_start, total_pages, depth + 1)
                 if child_node:
@@ -579,27 +1085,31 @@ class PDFStorage:
             end = total_pages - 1
             length = end - start + 1
 
+        if self._slice_bytes > self._slice_cap:
+            # S-1: the budget is spent — skip (but keep the page counter aligned)
+            self._warn_once("slices", "Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen")
+            current_start[0] = end + 1
+            return None
         pages = self._slice_pages(reader, start, end)
+        self._slice_bytes += len(pages)
 
 
 
         node = PDFNode(name=name)
-        uid = self._uid(node_data.get("uid"), name)
-        if uid:
-            node.uid = uid  # restore persisted id
-        node.status = self._status(node_data.get("status", ""), name)  # default: no status
+        self._common_fields(node, node_data, name)
         node.vz_start = self._vz(node_data.get("vz_start"))  # Veranlagungszeitraum (was dropped on reload)
         node.vz_end = self._vz(node_data.get("vz_end"))
-        node.tags = self._tags(node_data.get("tags"), name)
-        node.compression_no_gain = bool(node_data.get("compression_no_gain", False))
-        is_compressed = bool(node_data.get("is_compressed", False))
+        node.compression_no_gain = self._bool(node_data.get("compression_no_gain", False))
+        is_compressed = self._bool(node_data.get("is_compressed", False))
+        dpi_o = self._dpi(node_data.get("dpi_original"))
+        dpi_c = self._dpi(node_data.get("dpi_current"))
 
         node.set_original_and_current_data(
             original_data=pages,
             current_data=None,
-            dpi_original=self._dpi(node_data.get("dpi_original")),
-            dpi_current=self._dpi(node_data.get("dpi_current")),
-            no_compression=node_data.get("no_compression") is True,
+            dpi_original=dpi_o,
+            dpi_current=dpi_c,
+            no_compression=self._bool(node_data.get("no_compression", False)),
         )
         # Restore the persisted is_compressed flag instead of unconditionally resetting it.
         # set_original_and_current_data only sets is_compressed=True when current_data is
@@ -608,8 +1118,8 @@ class PDFStorage:
         node.is_compressed = is_compressed
         cm = node_data.get("compression_method")
         node.compression_method = cm if isinstance(cm, str) else None   # R9-E1
-        node.dpi_current = self._dpi(node_data.get("dpi_current"))    # was lost when current_data=None
-        node.dpi_original = self._dpi(node_data.get("dpi_original"))
+        node.dpi_current = dpi_c    # was lost when current_data=None
+        node.dpi_original = dpi_o
 
         # Reload coherence: a committed ("Lesbarkeit geprüft") node's persisted
         # pages ARE the chosen compression — its source was dropped on save.

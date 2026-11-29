@@ -22,7 +22,7 @@ export const uk = {
   'Speichern unter…': 'Зберегти як…',
   'Export PDF': 'Експорт у PDF',
   'Komprimierungs-Alternativen speichern?': 'Зберегти варіанти стиснення?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     'Документів з обчисленими варіантами стиснення: {n}.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '«Як заплановано» зберігає варіанти у файлі (більший розмір, доступні одразу під час повторного відкриття). «Оригінал» зберігає лише базову версію (менший розмір; варіанти перераховуються під час відкриття).',
@@ -31,7 +31,6 @@ export const uk = {
   'Abbrechen': 'Скасувати',
   'Als PDF mit Inhaltsverzeichnis exportieren (Auswahl, sonst das ganze Dokument)':
     'Експортувати у PDF зі змістом (вибір, інакше весь документ)',
-  'Auswahl': 'Вибір',
   'Ordner': 'Папка',
   'Rückgängig': 'Скасувати дію',
   'Wiederholen': 'Повторити',
@@ -45,7 +44,7 @@ export const uk = {
 
   'Breite der Baumansicht ziehen': 'Перетягніть, щоб змінити ширину панелі дерева',
 
-  'Knoten auswählen für die Vorschau': 'Виберіть вузол для перегляду',
+  'Eintrag auswählen für die Vorschau': 'Виберіть вузол для перегляду',
   'Keine Vorschau (Ordner oder leer)': 'Немає перегляду (папка або порожньо)',
   'Seite {page} / {total}': 'Сторінка {page} / {total}',
   '{total} Seiten': '{total} сторінок',
@@ -61,12 +60,12 @@ export const uk = {
   'Neuer Ordner': 'Нова папка',
   'Umbenennen': 'Перейменувати',
   'Neuer Name': 'Нове ім’я',
-  'Splitten': 'Розділити',
+  'Aufteilen': 'Розділити',
   'pro Seite': 'на сторінку',
-  'N Seiten pro Knoten…': 'N сторінок на вузол…',
+  'N Seiten pro Eintrag…': 'N сторінок на вузол…',
   'pro Seite → neuer Ordner': 'на сторінку → нова папка',
   'N Seiten → neuer Ordner…': 'N сторінок → нова папка…',
-  'Seiten pro Knoten:': 'Сторінок на вузол:',
+  'Seiten pro Eintrag:': 'Сторінок на вузол:',
   'Ordner anlegen': 'Створити папку',
   'Aufklappen': 'Розгорнути',
   'Zuklappen': 'Згорнути',
@@ -76,11 +75,11 @@ export const uk = {
   'Als PDF exportieren': 'Експортувати у PDF',
   'Auswahl als PDF exportieren ({count})': 'Експортувати вибір у PDF ({count})',
   'Löschen': 'Видалити',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Папка «{name}» містить невибрані елементи, які буде включено. Продовжити?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '«{name}»: включити всю папку? (Скасувати = лише вибрані елементи, виключити папку)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Використати лише вибрані елементи та виключити «{name}»? (Скасувати = скасувати операцію)',
   'Zusammenführen → 1 PDF ({count})': 'Об’єднати → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'У нову папку ({count})',
@@ -96,9 +95,9 @@ export const uk = {
   'PNG (Graustufen)': 'PNG (відтінки сірого)',
   'Struktur (Farbe erhalten)': 'Структурне (колір збережено)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Розмір поточного вибору за цього DPI',
-  'Kompressions-DPI': 'DPI стиснення',
+  'Komprimierungs-DPI': 'DPI стиснення',
   'unkomprimierte Fassung': 'нестиснена версія',
-  'Kompression läuft …': 'Стиснення …',
+  'Komprimierung läuft …': 'Стиснення …',
   'bereits komprimiert (keine Quelle)': 'вже стиснено (немає джерела)',
   'beste': 'найкраще',
   'Lesbarkeit geprüft': 'Читабельність перевірено',
@@ -143,19 +142,19 @@ export const uk = {
   'Übersetzungsfehler melden:': 'Повідомити про помилку перекладу:',
 
   // помилки команд (бекенд)
-  'Knoten hat keine Daten zum Teilen.': 'У вузла немає даних для поділу.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'У вузла немає даних для поділу.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Кореневий вузол не можна поділити.',
-  'Knoten hat keine Daten zum Komprimieren.': 'У вузла немає даних для стиснення.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Вузол позначено як нестисний.',
-  'Knoten hat keine Daten zum Drehen.': 'У вузла немає даних для повороту.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'У вузла немає даних для стиснення.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Вузол позначено як нестисний.',
+  'Eintrag hat keine Daten zum Drehen.': 'У вузла немає даних для повороту.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Оригіналу немає — скидання неможливе.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Змішаний вибір: вибрано і папку, і елемент усередині неї.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Вузол не можна перемістити в самого себе або у власне піддерево.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Змішаний вибір: вибрано і папку, і елемент усередині неї.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Вузол не можна перемістити в самого себе або у власне піддерево.',
   'Nichts zu gruppieren.': 'Немає чого групувати.',
   'Der Name darf nicht leer sein.': 'Імʼя не може бути порожнім.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Немає чого застосувати (немає поточної/стисненої версії).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Для обʼєднання потрібно щонайменше два вузли.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Обʼєднувані вузли повинні мати одну батьківську папку.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Для обʼєднання потрібно щонайменше два вузли.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Обʼєднувані вузли повинні мати одну батьківську папку.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Цей файл уже редагується, і одночасно його може відкрити лише одна людина.',
@@ -176,7 +175,7 @@ export const uk = {
   'Fenster nicht gefunden': 'Вікно не знайдено',
   'in {target}': 'у {target}',
   '📥 importieren': '📥 імпортувати',
-  '{n} Elemente': 'елементів: {n}',
+  '{n} Einträge': 'елементів: {n}',
   '{n} markiert': 'Вибрано: {n}',
   'nur auf einigen markiert': 'лише в деяких',
   'Weitere Speicheroptionen': 'Інші параметри збереження',

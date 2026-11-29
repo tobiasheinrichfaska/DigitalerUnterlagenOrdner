@@ -3,6 +3,9 @@
 // no Python host. get_pdf_bytes serves the sample form PDF so PDF.js loads and setupDatevUi runs.
 import { test, expect } from '@playwright/test'
 
+// The PDF-Tool follows the browser/stored UI language; these assertions use the German source text.
+test.use({ locale: 'de-DE' })
+
 function installBridge(page, { connected, datevMode, serviceConnected = true, kind = 'pdf' }) {
   return page.addInitScript(({ connected, datevMode, serviceConnected, kind }) => {
     const calls = []

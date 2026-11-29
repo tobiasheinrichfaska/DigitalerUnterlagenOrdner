@@ -145,7 +145,7 @@ Edit manual_tests/05_react_ui.md, nach Zeile 276 (der „Das neue Dokument träg
 2. Neue Samples in scripts/testkit/samples.py (Muster `Sample(name, beschreibung, lambda: bytes)`, deterministisch, `_settle` wie bei den anderen):
    - `Handyfoto_Hochkant_EXIF.jpg`: PIL-Bild 400x300 (quer, Text „OBEN“ am oberen Rand des Bildes), `exif = Image.Exif(); exif[0x0112] = 6; img.save(buf, "JPEG", exif=exif)` (Anzeige: um 90° gedreht, hochkant).
    - `Logo_Transparent.png`: RGBA 300x120, Alpha 0 ausser einem dunklen Schriftzug.
-   - `Bild_Zu_Gross_Pixel.png`: `Image.new("1", (11000, 10000))` als PNG (≈110 MP > `MAX_IMAGE_PIXELS_IMPORT` 100 MP, Datei nur wenige KB).
+   - `Bild_Zu_Gross_Pixel.png`: `Image.new("1", (11000, 10000))` als PNG (≈110 MP > `MAX_IMAGE_PIXELS` 100 MP, Datei nur wenige KB).
    - `Notiz_cp1252.txt`: `"Grüße aus Köln: Äpfel, Öl, Übung, Straße, 5 €".encode("cp1252")`.
    - `Notiz_UTF16.txt`: `codecs.BOM_UTF16_LE + "Grüße aus Köln: Äpfel, Öl, Übung".encode("utf-16-le")`.
    - `Seite_meta_charset.htm`: `<html><head><meta charset="iso-8859-1"></head><body><h1>Prüfung</h1><p>Äpfel, Öl, Übung</p></body></html>` als `.encode("latin-1")`.

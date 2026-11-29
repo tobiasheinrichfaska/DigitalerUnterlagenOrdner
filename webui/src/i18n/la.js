@@ -23,7 +23,7 @@ export const la = {
   'Speichern unter…': 'Servare ut…',
   'Export PDF': 'PDF exportare',
   'Komprimierungs-Alternativen speichern?': 'Compressionis alternativas servare?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     '{n} documenta compressionis alternativas computatas habent.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     '«Ut destinatum» alternativas in pligamine retinet (maius, statim ad reapertionem praesto). «Originale» solam formam basicam servat (minus; alternativae ad reapertionem recomputantur).',
@@ -32,7 +32,6 @@ export const la = {
   'Abbrechen': 'Abrumpere',
   'Als PDF mit Inhaltsverzeichnis exportieren (Auswahl, sonst das ganze Dokument)':
     'Ut PDF cum indice exportare (selectio, alioquin totum documentum)',
-  'Auswahl': 'Selectio',
   'Ordner': 'Scrinium',
   'Rückgängig': 'Revocare',
   'Wiederholen': 'Iterare',
@@ -46,7 +45,7 @@ export const la = {
 
   'Breite der Baumansicht ziehen': 'Trahe ut latitudo arboris mutetur',
 
-  'Knoten auswählen für die Vorschau': 'Nodum elige ad praevisionem',
+  'Eintrag auswählen für die Vorschau': 'Nodum elige ad praevisionem',
   'Keine Vorschau (Ordner oder leer)': 'Nulla praevisio (scrinium aut vacuum)',
   'Seite {page} / {total}': 'Pagina {page} / {total}',
   '{total} Seiten': '{total} paginae',
@@ -62,12 +61,12 @@ export const la = {
   'Neuer Ordner': 'Scrinium novum',
   'Umbenennen': 'Renominare',
   'Neuer Name': 'Nomen novum',
-  'Splitten': 'Dividere',
+  'Aufteilen': 'Dividere',
   'pro Seite': 'per paginam',
-  'N Seiten pro Knoten…': 'N paginae per nodum…',
+  'N Seiten pro Eintrag…': 'N paginae per nodum…',
   'pro Seite → neuer Ordner': 'per paginam → scrinium novum',
   'N Seiten → neuer Ordner…': 'N paginae → scrinium novum…',
-  'Seiten pro Knoten:': 'Paginae per nodum:',
+  'Seiten pro Eintrag:': 'Paginae per nodum:',
   'Ordner anlegen': 'Scrinium creare',
   'Aufklappen': 'Expandere',
   'Zuklappen': 'Contrahere',
@@ -77,11 +76,11 @@ export const la = {
   'Als PDF exportieren': 'Ut PDF exportare',
   'Auswahl als PDF exportieren ({count})': 'Selectionem ut PDF exportare ({count})',
   'Löschen': 'Delere',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Scrinium «{name}» elementa non electa continet quae includentur. Pergere?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '«{name}»: totum scrinium includere? (Abrumpere = sola electa elementa, scrinium excludere)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Sola electa elementa adhibere et «{name}» excludere? (Abrumpere = operationem abrumpere)',
   'Zusammenführen → 1 PDF ({count})': 'Coniungere → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'In scrinium novum ({count})',
@@ -97,9 +96,9 @@ export const la = {
   'PNG (Graustufen)': 'PNG (gradus cani)',
   'Struktur (Farbe erhalten)': 'Structura (color servatus)',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Magnitudo electionis currentis ad hoc DPI',
-  'Kompressions-DPI': 'DPI compressionis',
+  'Komprimierungs-DPI': 'DPI compressionis',
   'unkomprimierte Fassung': 'forma non compressa',
-  'Kompression läuft …': 'Compressio currit …',
+  'Komprimierung läuft …': 'Compressio currit …',
   'bereits komprimiert (keine Quelle)': 'iam compressum (nullus fons)',
   'beste': 'optima',
   'Lesbarkeit geprüft': 'Legibilitas probata',
@@ -144,19 +143,19 @@ export const la = {
   'Übersetzungsfehler melden:': 'Errorem translationis nuntiare:',
 
   // errores mandatorum (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Nodus nullas habet data ad dividendum.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Nodus nullas habet data ad dividendum.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Nodus radicis dividi non potest.',
-  'Knoten hat keine Daten zum Komprimieren.': 'Nodus nullas habet data ad comprimendum.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Nodus ut non comprimibilis notatus est.',
-  'Knoten hat keine Daten zum Drehen.': 'Nodus nullas habet data ad vertendum.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Nodus nullas habet data ad comprimendum.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Nodus ut non comprimibilis notatus est.',
+  'Eintrag hat keine Daten zum Drehen.': 'Nodus nullas habet data ad vertendum.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Nullum originale praesto — restitutio fieri non potest.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Mixta selectio: et scrinium et elementum in eo contentum electa sunt.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Nodus in se ipsum aut in suum ramum proprium moveri non potest.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Mixta selectio: et scrinium et elementum in eo contentum electa sunt.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Nodus in se ipsum aut in suum ramum proprium moveri non potest.',
   'Nichts zu gruppieren.': 'Nihil ad congregandum.',
   'Der Name darf nicht leer sein.': 'Nomen vacuum esse non debet.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Nihil ad adhibendum (nulla forma currens/compressa).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Coniunctio saltem duos nodos requirit.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Nodi coniungendi idem scrinium parens habere debent.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Coniunctio saltem duos nodos requirit.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Nodi coniungendi idem scrinium parens habere debent.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Hoc pligamen iam tractatur et ab una tantum persona simul aperiri potest.',
@@ -177,7 +176,7 @@ export const la = {
   'Fenster nicht gefunden': 'Fenestra non inventa',
   'in {target}': 'in {target}',
   '📥 importieren': '📥 importare',
-  '{n} Elemente': '{n} elementa',
+  '{n} Einträge': '{n} elementa',
   '{n} markiert': '{n} notata',
   'nur auf einigen markiert': 'in nonnullis tantum',
   'Weitere Speicheroptionen': 'Plures optiones servandi',

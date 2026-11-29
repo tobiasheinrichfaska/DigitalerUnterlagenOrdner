@@ -165,6 +165,7 @@ def restore_from_bak(path: str, lock: "FileLock | None" = None) -> bool:
                 shutil.copyfile(bak, path)
             logger.warning("[lock] restored %s from .bak after an interrupted save", path)
         except Exception:
+            # SV-5: keep the only good copy and the in-flight marker for a later retry
             logger.exception("[lock] .bak restore failed")
             return False  # keep .bak/.wip: they are the only good copy
     try:

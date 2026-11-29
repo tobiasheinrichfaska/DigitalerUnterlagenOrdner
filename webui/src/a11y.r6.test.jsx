@@ -160,7 +160,7 @@ describe('A5 html lang follows the UI language', () => {
   it('maps regional / joke codes to valid BCP-47', () => {
     localStorage.setItem('beleg.lang', 'vie')
     render(<LanguageProvider><span>x</span></LanguageProvider>)
-    expect(document.documentElement.lang).toBe('de-AT')   // "vie" would mean Vietnamese
+    expect(document.documentElement.lang).toBe('de-AT-x-vie')   // "vie" alone would mean Vietnamese
   })
   it('index.html is lang=de', () => {
     expect(readFileSync('index.html', 'utf8')).toMatch(/<html lang="de"/)

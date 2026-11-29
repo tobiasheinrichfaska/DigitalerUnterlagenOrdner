@@ -15,6 +15,7 @@ KeyError/ValueError from the low-level transforms.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
@@ -353,10 +354,36 @@ def _require_free_id(doc: Document, new_id) -> None:
 
 # --- handlers --------------------------------------------------------------
 
+MAX_NAME_LEN = 1000  # S-3 (r20): bound a hostile/pasted name (UI names are far shorter)
+
+
+def _check_name(name) -> None:
+    """S-3 (r20): wire commands are untyped JSON — a non-str name used to be accepted and
+    made save()/export() fail later ("can only concatenate str")."""
+    if not isinstance(name, str):
+        raise CommandError("name must be a string")
+    if len(name) > MAX_NAME_LEN:
+        raise CommandError("Der Name ist zu lang.")
+
+
+def _check_new_id(doc: Document, new_id) -> None:
+    """S-3 (r20): a caller-supplied folder id must be a fresh str — an existing/root id
+    would put duplicate ids into the live tree."""
+    if new_id is None or new_id == "":
+        return
+    if not isinstance(new_id, str):
+        raise CommandError("new_id must be a string")
+    if len(new_id) > 200 or any(n.id == new_id for n in doc.root.iter()):
+        raise CommandError("new_id already exists or is invalid")
+
 @_handler(AddFolder)
 def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
+    _check_name(cmd.name)
     _require_free_id(doc, cmd.new_id)
+    _check_new_id(doc, cmd.new_id)
+    if not (cmd.name or "").strip():  # AC-1: same rule as Rename (UI pre-fills "Neuer Ordner")
+        raise CommandError("Der Name darf nicht leer sein.")
     folder = Node(name=cmd.name, is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     return doc.insert_child(cmd.parent_id, folder, cmd.index)
@@ -365,7 +392,8 @@ def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
 @_handler(Rename)
 def _rename(doc: Document, cmd: Rename, engine=None) -> Document:
     _require(doc, cmd.node_id)
-    name = (cmd.name or "").strip()  # R7-L5: whitespace-only is empty
+    _check_name(cmd.name)
+    name = cmd.name.strip()  # R7-L5: whitespace-only is empty
     if not name:
         raise CommandError("Der Name darf nicht leer sein.")
     return doc.update_node(cmd.node_id, name=name)
@@ -409,10 +437,21 @@ def _set_status_many(doc: Document, cmd: SetStatusMany, engine=None) -> Document
         raise CommandError(f"invalid status: {cmd.status!r}")
     # de-dupe; skip ids already gone (e.g. stale selection). One undoable step; a folder
     # in the selection cascades to its contents.
+    # PF-3: ONE tree pass (was one full rebuild per id). Sequential semantics are
+    # preserved: a folder cascades to its descendant leaves, a leaf id sets itself.
+    index = _node_index(doc)
+    targets: dict = {}
     for nid in dict.fromkeys(cmd.node_ids):
-        if doc.find(nid) is not None:
-            doc = _apply_status(doc, nid, cmd.status)
-    return doc
+        node = index.get(nid)
+        if node is None:
+            continue
+        if node.is_folder:
+            for d in node.iter():
+                if not d.is_folder and d.status != cmd.status:
+                    targets[d.id] = {"status": cmd.status}
+        else:
+            targets[nid] = {"status": cmd.status}
+    return doc.update_nodes(targets) if targets else doc
 
 
 @_handler(SetCollapsed)
@@ -462,17 +501,19 @@ def _tag_many(doc: Document, cmd: TagMany, engine=None) -> Document:
     tag = normalize_tag(cmd.tag)
     if not tag:
         return doc
+    index = _node_index(doc)  # PF-3: one tree pass for all ids
+    targets: dict = {}
     for nid in dict.fromkeys(cmd.node_ids):
-        node = doc.find(nid)
+        node = index.get(nid)
         if node is None:
             continue
         cur = tuple(node.tags or ())
         if cmd.add:
             if tag not in cur:
-                doc = doc.update_node(nid, tags=cur + (tag,))
+                targets[nid] = {"tags": cur + (tag,)}
         elif tag in cur:
-            doc = doc.update_node(nid, tags=tuple(t for t in cur if t != tag))
-    return doc
+            targets[nid] = {"tags": tuple(t for t in cur if t != tag)}
+    return doc.update_nodes(targets) if targets else doc
 
 
 @_handler(SetNodeBytes)
@@ -506,11 +547,13 @@ def _set_no_gain(doc: Document, cmd: SetNoGain, engine=None) -> Document:
     """Flag each existing LEAF as compression_no_gain=True (folders / missing ids are
     skipped, not errors — the verdict is applied opportunistically from background
     evaluation against a possibly-stale id set). Idempotent."""
+    index = _node_index(doc)  # PF-3: one tree pass
+    targets = {}
     for nid in dict.fromkeys(cmd.node_ids):
-        node = doc.find(nid)
+        node = index.get(nid)
         if node is not None and not node.is_folder and not node.compression_no_gain:
-            doc = doc.update_node(nid, compression_no_gain=True)
-    return doc
+            targets[nid] = {"compression_no_gain": True}
+    return doc.update_nodes(targets) if targets else doc
 
 
 @_handler(SetDatev)
@@ -528,19 +571,18 @@ def _delete(doc: Document, cmd: Delete, engine=None) -> Document:
 
 @_handler(DeleteMany)
 def _delete_many(doc: Document, cmd: DeleteMany, engine=None) -> Document:
-    ids = [i for i in dict.fromkeys(cmd.node_ids)
-           if doc.find(i) is not None and doc.parent_of(i) is not None]
+    pmap = _parent_id_map(doc.root)  # PF-3: one map instead of find+parent_of per id
+    ids = [i for i in dict.fromkeys(cmd.node_ids) if i in pmap]
     # The UI must resolve parent/child overlaps to a clean set first; a "mixed"
     # selection (a folder AND an item inside it) is rejected, never guessed.
     # One parent map instead of pairwise parent_of chains: the old check was
     # O(k²·depth·n) and ran under the CoreApi lock (audit 2026-11-03, L4).
     id_set = set(ids)
-    pmap = _parent_id_map(doc.root)
     for i in ids:
         for pid in _ancestor_ids(pmap, i):
             if pid in id_set:  # an ancestor of i is selected too
-                raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.")
-    return doc.remove_nodes(ids)  # one pass (R5-S2), same result as k remove_node calls
+                raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.")
+    return doc.remove_nodes(ids) if ids else doc  # one pass (R5-S2), same result as k remove_node calls
 
 
 @_handler(Move)
@@ -549,7 +591,7 @@ def _move(doc: Document, cmd: Move, engine=None) -> Document:
     _require_folder(doc, cmd.new_parent_id)
     _reject_root(doc, cmd.node_id, "move")
     if node.find(cmd.new_parent_id) is not None:
-        raise CommandError("Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
+        raise CommandError("Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
     return doc.move_node(cmd.node_id, cmd.new_parent_id, cmd.index)
 
 
@@ -567,6 +609,11 @@ def _ancestor_ids(pmap: dict, node_id: str):
         pid = pmap.get(pid)
 
 
+def _node_index(doc: Document) -> dict:
+    """One-pass id → Node map (replaces a ``doc.find`` tree walk per id)."""
+    return {n.id: n for n in doc.root.iter()}
+
+
 def _parent_id_map(root: Node) -> dict:
     """One-pass child-id → parent-id map (avoids repeated O(n) parent_of scans)."""
     out = {}
@@ -582,7 +629,7 @@ def _parent_id_map(root: Node) -> dict:
 def _top_level_ids(doc: Document, ids):
     """Drop ids that already sit inside another selected id (so a folder + one of
     its descendants only moves the folder). O(n) via a single parent map."""
-    ids = list(dict.fromkeys(ids))  # duplicate ids would move/insert the same node twice (C7)
+    ids = list(dict.fromkeys(ids))  # duplicate ids would move/insert the same node twice (C7/C-2)
     id_set = set(ids)
     pmap = _parent_id_map(doc.root)
     out = []
@@ -604,11 +651,14 @@ def _top_level_ids(doc: Document, ids):
 
 def _validate_move_targets(doc: Document, ids, parent_id: str):
     nodes = []
+    index = _node_index(doc)  # PF-3: one pass instead of a find per id
     for nid in ids:
-        node = _require(doc, nid)
+        node = index.get(nid)
+        if node is None:
+            raise CommandError(f"node not found: {nid}")
         _reject_root(doc, nid, "move")
         if node.find(parent_id) is not None:
-            raise CommandError("Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
+            raise CommandError("Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
         nodes.append(node)
     return nodes
 
@@ -628,11 +678,27 @@ def _move_many(doc: Document, cmd: MoveMany, engine=None) -> Document:
     moved = set(ids)
     before = sum(1 for i, c in enumerate(parent.children) if c.id in moved and i < raw)
     at = raw - before
-    for nid in ids:
-        doc = doc.remove_node(nid)
-    for offset, node in enumerate(nodes):
-        doc = doc.insert_child(cmd.new_parent_id, node, at + offset)
-    return doc
+    return doc.remove_nodes(ids).insert_children(cmd.new_parent_id, nodes, at)
+
+
+def _reid_colliding(node: Node, taken: set) -> Node:
+    """Return ``node`` with every id that is already in ``taken`` replaced by a fresh
+    one (recursively); registers all resulting ids in ``taken``. Unchanged subtrees are
+    returned as-is."""
+    nid = node.id
+    if nid in taken:
+        # deterministic (replay invariant): derived from the old id + a counter
+        n = 0
+        while True:
+            nid = hashlib.sha1(f"{node.id}:{n}".encode()).hexdigest()[:32]
+            if nid not in taken:
+                break
+            n += 1
+    taken.add(nid)
+    kids = tuple(_reid_colliding(c, taken) for c in node.children)
+    if nid == node.id and all(a is b for a, b in zip(kids, node.children)):
+        return node
+    return dataclasses.replace(node, id=nid, children=kids)
 
 
 @_handler(InsertNodes)
@@ -640,7 +706,12 @@ def _insert_nodes(doc: Document, cmd: InsertNodes, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
     if not cmd.nodes:
         return doc
-    for offset, node in enumerate(cmd.nodes):
+    # Imported subtrees may carry persisted uids that already exist in the document
+    # (re-importing a .belegtool) — ids must stay unique, so colliding nodes get fresh
+    # ids (C-1/A-1). Variants seeded under the old id simply recompute.
+    taken = {n.id for n in doc.root.iter()}
+    nodes = [_reid_colliding(n, taken) for n in cmd.nodes]
+    for offset, node in enumerate(nodes):
         at = None if cmd.index is None else cmd.index + offset
         doc = doc.insert_child(cmd.parent_id, node, at)
     return doc
@@ -649,18 +720,19 @@ def _insert_nodes(doc: Document, cmd: InsertNodes, engine=None) -> Document:
 @_handler(GroupIntoFolder)
 def _group_into_folder(doc: Document, cmd: GroupIntoFolder, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
+    if cmd.name is not None:
+        _check_name(cmd.name)
+    _require_free_id(doc, cmd.new_id)
+    _check_new_id(doc, cmd.new_id)
     ids = _top_level_ids(doc, list(cmd.node_ids))
     if not ids:
         raise CommandError("Nichts zu gruppieren.")
-    _validate_move_targets(doc, ids, cmd.parent_id)
-    _require_free_id(doc, cmd.new_id)
+    nodes = _validate_move_targets(doc, ids, cmd.parent_id)
     folder = Node(name=cmd.name or "Neue Gruppe", is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     fid = folder.id
     doc = doc.insert_child(cmd.parent_id, folder, cmd.index)
-    for nid in ids:
-        doc = doc.move_node(nid, fid, None)
-    return doc
+    return doc.remove_nodes(ids).insert_children(fid, nodes, None)
 
 
 # --- engine-backed handlers ------------------------------------------------
@@ -670,9 +742,9 @@ def _compress(doc: Document, cmd: Compress, engine=None) -> Document:
     node = _require_leaf(doc, cmd.node_id)
     _require_engine(engine)
     if node.no_compression:
-        raise CommandError("Knoten ist als nicht komprimierbar markiert.")
+        raise CommandError("Eintrag ist als nicht komprimierbar markiert.")
     if not node.original_data:
-        raise CommandError("Knoten hat keine Daten zum Komprimieren.")
+        raise CommandError("Eintrag hat keine Daten zum Komprimieren.")
     result = engine.compress(node.original_data, cmd.dpi, cmd.method)
     if result is None:
         # R2-C2: never a silent no-op (ok:true, no undo step) — tell the user.
@@ -734,7 +806,7 @@ def _rotate(doc: Document, cmd: Rotate, engine=None) -> Document:
         # bytes in place and stay committed — there is no source to revert to.
         rotated = engine.rotate(node.current_data, angle)
         return doc.update_node(cmd.node_id, current_data=rotated)
-    raise CommandError("Knoten hat keine Daten zum Drehen.")
+    raise CommandError("Eintrag hat keine Daten zum Drehen.")
 
 
 def _carries_compression(node) -> bool:
@@ -791,7 +863,7 @@ def _split(doc: Document, cmd: Split, engine=None) -> Document:
     committed = node.original_data is None
     source = node.original_data or node.current_data
     if not source:
-        raise CommandError("Knoten hat keine Daten zum Teilen.")
+        raise CommandError("Eintrag hat keine Daten zum Aufteilen.")
     parts = engine.split(source)
     if len(parts) < 2:
         raise CommandError("Das Dokument hat nur eine Seite und kann nicht geteilt werden.")
@@ -825,7 +897,7 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
     committed = node.original_data is None
     source = node.original_data or node.current_data
     if not source:
-        raise CommandError("Knoten hat keine Daten zum Teilen.")
+        raise CommandError("Eintrag hat keine Daten zum Aufteilen.")
     size = max(1, int(cmd.size))
     chunks = engine.split_chunks(source, size)  # direct range copy (fast)
     if not chunks:
@@ -865,14 +937,14 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
 @_handler(Merge)
 def _merge(doc: Document, cmd: Merge, engine=None) -> Document:
     _require_engine(engine)
-    ids = list(dict.fromkeys(cmd.node_ids))  # C7: (a, a) must not self-merge
+    ids = list(dict.fromkeys(cmd.node_ids))  # C7/C-2: (a, a) must not self-merge / double the pages
     if len(ids) < 2:
-        raise CommandError("Zum Zusammenführen sind mindestens zwei Knoten nötig.")
+        raise CommandError("Zum Zusammenführen sind mindestens zwei Einträge nötig.")
     nodes = [_require_leaf(doc, nid) for nid in ids]
 
     parents = {(doc.parent_of(nid).id if doc.parent_of(nid) else None) for nid in ids}
     if len(parents) != 1 or None in parents:
-        raise CommandError("Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.")
+        raise CommandError("Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.")
     parent_id = parents.pop()
     parent = doc.find(parent_id)
 

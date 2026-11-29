@@ -62,11 +62,23 @@ class ProbeApp:
         self.created_doc_id = None  # the doc this run created — the ONLY id round 2b may exchange
         self.structure_item_id = None  # structure_item.id of the fetched doc (for file exchange)
         self.prov_entries = []      # indexed (doc/file) entries for provenance matching
-        self.cfg = load_config()  # datev.config.json next to the exe (same as OPOS), if present
+        # datev.config.json next to the exe (same as OPOS), if present. A broken file now raises
+        # DatevError in the package → show it instead of crashing at startup (empty config fallback).
+        self._cfg_error = None
+        try:
+            self.cfg = load_config()
+        except Exception as e:  # noqa: BLE001 - any config failure must not kill the probe
+            self.cfg = {}
+            self._cfg_error = str(e)
         self._logpath = os.path.join(_exe_dir(), "datev-probe.log")
         root.title(f"DATEV-Probe — DMS v2 — Build {_build_stamp()}")
         root.geometry("960x720")
         self._build()
+        if self._cfg_error:
+            self._logf(f"datev.config.json: {self._cfg_error}")
+            root.after(200, lambda: messagebox.showerror(
+                "datev.config.json", f"Die Konfiguration ist ungültig:\n\n{self._cfg_error}\n\n"
+                                     "Es werden Standardwerte verwendet."))
         self._logf(f"=== Start {datetime.datetime.now():%Y-%m-%d %H:%M:%S} · Build {_build_stamp()} ===")
 
     # --- layout ------------------------------------------------------------
@@ -75,13 +87,27 @@ class ProbeApp:
         conn = ttk.LabelFrame(self.root, text="Verbindung")
         conn.pack(fill="x", **pad)
         # Pin the DMS path even when the config's base_url points at the accounting API (OPOS reuse).
-        base_default = dms_base_url(self.cfg, DEFAULT_BASE)
+        try:
+            base_default = dms_base_url(self.cfg, DEFAULT_BASE)
+        except Exception as e:  # noqa: BLE001
+            self._cfg_error = self._cfg_error or str(e)
+            base_default = DEFAULT_BASE
         self.base = tk.StringVar(value=base_default)
         self.user = tk.StringVar(value=self.cfg.get("user") or "")
         self.pw = tk.StringVar(value=self.cfg.get("password") or "")
-        self.self_signed = tk.BooleanVar(value=self_signed_allowed(self.cfg, base_default))
+        try:
+            _ss = self_signed_allowed(self.cfg, base_default)
+        except Exception as e:  # noqa: BLE001
+            self._cfg_error = self._cfg_error or str(e)
+            _ss = False
+        self.self_signed = tk.BooleanVar(value=_ss)
         # SSO default like the other DATEV programs; honours an explicit "auth" in the config.
-        self.auth_mode = tk.StringVar(value=resolve_auth_mode(self.cfg))
+        try:
+            _auth = resolve_auth_mode(self.cfg)
+        except Exception as e:  # noqa: BLE001
+            self._cfg_error = self._cfg_error or str(e)
+            _auth = "sso"
+        self.auth_mode = tk.StringVar(value=_auth)
         ttk.Label(conn, text="Base-URL").grid(row=0, column=0, sticky="w")
         ttk.Entry(conn, textvariable=self.base, width=60).grid(row=0, column=1, columnspan=3, sticky="we", **pad)
         # Auth: Windows SSO (current user, no password — matches DATEV's own programs) or Basic.
@@ -314,7 +340,12 @@ class ProbeApp:
 
     # --- actions -----------------------------------------------------------
     def connect(self):
-        self.client = self._make_client()
+        try:
+            self.client = self._make_client()
+        except Exception as e:  # bad base URL / config: report in the UI, never raise into Tk
+            self.client = None
+            self._err("Verbinden", e)
+            return
 
         def on_ok(info):
             feat = (info or {}).get("feature", "?")

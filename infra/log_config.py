@@ -14,7 +14,7 @@ _log_dir = os.path.join(
 try:
     os.makedirs(_log_dir, exist_ok=True)
 except OSError:
-    # R8-P6: an unwritable profile must not abort the import (console=False -> silent death)
+    # R8-P6/S-6: an unwritable/bogus profile must not abort the import (console=False -> silent death)
     import tempfile
     _log_dir = os.path.join(tempfile.gettempdir(), "PDF-Storage")
     try:
@@ -40,7 +40,8 @@ def _parse_loglevel(raw: str | None) -> int:
     except ValueError:
         # Allow level names (DEBUG, INFO, ...) too.
         name = raw.upper()
-        return getattr(logging, name, _DEFAULT_LOGLEVEL)
+        lvl = getattr(logging, name, _DEFAULT_LOGLEVEL)
+        return lvl if isinstance(lvl, int) and not isinstance(lvl, bool) else _DEFAULT_LOGLEVEL
 
 
 LOGLEVEL = _parse_loglevel(os.environ.get("PDF_TOOL_LOG_LEVEL"))

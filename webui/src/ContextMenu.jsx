@@ -13,6 +13,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
   const { t } = useT()
   const [splitOpen, setSplitOpen] = useState(false)
   const menuRef = useRef(null)
+  const returnFocusRef = useRef(null) // AX-10: who had focus when the menu opened
   const [pos, setPos] = useState(null)  // null until measured → render at cursor first
   const { x, y, node } = menu ?? {}
   // a11y (R6-A2): remember the opener and give it focus back when the menu closes (only if
@@ -31,7 +32,14 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
   // isn't cut off (flip up / pull left to fit). useLayoutEffect runs pre-paint.
   useLayoutEffect(() => {
     const el = menuRef.current
-    if (!el) { setPos(null); return }
+    if (!el) {
+      setPos(null)
+      const back = returnFocusRef.current
+      returnFocusRef.current = null
+      if (back && back.isConnected && typeof back.focus === 'function') back.focus()
+      return
+    }
+    if (!returnFocusRef.current) returnFocusRef.current = document.activeElement
     const { width, height } = el.getBoundingClientRect()
     setPos({
       left: Math.max(4, Math.min(x, window.innerWidth - width - 4)),
@@ -61,7 +69,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
   if (!menu) return null
 
   const splitN = (intoFolder) => {
-    const s = window.prompt(t('Seiten pro Knoten:'), '10')
+    const s = window.prompt(t('Seiten pro Eintrag:'), '10')
     const n = parseInt(s, 10)
     if (n >= 1) run({ type: 'SplitInto', size: n, into_folder: intoFolder })
     else onClose()
@@ -134,12 +142,12 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
         {!editLocked && isLeaf && node.pdf_length > 1 && (
           <div className="cm-haschild" onMouseEnter={() => setSplitOpen(true)} onMouseLeave={() => setSplitOpen(false)}>
             <button className="cm-trigger" onClick={() => setSplitOpen((v) => !v)}>
-              {t('Splitten')}<span className="cm-arrow">▸</span>
+              {t('Aufteilen')}<span className="cm-arrow">▸</span>
             </button>
             {splitOpen && (
               <div className="context-menu cm-flyout">
                 <button onClick={() => run({ type: 'Split' })}>{t('pro Seite')}</button>
-                <button onClick={() => splitN(false)}>{t('N Seiten pro Knoten…')}</button>
+                <button onClick={() => splitN(false)}>{t('N Seiten pro Eintrag…')}</button>
                 <button onClick={() => run({ type: 'SplitInto', size: 1, into_folder: true })}>{t('pro Seite → neuer Ordner')}</button>
                 <button onClick={() => splitN(true)}>{t('N Seiten → neuer Ordner…')}</button>
               </div>

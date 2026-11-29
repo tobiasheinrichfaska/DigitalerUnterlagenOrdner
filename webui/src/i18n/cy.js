@@ -23,7 +23,7 @@ export const cy = {
   'Speichern unter…': 'Cadw fel…',
   'Export PDF': 'Allforio PDF',
   'Komprimierungs-Alternativen speichern?': 'Cadw’r dewisiadau cywasgu?',
-  '{n} Dokument(e) haben berechnete Komprimierungs-Alternativen.':
+  '{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.':
     'Mae gan {n} dogfen ddewisiadau cywasgu wedi’u cyfrifo.',
   '„Wie geplant" behält die Alternativen in der Datei (größer, beim Öffnen sofort verfügbar). „Original" speichert nur die Basis-Fassung (kleiner; Alternativen werden beim Öffnen neu berechnet).':
     'Mae „Fel y cynlluniwyd" yn cadw’r dewisiadau yn y ffeil (mwy o faint, ar gael ar unwaith wrth ailagor). Mae „Gwreiddiol" yn cadw’r fersiwn sylfaenol yn unig (llai; caiff y dewisiadau eu hailgyfrifo wrth agor).',
@@ -32,7 +32,6 @@ export const cy = {
   'Abbrechen': 'Canslo',
   'Als PDF mit Inhaltsverzeichnis exportieren (Auswahl, sonst das ganze Dokument)':
     'Allforio fel PDF gyda thabl cynnwys (y dewis, neu’r ddogfen gyfan)',
-  'Auswahl': 'Dewis',
   'Ordner': 'Ffolder',
   'Rückgängig': 'Dadwneud',
   'Wiederholen': 'Ailwneud',
@@ -46,7 +45,7 @@ export const cy = {
 
   'Breite der Baumansicht ziehen': 'Llusgo i newid lled y goeden',
 
-  'Knoten auswählen für die Vorschau': 'Dewiswch nod i’w ragweld',
+  'Eintrag auswählen für die Vorschau': 'Dewiswch nod i’w ragweld',
   'Keine Vorschau (Ordner oder leer)': 'Dim rhagolwg (ffolder neu wag)',
   'Seite {page} / {total}': 'Tudalen {page} / {total}',
   '{total} Seiten': '{total} tudalen',
@@ -62,12 +61,12 @@ export const cy = {
   'Neuer Ordner': 'Ffolder newydd',
   'Umbenennen': 'Ailenwi',
   'Neuer Name': 'Enw newydd',
-  'Splitten': 'Hollti',
+  'Aufteilen': 'Hollti',
   'pro Seite': 'fesul tudalen',
-  'N Seiten pro Knoten…': 'N tudalen fesul nod…',
+  'N Seiten pro Eintrag…': 'N tudalen fesul nod…',
   'pro Seite → neuer Ordner': 'fesul tudalen → ffolder newydd',
   'N Seiten → neuer Ordner…': 'N tudalen → ffolder newydd…',
-  'Seiten pro Knoten:': 'Tudalennau fesul nod:',
+  'Seiten pro Eintrag:': 'Tudalennau fesul nod:',
   'Ordner anlegen': 'Creu ffolder',
   'Aufklappen': 'Ehangu',
   'Zuklappen': 'Crebachu',
@@ -77,11 +76,11 @@ export const cy = {
   'Als PDF exportieren': 'Allforio fel PDF',
   'Auswahl als PDF exportieren ({count})': 'Allforio’r dewis fel PDF ({count})',
   'Löschen': 'Dileu',
-  'Der Ordner „{name}“ enthält nicht ausgewählte Elemente, die mit einbezogen werden. Fortfahren?':
+  'Der Ordner „{name}“ enthält nicht ausgewählte Einträge, die mit einbezogen werden. Fortfahren?':
     'Mae’r ffolder „{name}" yn cynnwys eitemau heb eu dewis a gaiff eu cynnwys. Parhau?',
-  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Elemente, Ordner ausschließen)':
+  '„{name}“: den ganzen Ordner einbeziehen? (Abbrechen = nur die ausgewählten Einträge, Ordner ausschließen)':
     '„{name}": cynnwys y ffolder gyfan? (Canslo = yr eitemau a ddewiswyd yn unig, eithrio’r ffolder)',
-  'Nur die ausgewählten Elemente verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
+  'Nur die ausgewählten Einträge verwenden und „{name}“ ausschließen? (Abbrechen = Vorgang abbrechen)':
     'Defnyddio’r eitemau a ddewiswyd yn unig ac eithrio „{name}"? (Canslo = canslo’r weithred)',
   'Zusammenführen → 1 PDF ({count})': 'Cyfuno → 1 PDF ({count})',
   'In neuen Ordner ({count})': 'I ffolder newydd ({count})',
@@ -132,10 +131,10 @@ export const cy = {
   'JPEG (Farbe)': 'JPEG (lliw)',
   'PNG (Graustufen)': 'PNG (graddlwyd)',
   'Struktur (Farbe erhalten)': 'Strwythurol (lliw wedi’i gadw)',
-  'Kompressions-DPI': 'DPI cywasgu',
+  'Komprimierungs-DPI': 'DPI cywasgu',
   'Größe der aktuellen Auswahl bei diesem DPI': 'Maint y dewis presennol ar y DPI hwn',
   'unkomprimierte Fassung': 'fersiwn heb ei chywasgu',
-  'Kompression läuft …': 'Yn cywasgu …',
+  'Komprimierung läuft …': 'Yn cywasgu …',
   'bereits komprimiert (keine Quelle)': 'wedi’i gywasgu eisoes (dim ffynhonnell)',
   'beste': 'gorau',
   'Lesbarkeit geprüft': 'Darllenadwyedd wedi’i wirio',
@@ -145,19 +144,19 @@ export const cy = {
   'links drehen': 'troi i’r chwith',
 
   // gwallau gorchymyn (backend)
-  'Knoten hat keine Daten zum Teilen.': 'Nid oes gan y nod ddata i’w hollti.',
+  'Eintrag hat keine Daten zum Aufteilen.': 'Nid oes gan y nod ddata i’w hollti.',
   'Der Wurzelknoten kann nicht geteilt werden.': 'Ni ellir hollti’r prif nod (gwreiddyn).',
-  'Knoten hat keine Daten zum Komprimieren.': 'Nid oes gan y nod ddata i’w gywasgu.',
-  'Knoten ist als nicht komprimierbar markiert.': 'Mae’r nod wedi’i farcio fel un na ellir ei gywasgu.',
-  'Knoten hat keine Daten zum Drehen.': 'Nid oes gan y nod ddata i’w gylchdroi.',
+  'Eintrag hat keine Daten zum Komprimieren.': 'Nid oes gan y nod ddata i’w gywasgu.',
+  'Eintrag ist als nicht komprimierbar markiert.': 'Mae’r nod wedi’i farcio fel un na ellir ei gywasgu.',
+  'Eintrag hat keine Daten zum Drehen.': 'Nid oes gan y nod ddata i’w gylchdroi.',
   'Kein Original vorhanden – Zurücksetzen nicht möglich.': 'Dim gwreiddiol ar gael — ni ellir ailosod.',
-  'Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.': 'Dewis cymysg: mae ffolder ac eitem y tu mewn iddi wedi’u dewis.',
-  'Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Ni ellir symud nod i mewn iddo’i hun nac i’w is-goeden ei hun.',
+  'Gemischte Auswahl: ein Ordner und ein darin liegender Eintrag sind beide ausgewählt.': 'Dewis cymysg: mae ffolder ac eitem y tu mewn iddi wedi’u dewis.',
+  'Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.': 'Ni ellir symud nod i mewn iddo’i hun nac i’w is-goeden ei hun.',
   'Nichts zu gruppieren.': 'Dim byd i’w grwpio.',
   'Der Name darf nicht leer sein.': 'Rhaid i’r enw beidio â bod yn wag.',
   'Nichts zu übernehmen (keine aktuelle/komprimierte Fassung).': 'Dim byd i’w gymhwyso (dim fersiwn gyfredol/gywasgedig).',
-  'Zum Zusammenführen sind mindestens zwei Knoten nötig.': 'Mae angen o leiaf dau nod i gyfuno.',
-  'Die zusammenzuführenden Knoten müssen denselben übergeordneten Ordner haben.': 'Rhaid i’r nodau i’w cyfuno rannu’r un ffolder rhiant.',
+  'Zum Zusammenführen sind mindestens zwei Einträge nötig.': 'Mae angen o leiaf dau nod i gyfuno.',
+  'Die zusammenzuführenden Einträge müssen denselben übergeordneten Ordner haben.': 'Rhaid i’r nodau i’w cyfuno rannu’r un ffolder rhiant.',
 
   // Host-Fehler/Warnungen (core/api.py; dynamische Teile via webui/src/lib/messages.js)
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.': 'Mae’r ffeil hon eisoes yn cael ei golygu a dim ond un person ar y tro all ei hagor.',
@@ -178,7 +177,7 @@ export const cy = {
   'Fenster nicht gefunden': 'Ffenestr heb ei chanfod',
   'in {target}': 'i {target}',
   '📥 importieren': '📥 mewnforio',
-  '{n} Elemente': '{n} eitem',
+  '{n} Einträge': '{n} eitem',
   '{n} markiert': '{n} wedi’u dewis',
   'nur auf einigen markiert': 'ar rai yn unig',
   'Weitere Speicheroptionen': 'Rhagor o opsiynau cadw',

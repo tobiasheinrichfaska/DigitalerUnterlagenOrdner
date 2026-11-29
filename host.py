@@ -12,6 +12,8 @@ Run:
   - prod: cd webui && npm run build ; then  python host.py
 """
 
+import functools
+import inspect
 import io
 import json
 import os
@@ -19,6 +21,7 @@ import re
 import sys
 import threading
 import time
+import weakref
 
 import webview
 
@@ -40,8 +43,9 @@ def _prewarm():
     """
     try:
         import tempfile
-        from core.api import sweep_stale_view_dirs
-        sweep_stale_view_dirs()  # clean up beleg_view_* temp dirs stranded by a crash
+        from core.api import sweep_stale_view_dirs, sweep_old_datev_backups
+        sweep_stale_view_dirs()  # clean up beleg_* temp dirs stranded by a crash
+        sweep_old_datev_backups()  # DATEV write-back backups older than 30 days
         from pypdf import PdfWriter
         from formats import pdf_storage  # noqa: F401  (the big one: universal_importer/COM/pikepdf)
         from core.bridge import save_belegtool, load_belegtool
@@ -146,9 +150,10 @@ def _startup_log_targets():
     name = "belegtool_startup.log"
     here = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) \
         else os.path.dirname(os.path.abspath(__file__))
-    appdata = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP_NAME)
+    # R8-P5: per-machine-user LOCALAPPDATA (not the Roaming profile) as the fallback
+    localapp = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), APP_NAME)
     import tempfile
-    return [os.path.join(here, name), os.path.join(appdata, name),
+    return [os.path.join(here, name), os.path.join(localapp, name),
             os.path.join(tempfile.gettempdir(), name)]
 
 
@@ -218,6 +223,18 @@ def _bind_close(win, api):
             if api._dirty:
                 return False
         try:
+            if (api._session and api._core.has_open_pdftool(api._session)
+                    and not win.create_confirmation_dialog(
+                        "PDF-Tool noch offen",
+                        "Zu diesem Dokument ist noch ein PDF-Tool-Fenster geöffnet. Beim "
+                        "Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?")):
+                return False
+        except Exception:
+            # Fail SAFE like the dirty guard: unknown whether a PDF-Tool window holds
+            # unsaved edits → keep the window open rather than discard them unasked.
+            logger.exception("Close-Prüfung auf offene PDF-Tool-Fenster fehlgeschlagen — Fenster bleibt offen")
+            return False
+        try:
             if api._pdftool_session:
                 # node-bound PDF-Tool window: release the node lock + free the bound
                 # session. (Save-back-on-close prompt is a deferred GUI item — see
@@ -275,6 +292,36 @@ def _save_geometry(win):
         logger.debug("window geometry save skipped", exc_info=True)
 
 
+def _finite_json_guard(fn):
+    """R9-E1: pywebview json.dumps()es the result with allow_nan=True and the JS side
+    JSON.parse()s it — a NaN/Infinity literal leaves the promise pending forever. Check
+    every answer strictly and turn an invalid one into an ordinary error reply."""
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        res = fn(*a, **k)
+        try:
+            json.dumps(res, allow_nan=False)
+        except ValueError:
+            logger.error("bridge response of %s contains NaN/Infinity", fn.__name__)
+            return {"ok": False, "error": "Antwort enthält ungültige Werte"}
+        except TypeError:
+            pass  # not our concern (pywebview reports unserialisable results itself)
+        return res
+    return wrapper
+
+
+def _expose_api(win, api):
+    """R4-BI-1: register ONLY the public HostApi methods on the window via ``expose()``.
+    With ``js_api=api`` pywebview resolves any dotted attribute chain sent over the
+    WebView2 message channel (``_core.open``, ``open.__self__._core.open``), bypassing
+    the guards of the public methods; ``expose()`` entries are looked up by exact name
+    and ``window._js_api`` stays None. pywebview 6.2.1 (util.js_bridge_call); behaviour on
+    other versions / under Windows not verified here."""
+    public = [_finite_json_guard(m) for n, m in inspect.getmembers(api, inspect.ismethod)
+              if not n.startswith("_")]
+    win.expose(*public)
+
+
 def _open_window(core, startup_path=None, restore=False,
                  startup_kind="belegtool", startup_session=None):
     """Open a document window with its own HostApi (sharing one CoreApi — sessions
@@ -295,7 +342,8 @@ def _open_window(core, startup_path=None, restore=False,
         kwargs.update(width=int(geom["width"]), height=int(geom["height"]),
                       x=int(geom["x"]), y=int(geom["y"]))
     win = webview.create_window(
-        get_full_title(), _entry_for_kind(startup_kind), js_api=api, **kwargs)  # title: e.g. "DigitalerUnterlagenOrdner 3.11.4" (from version_info)
+        get_full_title(), _entry_for_kind(startup_kind), **kwargs)  # title: e.g. "DigitalerUnterlagenOrdner 3.11.4" (from version_info)
+    _expose_api(win, api)  # R4-BI-1: no js_api=api (dotted-chain access to _core etc.)
     api._uid = win.uid  # bind after creation (storing the window object recurses)
     if restore:
         win.events.closing += lambda: _save_geometry(win)   # remember geometry on close
@@ -308,6 +356,26 @@ def _open_window(core, startup_path=None, restore=False,
         win.events.loaded += _on_loaded
     _bind_close(win, api)
     return {"ok": True}
+
+
+_HOST_APIS = weakref.WeakSet()  # every live HostApi (to find the window of an organizer session)
+
+
+def _notify_owner_refresh(owner_session):
+    """R4-PT2: a PDF-Tool save-back changed a node in the organizer session behind its back —
+    tell that organizer window to re-read its document (dirty flag, tree, preview). Best
+    effort: a window that is gone or busy must never fail the save."""
+    def _do():
+        try:
+            for api in list(_HOST_APIS):
+                if api._session == owner_session:
+                    win = api._win()
+                    if win is not None:
+                        win.evaluate_js("window.__belegRefresh && window.__belegRefresh()")
+        except Exception:
+            logger.debug("owner refresh notification failed", exc_info=True)
+    # R9-W8: evaluate_js can hang forever on a dying WebView2 → never block the reply
+    threading.Thread(target=_do, daemon=True).start()
 
 
 class HostApi:
@@ -324,6 +392,7 @@ class HostApi:
         self._startup_session = None  # a pre-bound session (node binding) the surface fetches
         self._pdftool_session = None  # a node-bound pdf-tool session to release on close
         self._session = None  # this window's session id (for the close-time lock release)
+        _HOST_APIS.add(self)
 
     def set_dirty(self, value):
         self._dirty = bool(value)
@@ -369,6 +438,11 @@ class HostApi:
         cfg["dev"] = bool(os.environ.get("BELEG_DEV"))  # gate dev-only UI (Testmodus)
         return cfg
 
+    def doc_state(self, session):
+        """Current document response of a session (no mutation) — the organizer re-reads it
+        after a PDF-Tool save-back (R4-PT2)."""
+        return self._core.doc_state(session)
+
     def get_pdf_bytes(self, session):
         """PDF bytes of a PDF-bound session (base64) for the PDF-Tool surface."""
         return self._core.get_pdf_bytes(session)
@@ -380,12 +454,21 @@ class HostApi:
             res = self._core.open_node_in_pdftool(session, node_id)
             if not res.get("ok"):
                 return res
-            return _open_window(self._core, startup_kind="node", startup_session=res["session"])
+            try:
+                return _open_window(self._core, startup_kind="node", startup_session=res["session"])
+            except Exception:
+                # R4-PT4: the window never came up → nobody will ever close it, so release
+                # the node lock + the bound session here (else the node stays locked forever).
+                self._core.close_pdftool(res["session"])
+                raise
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
     def save_node_back(self, pdftool_session, data_b64=None):
-        return self._core.save_node_back(pdftool_session, data_b64)
+        res = self._core.save_node_back(pdftool_session, data_b64)
+        if res.get("ok"):
+            _notify_owner_refresh(res.get("owner"))
+        return res
 
     def save_pdf_bytes(self, session, data_b64=None):
         """The plain „Speichern" for a PDF-Tool **bridge** session (a directly-opened .pdf, no
@@ -467,6 +550,8 @@ class HostApi:
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         name = (self._core.document_name(session) or "Export").strip() or "Export"
+        # R4-BI-3: ``overwrite`` is set only by the confirmed path below, never from JS.
+        options = {k: v for k, v in (options or {}).items() if k != "overwrite"}
         path = win.create_file_dialog(
             webview.FileDialog.SAVE, save_filename=f"{name}.pdf", file_types=("PDF (*.pdf)",))
         if not path:
@@ -553,11 +638,11 @@ class HostApi:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         if not win.create_confirmation_dialog(
                 "In DATEV aktualisieren?",
-                "Ja:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV "
+                "OK:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV "
                 "Dokumentenablage behält keine Revision — der alte Stand wird überschrieben; "
                 "eine lokale Sicherung wird vorher angelegt.\n\n"
-                "Nein:  nur die ausgecheckte Datei lokal speichern — Sie checken später in "
-                "DATEV ein."):
+                "Abbrechen:  nicht nach DATEV schreiben, nur die ausgecheckte Datei lokal "
+                "speichern — Sie checken später in DATEV ein."):
             return {"ok": False, "verdict": "declined"}
         return self._core.datev_save_back(session, confirmed=True)
 
@@ -738,6 +823,15 @@ def _is_datev_checkout_path(path):
     return False
 
 
+def _has_belegtool_structure(path):
+    """Cheap marker check: does the file carry the organizer's /JSONStructure?"""
+    try:
+        with open(path, "rb") as f:
+            return b"/JSONStructure" in f.read()
+    except OSError:
+        return False
+
+
 def _startup_target_from_argv(argv):
     """A document handed on the command line (file association / 'open with' /
     BelegTool.exe <file>): a .belegtool opens the organizer; a .pdf — OR a DATEV
@@ -755,9 +849,42 @@ def _startup_target_from_argv(argv):
     if low.endswith(".belegtool"):
         return {"path": path, "kind": "belegtool"}
     if low.endswith(".pdf") or _is_datev_checkout_path(path):
+        # R4-PT1: a structure-bearing file (the organizer saved its tree into a .pdf / an
+        # extension-less DATEV checkout) must open in the organizer — the PDF-Tool shows ONE
+        # sheet and a save would reduce the document to it.
+        if _has_belegtool_structure(path):
+            return {"path": path, "kind": "belegtool"}
         return {"path": path, "kind": "pdf"}
     return None
 
 
+def _startup_argv_hint(argv):
+    """R8-P7: German hint when a command-line argument is NOT going to be opened
+    (missing file, unsupported type, extra arguments) — None when all is fine."""
+    if len(argv) < 2:
+        return None
+    path = argv[1]
+    if _startup_target_from_argv(argv) is None:
+        name = os.path.basename(str(path)) or str(path)
+        if not os.path.isfile(path):
+            return f"Die Datei „{name}“ wurde nicht gefunden und konnte nicht geöffnet werden."
+        return f"Der Dateityp von „{name}“ wird beim Start nicht unterstützt (.belegtool oder .pdf)."
+    if len(argv) > 2:
+        return "Es wird nur die erste angegebene Datei geöffnet; weitere Argumente wurden ignoriert."
+    return None
+
+
+def _show_startup_hint(msg):
+    _slog(f"startup argument not opened: {msg}")
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, msg, APP_NAME, 0x30)
+    except Exception:
+        print(msg)
+
+
 if __name__ == "__main__":
+    _hint = _startup_argv_hint(sys.argv)
+    if _hint:
+        _show_startup_hint(_hint)
     main(_startup_target_from_argv(sys.argv))

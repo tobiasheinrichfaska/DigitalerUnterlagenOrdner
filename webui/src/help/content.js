@@ -15,12 +15,13 @@ const de = [
   ] },
   { t: 'Öffnen & Speichern', items: [
     '📂 Öffnen lädt eine .belegtool-Datei. Per Kommandozeile / Doppelklick geöffnete Dateien werden direkt geöffnet.',
-    '💾 Speichern sichert in dieselbe Datei zurück; 💾… speichert unter neuem Namen.',
+    '💾 Speichern sichert in dieselbe Datei zurück; der kleine Pfeil daneben öffnet „Speichern unter…" (neuer Name). In einem Tag-Fenster, einem noch ungespeicherten Dokument oder einer beschädigt geöffneten Datei fragt Speichern immer nach einem Namen.',
     'Gibt es berechnete Komprimierungs-Alternativen, fragt das Speichern, ob sie in die Datei eingebettet werden (größer, sofort beim Öffnen da) oder nicht (kleiner).',
   ] },
   { t: 'Importieren', items: [
     '📥 Importieren oder Dateien per Drag-and-drop in den Baum ziehen.',
-    'Unterstützt: PDF, Bilder (JPG/PNG/WEBP/HEIC), Office (Word/Excel/PowerPoint – benötigt installiertes Office), E-Mail (EML/MSG), Archive (ZIP/TAR).',
+    'Unterstützt: PDF, Bilder (JPG/JFIF/PNG/BMP/TIFF/GIF/WEBP/HEIC), Text/HTML (TXT/RTF/MD/HTML), Office (Word/Excel/PowerPoint – benötigt installiertes Office), E-Mail (EML/MSG), Archive (ZIP/TAR).',
+    'Mehrseitiges TIFF: nur die erste Seite; RTF wird als Rohtext übernommen.',
   ] },
   { t: 'Baum & Drag-and-drop', items: [
     'Klick wählt einen Knoten; Strg-Klick wählt mehrere, Umschalt-Klick einen Bereich.',
@@ -31,25 +32,42 @@ const de = [
     '↑/↓ navigieren, ←/→ Ordner zu-/aufklappen (oder eine Ebene rein/raus).',
     'Einfg „greift" den Knoten; mit Pfeilen optisch verschieben, Einfg lässt fallen (ein Schritt), Esc bricht ab.',
     'F2 benennt den gewählten Knoten um.',
-    'Strg+S speichern, Strg+O öffnen, Strg+E exportieren, Strg+N neues Fenster, Strg+Z/Y rückgängig/wiederholen, Entf löschen.',
+    'Strg+S speichern, Strg+O öffnen, Strg+E exportieren, Strg+N neues Fenster, Strg+Z/Y rückgängig/wiederholen, Entf löschen (fragt nach, wenn ein Ordner nur teilweise markiert ist; Rechtsklick → Löschen verhält sich genauso).',
   ] },
   { t: 'Status-Punkte', items: [
-    'Neue Knoten haben keinen Status (kein Punkt). Rechtsklick → Status setzt: Gelb = Zu erfassen, Grün = Erfasst, Rot = Vorjahr, oder Kein Status.',
+    'Neue Knoten haben keinen Status (kein Punkt). Rechtsklick → Status setzt: Gelb = Zu erfassen, Grün = Erfasst, Rot = Vorjahr, oder Kein Status. Jeder Status hat zusätzlich eine eigene Form, nicht nur eine Farbe (rot = Quadrat, gelb = Dreieck, grün = Kreis, schwarz = Raute).',
     'Status auf einem Ordner setzt alle enthaltenen Dokumente (Kinder und Enkel).',
     'Ordner zeigen die enthaltenen Status als kleine Punkte; ein schwarzer Punkt heißt: teils mit, teils ohne Status.',
   ] },
   { t: 'Komprimierung', items: [
-    'Ein roter Punkt vorne heißt: über die Komprimierung dieses Knotens ist noch nicht entschieden.',
-    'Im Vorschaubereich eine Methode wählen und „Lesbarkeit geprüft" anwenden – der rote Punkt verschwindet.',
-    'Findet sich nichts Kleineres, gilt das als entschieden (kein roter Punkt) und wird nicht erneut berechnet.',
+    'Ein roter Ring vorne heißt: über die Komprimierung dieses Knotens ist noch nicht entschieden.',
+    'Im Vorschaubereich eine Methode wählen und „Lesbarkeit geprüft" anwenden – der rote Ring verschwindet.',
+    'Findet sich nichts Kleineres, gilt das als entschieden (kein roter Ring) und wird nicht erneut berechnet.',
     'Achtung: Nach dem Speichern eines komprimierten Knotens ist das Original weg – die Komprimierung ist endgültig.',
   ] },
   { t: 'Tags', items: [
     '🏷️ schaltet Tags ein. Knoten lassen sich frei beschriften.',
     'Damit nach Tags filtern oder gruppieren; eine Tag-Ansicht lässt sich in einem neuen Fenster als eigenes Dokument öffnen.',
+    'Tags werden normalisiert: überzählige Leerzeichen werden zusammengefasst, „a  b" und „a b" sind dasselbe Tag.',
   ] },
   { t: 'Exportieren', items: [
     '⬇ Export PDF erzeugt ein PDF mit Inhaltsverzeichnis, klickbaren Links und Lesezeichen; bei einer Auswahl nur diese.',
+    'Im Export-Dialog lassen sich Inhaltsverzeichnis, Stichwortverzeichnis (nur mit Tags) und Lesezeichen einzeln abwählen und der Export ab einer Seitenzahl in mehrere Dateien aufteilen.',
+  ] },
+  { t: 'Rechtsklick-Menü', items: [
+    'Splitten (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, Drehen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen.',
+    'Mehrere markierte Tags lassen sich gemeinsam setzen.',
+  ] },
+  { t: 'DATEV-Modus', items: [
+    'Der Schalter „DATEV" oben aktiviert die Anbindung an die DATEV-Dokumentenablage (nur für Ihr Benutzerkonto, standardmäßig aus).',
+    '„Nach DATEV ablegen" legt das Dokument als neues DATEV-Dokument ab; Bezeichnung und Mandant sind Pflicht, ein angegebenes Belegdatum muss gültig sein.',
+    '„Nach DATEV zurückschreiben" überschreibt das verknüpfte DATEV-Dokument (DATEV führt keine Versionen; vorher wird eine Sicherung angelegt). Es erscheint nur, wenn das Dokument nicht ausgecheckt ist – ein ausgechecktes Dokument speichern Sie lokal und checken es in DATEV wieder ein.',
+    '„Speichern unter…" löst die DATEV-Verknüpfung: Die Kopie ist unverknüpft, das Original bleibt verknüpft.',
+  ] },
+  { t: 'PDF-Tool', items: [
+    'Rechtsklick auf ein Dokument → „Im PDF-Tool öffnen" öffnet es in einem eigenen Fenster: Text markieren, Formulare ausfüllen, mit „✎ Text" Text hinzufügen, „💾 Speichern" schreibt zurück in den Knoten.',
+    'Das PDF-Tool bearbeitet nur ein einzelnes Dokument; mehrblättrige Dateien oder Dateien mit Baumstruktur öffnen Sie im Organizer.',
+    'Solange der Knoten im PDF-Tool offen ist, ist er gesperrt: Ändern, Rückgängig und Wiederholen werden mit „Dieser Knoten wird gerade im PDF-Tool bearbeitet …" abgelehnt. Schließen Sie zuerst das PDF-Tool.',
   ] },
   { t: 'Lizenz & Quelltext', items: [
     'BelegTool ist freie Software unter der AGPL-3.0-or-later. Quelltext: https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner',
@@ -65,12 +83,13 @@ const en = [
   ] },
   { t: 'Open & Save', items: [
     '📂 Open loads a .belegtool file. Files opened via the command line / double-click open directly.',
-    '💾 Save writes back to the same file; 💾… saves under a new name.',
+    '💾 Save writes back to the same file; the small arrow next to it opens "Save as…" (new name). In a tag window, an unsaved document or a file that was opened damaged, Save always asks for a name.',
     'If computed compression alternatives exist, saving asks whether to embed them in the file (larger, instantly available on reopen) or not (smaller).',
   ] },
   { t: 'Import', items: [
     '📥 Import, or drag and drop files onto the tree.',
-    'Supported: PDF, images (JPG/PNG/WEBP/HEIC), Office (Word/Excel/PowerPoint – needs Office installed), e-mail (EML/MSG), archives (ZIP/TAR).',
+    'Supported: PDF, images (JPG/JFIF/PNG/BMP/TIFF/GIF/WEBP/HEIC), text/HTML (TXT/RTF/MD/HTML), Office (Word/Excel/PowerPoint – needs Office installed), e-mail (EML/MSG), archives (ZIP/TAR).',
+    'Multi-page TIFF: first page only; RTF is imported as raw text.',
   ] },
   { t: 'Tree & drag-and-drop', items: [
     'Click selects a node; Ctrl-click selects several, Shift-click a range.',
@@ -81,25 +100,42 @@ const en = [
     '↑/↓ navigate, ←/→ collapse/expand a folder (or step out/in).',
     'Insert "grabs" the node; move it optically with the arrows, Insert drops it (one step), Esc cancels.',
     'F2 renames the selected node.',
-    'Ctrl+S save, Ctrl+O open, Ctrl+E export, Ctrl+N new window, Ctrl+Z/Y undo/redo, Del delete.',
+    'Ctrl+S save, Ctrl+O open, Ctrl+E export, Ctrl+N new window, Ctrl+Z/Y undo/redo, Del delete (asks first if a folder is only partly selected; right-click → Delete behaves the same).',
   ] },
   { t: 'Status dots', items: [
-    'New nodes have no status (no dot). Right-click → Status sets: yellow = To record, green = Recorded, red = Prior year, or No status.',
+    'New nodes have no status (no dot). Right-click → Status sets: yellow = To record, green = Recorded, red = Prior year, or No status. Each status also has its own shape, not just a colour (red = square, yellow = triangle, green = circle, black = diamond).',
     'Setting a status on a folder applies it to every document inside (children and grandchildren).',
     'Folders show their contained statuses as small dots; a black dot means: some with, some without a status.',
   ] },
   { t: 'Compression', items: [
-    'A red dot at the front means: no compression decision has been made for this node yet.',
-    'In the preview, pick a method and apply "Lesbarkeit geprüft" (readability checked) – the red dot disappears.',
-    'If nothing smaller is found, that counts as decided (no red dot) and is not recomputed.',
+    'A red ring at the front means: no compression decision has been made for this node yet.',
+    'In the preview, pick a method and apply "Lesbarkeit geprüft" (readability checked) – the red ring disappears.',
+    'If nothing smaller is found, that counts as decided (no red ring) and is not recomputed.',
     'Note: after saving a compressed node the original is gone – compression is final.',
   ] },
   { t: 'Tags', items: [
     '🏷️ turns tags on. Nodes can be freely labelled.',
     'Filter or group by tag; a tag view can be opened in a new window as its own document.',
+    'Tags are normalised: extra spaces are collapsed, "a  b" and "a b" are the same tag.',
   ] },
   { t: 'Export', items: [
     '⬇ Export PDF produces a PDF with a table of contents, clickable links and bookmarks; with a selection, only those.',
+    'In the export dialog, table of contents, tag index (only with tags) and bookmarks can be switched off individually, and the export can be split into several files above a page count.',
+  ] },
+  { t: 'Right-click menu', items: [
+    'Split (per page or every N pages, optionally into a new folder), merge, rotate, group into a new folder, status, open in PDF tool.',
+    'Tags can be set on several selected nodes at once.',
+  ] },
+  { t: 'DATEV mode', items: [
+    'The "DATEV" toggle at the top enables the connection to the DATEV document filing (per user account, off by default).',
+    '"File to DATEV" files the document as a new DATEV document; name and client are required, a given receipt date must be valid.',
+    '"Write back to DATEV" overwrites the linked DATEV document (DATEV keeps no versions; a backup is made first). It only appears when the document is not checked out – save a checked-out document locally and check it in again via DATEV.',
+    '"Save as…" breaks the DATEV link: the copy is unlinked, the original stays linked.',
+  ] },
+  { t: 'PDF tool', items: [
+    'Right-click a document → "Open in PDF tool" opens it in its own window: select text, fill in forms, add text with "✎ Text"; "💾 Save" writes back into the node.',
+    'The PDF tool edits a single document only; multi-sheet files or files with a tree structure belong in the organizer.',
+    'While the node is open in the PDF tool it is locked: changing it, undo and redo are refused with "This node is currently being edited in the PDF-Tool …". Close the PDF tool first.',
   ] },
   { t: 'Licence & source code', items: [
     'BelegTool is free software under the AGPL-3.0-or-later. Source code: https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner',

@@ -18,7 +18,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
-from core.model import Document, Node, STATUSES, STATUS_NONE
+from core.model import Document, Node, STATUSES, STATUS_NONE, normalize_tag
 from infra.log_config import logger
 
 # Fixed core defaults (the model/logic layer owns these — not the UI).
@@ -345,11 +345,18 @@ def _require_engine(engine):
     return engine
 
 
+def _require_free_id(doc: Document, new_id) -> None:
+    """R5-F2: a caller-supplied node id must not collide (ids key engine/render/variants)."""
+    if new_id and doc.find(new_id) is not None:
+        raise CommandError("Knoten-ID bereits vergeben.")
+
+
 # --- handlers --------------------------------------------------------------
 
 @_handler(AddFolder)
 def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
+    _require_free_id(doc, cmd.new_id)
     folder = Node(name=cmd.name, is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     return doc.insert_child(cmd.parent_id, folder, cmd.index)
@@ -358,9 +365,10 @@ def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
 @_handler(Rename)
 def _rename(doc: Document, cmd: Rename, engine=None) -> Document:
     _require(doc, cmd.node_id)
-    if not cmd.name:
+    name = (cmd.name or "").strip()  # R7-L5: whitespace-only is empty
+    if not name:
         raise CommandError("Der Name darf nicht leer sein.")
-    return doc.update_node(cmd.node_id, name=cmd.name)
+    return doc.update_node(cmd.node_id, name=name)
 
 
 def _apply_status(doc: Document, node_id: str, status: str) -> Document:
@@ -441,7 +449,7 @@ def _set_tags(doc: Document, cmd: SetTags, engine=None) -> Document:
     deduplicated preserving first-seen order. Works on folders and leaves alike."""
     _require(doc, cmd.node_id)
     clean = tuple(dict.fromkeys(
-        t.strip() for t in cmd.tags if isinstance(t, str) and t.strip()))
+        n for n in (normalize_tag(t) for t in cmd.tags) if n))
     return doc.update_node(cmd.node_id, tags=clean)
 
 
@@ -451,7 +459,7 @@ def _tag_many(doc: Document, cmd: TagMany, engine=None) -> Document:
     node's other tags. Ids are de-duped; ids already gone (stale selection) are
     skipped; an empty/whitespace tag is a no-op. Adding an already-present tag (or
     removing an absent one) leaves that node unchanged — no duplicates, no churn."""
-    tag = (cmd.tag or "").strip()
+    tag = normalize_tag(cmd.tag)
     if not tag:
         return doc
     for nid in dict.fromkeys(cmd.node_ids):
@@ -529,14 +537,10 @@ def _delete_many(doc: Document, cmd: DeleteMany, engine=None) -> Document:
     id_set = set(ids)
     pmap = _parent_id_map(doc.root)
     for i in ids:
-        pid = pmap.get(i)
-        while pid is not None:
+        for pid in _ancestor_ids(pmap, i):
             if pid in id_set:  # an ancestor of i is selected too
                 raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.")
-            pid = pmap.get(pid)
-    for i in ids:
-        doc = doc.remove_node(i)
-    return doc
+    return doc.remove_nodes(ids)  # one pass (R5-S2), same result as k remove_node calls
 
 
 @_handler(Move)
@@ -547,6 +551,20 @@ def _move(doc: Document, cmd: Move, engine=None) -> Document:
     if node.find(cmd.new_parent_id) is not None:
         raise CommandError("Ein Knoten kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.")
     return doc.move_node(cmd.node_id, cmd.new_parent_id, cmd.index)
+
+
+def _ancestor_ids(pmap: dict, node_id: str):
+    """Yield the ancestor ids of ``node_id`` via ``pmap``. Progress guarantee (audit r6,
+    R5N-1): duplicate node ids in a (loaded) tree can turn the map into a cycle; more
+    steps than map entries means a cycle → CommandError instead of an endless loop."""
+    pid = pmap.get(node_id)
+    steps = 0
+    while pid is not None:
+        steps += 1
+        if steps > len(pmap):
+            raise CommandError("Ungültige Baumstruktur: doppelte Knoten-IDs.")
+        yield pid
+        pid = pmap.get(pid)
 
 
 def _parent_id_map(root: Node) -> dict:
@@ -564,19 +582,23 @@ def _parent_id_map(root: Node) -> dict:
 def _top_level_ids(doc: Document, ids):
     """Drop ids that already sit inside another selected id (so a folder + one of
     its descendants only moves the folder). O(n) via a single parent map."""
+    ids = list(dict.fromkeys(ids))  # duplicate ids would move/insert the same node twice (C7)
     id_set = set(ids)
     pmap = _parent_id_map(doc.root)
     out = []
     for nid in ids:
-        pid = pmap.get(nid)
-        nested = False
-        while pid is not None:
-            if pid in id_set:
-                nested = True
-                break
-            pid = pmap.get(pid)
+        nested = any(pid in id_set for pid in _ancestor_ids(pmap, nid))
         if not nested:
             out.append(nid)
+    # document (pre-order) order, not click order: the group keeps the order it has in the
+    # tree (R3-UI-4). Ids not in the document are left out of `order` and sort last.
+    order = {}
+    stack = [doc.root]
+    while stack:
+        n = stack.pop()
+        order[n.id] = len(order)
+        stack.extend(reversed(n.children))
+    out.sort(key=lambda i: order.get(i, len(order)))
     return out
 
 
@@ -631,6 +653,7 @@ def _group_into_folder(doc: Document, cmd: GroupIntoFolder, engine=None) -> Docu
     if not ids:
         raise CommandError("Nichts zu gruppieren.")
     _validate_move_targets(doc, ids, cmd.parent_id)
+    _require_free_id(doc, cmd.new_id)
     folder = Node(name=cmd.name or "Neue Gruppe", is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     fid = folder.id
@@ -652,7 +675,12 @@ def _compress(doc: Document, cmd: Compress, engine=None) -> Document:
         raise CommandError("Knoten hat keine Daten zum Komprimieren.")
     result = engine.compress(node.original_data, cmd.dpi, cmd.method)
     if result is None:
-        return doc  # this method / the best didn't beat the original → unchanged
+        # R2-C2: never a silent no-op (ok:true, no undo step) — tell the user.
+        raise CommandError("Diese Methode liefert bei diesem DPI keine kleinere Fassung.")
+    # R7-M1: a persisted (pre-3.11.4 / hostile) variant may have lost pages; accepting it
+    # would shift every following node's pages on reload.
+    if node.pdf_length and engine.page_count(result) != node.pdf_length:
+        raise CommandError("Die komprimierte Fassung hat eine andere Seitenzahl und wird verworfen.")
     return doc.update_node(cmd.node_id, current_data=result,
                            is_compressed=True, dpi_current=cmd.dpi,
                            compression_method=cmd.method)
@@ -766,7 +794,7 @@ def _split(doc: Document, cmd: Split, engine=None) -> Document:
         raise CommandError("Knoten hat keine Daten zum Teilen.")
     parts = engine.split(source)
     if len(parts) < 2:
-        return doc  # single page → nothing to split
+        raise CommandError("Das Dokument hat nur eine Seite und kann nicht geteilt werden.")
     if committed:
         new_leaves = [
             _split_part_committed(node, f"{node.name}_{i + 1}", 1, part)
@@ -800,8 +828,14 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
         raise CommandError("Knoten hat keine Daten zum Teilen.")
     size = max(1, int(cmd.size))
     chunks = engine.split_chunks(source, size)  # direct range copy (fast)
+    if not chunks:
+        raise CommandError("Das Dokument hat keine Seiten zum Teilen.")  # R7-L2
     if not cmd.into_folder and len(chunks) < 2:
-        return doc  # nothing to split in place (single chunk)
+        if chunks[0][1] > 1:  # R8-H15: more than one page, but part size >= page count
+            raise CommandError(
+                "Die Teilgröße ist nicht kleiner als die Seitenzahl des Dokuments – "
+                "es würde nur ein Teil entstehen.")
+        raise CommandError("Das Dokument hat nur eine Seite und kann nicht geteilt werden.")  # R7-L3
     # into_folder: the new folder carries the tags (inherited by tag views), the
     # parts only the per-node metadata — see _split_meta.
     part_tags = not cmd.into_folder
@@ -831,7 +865,7 @@ def _split_into(doc: Document, cmd: SplitInto, engine=None) -> Document:
 @_handler(Merge)
 def _merge(doc: Document, cmd: Merge, engine=None) -> Document:
     _require_engine(engine)
-    ids = list(cmd.node_ids)
+    ids = list(dict.fromkeys(cmd.node_ids))  # C7: (a, a) must not self-merge
     if len(ids) < 2:
         raise CommandError("Zum Zusammenführen sind mindestens zwei Knoten nötig.")
     nodes = [_require_leaf(doc, nid) for nid in ids]
@@ -859,7 +893,11 @@ def _merge(doc: Document, cmd: Merge, engine=None) -> Document:
         is_compressed = True
         no_compression = False
         compression_method = method
-        dpi_current = dpi_current if preserves else None
+        # R7-L1: is_compressed => dpi_current. On a DPI conflict keep the LOWEST (the
+        # effective quality of the merged pages).
+        if not preserves:
+            known = [n.dpi_current for n in nodes if n.dpi_current is not None]
+            dpi_current = min(known) if known else None
     else:
         # At least one node still has a source: a committed node falls back to its
         # compressed current_data so its pages aren't lost from the merged original.
@@ -872,6 +910,9 @@ def _merge(doc: Document, cmd: Merge, engine=None) -> Document:
             current_data = None
             is_compressed = False
             compression_method = None
+        # R7-M2: already-compressed pages inside the "source" must not be compressed twice.
+        if any(n.is_compressed and n.original_data is None for n in nodes):
+            no_compression = True
 
     # Status rule: all inputs share one status -> keep it; any difference -> no status.
     status_set = {n.status for n in nodes}

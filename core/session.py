@@ -9,8 +9,11 @@ path, with the invariant:
 
     apply_all(session.initial, session.log, engine) == session.document
 
-so a session is fully reconstructable / persistable from its initial document
-plus its command log (the basis for the core service's audit / sync).
+so a session is reconstructable from its initial document plus its command log
+— but ONLY while every id is deterministic: Split/SplitInto/Merge mint random
+(uuid4) ids (no ``new_id`` field), so a later command that names such an id fails
+on replay ("node not found"). The log is therefore a test/debug aid, not (yet) a
+persistence or sync basis; that would need id fields on those commands.
 
 ``apply_silent`` is the one deliberate exception: it applies a *derived* fact (the
 compression "no gain" verdict) straight onto the current document without touching
@@ -93,12 +96,37 @@ class DocumentSession:
             self._saved_doc = self._doc
         return self._doc
 
+    def _keep_datev(self, snap: Document) -> Document:
+        """Carry the silently-applied facts (DATEV provenance, no-gain verdicts) of the
+        CURRENT document over a restored snapshot. Returns the snapshot object itself when
+        nothing differs (identity = saved marker)."""
+        new = snap
+        cur = self._doc.root.datev
+        if snap.root.datev != cur:
+            # DATEV provenance is origin metadata applied silently, not part of the undo
+            # history (D2, audit r1).
+            new = new.update_node(new.root.id, datev=cur)
+        # R3N-2 (audit r4): the no-gain verdict is a derived fact of the BYTES, applied
+        # silently - a snapshot must not resurrect a withdrawn (or drop a new) verdict for a
+        # leaf whose bytes are unchanged. A leaf with different bytes keeps the snapshot's
+        # verdict (it describes those bytes).
+        cur_leaves = {n.id: n for n in self._doc.root.iter() if not n.is_folder}
+        for n in snap.root.iter():
+            c = cur_leaves.get(n.id)
+            if (c is not None and not n.is_folder
+                    and c.compression_no_gain != n.compression_no_gain
+                    and c.original_data == n.original_data and c.current_data == n.current_data):
+                new = new.update_node(n.id, compression_no_gain=c.compression_no_gain)
+        if new is not snap and snap is self._saved_doc:
+            self._saved_doc = new  # derived/origin facts are not user edits: still "the saved state"
+        return new
+
     def undo(self) -> Document:
         if not self._undo:
             return self._doc
         prev, cmd = self._undo.pop()
         self._redo.append((self._doc, cmd))
-        self._doc = prev
+        self._doc = self._keep_datev(prev)
         self._dirty = self._doc is not self._saved_doc  # back at the saved state → clean
         return self._doc
 
@@ -107,6 +135,6 @@ class DocumentSession:
             return self._doc
         nxt, cmd = self._redo.pop()
         self._undo.append((self._doc, cmd))
-        self._doc = nxt
+        self._doc = self._keep_datev(nxt)
         self._dirty = self._doc is not self._saved_doc  # forward to the saved state → clean
         return self._doc

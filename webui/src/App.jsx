@@ -12,7 +12,7 @@ import { DatevBar } from './DatevBar'
 import { DatevFileDialog } from './DatevFileDialog'
 import { isDatevConnected, datevVerdictKey, datevSavedNotice } from './lib/datev'
 import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds } from './lib/tags'
-import { findNode, findParent, isAncestorOf, afterLevels, newFolderTarget } from './lib/tree'
+import { findNode, findParent, indexTree, isAncestorOf, afterLevels, newFolderTarget } from './lib/tree'
 import { sweepCandidates } from './lib/status'
 import { useResizablePane } from './hooks/useResizablePane'
 import { useOsFileDrop } from './hooks/useOsFileDrop'
@@ -128,6 +128,19 @@ export default function App() {
   }, [])
 
   const session = state?.session
+  // Bumped whenever another document replaces the current one in this window (open). CoreApi.open
+  // may reuse the session id, so the id alone can't tell a late async result it is stale (R5N-3).
+  const docEpoch = useRef(0)
+  // A DATEV filing (file-anew / export → DATEV) is running: the UI is not modal, so Öffnen /
+  // Export / a second filing must be refused meanwhile (audit r7 D1/D3). fileDlgTok invalidates
+  // a still-loading filing dialog after Abbrechen / document change (D6).
+  const filingRef = useRef(false)
+  const fileDlgTok = useRef(0)
+  const refuseWhileFiling = () => {
+    if (!filingRef.current) return false
+    setError(t('DATEV-Ablage läuft bereits.'))
+    return true
+  }
 
   // Unified preview state for the selected node. Folders → [] (no pages — folders
   // carry no bytes, no bridge roundtrip needed). Leaves (plain stored bytes AND the
@@ -233,16 +246,25 @@ export default function App() {
         // save → clean, I-6); older responses without the field keep the safe default
         setDirty(resp.dirty ?? true)
         setSelectedIds((ids) => ids.filter((id) => findNode(resp.tree, id))) // drop vanished ids
-        if (selected) setSelected(findNode(resp.tree, selected.id))
+        // functional update: refresh whatever is selected NOW, not the (possibly stale)
+        // selection this callback closed over when a long operation started (F4, audit r1)
+        setSelected((cur) => (cur ? findNode(resp.tree, cur.id) : cur))
       }
     },
-    [apply, selected, setSelected, setSelectedIds],
+    [apply, setSelected, setSelectedIds],
   )
 
   const dispatch = useCallback(
     (command) => run(core.dispatch(session, command)).then(afterChange),
     [session, afterChange, run],
   )
+  // R4-PT2: the host calls this after a PDF-Tool save-back changed a node behind our back —
+  // re-read the document (tree, dirty flag; the new `selected` identity re-renders the preview).
+  useEffect(() => {
+    if (!session) return undefined
+    window.__belegRefresh = () => { core.docState(session).then(afterChange).catch(() => {}) }
+    return () => { delete window.__belegRefresh }
+  }, [session, afterChange])
   const undo = () => run(core.undo(session)).then(afterChange)
   const redo = () => run(core.redo(session)).then(afterChange)
 
@@ -341,7 +363,7 @@ export default function App() {
       // Group mode already bails on synthetic nodes via isGroupNode above.
       const rangeTree = viewActive ? treeForView : state.tree
       // visible rows only — a collapsed folder's hidden children must not be swept in
-      const range = rangeTree && rangeIds(rangeTree, anchorId, node.id)
+      const range = rangeTree && rangeIds(rangeTree, anchorId, node.id, { ignoreCollapsed: viewActive })
       if (range) {
         // In a group-by-tag view the range crosses synthetic group rows and can repeat
         // a real leaf under several tags — keep only real, unique ids so the selection
@@ -393,10 +415,10 @@ export default function App() {
 
   // Delete the whole selection (one undo), resolving folder/child overlaps first,
   // then focus the next remaining node.
-  const deleteSelection = useCallback(() => {
+  const deleteSelection = useCallback((idsOverride) => {
     const tree = state?.tree
     if (viewActive) return // a filtered folder may hide non-matching children → deleting it would remove them silently
-    const ids = selectedIds.length ? selectedIds : (selected ? [selected.id] : [])
+    const ids = Array.isArray(idsOverride) ? idsOverride : (selectedIds.length ? selectedIds : (selected ? [selected.id] : []))
     if (!ids.length || !tree) return
     const toDelete = resolveSel(ids, { warnNone: true })  // data layer rejects mixed
     if (!toDelete || !toDelete.length) return
@@ -424,14 +446,15 @@ export default function App() {
   const mergeable = mergeableIds(state?.tree, selectedIds)
 
   // the selected node objects (for the multi-select tag editor, #7)
-  const selectedNodes = state?.tree ? selectedIds.map((id) => findNode(state.tree, id)).filter(Boolean) : []
+  const treeIndex = useMemo(() => indexTree(state?.tree), [state?.tree])
+  const selectedNodes = state?.tree ? selectedIds.map((id) => treeIndex.nodes.get(id)).filter(Boolean) : []
 
   // 2+ selected nodes (any depth) → group into a new folder. The folder goes in
   // their common parent if they share one, else at the root (always safe).
   const groupable = (() => {
     if (selectedIds.length < 2 || !state?.tree) return null
-    if (selectedIds.some((id) => !findNode(state.tree, id))) return null
-    const parents = selectedIds.map((id) => findParent(state.tree, id)?.id)
+    if (selectedIds.some((id) => !treeIndex.nodes.has(id))) return null
+    const parents = selectedIds.map((id) => treeIndex.parents.get(id)?.id)
     const parentId = new Set(parents).size === 1 && parents[0] != null ? parents[0] : state.tree.id
     return { ids: selectedIds, parentId }
   })()
@@ -452,7 +475,7 @@ export default function App() {
   const openInPdfTool = (node) => {
     if (!session || !node || node.is_folder) return
     run(core.openNodeInPdftool(session, node.id)).then((resp) => {
-      if (resp && resp.ok === false) setError(resp.error || 'PDF-Tool konnte nicht geöffnet werden.')
+      if (resp && resp.ok === false) setError(resp.error || t('PDF-Tool konnte nicht geöffnet werden.'))
     })
   }
 
@@ -468,10 +491,13 @@ export default function App() {
   }
 
   const openFile = () => {
+    if (refuseWhileFiling()) return
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
     run(core.openFile(session)).then((resp) => {
       apply(resp)
       if (resp?.ok) {
+        docEpoch.current += 1
+        fileDlgTok.current += 1
         setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(false)
         setDatevOpen(resp.datev || null) // refresh the DATEV badge/checked-out hint for the new file
         if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
@@ -538,8 +564,11 @@ export default function App() {
     if (datevServiceConnected !== true) {  // never attempt filing without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht abgelegt.')); return
     }
+    if (refuseWhileFiling()) return
+    const tok = ++fileDlgTok.current
     setDatevFileDialog({ open: true, loading: true, clients: [], placements: [], error: null })
     Promise.all([core.datevClients(), core.datevPlacements()]).then(([c, p]) => {
+      if (tok !== fileDlgTok.current) return  // cancelled / document changed meanwhile (R7-D6)
       if (!c?.ok) {
         setDatevFileDialog({ open: true, loading: false, clients: [], placements: [],
           error: c?.error || t('Mandantenliste nicht verfügbar') })
@@ -547,13 +576,24 @@ export default function App() {
       }
       setDatevFileDialog({ open: true, loading: false, clients: c.clients || [],
         placements: (p?.ok && p.folders) || [], error: null })
-    }).catch((e) => setDatevFileDialog({ open: true, loading: false, clients: [], placements: [],
-      error: String(e) }))
+    }).catch((e) => {
+      if (tok !== fileDlgTok.current) return
+      setDatevFileDialog({ open: true, loading: false, clients: [], placements: [], error: String(e) })
+    })
   }
   const submitDatevFile = (opts) => {
+    fileDlgTok.current += 1
     setDatevFileDialog(null)
+    if (refuseWhileFiling()) return
+    filingRef.current = true
+    const epoch = docEpoch.current
     run(core.datevFile(session, opts)).then((res) => {
-      if (res?.ok) {
+      if (res?.ok && (res.stale || epoch !== docEpoch.current)) {
+        // The document was replaced while filing: the DATEV document exists, but its link was
+        // NOT adopted into the new document — don't touch its provenance/dirty state (R7-D1).
+        setNotice(null)
+        setError(`${t('In DATEV abgelegt')} — ${t(res.local_error || 'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.')}`)
+      } else if (res?.ok) {
         if (res.provenance) patchProvenance(res.provenance)
         if (res.local_error) {
           // Filed to DATEV, but the bound .belegtool couldn't be saved with the new link.
@@ -561,15 +601,30 @@ export default function App() {
           setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${res.local_error}`)
         } else {
           setDirty(false)
+          setError(null)
           setNotice(datevSavedNotice(t('In DATEV abgelegt'), res))
         }
       } else if (res) setError(res.error || t('DATEV-Ablage fehlgeschlagen.'))
-    })
+    }).finally(() => { filingRef.current = false })
   }
 
-  const onSaved = (resp) => { if (resp?.ok) { setDirty(false); setNotice(t('Gespeichert')) } }
+  const onSaved = (resp, mode) => {
+    if (!resp?.ok) return
+    setDirty(false); setNotice(t('Gespeichert'))
+    if (mode === 'as') {
+      // Save As to another path drops the DATEV link in the backend (the save response carries
+      // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).
+      const epoch = docEpoch.current
+      core.docState(session).then((r) => {
+        // another document was opened meanwhile → this answer belongs to the old one (R5N-3)
+        if (!r?.ok || epoch !== docEpoch.current || (r.session && r.session !== session)) return
+        patchProvenance(r.tree?.datev || null)
+        if (!r.tree?.datev) setDatevOpen(null)
+      }).catch(() => {})
+    }
+  }
   const doSave = (mode, store) =>
-    run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store)).then(onSaved)
+    run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store)).then((resp) => onSaved(resp, mode))
   // Preflight: only ask about alternatives when there are some to embed; else save straight.
   const preflightSave = (mode) => run(core.saveInfo(session)).then((info) => {
     if (info?.ok && info.has_alternatives) setSaveAsk({ mode, count: info.count })
@@ -581,6 +636,7 @@ export default function App() {
   // export to a TOC PDF. nodeIds = null → the WHOLE document (toolbar button);
   // the context menu passes specific ids for an explicit selection export.
   const exportPdf = (nodeIds = null) => {
+    if (refuseWhileFiling()) return undefined
     let ids = nodeIds
     if (Array.isArray(nodeIds)) {  // a selection → resolve folder/child overlaps first
       ids = resolveSel(nodeIds)
@@ -595,10 +651,17 @@ export default function App() {
     // #export-to-DATEV: file the exported PDF(s) as new DATEV document(s) under the same
     // client instead of writing to disk (every split part becomes its own document).
     if (options?.to_datev) {
+      if (refuseWhileFiling()) return undefined
+      filingRef.current = true
       return run(core.datevExport(session, ids, options)).then((res) => {
         if (res?.ok) { setError(null); setNotice(t('In DATEV abgelegt ({n} Dokumente)', { n: res.parts })) }
-        else if (res) setError(res.error || t('DATEV-Ablage fehlgeschlagen.'))
-      })
+        else if (res) {
+          // name the parts that did NOT land so the user can retry exactly those (R7-D7)
+          const failed = (res.filed || []).filter((f) => !f.ok).map((f) => f.name).filter(Boolean)
+          const base = res.error ? localizeMessage(t, res.error) : t('DATEV-Ablage fehlgeschlagen.')
+          setError(failed.length ? `${base} ${t('Nicht abgelegt: {names}', { names: failed.join(', ') })}` : base)
+        }
+      }).finally(() => { filingRef.current = false })
     }
     return run(core.exportPdf(session, ids, options)).then((resp) => {
       if (resp?.ok) {
@@ -632,11 +695,12 @@ export default function App() {
   // keyboard shortcuts (nav + carry-move + Ctrl-shortcuts; ignored while typing,
   // and fully disabled while any modal dialog or context menu is open)
   useKeyboard({
-    enabled: !!session, reorderEnabled: !viewActive, tree: state?.tree, selected, selectedIds, grab, setGrab,
+    enabled: !!session, reorderEnabled: !viewActive, viewActive, skipId: isGroupNode, tree: viewActive ? treeForView : state?.tree, selected, selectedIds, grab, setGrab,
     select, dispatch, moveMany: onMoveMany, setCollapsedFor, saveFile, openFile, exportPdf,
     newWindow: () => core.newWindow(), undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
+    datevFileOpen: !!datevFileDialog?.open,
   })
 
   if (!state && !error) {
@@ -748,7 +812,7 @@ export default function App() {
           clients={datevFileDialog.clients} placements={datevFileDialog.placements}
           loading={datevFileDialog.loading} error={datevFileDialog.error}
           currentYear={new Date().getFullYear()} defaultName={baseTree?.name || ''}
-          onSubmit={submitDatevFile} onCancel={() => setDatevFileDialog(null)} />
+          onSubmit={submitDatevFile} onCancel={() => { fileDlgTok.current += 1; setDatevFileDialog(null) }} />
       )}
 
       {helpOpen && (

@@ -110,7 +110,8 @@ describe('Tree', () => {
     const selected = [...rows].filter((r) => r.getAttribute('aria-selected') === 'true')
     expect(selected.length).toBe(1)
     expect(selected[0].textContent).toContain('doc2')
-    expect(rows[0].getAttribute('tabindex')).toBe('-1')
+    // R6-A6: roving tab stop — without a primary the first row is the single tab stop
+    expect([...rows].map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1'])
   })
 
   it('folder rows carry aria-expanded matching their collapse state; leaves omit it', () => {

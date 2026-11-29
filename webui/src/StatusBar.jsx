@@ -35,7 +35,7 @@ export function StatusBar({ docPages = 0 }) {
 
   return (
     <footer className="status-bar">
-      <span className={busy ? 'sb-activity busy' : 'sb-activity'}>
+      <span className={busy ? 'sb-activity busy' : 'sb-activity'} role="status">
         {busy ? `⚙ ${parts.join(' · ')}` : t('Bereit')}
       </span>
       {stats && (

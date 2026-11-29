@@ -151,8 +151,12 @@ class RenderService:
         self.cache.set_budget(budget_bytes)
 
     def prune(self, live_node_ids) -> None:
-        """Drop cached pages of nodes that no longer exist."""
-        self.cache.keep_only(set(live_node_ids))
+        """Drop cached pages (and access history) of nodes that no longer exist."""
+        live = set(live_node_ids)
+        self.cache.keep_only(live)
+        with self._lock:  # R3-C9: the per-node history was never pruned
+            for nid in [k for k in self._hist if k not in live]:
+                del self._hist[nid]
 
     def stats(self) -> dict:
         """Cache occupancy + whether a background prefetch is currently running."""
@@ -202,7 +206,8 @@ class RenderService:
         if hit is not None:
             return hit
         rendered = self._render_page(data, page, dpi)
-        self.cache.put(key, rendered, evict=True)  # foreground may evict to fit
+        if rendered:  # never cache a failed/empty render (transient error → blank page pinned)
+            self.cache.put(key, rendered, evict=True)  # foreground may evict to fit
         return rendered
 
     def invalidate(self, node_id: str) -> None:
@@ -238,6 +243,8 @@ class RenderService:
         nid, page = target
         version = next(ver for n, ver, _cnt in node_specs if n == nid)
         rendered = self._render_page(data_for(nid), page, dpi)
+        if not rendered:
+            return False
         return self.cache.put((nid, version, page, dpi), rendered, evict=False)
 
     def _pool_exec(self):
@@ -301,6 +308,8 @@ class RenderService:
                 if self.generation != gen:    # a foreground request landed mid-batch
                     stop = True
                     break
+                if not rendered:              # failed render: don't cache, try others
+                    continue
                 if not self.cache.put(key, rendered, evict=False):  # free space only
                     stop = True
                     break
@@ -359,6 +368,11 @@ class RenderService:
         gen = self.generation
 
         def job():
+            # R3-C1: a newer foreground request already superseded this run — do not even
+            # build() (it enumerates + hashes every leaf; stale queued jobs used to
+            # redo that work for nothing, thrashing the version cache).
+            if self.generation != gen:
+                return
             with self._lock:
                 self._prefetch = {"prefetch_active": True, "prefetch_warmed": 0}
             warmed = 0

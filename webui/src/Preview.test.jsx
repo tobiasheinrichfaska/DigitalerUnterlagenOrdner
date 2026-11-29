@@ -1,6 +1,6 @@
 // Tests for Preview: token staleness guard (variant switch), visibleRange basics.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, act } from '@testing-library/react'
+import { render, act, waitFor } from '@testing-library/react'
 import { Preview } from './Preview'
 
 // Minimal node
@@ -87,14 +87,12 @@ describe('Preview — onPage callback', () => {
     const onPage = vi.fn()
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={onPage} />)
     await new Promise((r) => setTimeout(r, 50))
-    // onPage may or may not be called depending on scroll state in jsdom;
-    // if called, it should be called with valid numbers
-    if (onPage.mock.calls.length > 0) {
-      const [page, total] = onPage.mock.calls[0]
-      expect(page).toBeGreaterThanOrEqual(1)
-      expect(total).toBeGreaterThanOrEqual(0)
-    }
-    expect(true).toBe(true) // smoke: no crash
+    // F5 (audit r1): asserted unconditionally — once the count (3) is known the
+    // preview reports its position, page 1 of 3, even without layout in jsdom.
+    expect(onPage).toHaveBeenCalled()
+    const [page, total] = onPage.mock.calls[onPage.mock.calls.length - 1]
+    expect(page).toBeGreaterThanOrEqual(1)
+    expect(total).toBe(3)
   })
 })
 
@@ -152,5 +150,30 @@ describe('Preview — render failures are visible (N-5, QS 2026-11-04)', () => {
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
     await new Promise((r) => setTimeout(r, 50))
     expect(document.body.textContent).not.toContain('Seite konnte nicht geladen werden')
+  })
+})
+
+describe('Preview — geometry follows an edit that keeps the node id (F1, audit r1)', () => {
+  it('re-reads page_dims when the node object changes (rotate keeps the id)', async () => {
+    let dims = [[595, 842]]
+    window.pywebview = {
+      api: new Proxy({}, {
+        get(_, prop) {
+          if (prop === 'then') return undefined
+          return () => {
+            if (prop === 'page_count') return Promise.resolve({ ok: true, count: 1 })
+            if (prop === 'page_dims') return Promise.resolve({ ok: true, dims })
+            if (prop === 'render_window') return Promise.resolve({ ok: true, pages: [] })
+            return Promise.resolve({ ok: true })
+          }
+        },
+      }),
+    }
+    const n1 = { id: 'zz1', is_folder: false, pdf_length: 1 }
+    const { rerender } = render(<Preview session="s1" node={n1} zoom={1} previewReq={null} onPage={null} />)
+    await waitFor(() => expect(document.querySelector('.win-page').style.aspectRatio).toBe('595 / 842'))
+    dims = [[842, 595]] // ↻ rotate: same id, new geometry
+    rerender(<Preview session="s1" node={{ ...n1 }} zoom={1} previewReq={null} onPage={null} />)
+    await waitFor(() => expect(document.querySelector('.win-page').style.aspectRatio).toBe('842 / 595'))
   })
 })

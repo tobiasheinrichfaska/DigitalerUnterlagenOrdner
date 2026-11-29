@@ -60,3 +60,18 @@ export function uint8ToBase64(bytes) {
   }
   return btoa(bin)
 }
+
+// Tells the host whether this PDF-Tool window holds unsaved edits (HostApi.set_dirty feeds the
+// per-window close guard — without it a PDF-Tool window closes silently and discards edits).
+// Only transitions are sent; a missing/failing bridge is ignored (the guard just stays off).
+export function createDirtyReporter(getApi) {
+  let dirty = false
+  const send = (v) => {
+    dirty = v
+    try {
+      const api = getApi()
+      if (api && typeof api.set_dirty === 'function') Promise.resolve(api.set_dirty(v)).catch(() => {})
+    } catch { /* host gone */ }
+  }
+  return { mark: () => { if (!dirty) send(true) }, clear: () => { if (dirty) send(false) } }
+}

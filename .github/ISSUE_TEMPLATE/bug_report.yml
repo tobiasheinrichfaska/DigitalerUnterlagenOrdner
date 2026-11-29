@@ -29,7 +29,7 @@ body:
       label: How did you install / run it?
       options:
         - "Prebuilt folder (BelegTool.exe — no Python/Node)"
-        - "From source (Python 3.12 + Node.js, python host.py)"
+        - "From source (Python 3.13 + Node.js, python host.py)"
     validations:
       required: true
 
@@ -128,5 +128,6 @@ body:
         - label: >
             I confirm this is NOT the known limitation: compression is irreversible
             after a node is saved — the source is dropped and the option shows
-            "bereits komprimiert (keine Quelle)".
+            "bereits komprimiert (keine Quelle)" — or one of the other entries in
+            BETA_TESTING.md section 4.
           required: true

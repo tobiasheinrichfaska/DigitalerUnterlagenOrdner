@@ -61,13 +61,20 @@ function Refresh-Shell {
 
 if ($Uninstall) {
   if ($PSCmdlet.ShouldProcess('BelegTool', 'Uninstall (assoc + files)')) {
+    # R8-P3: files first, keys last - a locked exe must not leave a half-uninstalled machine
+    # (no ARP entry but files still there). Refuse while BelegTool runs from the install dir.
+    $running = @(Get-Process -Name 'BelegTool' -ErrorAction SilentlyContinue |
+                 Where-Object { $_.Path -and $_.Path -like "$InstallDir\*" })
+    if ($running.Count -gt 0) {
+      throw "BelegTool laeuft noch ($($running.Count) Prozess(e), Sitzung(en): $(($running.SessionId | Sort-Object -Unique) -join ',')) - bitte schliessen und erneut ausfuehren."
+    }
+    if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force; "removed $InstallDir" }  # throws on a lock -> keys stay
     foreach ($k in @("HKLM:\SOFTWARE\Classes\.belegtool",
                      "HKLM:\SOFTWARE\Classes\$ProgId",
                      'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe',
                      $UninstKey)) {
       if (Test-Path $k) { Remove-Item $k -Recurse -Force; "removed $k" }
     }
-    if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force; "removed $InstallDir" }
     Refresh-Shell
     'BelegTool uninstalled (machine-wide).'
   }
@@ -126,7 +133,7 @@ if ($PSCmdlet.ShouldProcess($InstallDir, "Install BelegTool onedir + register .b
   New-ItemProperty -Path 'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe\SupportedTypes' -Name '.belegtool' -Value '' -PropertyType String -Force | Out-Null
 
   # 5. Programs & Features entry
-  $ver = '3.9.5'
+  $ver = '3.11.4'
   $vinfo = Join-Path $PSScriptRoot '..\version_info.py'
   if (Test-Path $vinfo) { $m = (Get-Content $vinfo | Select-String 'VERSION\s*=\s*"([^"]+)"'); if ($m) { $ver = $m.Matches[0].Groups[1].Value } }
   New-Item -Path $UninstKey -Force | Out-Null

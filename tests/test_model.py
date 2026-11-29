@@ -177,3 +177,14 @@ def test_move_node_missing_target_raises_and_loses_nothing():
     with pytest.raises(KeyError):
         doc.move_node("a", "gibts-nicht")
     assert doc.find("a") is not None  # pure: the original document is untouched
+
+
+def test_r7n5_normalize_tag_parity_fixture():
+    """Shared fixture with webui/src/lib/tags.test.js (same whitespace class on both sides)."""
+    import json
+    import pathlib
+    from core.model import normalize_tag
+    cases = json.loads((pathlib.Path(__file__).parent / "tag_normalize_cases.json").read_text("utf-8"))
+    assert len(cases) >= 10
+    for c in cases:
+        assert normalize_tag(c["input"]) == c["expected"], c

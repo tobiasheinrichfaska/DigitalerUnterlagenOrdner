@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction } from './source.js'
+import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction, createDirtyReporter } from './source.js'
 
 describe('chooseSource', () => {
   it('uses the bridge when a .pdf is bound in the host', () => {
@@ -99,5 +99,26 @@ describe('uint8ToBase64', () => {
   it('handles a payload larger than the 0x8000 chunk size', () => {
     const big = new Uint8Array(0x8000 * 2 + 17).map((_, i) => i % 256)
     expect(Array.from(base64ToUint8(uint8ToBase64(big)))).toEqual(Array.from(big))
+  })
+})
+
+describe('createDirtyReporter (PDF-Tool -> host close guard)', () => {
+  const mk = () => { const calls = []; return { calls, api: { set_dirty: (v) => { calls.push(v); return Promise.resolve({ ok: true }) } } } }
+  it('reports the first change to the host and only transitions afterwards', () => {
+    const { calls, api } = mk()
+    const r = createDirtyReporter(() => api)
+    r.mark(); r.mark(); r.mark()
+    expect(calls).toEqual([true])
+    r.clear(); r.clear()
+    expect(calls).toEqual([true, false])
+    r.mark()
+    expect(calls).toEqual([true, false, true])
+  })
+  it('is a no-op without a bridge and survives a failing bridge', async () => {
+    const r = createDirtyReporter(() => null)
+    expect(() => { r.mark(); r.clear() }).not.toThrow()
+    const bad = createDirtyReporter(() => ({ set_dirty: () => Promise.reject(new Error('x')) }))
+    expect(() => bad.mark()).not.toThrow()
+    await new Promise((res) => setTimeout(res, 0))
   })
 })

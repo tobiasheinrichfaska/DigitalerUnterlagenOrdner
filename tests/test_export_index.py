@@ -104,3 +104,29 @@ def test_export_bookmarks_toggle(tmp_path):
         assert len(list(p.open_outline().root)) > 0
     with pikepdf.open(nobm) as p:
         assert len(list(p.open_outline().root)) == 0
+
+
+def test_r7_d4_bookmarks_without_any_page_do_not_crash(tmp_path):
+    # Folder-only / empty-leaf documents with the TOC switched off have 0 pages: the
+    # bookmark pass used min(dest, -1) -> IndexError.
+    from formats.pdf_node import PDFNode
+    from formats.toc_export import export_pdf
+    f = PDFNode(name="A", is_folder=True)
+    export_pdf([f], str(tmp_path / "o.pdf"), {"toc": False, "index": False, "bookmarks": True})
+
+
+# R9-T1: the tag index order is locale-independent and shared with the UI (webui/src/lib/tags.js)
+def test_r9_t1_index_order_is_fold_then_codepoint_and_matches_shared_fixture():
+    import json
+    import pathlib
+    cases = json.loads((pathlib.Path(__file__).parent / "tag_sort_cases.json").read_text("utf-8"))
+    for c in cases:
+        n = _leaf("D", tags=c["input"])
+        got = [it.text for it in _build_index_items([n]) if it.is_header]
+        assert got == c["expected"], c
+
+
+def test_r9_t1_umlaut_sorts_with_its_base_letter():
+    n = _leaf("D", tags=["Zoll", "Ärzte", "Österreich", "Apfel", "Aerzte"])
+    got = [it.text for it in _build_index_items([n]) if it.is_header]
+    assert got == ["Aerzte", "Apfel", "Ärzte", "Österreich", "Zoll"]

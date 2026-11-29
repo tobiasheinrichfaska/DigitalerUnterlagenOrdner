@@ -1,0 +1,70 @@
+[
+ {
+  "input": "a  b",
+  "expected": "a b"
+ },
+ {
+  "input": "  x  ",
+  "expected": "x"
+ },
+ {
+  "input": "a\u001fb",
+  "expected": "a b"
+ },
+ {
+  "input": "a\u001cb",
+  "expected": "a b"
+ },
+ {
+  "input": "a\ufeffb",
+  "expected": "a b"
+ },
+ {
+  "input": "a\u0085b",
+  "expected": "a b"
+ },
+ {
+  "input": "a\u00a0b",
+  "expected": "a b"
+ },
+ {
+  "input": "a\u2003b",
+  "expected": "a b"
+ },
+ {
+  "input": "a\u3000b",
+  "expected": "a b"
+ },
+ {
+  "input": "a\u2028b",
+  "expected": "a b"
+ },
+ {
+  "input": "a\tb\nc",
+  "expected": "a b c"
+ },
+ {
+  "input": "e\u0301",
+  "expected": "\u00e9"
+ },
+ {
+  "input": "\ufeff",
+  "expected": ""
+ },
+ {
+  "input": "\u001f",
+  "expected": ""
+ },
+ {
+  "input": "  ",
+  "expected": ""
+ },
+ {
+  "input": "a\u200bb",
+  "expected": "a\u200bb"
+ },
+ {
+  "input": "Steuer",
+  "expected": "Steuer"
+ }
+]

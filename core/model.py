@@ -14,9 +14,24 @@ Canonical fields mirror the data contract (docs/DATA_CONTRACT.md). Page bytes
 
 from __future__ import annotations
 
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+
+# Explicit whitespace class, IDENTICAL to webui/src/lib/tags.js (_TAG_WS) — str.split() and JS \s
+# differ (\x1c-\x1f, \x85 vs U+FEFF). Parity: tests/tag_normalize_cases.json (R7N-5).
+_TAG_WS = re.compile("[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
+
+
+def normalize_tag(tag) -> str:
+    """Canonical tag text (R7-L6): NFC, trimmed, inner whitespace runs collapsed.
+    Empty string = not a tag. Shared by SetTags/TagMany and the .belegtool loader."""
+    if not isinstance(tag, str):
+        return ""
+    return " ".join(p for p in _TAG_WS.split(unicodedata.normalize("NFC", tag)) if p)
 
 # Status values. NO_STATUS ("" — the new default) means the node has no status
 # yet: nothing is set on a freshly drawn/imported/generated node. The three
@@ -28,6 +43,9 @@ STATUS_DONE = "erfasst"
 STATUS_TODO = "zu erfassen"
 STATUS_PRIOR_YEAR = "vorjahreswert"
 STATUSES = (STATUS_NONE, STATUS_TODO, STATUS_DONE, STATUS_PRIOR_YEAR)
+
+
+_SURROGATES = re.compile("[\ud800-\udfff]")
 
 
 def new_id() -> str:
@@ -66,6 +84,16 @@ class Node:
     original_data: Optional[bytes] = None
     current_data: Optional[bytes] = None
     compression_method: Optional[str] = None  # jpg/png/pikepdf chosen for current_data; None = none/auto
+
+    def __post_init__(self):
+        # R6-I-4: an unpaired surrogate in a name (NTFS file name, JS rename) makes every
+        # save/export fail with UnicodeEncodeError — normalise it to U+FFFD at the source.
+        n = self.name
+        if isinstance(n, str) and not n.isascii():
+            try:
+                n.encode("utf-8")
+            except UnicodeEncodeError:
+                object.__setattr__(self, "name", _SURROGATES.sub("\ufffd", n))
 
     # --- serialisation (structure only — no bytes) ------------------------
     def to_dict(self, position: Optional[int] = None) -> Dict[str, Any]:
@@ -167,6 +195,9 @@ class Document:
     def remove_node(self, node_id: str) -> "Document":
         return Document(remove_node(self.root, node_id))
 
+    def remove_nodes(self, node_ids) -> "Document":
+        return Document(remove_nodes(self.root, node_ids))
+
     def insert_child(self, parent_id: str, child: Node, index: Optional[int] = None) -> "Document":
         return Document(insert_child(self.root, parent_id, child, index))
 
@@ -238,6 +269,32 @@ def remove_node(root: Node, node_id: str) -> Node:
         changed = False
         for c in n.children:
             if c.id == node_id:
+                changed = True
+                continue
+            nc = rec(c)
+            if nc is not c:
+                changed = True
+            kept.append(nc)
+        if not changed:
+            return n
+        return replace(n, children=tuple(kept))
+    return rec(root)
+
+
+def remove_nodes(root: Node, node_ids) -> Node:
+    """One-pass equivalent of ``remove_node`` applied for every id (R5-S2: O(n)
+    instead of O(k*n)). Same structural sharing; the root cannot be removed."""
+    ids = set(node_ids)
+    if root.id in ids:
+        raise ValueError("cannot remove the root node")
+    if not ids:
+        return root
+
+    def rec(n: Node) -> Node:
+        kept: List[Node] = []
+        changed = False
+        for c in n.children:
+            if c.id in ids:
                 changed = True
                 continue
             nc = rec(c)

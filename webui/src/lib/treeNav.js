@@ -27,15 +27,20 @@ function findParentOf(node, id, parent = null) {
 // Pre-order list of visible rows (excludes the implicit root). Children of a
 // collapsed folder (node.collapsed, a persisted model field) are skipped. Each
 // entry: {id, parentId, index, depth, isFolder}.
-export function visibleOrder(root) {
+// `ignoreCollapsed`: a filtered/grouped VIEW shows its folders expanded regardless of the
+// persisted collapsed flag, so navigation there must walk them too.
+export function visibleOrder(root, { ignoreCollapsed = false } = {}) {
   const out = []
-  const walk = (n, parentId, depth) => {
+  // `key` = id path from the root: unique per ROW even when a node shows up several
+  // times (group-by-tag view lists a multi-tag leaf under each of its tags).
+  const walk = (n, parentId, depth, path) => {
     ;(n.children ?? []).forEach((c, i) => {
-      out.push({ id: c.id, parentId, index: i, depth, isFolder: !!c.is_folder })
-      if (c.is_folder && !c.collapsed) walk(c, c.id, depth + 1)
+      const key = `${path}/${c.id}`
+      out.push({ id: c.id, key, parentId, index: i, depth, isFolder: !!c.is_folder })
+      if (c.is_folder && (ignoreCollapsed || !c.collapsed)) walk(c, c.id, depth + 1, key)
     })
   }
-  walk(root, root.id, 0)
+  walk(root, root.id, 0, '')
   return out
 }
 
@@ -43,8 +48,8 @@ export function visibleOrder(root) {
 // either direction). Collapsed folders' descendants are hidden rows and must NOT
 // be swept into the range (they'd silently inflate "{n} Elemente" / DeleteMany).
 // Returns null when either end isn't currently visible (caller falls back).
-export function rangeIds(root, anchorId, targetId) {
-  const order = visibleOrder(root).map((e) => e.id)
+export function rangeIds(root, anchorId, targetId, opts) {
+  const order = visibleOrder(root, opts).map((e) => e.id)
   const a = order.indexOf(anchorId)
   const b = order.indexOf(targetId)
   if (a === -1 || b === -1) return null
@@ -53,11 +58,17 @@ export function rangeIds(root, anchorId, targetId) {
 }
 
 // Previous/next visible id for ↑/↓. Returns null at the ends.
-export function navStep(order, currentId, dir) {
-  const i = order.findIndex((e) => e.id === currentId)
-  if (i === -1) return order.length ? order[0].id : null
+// `fromKey` (optional) picks the exact ROW when the id occurs several times (group view).
+export function navStepEntry(order, currentId, dir, fromKey = null) {
+  let i = fromKey ? order.findIndex((e) => e.key === fromKey && e.id === currentId) : -1
+  if (i === -1) i = order.findIndex((e) => e.id === currentId)
+  if (i === -1) return order.length ? order[0] : null
   const j = dir === 'up' ? i - 1 : i + 1
-  return j >= 0 && j < order.length ? order[j].id : null
+  return j >= 0 && j < order.length ? order[j] : null
+}
+
+export function navStep(order, currentId, dir, fromKey = null) {
+  return navStepEntry(order, currentId, dir, fromKey)?.id ?? null
 }
 
 // One carry step for the grabbed node → {new_parent_id, index} | null.

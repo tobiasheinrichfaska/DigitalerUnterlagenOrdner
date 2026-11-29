@@ -217,3 +217,36 @@ def test_fill_until_idle_aborts_on_new_request():
     svc._render_page = renderer
     warmed = svc.fill_until_idle(specs, "a", 0, lambda nid: nid.encode(), 100)
     assert warmed < 50  # aborted early, did not warm all 50 pages
+
+
+def test_empty_render_is_not_cached_so_transient_failure_retries():
+    """R1-07: render_page returns b"" on any error; caching it pinned a blank page
+    until the next version. An empty result must not be cached."""
+    calls = []
+
+    def flaky(data, page, dpi):
+        calls.append(page)
+        return b"" if len(calls) == 1 else b"PNG"
+
+    svc = RenderService(flaky, budget_bytes=10**7)
+    assert svc.render_window("n", 1, b"x", 0, 1, 100) == [b""]
+    assert svc.render_window("n", 1, b"x", 0, 1, 100) == [b"PNG"]
+
+
+# --- empty-render guards (NF-04) ---------------------------------------------
+
+def _empty_renderer(data, page, dpi):
+    return b""  # a page that cannot be rendered
+
+
+def test_warm_step_does_not_cache_an_empty_render():
+    svc = RenderService(_empty_renderer, budget_bytes=10**7, cpu_load=lambda: 0.0)
+    assert svc.warm_step(SPECS, "a", 0, lambda nid: nid.encode(), 100) is False
+    assert len(svc.cache) == 0
+
+
+def test_fill_until_idle_does_not_cache_or_count_empty_renders():
+    svc = RenderService(_empty_renderer, budget_bytes=10**7, cpu_load=lambda: 0.0)
+    warmed = svc.fill_until_idle(SPECS, "a", 0, lambda nid: nid.encode(), 100)
+    assert warmed == 0
+    assert len(svc.cache) == 0

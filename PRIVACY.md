@@ -1,6 +1,13 @@
+<!--
+Entwurf 2026-11-29 – Eigentümer prüft final.
+Aussagen nur soweit im Code belegt (Audit R6-P7). Bewusst weggelassen: Aussagen zu
+WebView2-Daten (unter Windows nicht verifiziert) sowie zu automatischer Bereinigung von
+Backups/Temp-Dateien. Datum und beide Sprachfassungen gemeinsam ändern.
+-->
+
 # Privacy Policy — BelegTool / DigitalerUnterlagenOrdner
 
-_Last updated: 2026-06-07_
+_Last updated / Stand: 2026-11-29 (Entwurf)_
 
 **Responsible:** Tobias Heinrich · tobias.a.w.heinrich@gmail.com
 
@@ -9,21 +16,37 @@ _Last updated: 2026-06-07_
 ## Deutsch
 
 BelegTool ("die App") ist eine **Windows-Desktop-Anwendung**, die Ihre Dokumente
-(PDFs, Scans, Fotos, Office-Dateien, E-Mails) **ausschließlich lokal auf Ihrem Gerät**
-verarbeitet.
+(PDFs, Scans, Fotos, Office-Dateien, E-Mails) **auf Ihrem Gerät** verarbeitet.
 
-- **Keine Datenerhebung:** Die App sammelt, überträgt oder speichert **keine
-  personenbezogenen Daten** auf Servern des Anbieters. Es gibt **keine Benutzerkonten,
-  keine Telemetrie, keine Analyse-/Tracking-Dienste und keine Werbung**.
-- **Dateizugriff:** Die App liest und schreibt **nur die Dateien und Ordner, die Sie
-  selbst auswählen** (einschließlich Netzlaufwerken/Netzwerkfreigaben), um ihre Funktion
-  zu erfüllen (Importieren, Ordnen, Komprimieren, Exportieren, Speichern). Diese Daten
-  verbleiben auf Ihrem Gerät bzw. Ihrem gewählten Speicherort.
-- **Keine Übertragung Ihrer Inhalte:** Ihre Dokumente werden **nicht an den Anbieter
-  oder Dritte gesendet**. Die Benutzeroberfläche wird lokal dargestellt
-  (Microsoft Edge WebView2); die App stellt von sich aus keine Internetverbindung her,
-  um Inhalte zu übertragen. Links in der Hilfe (z. B. zu GitHub/E-Mail) öffnen nur dann
-  Ihren Browser/Ihr Mailprogramm, wenn **Sie** sie anklicken.
+- **Keine Datenerhebung durch den Anbieter:** Die App überträgt keine Daten an Server
+  des Anbieters. Es gibt **keine Benutzerkonten, keine Telemetrie, keine
+  Analyse-/Tracking-Dienste und keine Werbung**.
+- **Dateizugriff:** Die App liest und schreibt die Dateien und Ordner, die Sie selbst
+  auswählen (einschließlich Netzlaufwerken/Netzwerkfreigaben), um ihre Funktion zu
+  erfüllen (Importieren, Ordnen, Komprimieren, Exportieren, Speichern). Beim Speichern
+  können neben der Zieldatei Hilfsdateien (`.bak`, `.wip`, `.tmp-…`) entstehen.
+- **Lokale Programmdateien:** Die App legt in Ihrem Benutzerprofil Einstellungen ab
+  (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, z. B.
+  Fenstergröße und Einstellungen wie der DATEV-Modus). Für Import, Export und Vorschau
+  legt sie vorübergehend Dateien im Windows-Temp-Ordner an; nach einem Programmabsturz
+  können solche Dateien liegen bleiben.
+- **Diagnosedateien:** Zur Fehleranalyse schreibt die App kleine Textprotokolle
+  (`belegtool_startup.log`, `belegtool_diag.log`, neben der Programmdatei oder in Ihrem
+  Benutzerprofil bzw. im Temp-Ordner). Sie können Dateipfade und, bei DATEV-Nutzung,
+  Benutzer-/Computernamen und Kennungen enthalten. Sie werden nicht automatisch
+  übertragen und können von Ihnen jederzeit gelöscht werden. Ein ausführlicheres
+  Protokoll (`%LOCALAPPDATA%\PDF-Storage\pdf_tool.log`) wird nur geschrieben, wenn die
+  Umgebungsvariable `PDF_TOOL_LOG_LEVEL` gesetzt ist.
+- **Optionaler DATEV-Modus (standardmäßig aus):** Wenn Sie ihn aktivieren, verbindet
+  sich die App mit dem in `datev.config.json` konfigurierten DATEVconnect-Server
+  (Anmeldung über Windows-SSO), liest die Mandantenliste und legt Dokumente dort ab
+  bzw. überschreibt sie, nur auf Ihre Aktion hin. Vor dem Zurückschreiben wird eine
+  Sicherungskopie des Serverdokuments lokal in Ihrem Benutzerprofil
+  (`datev_backups`) abgelegt. Für diesen Server und die dort gespeicherten Daten sind
+  Ihre Organisation bzw. DATEV verantwortlich, nicht der Anbieter der App.
+- **Keine Übertragung Ihrer Inhalte an den Anbieter oder Dritte**, außer im DATEV-Modus
+  an den von Ihnen konfigurierten Server. Links in der Hilfe (z. B. zu GitHub/E-Mail)
+  öffnen nur dann Ihren Browser/Ihr Mailprogramm, wenn **Sie** sie anklicken.
 - **Installation über den Microsoft Store:** Bei Installation/Nutzung über den Microsoft
   Store kann **Microsoft** standardmäßige Installations-/Nutzungsdaten erheben. Das
   unterliegt der [Microsoft-Datenschutzerklärung](https://privacy.microsoft.com/privacystatement)
@@ -40,18 +63,36 @@ Fragen zum Datenschutz: **tobias.a.w.heinrich@gmail.com**
 ## English
 
 BelegTool ("the app") is a **Windows desktop application** that processes your documents
-(PDFs, scans, photos, Office files, e-mails) **entirely locally on your device**.
+(PDFs, scans, photos, Office files, e-mails) **on your device**.
 
-- **No data collection:** the app does **not** collect, transmit, or store **personal
-  data** on the provider's servers. There are **no user accounts, no telemetry, no
-  analytics/tracking, and no advertising**.
-- **File access:** the app reads and writes **only the files and folders you choose**
-  (including network shares), to perform its function (import, organise, compress,
-  export, save). That data stays on your device / your chosen storage location.
-- **Your content is not transmitted:** your documents are **not sent to the provider or
-  any third party**. The UI is rendered locally (Microsoft Edge WebView2); the app itself
-  makes no internet connection to transmit content. Help links (e.g. GitHub/e-mail) open
-  your browser/mail client only if **you** click them.
+- **No data collection by the provider:** the app does not transmit data to the
+  provider's servers. There are **no user accounts, no telemetry, no analytics/tracking,
+  and no advertising**.
+- **File access:** the app reads and writes the files and folders you choose (including
+  network shares) to perform its function (import, organise, compress, export, save).
+  When saving, helper files (`.bak`, `.wip`, `.tmp-…`) may be created next to the target
+  file.
+- **Local program files:** the app stores settings in your user profile
+  (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, e.g. window
+  geometry and settings such as DATEV mode). For import, export and preview it
+  temporarily creates files in the Windows temp folder; after a crash such files may
+  remain.
+- **Diagnostic files:** for troubleshooting the app writes small text logs
+  (`belegtool_startup.log`, `belegtool_diag.log`, next to the program file or in your
+  user profile / temp folder). They may contain file paths and, when DATEV is used, user
+  and computer names and identifiers. They are not transmitted automatically and you may
+  delete them at any time. A more detailed log
+  (`%LOCALAPPDATA%\PDF-Storage\pdf_tool.log`) is written only if the environment
+  variable `PDF_TOOL_LOG_LEVEL` is set.
+- **Optional DATEV mode (off by default):** if you enable it, the app connects to the
+  DATEVconnect server configured in `datev.config.json` (Windows SSO sign-in), reads the
+  client list, and files or overwrites documents there, only on your action. Before
+  writing back, a local backup of the server document is stored in your user profile
+  (`datev_backups`). Your organisation or DATEV, not the app's provider, is responsible
+  for that server and the data stored on it.
+- **No transmission of your content to the provider or third parties**, except in DATEV
+  mode to the server you configured. Help links (e.g. GitHub/e-mail) open your
+  browser/mail client only if **you** click them.
 - **Microsoft Store installs:** when installed/used via the Microsoft Store, **Microsoft**
   may collect standard install/usage data, governed by the
   [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement), not by

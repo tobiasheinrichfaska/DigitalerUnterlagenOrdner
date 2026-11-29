@@ -58,7 +58,7 @@ Licence files of the bundled PDF.js assets are shipped in `webui/dist/pdfjs/*/LI
 
 ## Own packages (same licence as this project)
 
-`packages/datev-dokab`, `packages/belegtool-archives` and `packages/belegtool-compress`: AGPL-3.0-or-later.
+The separately maintained libraries [datev-dokab](https://github.com/tobiasheinrichfaska/datev-dokab), [belegtool-archives](https://github.com/tobiasheinrichfaska/belegtool-archives) and [belegtool-compress](https://github.com/tobiasheinrichfaska/belegtool-compress) (own repositories since 2026-11-27, pinned in `requirements.txt`): AGPL-3.0-or-later.
 
 ## Trademarks
 

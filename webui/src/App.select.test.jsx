@@ -159,3 +159,34 @@ describe('selection — collapse back to single', () => {
     expect(isSel('delta')).toBe(true)
   })
 })
+
+describe('selection — a change landing late keeps the newer selection (F4, audit r1)', () => {
+  it('selecting another node while an undo is pending: the newer pick stays selected after it resolves', async () => {
+    let resolve
+    const calls = installApi()
+    // swap dispatch for a deferred one
+    const api = window.pywebview.api
+    window.pywebview.api = new Proxy({}, {
+      get(t, prop) {
+        if (prop === 'open') return () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false })
+        if (prop === 'undo') return (...a) => { calls.push({ method: 'undo', args: a }); return new Promise((r) => { resolve = r }) }
+        return api[prop]
+      },
+    })
+    render(<App />)
+    await screen.findByText(/alpha/)
+    fireEvent.click(screen.getByText(/alpha/))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })      // starts an undo
+    await waitFor(() => expect(calls.some((c) => c.method === 'undo')).toBe(true))
+    fireEvent.click(screen.getByText(/gamma/))                // user moves on while it runs
+    resolve({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(primaryText()).toMatch(/gamma/)
+    // `selected` itself (the preview driver) must be gamma too — the stale-closure
+    // bug reset it to alpha while selectedIds/primary still showed gamma. The preview
+    // geometry fetch is keyed by `selected`, so the LAST page_count call names it.
+    const pc = calls.filter((c) => c.method === 'page_count')
+    expect(pc.length).toBeGreaterThan(0)
+    expect(pc[pc.length - 1].args[1]).toBe('C')
+  })
+})

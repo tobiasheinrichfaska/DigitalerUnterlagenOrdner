@@ -145,3 +145,59 @@ describe('tagSelectionState / tagsOnAll (multi-select tagging, #7)', () => {
     expect(tagsOnAll([A])).toEqual(['Steuer', '2024'])
   })
 })
+
+describe('R7-L6 tag normalisation in views', () => {
+  const leaf = (id, tags) => ({ id, name: id, is_folder: false, tags, children: [] })
+  const root = (...c) => ({ id: 'root', name: 'r', is_folder: true, tags: [], children: c })
+  const nfc = 'étude'
+  const nfd = 'étude'.normalize('NFD')
+
+  it('NFC and NFD spellings form ONE group and the filter finds both', () => {
+    const g = groupByTag(root(leaf('a', [nfc]), leaf('b', [nfd])))
+    expect(g.children).toHaveLength(1)
+    expect(g.children[0].children.map((x) => x.id).sort()).toEqual(['a', 'b'])
+    expect(filterTree(root(leaf('b', [nfd])), nfc).children).toHaveLength(1)
+  })
+
+  it('case variants share one group (consistent with the case-insensitive filter)', () => {
+    const g = groupByTag(root(leaf('a', ['Steuer']), leaf('b', ['steuer'])))
+    expect(g.children).toHaveLength(1)
+    expect(g.children[0].name).toBe('Steuer')
+  })
+
+  it('whitespace variants and empty tags are normalised away', () => {
+    const g = groupByTag(root(leaf('a', ['x']), leaf('b', ['x ']), leaf('c', [' x'])))
+    expect(g.children.map((c) => c.name)).toEqual(['x'])
+    const g2 = groupByTag(root(leaf('a', ['']), leaf('u', [])))
+    const ids = g2.children.map((c) => c.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(g2.children.map((c) => c.name)).toEqual(['Ohne Tags'])
+  })
+})
+
+// R7N-5: Python (core.model.normalize_tag) and JS (normTag) share ONE fixture file.
+import parityCases from '../../../tests/tag_normalize_cases.json'
+import { normTag } from './tags'
+describe('normTag parity with core.model.normalize_tag (R7N-5)', () => {
+  it('matches every case of the shared fixture', () => {
+    expect(parityCases.length).toBeGreaterThanOrEqual(10)
+    for (const c of parityCases) expect(normTag(c.input), JSON.stringify(c)).toBe(c.expected)
+  })
+})
+
+// R9-T1: tag sort order — fixed fold rule (NFKD(casefold) minus marks, then codepoint), shared fixture with Python.
+import sortCases from '../../../tests/tag_sort_cases.json'
+import { tagSortCompare } from './tags'
+describe('tag sort parity with formats.toc_export (R9-T1)', () => {
+  it('orders every case of the shared fixture exactly like Python', () => {
+    expect(sortCases.length).toBeGreaterThanOrEqual(1)
+    for (const c of sortCases) {
+      const shuffled = [...c.input].reverse()
+      expect([...new Set(shuffled)].sort(tagSortCompare), JSON.stringify(c)).toEqual(c.expected)
+    }
+  })
+  it('is independent of the runtime locale (umlaut folds to its base letter)', () => {
+    expect(['Zoll', 'Ärzte', 'Österreich', 'Apfel', 'Aerzte'].sort(tagSortCompare))
+      .toEqual(['Aerzte', 'Apfel', 'Ärzte', 'Österreich', 'Zoll'])
+  })
+})

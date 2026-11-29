@@ -1136,3 +1136,155 @@ def test_datev_export_partial_failure_reports_how_many_landed(tmp_path):
     assert res["filed_ok"] == res["parts"] - 1                 # all but one landed
     assert "von" in res["error"]                               # "Nur X von Y …"
     assert any(f["ok"] for f in res["filed"]) and any(not f["ok"] for f in res["filed"])
+
+
+# --- audit r1: D1 (Save As breaks the link), D2 (provenance survives undo), D6 (export warning) ---
+def _linked_core(tmp_path):
+    prov = {"doc_guid": GUID, "file_id": 1, "structure_item_id": 2,
+            "correspondence_partner_guid": "client-x", "source_name": "R.pdf"}
+    core = _core_with_service(FakeService(prov=prov))
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    assert core._datev_provenance(sid) is not None
+    return core, sid
+
+
+def test_save_as_clears_datev_link_and_copy_carries_none(tmp_path):
+    from core.bridge import load_belegtool
+    core, sid = _linked_core(tmp_path)
+    other = str(tmp_path / "copy.belegtool")
+    assert core.save(sid, other)["ok"]
+    assert core._datev_provenance(sid) is None
+    assert sid not in core._datev_baseline
+    assert load_belegtool(other).root.datev is None          # the copy is not linked either
+    res = core.datev_save_back(sid)
+    assert not res["ok"] and "verkn" in res["error"]
+
+
+def test_save_in_place_keeps_datev_link(tmp_path):
+    core, sid = _linked_core(tmp_path)
+    assert core.save(sid, core.document_path(sid))["ok"]
+    assert core._datev_provenance(sid) is not None
+    assert sid in core._datev_baseline
+
+
+def test_provenance_survives_undo_redo(tmp_path):
+    core, sid = _linked_core(tmp_path)
+    leaf = core._sessions[sid].document.root.children[0].id
+    assert core.dispatch(sid, {"type": "Rename", "node_id": leaf, "name": "neu"})["ok"]
+    core._datev_set_provenance(sid, dict(core._datev_provenance(sid), file_id=9001))
+    core.undo(sid)
+    assert core._datev_provenance(sid)["file_id"] == 9001
+    core.redo(sid)
+    assert core._datev_provenance(sid)["file_id"] == 9001
+
+
+def test_datev_export_passes_the_export_warning_through(tmp_path, monkeypatch):
+    core, sid = _linked_core(tmp_path)
+    out = tmp_path / "p.pdf"
+    out.write_bytes(_pdf())
+    monkeypatch.setattr(core, "export", lambda *a, **k: {
+        "ok": True, "paths": [str(out)], "warning": "Seitenausschnitt fehlgeschlagen"})
+    res = core.datev_export(sid)
+    assert res["ok"] and res["warning"] == "Seitenausschnitt fehlgeschlagen"
+
+
+# --- audit r7 (D1/D2/D3) ----------------------------------------------------
+def _slow_service(gate, entered):
+    class Slow(FakeService):
+        def file_document(self, *a, **k):
+            entered.set()
+            gate.wait(10)
+            return super().file_document(*a, **k)
+    return Slow(prov=None)
+
+
+def test_r7_d1_datev_file_does_not_adopt_into_a_replaced_session(tmp_path):
+    # While A is filed (slow upload) the user opens B in the same window: A's provenance
+    # must NOT land in B (tree, disk) -- the result is flagged stale instead.
+    import threading
+    gate, entered = threading.Event(), threading.Event()
+    core = _core_with_service(_slow_service(gate, entered))
+    a, b = _belegtool(tmp_path, "A"), _belegtool(tmp_path, "B")
+    sid = core.open(path=a)["session"]
+    res = {}
+    th = threading.Thread(target=lambda: res.update(core.datev_file(sid, mandant_number=10001)))
+    th.start()
+    assert entered.wait(5)
+    core.open(sid, b)
+    gate.set()
+    th.join(10)
+    assert res.get("ok") and res.get("stale") is True and res.get("local_saved") is None
+    assert not core.doc_state(sid)["tree"].get("datev")
+    assert not CoreApi().open(path=b)["tree"].get("datev")
+
+
+def test_r7_d1_stale_filing_never_overwrites_a_plain_pdf(tmp_path):
+    import threading
+    gate, entered = threading.Event(), threading.Event()
+    core = _core_with_service(_slow_service(gate, entered))
+    sid = core.open(path=_belegtool(tmp_path, "A"))["session"]
+    pdf_b = tmp_path / "B.pdf"
+    pdf_b.write_bytes(_pdf(1))
+    before = pdf_b.read_bytes()
+    th = threading.Thread(target=lambda: core.datev_file(sid, mandant_number=10001))
+    th.start()
+    assert entered.wait(5)
+    core.open(sid, str(pdf_b))
+    gate.set()
+    th.join(10)
+    assert pdf_b.read_bytes() == before
+
+
+def test_r7_d2_datev_file_refuses_an_already_linked_document(tmp_path):
+    prov = {"doc_guid": "g", "file_id": 1, "structure_item_id": 2,
+            "correspondence_partner_guid": "c"}
+    svc = FakeService(prov=prov)
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core._datev_set_provenance(sid, prov)
+    res = core.datev_file(sid, mandant_number=10001, description="x")
+    assert res["ok"] is False and "verknüpft" in res["error"]
+    assert svc.filed == []
+
+
+def test_r7_d3_second_filing_while_one_runs_is_refused(tmp_path):
+    import threading
+    gate, entered = threading.Event(), threading.Event()
+    svc = _slow_service(gate, entered)
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    th = threading.Thread(target=lambda: core.datev_export(sid, mandant_number=10001))
+    th.start()
+    assert entered.wait(5)
+    r2 = core.datev_export(sid, mandant_number=10001)
+    r3 = core.datev_file(sid, mandant_number=10001)
+    gate.set()
+    th.join(10)
+    assert r2["ok"] is False and "läuft bereits" in r2["error"]
+    assert r3["ok"] is False and "läuft bereits" in r3["error"]
+    assert len(svc.filed) == 1
+    # the guard is released afterwards
+    assert core.datev_export(sid, mandant_number=10001)["ok"] is True
+
+
+def test_r7n1_datev_file_releases_busy_even_when_it_raises(tmp_path):
+    core = _core_with_service(FakeService())
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+
+    def boom(*a, **k):
+        raise RuntimeError("upload exploded")
+    orig = core._datev_file_locked
+    core._datev_file_locked = boom
+    with pytest.raises(RuntimeError):
+        core.datev_file(sid, mandant_number=10001, description="x")
+    assert sid not in core._datev_busy
+    core._datev_file_locked = orig
+    res = core.datev_file(sid, mandant_number=10001, description="x")
+    assert "läuft bereits" not in (res.get("error") or "")
+
+
+def test_r7n1_datev_file_releases_busy_after_a_normal_run(tmp_path):
+    core = _core_with_service(FakeService())
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core.datev_file(sid, mandant_number=10001, description="x")
+    assert sid not in core._datev_busy

@@ -46,9 +46,9 @@ their full history (`git filter-repo --subdirectory-filter`) into
 [`tobiasheinrichfaska/datev-dokab`](https://github.com/tobiasheinrichfaska/datev-dokab),
 [`…/belegtool-archives`](https://github.com/tobiasheinrichfaska/belegtool-archives) and
 [`…/belegtool-compress`](https://github.com/tobiasheinrichfaska/belegtool-compress) (tag `v0.1.0`, branch `main`).
-`requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@v0.1.0` (non-editable; build needs git + network).
-**Change flow:** edit + test in the package repo → tag → bump the tag in `requirements.txt` (and the CI job `raster-parity`) → re-run the
-full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned tag before committing.
+`requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@<40-hex-SHA>  # v0.1.0` (commit SHA, tag only in the comment; non-editable; build needs git + network; guard `tests/test_requirements_pins.py`).
+**Change flow:** edit + test in the package repo → tag → bump the SHA (`git ls-remote <repo> refs/tags/<tag>`) in `requirements.txt` (the CI job `raster-parity` reads it from there) → re-run the
+full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned SHA before committing.
 Each package repo has its own CI (`.github/workflows/ci.yml`: ubuntu + windows, Python 3.13, pytest; green 2026-11-27). The host tests that
 read package metadata (`tests/test_no_agpl_pdf_deps.py`) now use the installed distribution's metadata; the CLA-copy test
 (`test_package_cla.py`) is gone — **the CLA exists in four `CONTRIBUTING.md` copies (this repo + the three packages); change them together by hand.**
@@ -78,7 +78,7 @@ never imports the host (`infra`/`core`/`formats`/`universal_importer`, guarded b
 extra `msg` (**2026-11-26: `extract-msg` GPLv3 + RTFDE LGPL removed completely** — see *Findings from 2026-10-18*, guard
 `tests/test_no_gpl_msg_deps.py`); without the extra `.msg` degrades to „nicht importierbar". Body order HTML > HTML unwrapped from
 encapsulated RTF > plain text as minimal HTML > raw `.rtf` (an ordinary RTF is not converted); an attached Outlook message is recursed.
-Pinned by `tests/test_msg_parity.py` (written first against extract-msg) + `test_msg_reader.py`; **synthetic fixtures only**. Installed non-editable via
+Pinned by `belegtool-archives`-Repo `tests/test_msg_parity.py` (written first against extract-msg) + `test_msg_reader.py`; **synthetic fixtures only**. Installed non-editable via
 `./packages/belegtool-archives` in `requirements.txt`; `belegtool.spec` collects it as a hidden import; CI has an isolated
 `belegtool-archives` job. Re-run `pip install ./packages/belegtool-archives` after every change to it.
 Extracted 2026-11-27. Host-side companions:
@@ -136,7 +136,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 
 | File | Role |
 |---|---|
-| `universal_importer/` | Multi-format import **package**: `importer.py` (the `UniversalImporter` detect+dispatch class), `converters.py` (per-format functions: images jpg/png/webp/heic, Office via COM, txt/html + the `data:`/`cid:` link guard), `archives.py` (thin shim over the separable package `belegtool_archives`, see below: ZIP/TAR/email extraction + bomb guards, with `UniversalImporter` injected as the member converter). `__init__` re-exports the public surface. |
+| `universal_importer/` | Multi-format import **package**: `importer.py` (the `UniversalImporter` detect+dispatch class), `converters.py` (per-format functions: images jpg/jfif/png/bmp/tif/gif/webp/heic (EXIF + alpha→white + 100-MP cap), Office via COM, txt/rtf/md/html/htm (BOM UTF-8/16, strict UTF-8, else cp1252; HTML honours `<meta charset>`) + the `data:`/`cid:` link guard), `archives.py` (thin shim over the separable package `belegtool_archives`, see below: ZIP/TAR/email extraction + bomb guards, with `UniversalImporter` injected as the member converter). `__init__` re-exports the public surface. |
 | `formats/toc_export.py` | PDF export with printed TOC, clickable annotations (pikepdf), sidebar bookmarks, auto-split >100 pages |
 | `formats/compress_pdf_bytes.py` | Render-based compression (JPG/PNG), pikepdf structural compression, method comparison |
 
@@ -268,7 +268,7 @@ render/compress path at startup.
 
 ### Import pipeline
 - **PDF / .belegtool** → loaded directly as nodes
-- **Images** (jpg, png, webp, heic) → converted to PDF
+- **Images** (jpg/jpeg/jfif, png, bmp, tif/tiff, gif, webp, heic) → converted to PDF (EXIF orientation applied; transparency flattened onto WHITE; pixel cap 100 MP incl. every `data:` image in HTML (`MAX_IMAGE_PIXELS_IMPORT`))
 - **Office** (Word/Excel/PPT **+ OpenDocument .odt/.ods/.odp**) → Win32-COM → PDF
   (ODF opens through the matching app — Word/Excel/PowerPoint; **verified end-to-end on a
   real Office machine** by the golden round-trip test, [`tests/test_office_golden.py`](tests/test_office_golden.py))
@@ -285,7 +285,7 @@ branch). The import dialog filter (`host._import_file_types()`) is now derived f
 `get_supported_extensions()` (lazily, to keep the heavy COM import off startup), so newly
 supported formats — incl. ODF — appear instead of the old hand-maintained subset.
 
-**Import hardening (2026-06-12):** the EXE/script signature + magic-byte gate
+**Import hardening (2026-06-12; audit R1 2026-11-29: text/HTML import has its own 20 MB cap `TEXT_CAP_BYTES` + 2000-page cap; Office conversion starts a private `DispatchEx` instance instead of attaching to the user's running app):** the EXE/script signature + magic-byte gate
 (`verify_content_matches_extension`) runs on **both** branches — archive/email
 members (bytes) *and* single-file imports (path: import dialog / OS drag). OOXML
 Office files are pre-scanned (`converters.scan_ooxml_external_targets`) for
@@ -433,7 +433,7 @@ Status values: `""` (**no status — the new default**, no dot), `zu erfassen` (
 For a shared (SMB / client-server) store: when enabled, opening a `.belegtool` holds an
 **exclusive Win32 handle** ([`infra/file_lock.py`](infra/file_lock.py)) for the window's
 lifetime, so only one person edits at a time. Share mode `FILE_SHARE_READ` (deny write +
-delete, allow read) — bit-for-bit Acrobat's; the OS frees it on process death (no stale lock).
+delete, allow read) — Acrobat-like (but later openers must allow FILE_SHARE_WRITE, so an Explorer copy during editing fails with a sharing violation); the OS frees it on process death (no stale lock).
 
 - **Enable:** environment variable `BELEG_FILE_LOCK=1` (any of `1/true/yes`). **Off by default**
   (a graphical setting is deferred). Windows-only; non-Windows / errors fall back to no lock.
@@ -522,7 +522,7 @@ and [`docs/datev-provenance.md`](docs/datev-provenance.md).
   then `CoreApi.datev_save_back` re-reads the server NOW and runs the **pure**
   [`datev/writeback.py`](https://github.com/tobiasheinrichfaska/datev-dokab/blob/main/datev/writeback.py) `decide_save_back` (not checked out · `change_date_time`
   unchanged vs baseline · server bytes == opened original). `ok` → backup the fetched server
-  bytes to `%APPDATA%\…\datev_backups\`, then `upload_document_file` → `update_structure_item`
+  bytes to `%LOCALAPPDATA%\…\datev_backups\` (since R6; swept after 30 days at startup, legacy Roaming dir too), then `upload_document_file` → `update_structure_item`
   (the **stable** structure-item id; DokAb overwrites, no revision). **Any non-ok verdict
   (`declined`/`locked`/`conflict_changed`/`conflict_content`/`no_structure_item`) writes
   NOTHING** and the UI falls back to a filesystem save.
@@ -577,7 +577,7 @@ not tree nodes; ignored by plain viewers. `CoreApi.save` calls
 no pickle); `open` calls `seed_variants_from_file` → `RealEngine.seed_variants` (an
 unbounded **persisted** layer next to the LRU memo, guarded by the memo lock).
 **Bomb-guarded at BOTH layers (2026-06-12):** `variant_blobs.unpack` enforces an
-actual-read per-blob total cap (500 MB) + entry-count cap (500); `seed_variants_from_file`
+actual-read per-blob total cap (500 MB, plus a running decoded-bytes budget across all blobs of one file since 2026-11-29) + entry-count cap (500); `seed_variants_from_file`
 caps the `variant_*` attachments processed (500) **and** — one layer up, where the
 bomb actually detonates — never uses pikepdf's uncapped `read_bytes()`: it reads the
 attachment's RAW stream and inflates the `/FlateDecode` incrementally
@@ -596,7 +596,7 @@ the bloat. ⚠ Variants live in the file → it grows; not a separate sidecar.
 ## Build
 
 ### Prerequisites
-- Python 3.13 in PATH — the build pins it via the `py -3.13` launcher (`$PyVer` in `build.ps1`); running from source works on 3.12+
+- Python 3.13 in PATH — the build pins it via the `py -3.13` launcher (`$PyVer` in `build.ps1`); running from source is CI-tested on 3.13 only (3.12/3.14 untested)
 - Node.js (the build runs `npm run build` in `webui/` first)
 - **Edge WebView2 Runtime** on the *target* machine (Win11 has it in-box; Win10 / minimal
   images / Windows Sandbox may not). Missing → the React UI renders **blank**. `host.py`
@@ -643,13 +643,13 @@ is a **separate** npm script (`test:e2e`, NOT part of `npm test`), so it is easy
 the drag-drop + preview-virtualization layer can regress unseen. Run every one:
 
 ```powershell
-.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; ~498)
+.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; Linux-Lauf 2026-11-29: 1007 passed, 60 skipped, 1 xfailed, plus 4 Windows-/Root-abhängige Fails + 1 Collection-Error (test_core_ipc: win32file) dort — Windows-Zahl weicht ab)
 cd webui ; npm run lint                            # eslint — 0 errors
-cd webui ; npm run test:all                        # vitest jsdom (~281) + Playwright REAL Chromium e2e (3)
+cd webui ; npm run test:all                        # vitest jsdom (531, Stand 2026-11-29) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
 cd webui ; npm run build                           # vite build must succeed
 ```
 
-(`npm run test:all` = `vitest run && playwright test` — runs both frontend layers so the
+(`npm run test:all` = `vitest run && playwright test && npm run test:csp` — runs both frontend layers so the
 e2e layer can't be skipped. First run on a fresh machine: `npx playwright install chromium`.
 You can still run them apart with `npm test` / `npm run test:e2e`.)
 
@@ -664,6 +664,8 @@ Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_stor
 ```powershell
 pytest
 ```
+
+Test environment (R9): `pytest.ini` sets `pythonpath = .` (a bare `pytest` works); `tests/conftest.py` points HOME/USERPROFILE/APPDATA/LOCALAPPDATA at a temp dir at module level (before `infra.log_config` is imported) so the suite never writes into the real profile (the `office` golden tests need only the installed Office app, not the profile); `tests/helpers.create_valid_pdf` reads `sample.pdf` relative to its own file and **fails loudly with a `git lfs pull` hint** on a missing file / LFS pointer (no blank-PDF fallback). Tag-index order (`toc_export._tag_sort_key` ↔ `webui/src/lib/tags.js` `tagSortCompare`, NFKD(casefold) minus marks, then code point) is locale-independent and pinned by the shared fixture `tests/tag_sort_cases.json`.
 
 PDF test fixtures live in `tests/data/input/` and are generated by
 `python tests/make_fixtures.py` (deterministic, compressible). Golden-master
@@ -785,7 +787,7 @@ although the structure has leaves; a successful repair stays degraded ("Seitenba
 bitte als neue Datei speichern"); (H-1b) a `.belegtool` whose `/JSONStructure` marker moved into
 a compressed object stream (qpdf/Acrobat rewrite) now loads its structure — the app's own
 extension always does the full metadata read, and a `.belegtool` WITHOUT a structure degrades
-loudly ("Dokumentstruktur fehlt"); (H-1c) pages beyond what the structure describes warn
+loudly ("Dokumentstruktur fehlt"); (the H-1b test is red as soon as pikepdf changes the vector, no longer skipped); (H-1c) pages beyond what the structure describes warn
 ("… Seiten mehr als die Struktur beschreibt") instead of being dropped on the next save;
 (H-1d) Save-As of a degraded session suggests `<name> (wiederhergestellt)`
 (`CoreApi.session_degraded`, cleared on save/healthy reopen/close) so Enter+Ersetzen cannot hit
@@ -908,6 +910,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   source on save → re-compress/reset blocked, dropdown shows „bereits komprimiert (keine Quelle)".
 - **File lock has no graphical toggle** — single-writer locking is env-gated (`BELEG_FILE_LOCK=1`),
   off by default; no autosave/recover of unsaved changes, no read-only fallback when in use.
+- **PDF-Tool handles ONE sheet only (audit r4, R4-PT1).** `get_pdf_bytes`/`save_pdf_bytes`/`update_pdf_bytes` refuse a session with more than one leaf or any folder besides the root (German message, en.js key) so a save can never reduce a structured document to sheet 1; `host._startup_target_from_argv` routes a `.pdf`/DATEV checkout that carries `/JSONStructure` to the organizer. A save-back (`save_node_back`) refreshes the organizer window (`window.__belegRefresh` → `CoreApi.doc_state`), undo/redo refuse to touch a PDF-Tool-locked node, and the PDF-Tool save payload is not content-validated beyond base64 (R4-PT6, defence-in-depth only).
 - **PDF-Tool edits add to the PDF; they don't rewrite its original text.** The second surface (a
   `.pdf` or a node binding opens it) can now **add text (FreeText / typewriter) and fill AcroForms**,
   saved back into the node via `saveDocument()` → `save_node_back` → `SetNodeBytes`. Self-authored
@@ -1006,7 +1009,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   `tests/test_html_import_e2e.py` (local HTTP server).
   (H-2) `datev/config.py`: `datev.config.json` is never read from the CWD again (only next to the exe /
   source root), `base_url` https-only without userinfo, curl with `--proto =https --proto-redir =https`;
-  tests `tests/test_datev_config_security.py`.
+  tests im datev-dokab-Repo (hier nicht vorhanden; Repo-Pfad nicht in diesem Repo verifiziert).
   (H-3) Bridge: `HostApi.open` accepts only the host-assigned `startup_path`; `webui/src/lib/dropGuard.js`
   blocks navigation by drop/link in organizer and PDF-Tool; `?file=` only in the dev build.
   (H-4) `UniversalImporter._EXPECTED_MAGIC` pins .docx/.xlsx/.pptx/.odt/.ods/.odp to ZIP magic and
@@ -1014,7 +1017,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   CSP: erledigt (`vite.config.js` Plugin `csp-meta`, nur Production-Build, `<meta http-equiv>` in `index.html` + `pdf-tool.html`: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; object-src/base-uri/form-action none). Guard: `webui/e2e/csp.spec.js` via `npm run test:csp` (vite preview, Port 5179; in `test:all`). Nicht verifiziert: WebView2 unter Windows.
   Offen aus dem Review (Medium/Low, nicht behoben): PIL ohne `formats=`-Allowlist, `.belegtool`-Seitenvervielfachung/Knotenlimit, DATEV-Backup nicht zwingend vor Write-back, mkstemp-Handles in `datev/transport.py`, Named-Pipe ohne FIRST_PIPE_INSTANCE, COM-Härtung (DisplayAlerts/TOCTOU/DDE).
 
-- **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib/bidi are collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in all `packages/*/**/*.py` AND the main repo's Python sources (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (`tests/test_package_cla.py` compares; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
+- **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib/bidi are collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in the main repo's Python sources (the packages' headers are checked in their own repos) (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (seit 2026-11-27 vergleicht kein Test die Kopien; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
 
 - **Open findings from 2026-10-10 (tester-kit build ran every sample through `CoreApi`; none
   fixed yet — triage pending):**
@@ -1059,7 +1062,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
     package metadata, the code and the bundle (`belegtool.spec` excludes them; guard `tests/test_no_gpl_msg_deps.py`: requirements, pyproject,
     AST import scan, spec). Replacement: the own reader `belegtool_archives/msg_reader.py` on **olefile 0.47 (BSD-2-Clause)** and
     **compressed-rtf 1.0.7 (MIT)** (licences verified on PyPI + in the wheels 2026-11-26; `docs/licence-audit.md`). Done test-first: the parity suite
-    `tests/test_msg_parity.py` (42 cases) was written and green against extract-msg 0.58.3 on the synthetic files, then the reader replaced it
+    `belegtool-archives`-Repo `tests/test_msg_parity.py` (42 cases) was written and green against extract-msg 0.58.3 on the synthetic files, then the reader replaced it
     with the suite unchanged. **Deliberate deviations** (`test_msg_reader.py`): an embedded `.msg` attachment is recursed into a folder (extract-msg
     degraded it to „nicht importierbar"); an attachment without data / a by-reference attachment is marked and no longer fails the whole mail;
     unreadable strings/RTF degrade instead of raising; the other string type (…001E/…001F) is a fallback; HTML unwrapped from `\fromhtml1` RTF
@@ -1119,13 +1122,13 @@ when it ships, update the named `manual_tests` cases and rebuild the kit in the 
 3. **DPI handling is defective — verified 2026-10-10** (repro with
    `Farbscan_Rechnung_3_Seiten.pdf` from the kit; options at 50–150 DPI = jpg + jpg_color
    (plus png at 50), 200/250 = jpg only, **300 = none**):
-   - a. **A "nothing smaller" result at ONE dpi marks the document no-gain for ALL.**
+   - a. **[FIXED 2026-11-29, audit R2-C1 + R2N-2: the verdict is only set for dpi <= DEFAULT_COMPRESSION_DPI (also in `_bake_no_gain`), and a later evaluation at ANY dpi that finds a variant withdraws it silently (`CoreApi._clear_no_gain`); a verdict set at <=150 for a document that only compresses at a lower dpi is thus corrected only once that lower dpi is evaluated]** **A "nothing smaller" result at ONE dpi marks the document no-gain for ALL.**
      `CoreApi.compress_options` calls `_mark_no_gain` whenever the evaluated DPI yields no
      option. Evaluating 300 sets `compression_no_gain=True` (persisted) although 50–250 offer
      variants; a later evaluation at 150 returns options but the flag stays, the red dot stays
      cleared, and auto-evaluation skips the node. Fix: derive the verdict only from the
      reference DPI (or the lowest), or keep it per DPI, and clear it when any DPI finds a variant.
-   - b. **Applying a method that is not offered at the current DPI is a silent no-op.**
+   - b. **[FIXED 2026-11-29, audit R2-C2: `_compress` raises a CommandError; the UI-side fallback of the dropdown (3b second half) is still open]** **Applying a method that is not offered at the current DPI is a silent no-op.**
      `_compress` returns the document unchanged when `engine.compress` yields `None` → `ok: true`,
      no undo step, no message. In the UI the slider reloads the list, the selected method can
      drop out of it, the `<select>` then *shows* „unkomprimierte Fassung" while its state still
@@ -1500,10 +1503,10 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**218 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**266 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice; the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 218`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 266`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker
@@ -1544,7 +1547,7 @@ renders `LANGUAGE_NAMES`.
   maps a legacy/generic `en` (stored or `navigator.language`) → `en-US`, and matches an exact
   browser locale (`en-GB`) before the 2-letter fallback. **`en.js` stays as the base/coverage
   reference — don't register it as a selectable language.**
-- **Completeness (2026-06-08):** **19 languages are 100% (all pre-2026-11-04 keys, incl. error messages; the 9 QS load/export-integrity keys are de+en pending batch)** — de (source),
+- **Completeness (2026-06-08):** **19 languages are 100% (all pre-2026-11-04 keys, incl. error messages; the 12 QS load/export-integrity keys and the other `PENDING_TRANSLATIONS` entries of `i18n.test.js` are de+en pending batch)** — de (source),
   en-US, en-GB, fr, es, ca, ru, uk, hr, ko (professional), la (scholarly Latin), mnn (Minionese
   joke), the German dialects bar/nds/vie, and the Celtic + Yiddish best-effort cy/ga/gd/yi
   (**native review still welcome** — see each file's header). Intentional **partials** (only
@@ -1589,7 +1592,7 @@ report known gaps, give the wrong version, etc.).
   §2/§3 point there.
 - **Three install paths**: Microsoft Store (live since 2026-06-08, Store ID `9PL4D25N00XD`,
   guide `docs/Installation_Microsoft_Store.pdf` — **may lag the repo version**), prebuilt
-  onedir zip from GitHub Releases, and from source (Python 3.12+ + Node, `pip install -r
+  onedir zip from GitHub Releases, and from source (Python 3.13 + Node, `pip install -r
   requirements.txt`, `cd webui && npm install && npm run build`, `python host.py`).
 - **Fixtures in `tests/data/input/`** (regen `python tests/make_fixtures.py`).
 - The `config.yml` and template links hardcode the repo URL

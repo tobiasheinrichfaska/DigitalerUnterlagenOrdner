@@ -12,17 +12,20 @@ The interface is available in **German** and **English**.
 
 **Bring in anything**
 - PDF and `.belegtool` files load directly as document trees.
-- Images (JPG, PNG, WebP, HEIC) are converted to PDF automatically.
+- Images (JPG, PNG, BMP, TIFF, GIF, WebP, HEIC) and text/HTML files (TXT, RTF, MD, HTML) are converted to PDF automatically.
 - Microsoft Office files (Word, Excel, PowerPoint), converted via the installed Office apps.
 - Email — `.eml` and Outlook `.msg` — with attachments extracted into a subtree.
 - Archives — ZIP and TAR/TGZ — with their folder structure preserved (and a zip-bomb guard).
-- An import safety screen rejects executables and files masquerading as PDFs or images.
+- An import safety screen rejects executables and files masquerading as images, Office files, archives or mail members (a single file named .pdf is not content-checked yet, see Known limitations).
 
 **Organize**
 - Arrange documents in a foldered tree: create folders, rename, delete.
 - Drag-and-drop to move, nest, and reorder — or drop OS files straight in to import them.
 - Keyboard-driven restructuring (grab, move, commit) with full undo/redo.
-- Split a multi-page document into one node per page; merge siblings back together.
+- Split a multi-page document into one node per page or per N pages (optionally into a new folder); merge siblings back together.
+- Free-form tags per node, with tag search/grouping and tag views that open in their own window.
+- Optional DATEV mode: file documents into the DATEV document filing and write checked-out-free documents back (off by default).
+- A built-in PDF tool (text selection, form filling, added text) for single documents.
 - Per-node status tracking (captured / to capture / prior-year), which round-trips when you save.
 
 **Preview & compress**
@@ -30,9 +33,10 @@ The interface is available in **German** and **English**.
 - Multiple compression methods computed in parallel — grayscale/colour JPG, PNG, and structural — with the smallest result picked automatically and original sizes shown for comparison.
 
 **Export & save**
-- Export your selection or the whole tree to a single PDF with a printed, clickable table of contents and sidebar bookmarks.
+- Export your selection or the whole tree to a PDF (or, above a page limit, several PDFs) with a printed, clickable table of contents, optional tag index and sidebar bookmarks.
 - Save as `.belegtool`: a real PDF that any viewer can open, with your tree structure stored inside so it re-imports losslessly.
 - Open multiple documents at once, each in its own window.
+- The interface is available in German and English, plus 20 further languages (best effort, falling back to German).
 
 ## Requirements
 
@@ -62,7 +66,7 @@ BelegTool.exe yourfile.belegtool
 
 ### Option B — From source
 
-Requires Python 3.12 and Node.js.
+Requires Python 3.13 (the version tested in CI and used for the official build) and Node.js.
 
 ```bash
 pip install -r requirements.txt
@@ -74,8 +78,9 @@ Open a file on launch with `python host.py yourfile.belegtool`.
 
 ## Known limitations
 
-- **Large exports produce a single PDF.** Automatically splitting very large exports into multiple files isn't available yet.
+- **Split export keeps its own table of contents.** When you split an export into several files, each part gets its own TOC with cross-references; the tag-index / bookmark / TOC-link options apply to single-file export only.
 - **Compression is irreversible once saved.** When you commit compression on a document and save, the original bytes are dropped to keep the file small — that node can't be reset afterward.
+- **Single-file PDF import is not content-checked.** A file named .pdf that is not a PDF (e.g. an executable) is imported as an empty node without a warning; password-protected PDFs import silently but cannot be previewed; a multi-page TIFF imports only its first page; .rtf is imported as plain text.
 - See [BETA_TESTING.md](BETA_TESTING.md) for the full current list and what to expect while testing.
 
 ## Feedback & contributing

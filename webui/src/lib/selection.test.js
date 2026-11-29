@@ -74,6 +74,11 @@ describe('resolveSelection', () => {
     expect(resolveSelection(nested, ['c1', 'd'], never).sort()).toEqual(['c1', 'd'])
   })
 
+  it('R5N-2: an unrecognised partial answer keeps both → the top-most filter still drops the descendant', () => {
+    // folder + one of its two children selected, ask answers neither 'all' nor 'exclude'
+    expect(resolveSelection(tree, ['f', 'c1'], () => 'keep-both')).toEqual(['f'])
+  })
+
   it('isAncestor works', () => {
     expect(isAncestor(tree, 'f', 'c1')).toBe(true)
     expect(isAncestor(tree, 'c1', 'f')).toBe(false)
@@ -107,5 +112,86 @@ describe('mergeableIds', () => {
   it('returns null when a folder or unknown node is selected', () => {
     expect(mergeableIds(tree, ['f', 'a'])).toBeNull()
     expect(mergeableIds(tree, ['a', 'missing'])).toBeNull()
+  })
+})
+
+// --- R5-S1: performance + equivalence with the original (quadratic) implementation ---
+function refFind(node, id) {
+  if (node.id === id) return node
+  for (const c of node.children || []) { const r = refFind(c, id); if (r) return r }
+  return null
+}
+function refDesc(node) {
+  const out = []
+  for (const c of node.children || []) { out.push(c.id); out.push(...refDesc(c)) }
+  return out
+}
+function refResolve(root, ids, ask, { warnNone = false } = {}) {
+  const set = new Set(ids)
+  const folders = ids.filter((id) => { const n = refFind(root, id); return n && n.is_folder })
+  for (const fid of folders) {
+    if (!set.has(fid)) continue
+    const node = refFind(root, fid)
+    const desc = refDesc(node)
+    if (desc.length === 0) continue
+    const sel = desc.filter((d) => set.has(d))
+    if (sel.length === 0) {
+      if (warnNone && ask('none', node.name) !== 'proceed') return null
+    } else if (sel.length === desc.length) {
+      sel.forEach((d) => set.delete(d))
+    } else {
+      const choice = ask('partial', node.name)
+      if (choice === 'abort') return null
+      if (choice === 'all') sel.forEach((d) => set.delete(d))
+      else if (choice === 'exclude') set.delete(fid)
+    }
+  }
+  const out = [...set]
+  return out.filter((id) => !out.some((o) => o !== id && refFind(root, o) && refDesc(refFind(root, o)).includes(id)))
+}
+
+function rng(seed) { let s = seed; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296 } }
+function randomTree(rand, n) {
+  const root = { id: 'root', is_folder: true, name: 'root', children: [] }
+  const folders = [root]
+  for (let i = 0; i < n; i++) {
+    const parent = folders[Math.floor(rand() * folders.length)]
+    const isFolder = rand() < 0.3
+    const node = { id: `n${i}`, is_folder: isFolder, name: `n${i}`, children: [] }
+    parent.children.push(node)
+    if (isFolder) folders.push(node)
+  }
+  return root
+}
+function allIds(root) { const o = []; const w = (x) => { for (const c of x.children) { o.push(c.id); w(c) } }; w(root); return o }
+
+describe('resolveSelection — R5-S1 equivalence + scale', () => {
+  it('matches the reference implementation on random trees / selections / answers', () => {
+    const rand = rng(42)
+    for (let t = 0; t < 150; t++) {
+      const root = randomTree(rand, 5 + Math.floor(rand() * 40))
+      const ids = allIds(root).filter(() => rand() < 0.4)
+      if (rand() < 0.1) ids.push('does-not-exist')
+      for (const choice of ['all', 'exclude', 'abort']) {
+        for (const warnNone of [false, true]) {
+          const mk = () => { const log = []; return [log, (k, name) => { log.push(`${k}:${name}`); return k === 'none' ? (choice === 'abort' ? 'abort' : 'proceed') : choice }] }
+          const [l1, a1] = mk(); const [l2, a2] = mk()
+          const exp = refResolve(root, ids, a1, { warnNone })
+          const got = resolveSelection(root, ids, a2, { warnNone })
+          expect(got === null ? null : [...got].sort()).toEqual(exp === null ? null : [...exp].sort())
+          expect(l2).toEqual(l1)
+        }
+      }
+    }
+  })
+
+  it('1000 flat leaves, 500 selected: < 300 ms', () => {
+    const root = { id: 'root', is_folder: true, name: 'root', children: Array.from({ length: 1000 }, (_, i) => ({ id: `l${i}`, is_folder: false, name: `l${i}` })) }
+    const ids = root.children.slice(0, 500).map((c) => c.id)
+    const t0 = performance.now()
+    const out = resolveSelection(root, ids, never)
+    const dt = performance.now() - t0
+    expect(out.length).toBe(500)
+    expect(dt).toBeLessThan(300)
   })
 })

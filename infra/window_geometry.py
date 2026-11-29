@@ -24,7 +24,8 @@ def valid_geometry(g) -> bool:
     return _MIN_W <= w <= _MAX_W and _MIN_H <= h <= _MAX_H
 
 
-def geometry_visible(g, virtual_screen, margin: int = 120, top_bar: int = 40) -> bool:
+def geometry_visible(g, virtual_screen, margin: int = 120, top_bar: int = 40,
+                     scale: float = 1.0) -> bool:
     """True if a usable slice of the window's title bar lands inside the virtual desktop.
 
     ``virtual_screen`` is ``(x, y, w, h)`` spanning all monitors, or ``None`` when it
@@ -37,7 +38,15 @@ def geometry_visible(g, virtual_screen, margin: int = 120, top_bar: int = 40) ->
     if virtual_screen is None:
         return True
     vx, vy, vw, vh = virtual_screen
-    x, y, w = int(g["x"]), int(g["y"]), int(g["width"])
+    try:
+        sc = float(scale)
+    except (TypeError, ValueError):
+        sc = 1.0
+    if not sc > 0:
+        sc = 1.0
+    # R9-W9: ``scale`` converts saved (logical/DIP) coords to the physical pixels of
+    # ``virtual_screen``; default 1.0 = unchanged behaviour.
+    x, y, w = int(int(g["x"]) * sc), int(int(g["y"]) * sc), int(int(g["width"]) * sc)
     horizontal = (x + w) >= (vx + margin) and x <= (vx + vw - margin)
     vertical = vy <= y <= (vy + vh - top_bar)
     return horizontal and vertical

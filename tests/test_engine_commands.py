@@ -63,9 +63,10 @@ def test_compress_records_chosen_method():
     assert b.compression_method is None
 
 
-def test_compress_no_gain_returns_unchanged():
+def test_compress_no_gain_raises_command_error():
     d0 = leaf_doc(data=b"ab")  # too small → FakeEngine returns None
-    assert apply(d0, Compress("a"), ENGINE) is d0
+    with pytest.raises(CommandError):  # R2-C2: never a silent no-op
+        apply(d0, Compress("a"), ENGINE)
 
 
 def test_compress_requires_engine():

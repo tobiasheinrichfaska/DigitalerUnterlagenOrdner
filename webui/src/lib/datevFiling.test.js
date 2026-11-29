@@ -56,7 +56,7 @@ describe('registersFor', () => {
 
 describe('yearChoices', () => {
   it('current year back N, descending', () => {
-    expect(yearChoices(2026, 3)).toEqual([2026, 2025, 2024, 2023])
+    expect(yearChoices(2026, 3, 0)).toEqual([2026, 2025, 2024, 2023])
   })
   it('empty for a non-number', () => expect(yearChoices('nope')).toEqual([]))
 })
@@ -115,4 +115,31 @@ describe('buildFileOpts', () => {
 
 describe('MONTHS', () => {
   it('is 1..12', () => expect(MONTHS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+})
+
+describe('audit r7 D5 — Veranlagungsjahr list + Belegdatum range', () => {
+  it('default list reaches the following year and 15 years back', () => {
+    const ys = yearChoices(2026)
+    expect(ys[0]).toBe(2027)
+    expect(ys[ys.length - 1]).toBe(2011)
+  })
+  it('refuses an implausible Belegdatum year (typed 6-digit / 0024)', () => {
+    const base = { clientGuid: 'g1', description: 'X' }
+    expect(validateFiling({ ...base, documentDate: '0024-05-01' }).ok).toBe(false)
+    expect(validateFiling({ ...base, documentDate: '20245-05-01' }).ok).toBe(false)
+    expect(validateFiling({ ...base, documentDate: '1899-12-31' }).ok).toBe(false)
+    expect(validateFiling({ ...base, documentDate: '2025-03-14' }).ok).toBe(true)
+    expect(validateFiling({ ...base, documentDate: '' }).ok).toBe(true)
+  })
+})
+
+// R9-T8: calendar validity of the document date (Date.UTC round trip)
+describe('validateFiling calendar validity (R9-T8)', () => {
+  const ok = (d) => validateFiling({ clientGuid: 'g1', description: 'x', documentDate: d, currentYear: 2025 }).ok
+  it('refuses impossible dates', () => {
+    for (const d of ['2025-02-30', '2025-13-45', '2025-00-00', '2023-02-29', '2025-04-31']) expect(ok(d), d).toBe(false)
+  })
+  it('accepts real dates incl. leap day', () => {
+    for (const d of ['2024-02-29', '2025-12-31', '2025-01-01']) expect(ok(d), d).toBe(true)
+  })
 })

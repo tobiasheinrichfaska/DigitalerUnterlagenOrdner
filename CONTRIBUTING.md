@@ -32,7 +32,7 @@ its own issue form (**New issue** → pick a template):
 BelegTool is **Windows 10/11 only** (it uses Edge WebView2 and, for Office import,
 MS Office via COM).
 
-**Prerequisites:** Python **3.12** on PATH, **Node.js**, and — for Word/Excel/
+**Prerequisites:** Python **3.13** (CI-tested) on PATH, **Node.js**, and — for Word/Excel/
 PowerPoint import — **Microsoft Office installed locally**.
 
 ```powershell
@@ -66,7 +66,7 @@ PDF test fixtures live in **`tests/data/input/`** (e.g. `sample.pdf`,
 Regenerate them with `python tests/make_fixtures.py`.
 
 **Manual tests** (human tester, no coding): see
-[`manual_tests/`](manual_tests/README.md). All files **`01`–`08` describe the current
+[`manual_tests/`](manual_tests/README.md). All files **`00`–`10` describe the current
 React/pywebview UI** (toolbar + right-click menu; no menu bar).
 
 ---

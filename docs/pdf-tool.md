@@ -1,11 +1,12 @@
 # PDF-Tool surface — design
 
-> **Status:** design + step-1 spike **passed**. Branch `feat/pdf-viewer-surface`.
+> **Status (2026-11-29):** implemented in v3.11.x: host routing (.pdf / node binding), PDF.js text layer + AcroForm, FreeText ("✎ Text") editor, save-back (`save_node_back` / `save_pdf_bytes` / `update_pdf_bytes`), DATEV hooks. **Not built:** OCR, page rearrange, compression and signing from this surface (steps 3, 5 below). Sections below marked "decided" describe the original design; where reality differs a **Current behaviour** note says so.
 > **Decision (2026-06-26):** add a **second front-end surface** ("two UIs") inside the
 > existing BelegTool app — a **PDF-Tool** (PDF.js-based viewer *and editor*) — on the
 > **same shared Python core** as the organizer. Not a separate app; not a retrofit of the
 > raster preview. It is a **tool**, not a read-only viewer: edits (OCR text, filled forms,
 > page rearrangement) are **persisted permanently** to whatever it is bound to.
+> (Today: filled forms and added text only; OCR and page rearrangement are targets, not shipped.)
 
 ## Goal
 
@@ -68,7 +69,7 @@ pywebview host (one process)
 |---|---|---|
 | Text select / copy / search | client (PDF.js) | text layer + find controller — built in |
 | Links / print | client (PDF.js) | annotation layer + native print |
-| Form fill (AcroForm) | client render + Python save | PDF.js widgets; values written back via pypdf/PyMuPDF |
+| Form fill (AcroForm) | client render + Python save | PDF.js widgets; values baked by PDF.js (annotation storage) — PyMuPDF is no longer part of the product |
 | OCR | server (Python) | `ocrmypdf`/Tesseract → searchable PDF (text layer) |
 | Page rearrange | server (Python) | reuse `core/engine` page ops on the bound bytes |
 | Compression | server (Python) | reuse `formats/compress_pdf_bytes` |
@@ -98,9 +99,8 @@ Rules:
    - the organizer may **reposition** the node (move/reorder in the tree) freely — that
      does not touch content;
    - if the organizer tries to **change the node's content** (compress / split / rotate /
-     merge / delete) → **warn**, and offer **(a) don't change** (cancel the op) or
-     **(b) break the binding** (release the lock; the organizer op proceeds; the PDF-Tool
-     goes read-only / its unsaved edits are dropped).
+     merge / delete) → *(original design: warn + offer cancel / break the binding)*.
+     **Current behaviour:** there is no "break the binding" option. While the node is open in the PDF-Tool it is locked (`node_locked`, api.py): moving/reordering stays possible, but any content change, delete, **undo and redo** (`_history_locked`) is refused with "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden." The user closes the PDF-Tool first. Closing the main window while a PDF-Tool is open asks for confirmation. After a save-back the organizer window is refreshed (`window.__belegRefresh` → `CoreApi.doc_state`); the PDF-Tool reports its dirty state to the close guard.
 3. **Save-back on close** — closing a node-bound PDF-Tool with unsaved edits **prompts
    "zurück in den Knoten speichern?"**. Saving writes the edited bytes into the node (a
    content change → marks the belegtool dirty; the user persists it with the normal save).
@@ -246,17 +246,21 @@ state, like rotate does today). Confirm in step 3/4.
 - New bridge methods: `get_pdf_bytes(target)`, `save_pdf(target, bytes)` (pdf-file or node),
   `ocr(target)`, `sign(target, certRef)`; node lock/break-bind via the session.
 
+## Single-sheet rule (R4-PT1)
+
+The PDF-Tool edits exactly ONE sheet. get_pdf_bytes / save_pdf_bytes / update_pdf_bytes refuse a session with more than one leaf or with folders besides the root (German message, en.js key) so a save can never reduce a structured document to sheet 1. host._startup_target_from_argv routes a .pdf / DATEV checkout that carries /JSONStructure to the organizer. A directly opened .pdf (bridge session, no node binding) uses save_pdf_bytes (session + disk) and update_pdf_bytes (session-only, before a guarded DATEV write-back); a node binding uses save_node_back → SetNodeBytes.
+
 ## Step sequence
 
 0. Branch + this doc. ← *done*
 1. **Spike (PDF.js text-select + AcroForm in WebView2).** ← *done, PASSED*
 2. **Host routing + binding model.** Launch-context binding (pdf / belegtool / node), node
-   lock, conflict warning, save-back-on-close; `get_pdf_bytes`/`save_pdf` bridge.
+   lock, conflict warning, save-back-on-close; `get_pdf_bytes`/`save_pdf` bridge. ← *done* (without the break-binding option)
 3. **Reuse core ops** (rearrange/compress/export) on the bound bytes; reconcile the
-   source/compression model for node save-back.
-4. **Form-fill round-trip** (persist AcroForm values via pypdf/PyMuPDF; reopen check).
-5. **OCR (optional component).** *(Signing is deferred — see Signing.)*
-6. **Tests + docs + manual_tests + version bump + package.**
+   source/compression model for node save-back. ← *open*
+4. **Form-fill round-trip** ← *done* (PDF.js annotation storage, FreeText round-trip)
+5. **OCR (optional component).** *(Signing is deferred — see Signing.)* ← *open*
+6. **Tests + docs + manual_tests + version bump + package.** ← *open*
 
 ## Open questions / risks
 

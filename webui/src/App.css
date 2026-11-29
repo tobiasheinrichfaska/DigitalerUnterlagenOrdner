@@ -162,13 +162,18 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
 .row:hover { background: #f3f6f9; }
 /* status dots (trailing, small, right-aligned) + compression-undecided dot (leading) */
 .alt-slot { width: 12px; flex: 0 0 12px; display: inline-flex; align-items: center; }
-.alt-dot { width: 9px; height: 9px; border-radius: 50%; background: #e3342f;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2) inset; }
+.alt-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box;
+  background: transparent; border: 2px solid #c0211d; }  /* open ring: not the same mark as a status dot */
 .status-dots { margin-left: auto; display: inline-flex; gap: 3px; padding-left: 8px; flex: 0 0 auto; }
-.sdot { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18) inset; }
-.sdot.red { background: #e3342f; }
-.sdot.yellow { background: #f4c430; }
-.sdot.green { background: #38a169; }
+/* R6-A4: shape per status + colours >= 3:1 on white AND on the selected row (#e6f0fb) */
+.sdot { width: 10px; height: 10px; display: inline-block; }
+.sdot[data-shape="square"] { border-radius: 1px; }
+.sdot[data-shape="triangle"] { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.sdot[data-shape="circle"] { border-radius: 50%; }
+.sdot[data-shape="diamond"] { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.sdot.red { background: #c0211d; }
+.sdot.yellow { background: #8a6100; }
+.sdot.green { background: #276749; }
 .sdot.black { background: #222; }
 /* drag-drop move indicators */
 .row[draggable="true"] { cursor: grab; }
@@ -423,3 +428,5 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
   border: 1px dashed var(--line); background: transparent; cursor: pointer; opacity: 0.8;
 }
 .te-fav:hover { opacity: 1; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

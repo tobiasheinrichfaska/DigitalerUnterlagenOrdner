@@ -51,8 +51,7 @@ and not infected. Fix by **unblocking the files**:
    ```powershell
    Get-ChildItem -Recurse . | Unblock-File
    ```
-3. Extract to a normal local folder like `C:\Users\<you>\BelegTool` — **not** under
-   `C:\Program Files` or a network/removable drive (those cause "cannot access / permissions").
+3. Extract to a normal **local** folder like `C:\BelegTool` — not under `C:\Program Files` (write-protected for the unzipped build), not on a network or removable drive, and not in a roaming/redirected profile folder such as Downloads on a terminal server (startup takes ~13 s there instead of ~3 s). The Microsoft Store/MSIX install is unaffected.
 
 (From v3.9.4 the app detects this and shows the unblock hint instead of a raw traceback.)
 
@@ -66,8 +65,7 @@ The signed Microsoft Store version (see above) does not show these warnings. **P
 file these as bugs** — they're known limitations of the unsigned zip.
 
 ### Path B — From source
-1. Install **Python 3.12 or newer** (on PATH) and **Node.js**. *(3.13 and 3.14 work for
-   running from source; the official prebuilt `.exe` is currently built with 3.12.)*
+1. Install **Python 3.13** (on PATH) and **Node.js**. *(Only 3.13 is tested in CI and used for the official prebuilt `.exe` (see `build.ps1`); other versions are untested.)*
 2. In the project folder:
    ```powershell
    pip install -r requirements.txt
@@ -112,11 +110,16 @@ contents and bookmarks), and **save & reload** a `.belegtool` file.
 
 ---
 
-## 4. One known gap — please DON'T report this as a bug
+## 4. Known gaps and intended behaviour — please DON'T report these as bugs
 
 1. **Compression is irreversible after saving.** Once you apply compression to a
    node and save, the original source is dropped — you can't undo it later, and
    the option shows *"bereits komprimiert (keine Quelle)"*. This is by design.
+2. **Single-file `.pdf` import is not content-checked.** An executable renamed to `.pdf` becomes an empty node (no warning); a password-protected PDF imports silently but cannot be previewed; a multi-page TIFF imports only its first page; `.rtf` is imported as plain text. Known, being triaged.
+3. **A node open in the PDF tool is locked.** Changing it, undo and redo are refused ("Dieser Knoten wird gerade im PDF-Tool bearbeitet …") until you close the PDF tool. The PDF tool refuses multi-sheet or structured documents (open them in the organizer).
+4. **"Save as…" breaks the DATEV link** (the copy is unlinked, the original stays linked), and "Write back to DATEV" is hidden for a checked-out document (save locally, check in via DATEV).
+5. **Save in a tag-view window, an unsaved document or a file opened damaged always asks for a name** (Save as).
+6. **Open + Save on a plain `.pdf`** writes the BelegTool-structured PDF over that file.
 
 > Large exports now offer a split: the export dialog lets you split into multiple
 > PDFs by page count and break level (top node / any folder / mid-document), so a

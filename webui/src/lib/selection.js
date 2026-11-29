@@ -61,12 +61,25 @@ function findParentNode(node, id, parent = null) {
   return null
 }
 
+// One pass: id -> node and id -> parent id (first occurrence wins, like find()).
+function indexTree(root) {
+  const nodes = new Map()
+  const parents = new Map()
+  const walk = (n, pid) => {
+    if (!nodes.has(n.id)) { nodes.set(n.id, n); parents.set(n.id, pid) }
+    for (const c of n.children || []) walk(c, n.id)
+  }
+  if (root) walk(root, null)
+  return { nodes, parents }
+}
+
 export function resolveSelection(root, ids, ask, { warnNone = false } = {}) {
   const set = new Set(ids)
-  const folders = ids.filter((id) => { const n = find(root, id); return n && n.is_folder })
+  const { nodes, parents } = indexTree(root)
+  const folders = ids.filter((id) => { const n = nodes.get(id); return n && n.is_folder })
   for (const fid of folders) {
     if (!set.has(fid)) continue
-    const node = find(root, fid)
+    const node = nodes.get(fid)
     const desc = descendantIds(node)
     if (desc.length === 0) continue // empty folder — nothing to reconcile
     const sel = desc.filter((d) => set.has(d))
@@ -86,6 +99,10 @@ export function resolveSelection(root, ids, ask, { warnNone = false } = {}) {
     }
   }
   // clean top-most: drop any id that is a descendant of another id still selected
+  // O(k * depth): walk each id's ancestor chain against the set instead of k^2 subtree scans.
   const out = [...set]
-  return out.filter((id) => !out.some((o) => o !== id && isAncestor(root, o, id)))
+  return out.filter((id) => {
+    for (let p = parents.get(id); p != null; p = parents.get(p)) if (set.has(p)) return false
+    return true
+  })
 }

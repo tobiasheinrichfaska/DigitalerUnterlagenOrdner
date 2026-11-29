@@ -8,10 +8,11 @@ import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { EventBus, PDFViewer, PDFLinkService, LinkTarget } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
-import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction } from './source.js'
+import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction, createDirtyReporter } from './source.js'
 import { openFileDialog } from './fileDialog.js'
 import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
+import { exclusive } from '../lib/exclusive.js'
 
 // A file/link dropped on this window must never navigate it: pywebview would re-inject the JS
 // bridge into the dropped page (security review 2026-11-25, H-3).
@@ -65,6 +66,7 @@ let sourceMode = null        // 'session' | 'bridge' | 'url' — DATEV UI for a 
 let datevConnected = false   // the open .pdf is a DATEV checkout (provenance from its path)
 let datevCheckedOut = false  // the DATEV doc is checked out at open → no API write-back (use Speichern)
 let datevSourceName = ''     // the linked DATEV source file name (for the "verknüpft" badge)
+const dirtyRep = createDirtyReporter(() => bridge)  // unsaved-edit flag for the host's close guard
 let suggestedName = ''       // default Bezeichnung for the filing dialog (the source file name)
 
 const textBtn = document.getElementById('btn-text')
@@ -103,8 +105,9 @@ async function bakeEdits() {
 
 // Bake edits into the SESSION ONLY (no disk) before a guarded DATEV op — the on-disk .pdf is
 // written by the DATEV op AFTER a successful verdict, so a refused/declined write-back never
-// clobbers the local checkout. DATEV is offered for a 'bridge' .pdf only (setupDatevUi), so
-// update_pdf_bytes is always the right primitive here.
+// clobbers the local checkout. DATEV is offered for a bridge .pdf AND a node binding
+// ('session', file-anew only — setupDatevUi); both bake through update_pdf_bytes
+// (session-only write, no disk).
 async function bakeForDatev() {
   const b64 = uint8ToBase64(await pdfDoc.saveDocument())
   return bridge.update_pdf_bytes(boundSession, b64)
@@ -115,6 +118,7 @@ async function saveBack() {
   setStatus('Speichern…')
   try {
     const res = await bakeEdits()
+    if (res && res.ok) dirtyRep.clear()
     setStatus(res && res.ok ? datevSavedNotice('Gespeichert ✓', res)
       : `Fehler: ${(res && res.error) || 'unbekannt'}`)
   } catch (e) {
@@ -137,6 +141,7 @@ async function datevWriteBack() {
     if (!saved || !saved.ok) { setStatus(`Fehler: ${(saved && saved.error) || 'unbekannt'}`); return }
     const res = await bridge.save_to_datev(boundSession)
     if (res && res.ok) {
+      dirtyRep.clear()
       // checked_out_self = the doc is checked out by ME → DATEV won't take an API write-back, so we
       // saved the local working copy; the user checks it in via DATEV. Say exactly that.
       const msg = res.verdict === 'checked_out_self'
@@ -181,7 +186,7 @@ async function datevWriteBack() {
 // Not-connected .pdf → file it as a NEW DATEV document. Opens the same filing dialog as the
 // organizer (searchable Mandant + folder/register + Belegdatum + Veranlagung year/month). No
 // client data ⇒ filing is refused (the user's rule) rather than a blind prompt.
-async function datevFileNew() {
+const datevFileNew = exclusive(async () => {
   if (!hasBinding()) { setStatus('Kein gebundenes Dokument'); return }
   setStatus('Mandanten werden geladen…')
   let clientsRes, placeRes
@@ -208,11 +213,13 @@ async function datevFileNew() {
     // .pdf wasn't updated → now stale). Surface res.local_error too, never a bare "✓" — mirrors
     // App.jsx fileToDatev and datevWriteBack's ok-path so the user knows to re-save locally.
     if (res && res.ok) {
+      dirtyRep.clear()
       setStatus(datevSavedNotice('In DATEV abgelegt ✓', res)
         + (res.local_error ? ` — lokal: ${res.local_error}` : ''))
+      if (datevBtn) datevBtn.hidden = true  // linked now — a second click would file a duplicate (R7-D2)
     } else setStatus(`DATEV: ${(res && res.error) || 'fehlgeschlagen'}`)
   } catch (e) { setStatus(`Fehler: ${e}`) }
-}
+})
 
 // Reveal the DATEV button for a PDF opened in DATEV mode — either a directly-opened .pdf
 // ('bridge') or a node opened "in PDF-Tool" ('session'). A connected checkout (.pdf only)
@@ -342,6 +349,8 @@ resolveDocumentArgs()
   .then((args) => pdfjsLib.getDocument({ ...args, ...PDFJS_ASSET_OPTS }).promise)
   .then((pdfDocument) => {
     pdfDoc = pdfDocument
+    // any form value / FreeText change marks the window dirty (host close guard)
+    pdfDocument.annotationStorage.onSetModified = () => dirtyRep.mark()
     linkService.setDocument(pdfDocument, null)
     pdfViewer.setDocument(pdfDocument)
     window.__viewerDocReady = true

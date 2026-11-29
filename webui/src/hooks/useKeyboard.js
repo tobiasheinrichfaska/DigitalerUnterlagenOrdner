@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { findNode, findParent } from '../lib/tree'
-import { visibleOrder, navStep, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
+import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
 
 // Global keyboard: arrow navigation, Insert carry-move (optical grab → drop, one
 // undoable Move), and Ctrl shortcuts (save/open/export/new-window/undo/redo/delete).
@@ -10,16 +10,30 @@ export function useKeyboard({
   enabled, reorderEnabled = true, tree, selected, selectedIds, grab, setGrab, select, dispatch,
   moveMany, setCollapsedFor, saveFile, openFile, exportPdf, newWindow, undo, redo,
   deleteSelection, canUndo, canRedo,
+  // filtered/grouped view: `tree` is the DISPLAYED tree (folders always expanded); `skipId`
+  // marks synthetic rows (group-by-tag folders) that arrow navigation must not stop on
+  viewActive = false, skipId = null,
   // modal/menu flags: shortcuts must be OFF while any overlay is open
-  saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false,
+  saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false,
 }) {
+  // Row the last arrow step landed on: a leaf listed under several groups has one id but
+  // several rows, so the id alone can't say which one we are on (would ping-pong).
+  const navRow = useRef(null)
   useEffect(() => {
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
-    if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen) return undefined
+    if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen) return undefined
     const onKey = (e) => {
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      // R6-A3: a key already handled by a widget (roving menu focus) is not ours; Delete/arrows
+      // typed on a button or inside a menu belong to that control (tree rows/chevrons excepted).
+      if (e.defaultPrevented) return
+      if (/^(Delete|Arrow(Up|Down|Left|Right))$/.test(e.key)) {
+        const el = e.target
+        if (el?.closest?.('[role="menu"], [role="menuitem"]')) return
+        if (el?.closest?.('button') && !el.closest('[role="tree"]')) return
+      }
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
 
@@ -62,23 +76,24 @@ export function useKeyboard({
       // Navigation (not carrying)
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && tree) {
         e.preventDefault()
-        const order = visibleOrder(tree)
-        const nextId = selected ? navStep(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down') : order[0]?.id
-        const nn = nextId && findNode(tree, nextId)
-        if (nn) select(nn)
+        const order = visibleOrder(tree, { ignoreCollapsed: viewActive }).filter((en) => !(skipId && skipId(en.id)))
+        const fromKey = navRow.current && navRow.current.id === selected?.id ? navRow.current.key : null
+        const next = selected ? navStepEntry(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down', fromKey) : order[0]
+        const nn = next && findNode(tree, next.id)
+        if (nn) { navRow.current = { id: next.id, key: next.key }; select(nn) }
         return
       }
       if (e.key === 'ArrowRight' && selected?.is_folder && tree) {
         e.preventDefault()
         const n = findNode(tree, selected.id)
-        if (n?.collapsed) setCollapsedFor(selected.id, false)
+        if (n?.collapsed && !viewActive) setCollapsedFor(selected.id, false)
         else { const first = n?.children?.[0]; if (first) select(first) }
         return
       }
       if (e.key === 'ArrowLeft' && tree) {
         e.preventDefault()
         const n = selected && findNode(tree, selected.id)
-        if (n?.is_folder && !n.collapsed) { setCollapsedFor(selected.id, true); return }
+        if (n?.is_folder && !n.collapsed && !viewActive) { setCollapsedFor(selected.id, true); return }
         const p = selected && findParent(tree, selected.id)
         if (p && p.id !== tree.id) select(p)
         return

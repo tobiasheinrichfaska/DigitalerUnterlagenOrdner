@@ -5,7 +5,11 @@ client-server / SMB store so only one person edits a ``.belegtool`` at a time.
 
 Holds a Win32 handle open with share mode = FILE_SHARE_READ for the file's whole
 edit lifetime — i.e. others may open it read-only, but **no one else can write,
-rename or delete it** (bit-for-bit the share mode Adobe Acrobat uses). The OS frees
+rename or delete it** (the same intent as Adobe Acrobat's lock). Caveat (r9 W10): the
+handle is opened with write access, so every later opener must itself allow
+FILE_SHARE_WRITE; a plain read-only opener (e.g. Explorer copy via CopyFile, which
+opens the source with FILE_SHARE_READ only) gets a sharing violation — copying the
+file while it is being edited is not possible. The OS frees
 the handle when the process dies, so there is no stale lock to clean up.
 
 Because the handle denies write-sharing, the app cannot reopen the file with
@@ -21,6 +25,9 @@ import os
 import sys
 
 from infra.log_config import logger
+
+
+_WRITE_CHUNK = 4 * 1024 * 1024  # r9 W13: bounded WriteFile size, no whole-file RAM copy
 
 
 class FileInUseError(Exception):
@@ -98,7 +105,7 @@ class FileLock:
         mv = memoryview(data)
         written = 0
         while written < len(mv):
-            _hr, n = win32file.WriteFile(self._handle, bytes(mv[written:]))
+            _hr, n = win32file.WriteFile(self._handle, mv[written:written + _WRITE_CHUNK])
             if n <= 0:
                 # N-2 (QS 2026-11-04): an incomplete write must be an ERROR — the old
                 # silent `break` continued into SetEndOfFile/Flush, the save counted as
@@ -113,12 +120,15 @@ class FileLock:
 # These wrap FileLock with the .bak crash-recovery policy. They hold no application
 # state, so they live here next to the primitive they build on rather than on CoreApi.
 
-def restore_from_bak(path: str) -> None:
+def restore_from_bak(path: str, lock: "FileLock | None" = None) -> bool:
     """If a locked save was interrupted, ``path`` may be truncated/invalid while a sibling
     ``.bak`` holds the previous good bytes — restore it before opening. A save interrupted
     AFTER the %PDF header but before the trailer leaves a truncated file a header-only check
     would wrongly accept (→ silent data loss), so require BOTH a %PDF header and a %%EOF
-    trailer; otherwise restore from .bak. The .bak is removed either way."""
+    trailer; otherwise restore from .bak. ``.bak``/``.wip`` are removed only after a
+    successful restore (R6-I-1: a failed copy used to delete the only good copy) — returns
+    False and keeps both when the restore failed. With ``lock`` the bytes are written
+    THROUGH the held handle (it denies our own writes)."""
     bak = path + ".bak"
     wip = path + ".wip"
     pending = os.path.exists(wip)  # a locked save started but never finished
@@ -128,7 +138,7 @@ def restore_from_bak(path: str) -> None:
                 os.remove(wip)  # stale marker without a .bak — nothing to restore from
             except OSError:
                 pass
-        return
+        return True
     try:
         # Nebenbefund 1 (QS 2026-11-04): the head/tail heuristic alone also accepts a
         # file whose beginning is new and whose end is from the previous version (both
@@ -147,11 +157,16 @@ def restore_from_bak(path: str) -> None:
         ok = False
     if not ok:
         try:
-            import shutil
-            shutil.copyfile(bak, path)
+            if lock is not None:
+                with open(bak, "rb") as f:
+                    lock.overwrite(f.read())
+            else:
+                import shutil
+                shutil.copyfile(bak, path)
             logger.warning("[lock] restored %s from .bak after an interrupted save", path)
         except Exception:
             logger.exception("[lock] .bak restore failed")
+            return False  # keep .bak/.wip: they are the only good copy
     try:
         os.remove(bak)
     except OSError:
@@ -161,21 +176,29 @@ def restore_from_bak(path: str) -> None:
             os.remove(wip)
         except OSError:
             pass
+    return True
 
 
 def acquire_lock(path: str):
-    """Restore from a leftover ``.bak`` (truncated interrupted save), then acquire the
-    single-writer lock. Returns a held ``FileLock``; re-raises ``FileInUseError`` if the
-    file is already locked; returns ``None`` on non-Windows / unexpected errors (best-effort:
-    open without a lock rather than block the user)."""
-    restore_from_bak(path)
+    """Take the single-writer lock FIRST (only the holder may restore; a save in flight in
+    another process fails here), then restore from a leftover ``.bak`` through the held
+    handle. Returns a held ``FileLock``; re-raises ``FileInUseError`` if the file is
+    already locked; returns ``None`` on non-Windows / unexpected lock errors (best-effort:
+    open without a lock rather than block the user). Raises ``OSError`` when a pending
+    restore failed (R6-I-1) — loading the truncated file would lose data."""
+    lock = None
     try:
-        return FileLock(path).acquire()
+        lock = FileLock(path).acquire()
     except FileInUseError:
         raise
     except Exception:
         logger.warning("[lock] acquire failed; opening without a lock", exc_info=True)
-        return None
+    if not restore_from_bak(path, lock):
+        if lock is not None:
+            lock.release()
+        raise OSError("Wiederherstellung aus der Sicherungskopie (.bak) fehlgeschlagen – "
+                      "die Datei wird nicht geöffnet.")
+    return lock
 
 
 def write_through_lock(lock: "FileLock", path: str, data: bytes) -> None:

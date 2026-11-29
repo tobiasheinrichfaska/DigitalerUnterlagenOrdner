@@ -277,6 +277,9 @@ class _Win:
         self.uid = uid
         self.events = type("E", (), {"closing": _Hook()})()
 
+    def expose(self, *fns):  # R4-BI-1: host registers its API via expose(), not js_api
+        pass
+
 
 def test_close_guard_frees_the_windows_session():
     # Closing a window must free its session in the shared CoreApi (lock + document

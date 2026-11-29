@@ -19,8 +19,10 @@ import threading
 
 import win32file
 import pywintypes
+import winerror
 
 from core.api import CoreApi
+from core.ipc import protocol
 from core.ipc.pipe import PipeConnection, connect, create_server_instance, default_pipe_name
 from infra.log_config import logger
 
@@ -33,6 +35,8 @@ class CoreServer:
         self.api = CoreApi()
         self._running = False
         self._accept_thread = None
+        self._conns = set()  # live connections, so stop() can end them (R3-C6)
+        self._conns_lock = threading.Lock()
 
     # --- lifecycle ---------------------------------------------------------
     def start(self):
@@ -50,6 +54,13 @@ class CoreServer:
             pass
         if self._accept_thread:
             self._accept_thread.join(timeout=2.0)
+        with self._conns_lock:
+            conns = list(self._conns)
+        for conn in conns:  # R3-C6: end the serving threads' blocking reads
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     # --- accept / serve ----------------------------------------------------
     def _accept_loop(self):
@@ -61,29 +72,69 @@ class CoreServer:
                 break
             try:
                 win32pipe_connect(handle)
-            except pywintypes.error:
-                _close(handle)
-                continue
+            except pywintypes.error as e:
+                # R3-C8: ERROR_PIPE_CONNECTED = the client connected between
+                # CreateNamedPipe and ConnectNamedPipe — that is a SUCCESS, not a failure.
+                if getattr(e, "winerror", None) != winerror.ERROR_PIPE_CONNECTED:
+                    _close(handle)
+                    continue
             if not self._running:
                 _close(handle)
                 break
-            conn = PipeConnection(handle)
+            conn = PipeConnection(handle, max_message=protocol.MAX_REQUEST_BYTES)
             threading.Thread(target=self._serve_connection, args=(conn,), daemon=True).start()
 
     def _serve_connection(self, conn: PipeConnection):
+        owned = []  # sessions this connection created (hello / open without session)
+        with self._conns_lock:
+            self._conns.add(conn)
         try:
             while self._running:
-                req = conn.recv()
+                try:
+                    req = conn.recv()
+                except protocol.FrameTooLarge as e:
+                    # R3N-7: say why instead of dropping silently; the unread payload
+                    # desynchronises the stream, so close afterwards.
+                    logger.warning("Frame abgelehnt: %s", e)
+                    conn.send({"ok": False, "error": str(e)})
+                    break
+                except ValueError as e:  # bad JSON / UTF-8: payload fully consumed, stay open
+                    logger.warning("Ungueltiger Frame: %s", e)
+                    conn.send({"ok": False, "error": f"invalid message: {e}"})
+                    continue
                 if req is None:
                     break  # client disconnected
-                conn.send(self._dispatch(req))
+                resp = self._dispatch(req)
+                if (isinstance(req, dict) and isinstance(resp, dict) and resp.get("ok")
+                        and resp.get("session") and req.get("op") in ("hello", "open")
+                        and not req.get("session")):
+                    owned.append(resp["session"])
+                conn.send(resp)
         except Exception as e:
             logger.warning("Verbindung beendet: %s", e)
         finally:
+            with self._conns_lock:
+                self._conns.discard(conn)
+            for sid in owned:  # R3-C6: a closed connection must not leak its sessions
+                try:
+                    self.api.close_session(sid)
+                except Exception:
+                    logger.warning("close_session nach Verbindungsende fehlgeschlagen", exc_info=True)
             conn.close()
 
     # --- dispatch (maps pipe ops onto the shared CoreApi) ------------------
     def _dispatch(self, req: dict) -> dict:
+        """R3-C5: never let an exception escape — the client gets an error frame, not a
+        silently dropped connection."""
+        if not isinstance(req, dict):
+            return {"ok": False, "error": "request must be a JSON object"}
+        try:
+            return self._dispatch_op(req)
+        except Exception as e:
+            logger.warning("Anfrage %r fehlgeschlagen: %s", req.get("op"), e)
+            return {"ok": False, "error": str(e) or type(e).__name__}
+
+    def _dispatch_op(self, req: dict) -> dict:
         op = req.get("op")
         if op == "hello":
             return self.api.hello()

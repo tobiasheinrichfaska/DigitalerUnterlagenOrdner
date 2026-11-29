@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { findNode, findParent, depthOf, isAncestorOf, afterLevels, newFolderTarget } from './tree'
+import { indexTree, findNode, findParent, depthOf, isAncestorOf, afterLevels, newFolderTarget } from './tree'
 
 // root → [a, f → [b, g → [c]]]
 const root = {
@@ -56,5 +56,29 @@ describe('newFolderTarget (v3.10.0 #8)', () => {
   })
   it('is null-safe without a tree', () => {
     expect(newFolderTarget(null, 'a')).toEqual({ parentId: null, index: null })
+  })
+})
+
+describe('indexTree (R5-S4)', () => {
+  it('agrees with findNode/findParent for every id and handles unknown ids / null', () => {
+    const { nodes, parents } = indexTree(root)
+    const ids = []
+    const walk = (n) => { ids.push(n.id); (n.children ?? []).forEach(walk) }
+    walk(root)
+    for (const id of ids) {
+      expect(nodes.get(id)).toBe(findNode(root, id))
+      expect(parents.get(id) ?? null).toBe(findParent(root, id))
+    }
+    expect(nodes.get('nope')).toBeUndefined()
+    expect(indexTree(null).nodes.size).toBe(0)
+  })
+  it('indexes 5000 nodes and resolves 2000 ids quickly (< 300 ms)', () => {
+    const big = { id: 'r', is_folder: true, children: Array.from({ length: 5000 }, (_, i) => ({ id: `l${i}`, children: [] })) }
+    const t0 = performance.now()
+    const { nodes } = indexTree(big)
+    let n = 0
+    for (let i = 0; i < 2000; i++) if (nodes.get(`l${i}`)) n++
+    expect(n).toBe(2000)
+    expect(performance.now() - t0).toBeLessThan(300)
   })
 })

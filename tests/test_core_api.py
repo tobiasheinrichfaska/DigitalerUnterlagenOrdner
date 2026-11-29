@@ -320,12 +320,12 @@ def test_effective_version_token_changes_with_bytes():
     a = create_valid_pdf(1)
     n1 = Node(name="x", id="x", original_data=a)
     n2 = Node(name="x", id="x", original_data=bytes(a))  # identical content, new object
-    _, v1 = api._effective(n1)
-    _, v2 = api._effective(n2)
+    v1 = api._version_of(api._effective(n1))
+    v2 = api._version_of(api._effective(n2))
     assert v1 == v2  # same bytes → same token
     mutated = a + b"%mutated"
     n3 = Node(name="x", id="x", original_data=mutated)
-    _, v3 = api._effective(n3)
+    v3 = api._version_of(api._effective(n3))
     assert v3 != v1  # different bytes → different token
 
 

@@ -1,0 +1,41 @@
+[
+ {
+  "input": [
+   "Zoll",
+   "\u00c4rzte",
+   "\u00d6sterreich",
+   "Apfel",
+   "Aerzte",
+   "Ostern",
+   "Oesterreich",
+   "\u00d1u",
+   "ea",
+   "eb",
+   "zoll",
+   "Zoll",
+   "Arzt",
+   "Stra\u00dfe",
+   "Strasse",
+   "\u01fab",
+   "e\u0301x"
+  ],
+  "expected": [
+   "\u01fab",
+   "Aerzte",
+   "Apfel",
+   "Arzt",
+   "\u00c4rzte",
+   "ea",
+   "eb",
+   "e\u0301x",
+   "\u00d1u",
+   "Oesterreich",
+   "Ostern",
+   "\u00d6sterreich",
+   "Strasse",
+   "Stra\u00dfe",
+   "Zoll",
+   "zoll"
+  ]
+ }
+]

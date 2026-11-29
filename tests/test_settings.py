@@ -59,3 +59,26 @@ def test_settings_path_lives_next_to_window_json(monkeypatch, tmp_path):
     p = settings_path()
     assert p.endswith("settings.json")
     assert "DigitalerUnterlagenOrdner" in p
+
+
+def test_non_utf8_file_falls_back_to_defaults(tmp_path):
+    # R1-02: a Latin-1/ANSI-edited or half-written file raises UnicodeDecodeError
+    # (a ValueError, not JSONDecodeError) — must not abort startup.
+    p = tmp_path / "settings.json"
+    p.write_bytes(b'{"datev_mode": tru\xe9}')
+    assert load_settings(str(p)) == DEFAULTS
+
+
+def test_save_is_atomic_leaves_no_tmp_and_keeps_old_on_failure(tmp_path, monkeypatch):
+    import os
+    p = str(tmp_path / "settings.json")
+    save_settings({"datev_mode": True}, p)
+    assert os.listdir(tmp_path) == ["settings.json"]  # no stray temp file
+
+    def boom(*a, **k):
+        raise OSError("replace failed")
+    monkeypatch.setattr(os, "replace", boom)
+    save_settings({"datev_mode": False}, p)  # best-effort, must not raise
+    monkeypatch.undo()
+    assert load_settings(p)["datev_mode"] is True  # old content intact
+    assert os.listdir(tmp_path) == ["settings.json"]

@@ -237,3 +237,14 @@ def test_split_toc_leading_cross_refs_have_a_header(tmp_path):
     assert txt3.find("In anderen Dateien:") != -1
     assert txt3.find("In anderen Dateien:") < txt3.find("→ ")
     assert "In dieser Datei:" in txt3
+
+
+def test_r2_02_same_named_sibling_folders_stay_apart_and_ordered():
+    a, b, c = _leaf("a"), _leaf("b"), _leaf("c")
+    root = [_folder("Neuer Ordner", [a]), _folder("Y", [c]), _folder("Neuer Ordner", [b])]
+    for level in ("folder", "page"):
+        parts = _plan_groups(root, 10, level)
+        assert len(parts) == 1
+        top = parts[0]
+        assert [f.name for f in top] == ["Neuer Ordner", "Y", "Neuer Ordner"]
+        assert [[l.name for l in f.children] for f in top] == [["a"], ["c"], ["b"]]

@@ -2,6 +2,9 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Unit tests for the editing session (core/session.py)."""
 
+import pytest
+
+from core.commands import CommandError
 from core.model import Document, Node
 from core.commands import (
     AddFolder,
@@ -64,10 +67,11 @@ def test_new_dispatch_clears_redo():
     assert s.document.find("a").name == "A2"
 
 
-def test_noop_command_is_not_recorded():
+def test_failed_command_is_not_recorded():
     s = DocumentSession(doc(), engine=_NoGainEngine())
     before = s.document
-    s.dispatch(Compress("a"))  # engine returns None → no change
+    with pytest.raises(CommandError):  # R2-C2: engine returns None → error, no change
+        s.dispatch(Compress("a"))
     assert s.document is before
     assert not s.can_undo()
     assert s.log == []
@@ -167,3 +171,39 @@ def test_silent_verdict_on_clean_doc_keeps_undo_dirty_tracking():
     s.dispatch(Rename("a", "A!!"))
     s.undo()
     assert s.dirty is False  # back at the (silently annotated) saved state
+
+
+# ---- R3N-2 (audit r4): the derived no-gain verdict survives undo/redo ---------------
+def test_r3n_2_undo_does_not_resurrect_a_withdrawn_no_gain_verdict():
+    from core.api import _ClearNoGain
+    s = DocumentSession(doc())
+    s.apply_silent(_set_no_gain("a"))
+    s.dispatch(Rename("a", "b"))
+    s.apply_silent(_ClearNoGain(("a",)))  # later evaluation (other DPI) found a variant
+    assert not s.document.find("a").compression_no_gain
+    s.undo()
+    assert s.document.find("a").name == "a"
+    assert not s.document.find("a").compression_no_gain  # snapshot said True
+    s.redo()
+    assert not s.document.find("a").compression_no_gain
+
+
+def test_r3n_2_undo_keeps_a_new_verdict_and_saved_marker():
+    s = DocumentSession(doc())
+    s.dispatch(Rename("a", "b"))
+    s.mark_saved()
+    s.dispatch(Rename("a", "c"))
+    s.apply_silent(_set_no_gain("a"))
+    s.undo()  # snapshot (saved state) has no verdict; the verdict is a derived fact of the bytes
+    assert s.document.find("a").compression_no_gain
+    assert not s.dirty  # back at the saved state, verdict is not a user edit
+
+
+def test_r3n_2_verdict_not_carried_over_when_bytes_differ():
+    s = DocumentSession(doc())
+    s.apply_silent(_set_no_gain("a"))
+    s.dispatch(Rename("a", "b"))
+    # simulate bytes change in the snapshot being restored: current node has other bytes
+    s._doc = s._doc.update_node("a", original_data=b"OTHER-BYTES-LONGER", compression_no_gain=False)
+    s.undo()  # snapshot has the old bytes + verdict True: it describes THOSE bytes
+    assert s.document.find("a").compression_no_gain

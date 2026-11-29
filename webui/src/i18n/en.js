@@ -198,6 +198,7 @@ export const en = {
 
   // host-level errors/warnings (host.py + core/api.py; dynamic ones via lib/messages.js templates)
   'Fenster nicht gefunden': 'Window not found',
+  'Antwort enthält ungültige Werte': 'The response contains invalid values',
   'Diese Datei wird bereits bearbeitet und kann nur von einer Person gleichzeitig geöffnet werden.':
     'This file is already being edited and can only be opened by one person at a time.',
   'nichts zu exportieren': 'nothing to export',
@@ -245,7 +246,6 @@ export const en = {
   'in DATEV ausgecheckt': 'checked out in DATEV',
   'Nach DATEV zurückschreiben': 'Write back to DATEV',
   'Nach DATEV ablegen': 'File to DATEV',
-  'Mandantennummer für die DATEV-Ablage': 'Client number for filing to DATEV',
   'Nach DATEV zurückgeschrieben': 'Written back to DATEV',
   'Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.':
     'Written back to DATEV, but not saved locally.',
@@ -296,7 +296,67 @@ export const en = {
   'Bitte eine Bezeichnung eingeben.': 'Please enter a name.',
   'Monat ohne Jahr ist nicht möglich — bitte ein Jahr wählen.':
     'A month without a year is not possible — please choose a year.',
+  'Diese Methode liefert bei diesem DPI keine kleinere Fassung.':
+    'This method yields no smaller version at this DPI.',
+  'Die komprimierte Fassung hat eine andere Seitenzahl und wird verworfen.':
+    'The compressed version has a different page count and is discarded.',
+  'Das Dokument hat nur eine Seite und kann nicht geteilt werden.':
+    'The document has only one page and cannot be split.',
+  'Die Teilgröße ist nicht kleiner als die Seitenzahl des Dokuments – es würde nur ein Teil entstehen.':
+    'The part size is not smaller than the number of pages – only one part would result.',
+  'Das Dokument hat keine Seiten zum Teilen.': 'The document has no pages to split.',
+  'Sitzung nicht mehr vorhanden — bitte als Datei speichern':
+    'Session no longer exists — please save as a file',
+  'Das Dokument hat mehrere Blätter oder eine Struktur — bitte im Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.':
+    'The document has several sheets or a structure — please open it in the organizer; the PDF-Tool would save only the first sheet.',
   'Lizenz & Quelltext': 'Licence & source code',
   'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md':
     'Free software under AGPL-3.0-or-later; licences of the components: THIRD_PARTY_NOTICES.md',
+  // audit r4 (R4-I18N-1/-2/-3): organizer-visible backend errors / load warnings
+  'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.':
+    'This node is currently being edited in the PDF-Tool and cannot be changed at the same time.',
+  'Dieser Knoten ist bereits im PDF-Tool geöffnet.': 'This node is already open in the PDF-Tool.',
+  'Ordner können nicht im PDF-Tool geöffnet werden.': 'Folders cannot be opened in the PDF-Tool.',
+  'Knoten hat keine PDF-Daten.': 'The node has no PDF data.',
+  'Export lieferte keine Datei.': 'The export produced no file.',
+  'Keine Daten zum Zurückschreiben.': 'No data to write back.',
+  // audit r7 (D1/D2/D3/D5/D7) DATEV filing
+  'Dokument ist bereits mit DATEV verknüpft.': 'Document is already linked to DATEV.',
+  'DATEV-Ablage läuft bereits.': 'A DATEV filing is already running.',
+  'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.':
+    'The document was switched while filing – link not adopted.',
+  'Kein Mandant angegeben.': 'No client specified.',
+  'Keine Daten zum Ablegen.': 'No data to file.',
+  'Nur {done} von {n} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.':
+    'Only {done} of {n} part(s) filed to DATEV — the ones already filed remain in DATEV.',
+  'Nicht abgelegt: {names}': 'Not filed: {names}',
+  'Bitte ein gültiges Belegdatum wählen.': 'Please choose a valid document date.',
+  'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.': 'This document is not (validly) linked to DATEV.',
+  'Ausgecheckte Datei ist nicht beschreibbar.': 'The checked-out file is not writable.',
+  'PDF-Tool konnte nicht geöffnet werden.': 'The PDF-Tool could not be opened.',
+  '{name}: Tags ungültig – verworfen': '{name}: invalid tags – discarded',
+  '{name}: ungültige Tags verworfen': '{name}: invalid tags discarded',
+  '{name}: Knoten-ID ungültig – neu vergeben': '{name}: node ID invalid – reassigned',
+  '{name}: Status ungültig – verworfen': '{name}: invalid status – discarded',
+  'Knoten-ID doppelt – {n} neu vergeben': 'Duplicate node IDs – {n} reassigned',
+  'Ungültige Baumstruktur: doppelte Knoten-IDs.': 'Invalid tree structure: duplicate node IDs.',
+  'Baumtiefe überschreitet das Limit von {n} Ebenen.': 'Tree depth exceeds the limit of {n} levels.',
+  "Knotenname ungültig ({value}) – ersetzt durch 'unnamed'": "Invalid node name ({value}) – replaced by 'unnamed'",
+  '0 lesbare Seiten trotz Dokumentknoten': '0 readable pages despite document nodes',
+  'Reparatur ergab 0 Seiten': 'Repair yielded 0 pages',
+  'Bild zu groß (Pixel)': 'image too large (pixels)',
+  'Textdatei zu groß': 'text file too large',
+  'HTML-Datei zu groß': 'HTML file too large',
+  "Unerwarteter Inhalt für '{name}': die Datei beginnt nicht wie ein {ext}.":
+    "Unexpected content for '{name}': the file does not start like a {ext}.",
+  "'{name}' sieht aus wie {label}, nicht wie {ext} – abgelehnt.":
+    "'{name}' looks like {label}, not like {ext} – rejected.",
+  'Ungültige PDF-Daten erzeugt für: {name}': 'Invalid PDF data produced for: {name}',
+  'Ungültige PDF-Daten erzeugt aus Datei: {path}': 'Invalid PDF data produced from file: {path}',
+  'Knoten-ID bereits vergeben.': 'Node ID already in use.',
+  'Fehler beim Laden des PDFs: {error}': 'Error loading the PDF: {error}',
+  'Unvollständig geschrieben: {written} von {total} Bytes': 'Incompletely written: {written} of {total} bytes',
+  'Konnte die vorhandene Datei vor dem Speichern nicht sichern: {path}':
+    'Could not back up the existing file before saving: {path}',
+  '{name}: {msg}': '{name}: {msg}',
 }

@@ -71,9 +71,10 @@ package is never imported and none of this is reachable.
   `datev_save_back`). On `ok` the linked DATEV document is overwritten (a backup is written
   first) **and the bound `.belegtool` is saved locally in parallel** (no Save-As prompt); a
   non-ok verdict (`declined`/`locked`/`conflict_changed`/`conflict_content`/`no_structure_item`)
-  writes **nothing** to DATEV and offers a local save instead.
+  writes **nothing** to DATEV and offers a local save instead; verdict `checked_out_self` (document is checked out by this user) also writes nothing to DATEV and saves the local working copy.
 - **Not-connected document**: **„Nach DATEV ablegen"** files it as a NEW DATEV document under a
   prompted Mandant (`datev_file`), then shows „verknüpft".
+- **Filing guards (R7):** a document that already carries a DATEV link is refused ("Dokument ist bereits mit DATEV verknüpft."); only one filing per session at a time ("DATEV-Ablage läuft bereits."); if the document was switched while filing, the new link is NOT adopted ("… Verknüpfung nicht übernommen."); a receipt date / year-month must be valid ("Bitte ein gültiges Belegdatum wählen."); export is blocked while a filing runs; a partial multi-part filing reports "Nur X von Y Teil(en) nach DATEV abgelegt …" plus "Nicht abgelegt: <Namen>".
 - **Export → DATEV (same client)**: with a connected document, the export dialog offers „Nach
   DATEV ablegen (gleicher Mandant)"; `datev_export` files **every produced PDF** (single or each
   split part) as its own new document; a partial failure reports „Nur X von Y …".
@@ -86,6 +87,11 @@ package is never imported and none of this is reachable.
   a `.belegtool` (organizer) keeps structure + provenance; a checkout `.pdf` (PDF-Tool) is
   overwritten with clean effective PDF bytes — and the success notice **names the saved file** so
   the user can tell which format landed (`local_kind`).
+- **Save As breaks the DATEV link**: saving to a *different* path than the bound one clears the
+  provenance + write-back baseline in the session AND in the written copy (a later write-back
+  reports „nicht verknüpft"); an in-place save keeps the link. DATEV provenance is also not part
+  of undo/redo (undo/redo never drops or rewinds it). Guards: `test_save_as_clears_datev_link_and_copy_carries_none`,
+  `test_save_in_place_keeps_datev_link`, `test_provenance_survives_undo_redo` (`tests/test_datev_coreapi.py`).
 - Acceptance: with mode **off**, a normal launch never touches DATEV and the badge/actions are
   absent. With mode **on** + a fake/real service, the verdicts above are honoured and a refused
   write-back never overwrites the server. (Live end-to-end = `manual_tests/10_datev.md`.)

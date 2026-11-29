@@ -96,10 +96,11 @@ def test_split_pikepdf_compression_not_carried():
     assert all(p.current_data is None and not p.is_compressed for p in parts)
 
 
-def test_split_single_page_is_noop():
+def test_split_single_page_is_an_error():
     d0 = Document(Node(name="root", id="root", is_folder=True,
                        children=(Node(name="a", id="a", original_data=b"ONLYONE"),)))
-    assert apply(d0, Split("a"), ENGINE) is d0
+    with pytest.raises(CommandError):
+        apply(d0, Split("a"), ENGINE)
 
 
 def test_split_errors():

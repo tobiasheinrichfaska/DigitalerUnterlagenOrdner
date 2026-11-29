@@ -9,6 +9,7 @@ handled separately in :mod:`universal_importer.archives`.
 import io
 import os
 import tempfile
+import time
 from typing import List, Optional, Union
 
 from infra.log_config import logger
@@ -23,12 +24,12 @@ _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 class UniversalImporter:
     PDF_EXTENSIONS = [".pdf", ".belegtool"]
-    IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"]
+    IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".jfif"]
     CUSTOM_EXTENSIONS = [".dbeleg"]
     MODERN_IMAGE_EXTENSIONS = [".webp", ".heic"]
     ARCHIVE_AND_EMAIL_EXTENSIONS = [".zip", ".tar", ".tgz", ".eml", ".msg"]
     TEXT_EXTENSIONS = [".txt", ".rtf", ".md"]
-    HTML_EXTENSIONS = [".html"]
+    HTML_EXTENSIONS = [".html", ".htm"]
     OFFICE_WORD_EXT = [".doc", ".docx", ".odt"]
     OFFICE_EXCEL_EXT = [".xls", ".xlsx", ".ods"]
     OFFICE_POWERPOINT_EXT = [".ppt", ".pptx", ".odp"]
@@ -51,6 +52,8 @@ class UniversalImporter:
         ".png":  [b"\x89PNG\r\n\x1a\n"],
         ".jpg":  [b"\xff\xd8\xff"],
         ".jpeg": [b"\xff\xd8\xff"],
+        ".jfif": [b"\xff\xd8\xff"],
+        ".gif":  [b"GIF87a", b"GIF89a"],
         ".bmp":  [b"BM"],
         ".tif":  [b"II*\x00", b"MM\x00*"],
         ".tiff": [b"II*\x00", b"MM\x00*"],
@@ -157,7 +160,19 @@ class UniversalImporter:
                     raise ValueError(f"Ungültige PDF-Daten erzeugt für: {name}")
                 return result
             finally:
-                os.unlink(path)
+                # W4 (r9): ein AV-/Indexer-Handle darf das fertige Ergebnis nicht
+                # verwerfen — kleiner Retry, danach nur Warnung.
+                for _attempt in range(3):
+                    try:
+                        os.unlink(path)
+                        break
+                    except FileNotFoundError:
+                        break
+                    except OSError as e:
+                        if _attempt == 2:
+                            logger.warning("Temp-Datei nicht löschbar: %s (%s)", path, e)
+                        else:
+                            time.sleep(0.1)
 
         # Verarbeitung über bekannten Pfad
         if ext in cls.PDF_EXTENSIONS + cls.CUSTOM_EXTENSIONS:

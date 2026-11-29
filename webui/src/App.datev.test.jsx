@@ -219,3 +219,170 @@ describe('App — DATEV mode', () => {
     expect(await screen.findByText(/In DATEV abgelegt \(3 Dokumente\)/)).toBeInTheDocument()
   })
 })
+
+describe('App — shortcuts are off while the DATEV filing dialog is open (F3, audit r1)', () => {
+  it('Delete on a dialog button does not delete the selected tree node', async () => {
+    const calls = await renderApp({
+      open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+      dispatch: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: true, can_redo: false }),
+    })
+    fireEvent.click(screen.getByText(/seite1/))                  // select a node
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))      // open the filing dialog
+    const cancel = await screen.findByText('Abbrechen')
+    cancel.focus()
+    fireEvent.keyDown(cancel, { key: 'Delete' })
+    await new Promise((r) => setTimeout(r, 50)) // the bridge call is async — give it time to (wrongly) fire
+    expect(called(calls, 'dispatch').length).toBe(0)
+    // control: after the dialog closed the very same key DOES delete (the test can fail)
+    fireEvent.click(cancel)
+    await waitFor(() => expect(screen.queryByText('Abbrechen')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    await waitFor(() => expect(called(calls, 'dispatch').length).toBe(1))
+  })
+})
+
+describe('App — Speichern unter löst die DATEV-Verknüpfung in der Anzeige (R5-D2b)', () => {
+  it('badge and write-back button disappear after Save As when the backend dropped the link', async () => {
+    const calls = await renderApp({
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/kopie.belegtool' }),
+      doc_state: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+    })
+    expect(await screen.findByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    await waitFor(() => expect(called(calls, 'save_file_as').length).toBe(1))
+    await waitFor(() => expect(screen.queryByText(/Mit DATEV verknüpft/)).toBeNull())
+    expect(screen.queryByText('Nach DATEV zurückschreiben')).toBeNull()
+  })
+
+  it('control: the link stays when the backend kept it (same-path Save As)', async () => {
+    const calls = await renderApp({
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/orig.belegtool' }),
+      doc_state: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, can_undo: false, can_redo: false }),
+    })
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    await waitFor(() => expect(called(calls, 'doc_state').length).toBe(1))
+    expect(screen.getByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+  })
+})
+
+describe('App — Speichern-unter-Nachlauf bei Dokumentwechsel (R5N-3)', () => {
+  it('a late doc_state of the OLD document does not touch the newly opened one', async () => {
+    let resolveState
+    const calls = await renderApp({
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/kopie.belegtool' }),
+      doc_state: () => new Promise((res) => { resolveState = res }),
+      // same session id on purpose: CoreApi.open reuses it in the same window
+      open_file: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, can_undo: false, can_redo: false,
+                          datev: { connected: true, source_name: 'Rechnung.pdf', checked_out_at_open: false } }),
+    })
+    expect(await screen.findByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    await waitFor(() => expect(called(calls, 'doc_state').length).toBe(1))
+    // another (DATEV-linked) document is opened while the follow-up is still pending
+    fireEvent.click(screen.getByLabelText('Öffnen'))
+    await waitFor(() => expect(called(calls, 'open_file').length).toBe(1))
+    resolveState({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getByText(/Mit DATEV verknüpft/)).toBeInTheDocument()
+  })
+})
+
+
+describe('App — DATEV filing races (audit r7 D1/D3/D6/D7)', () => {
+  const UNLINKED = () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false })
+  const deferred = () => { let resolve; const p = new Promise((r) => { resolve = r }); return { p, resolve } }
+
+  it('D6: a client list arriving after Abbrechen does not re-open the dialog', async () => {
+    const d = deferred()
+    await renderApp({ open: UNLINKED, datev_clients: () => d.p })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.click(await screen.findByText('Abbrechen'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    d.resolve({ ok: true, clients: [{ guid: 'cg-1', number: '1', name: 'X' }] })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('D1: Öffnen is refused while a DATEV filing is running', async () => {
+    const d = deferred()
+    const calls = await renderApp({ open: UNLINKED, datev_file: () => d.p })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_file').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(called(calls, 'open_file').length).toBe(0)
+    d.resolve({ ok: true, provenance: { doc_guid: 'g', file_id: 1 } })
+    expect(await screen.findByText(/In DATEV abgelegt/)).toBeInTheDocument()
+    expect(screen.queryByText(/läuft bereits/)).toBeNull()  // the refusal hint is cleared on success
+  })
+
+  it('D1: a stale filing result is not adopted (no link badge, no clean state) and says why', async () => {
+    await renderApp({
+      open: UNLINKED,
+      datev_file: () => ({ ok: true, stale: true, provenance: { doc_guid: 'g', file_id: 1 },
+                           local_saved: null,
+                           local_error: 'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.' }),
+    })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    expect(await screen.findByText(/Verknüpfung nicht übernommen/)).toBeInTheDocument()
+    expect(screen.queryByText(/Mit DATEV verknüpft/)).toBeNull()
+  })
+
+  it('R7N-2: after a FAILED filing (bridge throws) Öffnen/Export are usable again', async () => {
+    const calls = await renderApp({ open: UNLINKED, open_file: UNLINKED, datev_file: () => { throw new Error('bridge down') } })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_file').length).toBe(1))
+    await new Promise((r) => setTimeout(r, 50))
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await waitFor(() => expect(called(calls, 'open_file').length).toBe(1))
+  })
+
+  it('R7N-3: opening another file invalidates a pending client-list load (dialog stays empty)', async () => {
+    const d = deferred()
+    const calls = await renderApp({ open: UNLINKED, open_file: UNLINKED, datev_clients: () => d.p })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_clients').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await waitFor(() => expect(called(calls, 'open_file').length).toBe(1))
+    await new Promise((r) => setTimeout(r, 30))
+    d.resolve({ ok: true, clients: [{ guid: 'cg-1', number: '1', name: 'Alt-Mandant' }] })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/Alt-Mandant/)).toBeNull()
+  })
+
+  it('D3: a second export is refused while an export → DATEV is running', async () => {
+    const d = deferred()
+    const calls = await renderApp({ datev_export: () => d.p })
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    fireEvent.click(await screen.findByText(/Nach DATEV ablegen \(gleicher Mandant\)/))
+    fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
+    await waitFor(() => expect(called(calls, 'datev_export').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('button', { name: 'Exportieren' })).toBeNull()
+    d.resolve({ ok: true, parts: 1 })
+    await screen.findByText(/In DATEV abgelegt \(1 Dokumente\)/)
+  })
+
+  it('D7: a partial split failure names the parts that were NOT filed', async () => {
+    await renderApp({
+      datev_export: () => ({ ok: false, parts: 2, filed_ok: 1,
+        error: 'Nur 1 von 2 Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.',
+        filed: [{ name: 'Teil A', ok: true }, { name: 'Teil B', ok: false, error: 'boom' }] }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    fireEvent.click(await screen.findByText(/Nach DATEV ablegen \(gleicher Mandant\)/))
+    fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
+    expect(await screen.findByText(/Teil B/)).toBeInTheDocument()
+    expect(screen.queryByText(/Teil A/)).toBeNull()
+  })
+})

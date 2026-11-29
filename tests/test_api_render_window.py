@@ -46,12 +46,12 @@ def test_effective_version_tracks_bytes():
     # content-derived version: same bytes → same version; different bytes → different.
     api = CoreApi()
     data = create_valid_pdf(pages=1)
-    _, v1 = api._effective(Node(name="x", original_data=data))
-    _, v1b = api._effective(Node(name="x", original_data=bytes(data)))
-    _, v2 = api._effective(Node(name="x", original_data=data + b"%%x"))
+    v1 = api._version_of(api._effective(Node(name="x", original_data=data)))
+    v1b = api._version_of(api._effective(Node(name="x", original_data=bytes(data))))
+    v2 = api._version_of(api._effective(Node(name="x", original_data=data + b"%%x")))
     assert v1 == v1b and v1 != v2
     # current_data takes precedence over original_data for the effective version
-    _, vc = api._effective(Node(name="x", original_data=data, current_data=data + b"#"))
+    vc = api._version_of(api._effective(Node(name="x", original_data=data, current_data=data + b"#")))
     assert vc != v1
 
 

@@ -9,6 +9,7 @@ PDF-Export mit gedrucktem Inhaltsverzeichnis und optionaler Aufteilung.
 """
 import io
 import os
+import unicodedata
 from infra.log_config import logger
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -296,16 +297,24 @@ def _index_leaves(nodes: List[PDFNode]):
     return out
 
 
+def _tag_sort_key(s: str):
+    """Locale-independent Sortierschluessel (R9-T1): NFKD(casefold) ohne Kombinationszeichen, dann das
+    Original (Codepoint) als Tiebreak. Dieselbe Regel steht in webui/src/lib/tags.js (`tagSortCompare`);
+    gemeinsame Fixture tests/tag_sort_cases.json. Kein CLDR: Ä sortiert wie A (nicht Ae), ß=ss, ø/æ/ł falten nicht."""
+    fold = unicodedata.normalize("NFKD", s.casefold())
+    return ("".join(c for c in fold if not unicodedata.combining(c)), s)
+
+
 def _build_index_items(nodes: List[PDFNode]) -> List[_IndexEntry]:
     """Flache Liste für das Stichwortverzeichnis: pro Tag eine Überschrift, darunter die
-    zugehörigen Dokumente (in Inhaltsreihenfolge). Tags alphabetisch (case-insensitiv).
+    zugehörigen Dokumente (in Inhaltsreihenfolge). Tags alphabetisch (Faltung siehe _tag_sort_key).
     Leer, wenn keine Tags vergeben sind."""
     tag_map: dict = {}
     for name, page, tags in _index_leaves(nodes):
         for tag in tags:
             tag_map.setdefault(tag, []).append((name, page))
     items: List[_IndexEntry] = []
-    for tag in sorted(tag_map, key=lambda s: s.lower()):
+    for tag in sorted(tag_map, key=_tag_sort_key):
         items.append(_IndexEntry(True, tag))
         for name, page in tag_map[tag]:
             items.append(_IndexEntry(False, name, page))
@@ -439,7 +448,7 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
                     return prepend_count + it.page_start - 1
             return prepend_count
 
-        if with_bookmarks and toc_items:
+        if with_bookmarks and toc_items and len(pdf.pages) > 0:
             with pdf.open_outline() as outline:
                 outline.root.clear()
                 depth_parents: dict = {-1: outline.root}
@@ -572,11 +581,12 @@ def _pack_units(units, max_pages):
 
 def _leaves_with_path(nodes, _path=()):
     """All non-empty leaves in document order, each paired with its folder-name path
-    (so a split part can be rebuilt with the document's folder structure)."""
+    (so a split part can be rebuilt with the document's folder structure). The path holds
+    the folder NODES (identity, not names — R2-02: same-named siblings must stay apart)."""
     out = []
     for node in nodes:
         if node.is_folder:
-            out.extend(_leaves_with_path(node.children, _path + (node.name,)))
+            out.extend(_leaves_with_path(node.children, _path + (node,)))
         elif count_node_pages(node) > 0:
             out.append((node, _path))
     return out
@@ -587,16 +597,17 @@ def _subtree_from_leaves(items):
     items — preserving order and merging shared folders — so a split part keeps the
     document's structure. Folder nodes are fresh; leaf nodes are reused as-is."""
     roots = []
-    index = {}  # path tuple -> folder PDFNode
+    index = {}  # tuple of source-folder ids -> folder PDFNode (R2-02: id path, not names)
 
     def ensure(path):
         if not path:
             return None
-        if path in index:
-            return index[path]
+        key = tuple(id(f) for f in path)
+        if key in index:
+            return index[key]
         parent = ensure(path[:-1])
-        folder = PDFNode(name=path[-1], is_folder=True)
-        index[path] = folder
+        folder = PDFNode(name=path[-1].name, is_folder=True)
+        index[key] = folder
         if parent is None:
             roots.append(folder)
         else:
@@ -704,7 +715,8 @@ def plan_split_paths(nodes: List[PDFNode], base_path: str, max_pages: int,
 
 def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
                                max_pages: int, level: str = 'top',
-                               problems: list = None) -> List[str]:
+                               problems: list = None,
+                               options: Optional[dict] = None) -> List[str]:
     """
     Aufteilen in mehrere Dateien. Jede Datei hat einen TOC mit Querverweisen
     auf die anderen Dateien. Gibt Liste der erstellten Pfade zurück.
@@ -719,7 +731,9 @@ def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
         return []  # nothing to export (empty forest) — write no file, report no paths
 
     if len(groups) == 1:
-        export_pdf_with_toc(top, base_path)
+        # ONE part only: this is a plain single-file export — honour the user's options
+        # (toc/index/bookmarks) instead of the all-on defaults (audit C5).
+        export_pdf(top, base_path, options)
         return [base_path]
 
     paths = _part_paths(base_path, len(groups))

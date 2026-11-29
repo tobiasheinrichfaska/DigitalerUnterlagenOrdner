@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 import io
+import uuid
+import re
 import json
 import datetime
 from typing import Optional, List, Union
@@ -15,6 +17,7 @@ from pikepdf import open as pike_open
 import pikepdf
 from infra.tools import sanitize_pdf
 from infra.log_config import logger
+from core.model import normalize_tag
 
 # Reject pathologically deep .belegtool trees at parse time: to_dict/export/prune
 # re-walk the tree recursively outside the load guard, so a hostile file could blow
@@ -66,8 +69,26 @@ class PDFStorage:
         self.root = PDFNode(name="root", is_folder=True)
         if source:
             self._load_pdf(source)
+            self._reid_duplicate_uids()
         ext = os.path.splitext(self.filename)[1].lower() if self.filename else ""
         self.save_path: Optional[str] = self.filename if ext == ".belegtool" else None
+
+    def _reid_duplicate_uids(self):
+        """Audit r6 (R5N-1): a crafted/damaged file can persist the same node uid twice.
+        Duplicates make parent maps cyclic and Delete/Move ambiguous, so every repeat
+        (pre-order) gets a fresh uid; one warning is added."""
+        seen = set()
+        fixed = 0
+        stack = [self.root]
+        while stack:
+            n = stack.pop()
+            if n.uid in seen:
+                n.uid = str(uuid.uuid4())
+                fixed += 1
+            seen.add(n.uid)
+            stack.extend(reversed(n.children))
+        if fixed:
+            self.load_warnings.append(f"Knoten-ID doppelt – {fixed} neu vergeben")
 
     def mark_dirty(self):
         self.is_dirty = True
@@ -202,12 +223,18 @@ class PDFStorage:
 
     def _parse_json_structure(self, structure, data):
         self.root = PDFNode(name="root", is_folder=True)
-        if structure.get("uid"):
-            self.root.uid = structure["uid"]  # restore the root's id too (not just children)
+        root_uid = self._uid(structure.get("uid"), "root")  # R5-F3: type-checked like child uids
+        if root_uid:
+            self.root.uid = root_uid  # restore the root's id too (not just children)
         if structure.get("collapsed"):
             self.root.collapsed = bool(structure["collapsed"])
         if structure.get("datev"):
             self.root.datev = structure["datev"]  # restore DATEV provenance (root only)
+        # R6-I-3: the root's own status/tags/period are written by to_dict — read them back
+        self.root.status = self._status(structure.get("status", ""), "root")
+        self.root.vz_start = self._vz(structure.get("vz_start"))
+        self.root.vz_end = self._vz(structure.get("vz_end"))
+        self.root.tags = self._tags(structure.get("tags"), "root")
         current_start = [0]  # mutable Seitenzähler
 
         reader = None
@@ -296,6 +323,7 @@ class PDFStorage:
             Neue Seitenzahl nach Einfügen der Inhalte.
         """
         current_page_index = page_offset
+        title = re.sub("[\ud800-\udfff]", "\ufffd", node.name)  # R6-I-4: outline strings must encode
 
         if not node.is_folder and node.current_pdf_data:
             reader = PdfReader(io.BytesIO(node.current_pdf_data))
@@ -306,7 +334,7 @@ class PDFStorage:
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(
-                title=node.name,
+                title=title,
                 page_number=current_page_index,
                 parent=parent_outline
             )
@@ -315,7 +343,7 @@ class PDFStorage:
         else:
             # Lesezeichen für Ordner, wenn nicht Root
             outline_entry = writer.add_outline_item(
-                title=node.name,
+                title=title,
                 page_number=current_page_index,
                 parent=parent_outline
             ) if node != self.root else None
@@ -460,21 +488,68 @@ class PDFStorage:
         writer.write(buf)
         return buf.getvalue()
 
+    @staticmethod
+    def _dpi(raw):
+        """R9-E1: a persisted dpi must be a finite positive number → int, else None
+        (NaN/Infinity would make the bridge response invalid JSON)."""
+        import math
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            return None
+        if isinstance(raw, float) and not math.isfinite(raw):
+            return None
+        return int(raw) if raw > 0 else None
+
+    def _tags(self, raw, name):
+        """R2-03: tags must be a list of strings; anything else is dropped with a
+        warning (a bare string is NOT split into characters)."""
+        if not raw:
+            return []
+        if not isinstance(raw, list):
+            self.load_warnings.append(f"{name}: Tags ungültig – verworfen")
+            return []
+        strs = [t for t in raw if isinstance(t, str)]
+        if len(strs) != len(raw):
+            self.load_warnings.append(f"{name}: ungültige Tags verworfen")
+        # R7-L6: same canonical form as SetTags/TagMany (NFC, trimmed, no empties, no dups)
+        return list(dict.fromkeys(n for n in (normalize_tag(t) for t in strs) if n))
+
+    def _uid(self, raw, name):
+        """R2N-3: a persisted node id must be a non-empty string (it becomes a dict key /
+        variant key later; a list/dict crashed the bridge). Invalid → dropped with a
+        warning, the node then simply gets a fresh id."""
+        if not raw:
+            return None
+        if isinstance(raw, str):
+            return raw
+        self.load_warnings.append(f"{name}: Knoten-ID ungültig – neu vergeben")
+        return None
+
+    def _status(self, raw, name):
+        if isinstance(raw, str):
+            return raw
+        self.load_warnings.append(f"{name}: Status ungültig – verworfen")
+        return ""
+
     def _parse_node(self, node_data: dict, reader: PdfReader, current_start: List[int], total_pages: int, depth: int = 0) -> Optional['PDFNode']:
         if depth > _MAX_TREE_DEPTH:
             raise StructureTooDeep(f"Baumtiefe überschreitet das Limit von {_MAX_TREE_DEPTH} Ebenen.")
         name = node_data.get("name", "unnamed")
+        if not isinstance(name, str):  # R2-03: a non-string name would crash export/TOC
+            self.load_warnings.append(f"Knotenname ungültig ({name!r}) – ersetzt durch 'unnamed'")
+            name = "unnamed"
+        name = re.sub("[\ud800-\udfff]", "\ufffd", name)  # R6-I-4: unpaired surrogates -> U+FFFD
         is_folder = node_data.get("is_folder", False)
 
         if is_folder:
             node = PDFNode(name=name, is_folder=True)
-            if node_data.get("uid"):
-                node.uid = node_data["uid"]  # restore persisted id
-            node.status = node_data.get("status", "")  # default: no status
+            uid = self._uid(node_data.get("uid"), name)
+            if uid:
+                node.uid = uid  # restore persisted id
+            node.status = self._status(node_data.get("status", ""), name)  # default: no status
             node.vz_start = self._vz(node_data.get("vz_start"))
             node.vz_end = self._vz(node_data.get("vz_end"))
             node.collapsed = bool(node_data.get("collapsed", False))
-            node.tags = list(node_data.get("tags") or [])
+            node.tags = self._tags(node_data.get("tags"), name)
             for child_data in node_data.get("children", []):
                 child_node = self._parse_node(child_data, reader, current_start, total_pages, depth + 1)
                 if child_node:
@@ -509,30 +584,32 @@ class PDFStorage:
 
 
         node = PDFNode(name=name)
-        if node_data.get("uid"):
-            node.uid = node_data["uid"]  # restore persisted id
-        node.status = node_data.get("status", "")  # default: no status
+        uid = self._uid(node_data.get("uid"), name)
+        if uid:
+            node.uid = uid  # restore persisted id
+        node.status = self._status(node_data.get("status", ""), name)  # default: no status
         node.vz_start = self._vz(node_data.get("vz_start"))  # Veranlagungszeitraum (was dropped on reload)
         node.vz_end = self._vz(node_data.get("vz_end"))
-        node.tags = list(node_data.get("tags") or [])
+        node.tags = self._tags(node_data.get("tags"), name)
         node.compression_no_gain = bool(node_data.get("compression_no_gain", False))
         is_compressed = bool(node_data.get("is_compressed", False))
 
         node.set_original_and_current_data(
             original_data=pages,
             current_data=None,
-            dpi_original=node_data.get("dpi_original"),
-            dpi_current=node_data.get("dpi_current"),
-            no_compression=node_data.get("no_compression", False),
+            dpi_original=self._dpi(node_data.get("dpi_original")),
+            dpi_current=self._dpi(node_data.get("dpi_current")),
+            no_compression=node_data.get("no_compression") is True,
         )
         # Restore the persisted is_compressed flag instead of unconditionally resetting it.
         # set_original_and_current_data only sets is_compressed=True when current_data is
         # provided; loading from disk always passes current_data=None, so we must read the
         # flag back from the serialised structure explicitly.
         node.is_compressed = is_compressed
-        node.compression_method = node_data.get("compression_method")
-        node.dpi_current = node_data.get("dpi_current")    # was lost when current_data=None
-        node.dpi_original = node_data.get("dpi_original")
+        cm = node_data.get("compression_method")
+        node.compression_method = cm if isinstance(cm, str) else None   # R9-E1
+        node.dpi_current = self._dpi(node_data.get("dpi_current"))    # was lost when current_data=None
+        node.dpi_original = self._dpi(node_data.get("dpi_original"))
 
         # Reload coherence: a committed ("Lesbarkeit geprüft") node's persisted
         # pages ARE the chosen compression — its source was dropped on save.

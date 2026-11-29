@@ -10,6 +10,9 @@ export function useKeyboard({
   enabled, reorderEnabled = true, tree, selected, selectedIds, grab, setGrab, select, dispatch,
   moveMany, setCollapsedFor, saveFile, openFile, exportPdf, newWindow, undo, redo,
   deleteSelection, canUndo, canRedo,
+  // filtered/grouped view: `tree` is the DISPLAYED tree (folders always expanded); `skipId`
+  // marks synthetic rows (group-by-tag folders) that arrow navigation must not stop on
+  viewActive = false, skipId = null,
   // modal/menu flags: shortcuts must be OFF while any overlay is open
   saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false,
 }) {
@@ -62,7 +65,7 @@ export function useKeyboard({
       // Navigation (not carrying)
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && tree) {
         e.preventDefault()
-        const order = visibleOrder(tree)
+        const order = visibleOrder(tree, { ignoreCollapsed: viewActive }).filter((en) => !(skipId && skipId(en.id)))
         const nextId = selected ? navStep(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down') : order[0]?.id
         const nn = nextId && findNode(tree, nextId)
         if (nn) select(nn)
@@ -71,14 +74,14 @@ export function useKeyboard({
       if (e.key === 'ArrowRight' && selected?.is_folder && tree) {
         e.preventDefault()
         const n = findNode(tree, selected.id)
-        if (n?.collapsed) setCollapsedFor(selected.id, false)
+        if (n?.collapsed && !viewActive) setCollapsedFor(selected.id, false)
         else { const first = n?.children?.[0]; if (first) select(first) }
         return
       }
       if (e.key === 'ArrowLeft' && tree) {
         e.preventDefault()
         const n = selected && findNode(tree, selected.id)
-        if (n?.is_folder && !n.collapsed) { setCollapsedFor(selected.id, true); return }
+        if (n?.is_folder && !n.collapsed && !viewActive) { setCollapsedFor(selected.id, true); return }
         const p = selected && findParent(tree, selected.id)
         if (p && p.id !== tree.id) select(p)
         return

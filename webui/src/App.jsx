@@ -343,7 +343,7 @@ export default function App() {
       // Group mode already bails on synthetic nodes via isGroupNode above.
       const rangeTree = viewActive ? treeForView : state.tree
       // visible rows only — a collapsed folder's hidden children must not be swept in
-      const range = rangeTree && rangeIds(rangeTree, anchorId, node.id)
+      const range = rangeTree && rangeIds(rangeTree, anchorId, node.id, { ignoreCollapsed: viewActive })
       if (range) {
         // In a group-by-tag view the range crosses synthetic group rows and can repeat
         // a real leaf under several tags — keep only real, unique ids so the selection
@@ -395,10 +395,10 @@ export default function App() {
 
   // Delete the whole selection (one undo), resolving folder/child overlaps first,
   // then focus the next remaining node.
-  const deleteSelection = useCallback(() => {
+  const deleteSelection = useCallback((idsOverride) => {
     const tree = state?.tree
     if (viewActive) return // a filtered folder may hide non-matching children → deleting it would remove them silently
-    const ids = selectedIds.length ? selectedIds : (selected ? [selected.id] : [])
+    const ids = Array.isArray(idsOverride) ? idsOverride : (selectedIds.length ? selectedIds : (selected ? [selected.id] : []))
     if (!ids.length || !tree) return
     const toDelete = resolveSel(ids, { warnNone: true })  // data layer rejects mixed
     if (!toDelete || !toDelete.length) return
@@ -634,7 +634,7 @@ export default function App() {
   // keyboard shortcuts (nav + carry-move + Ctrl-shortcuts; ignored while typing,
   // and fully disabled while any modal dialog or context menu is open)
   useKeyboard({
-    enabled: !!session, reorderEnabled: !viewActive, tree: state?.tree, selected, selectedIds, grab, setGrab,
+    enabled: !!session, reorderEnabled: !viewActive, viewActive, skipId: isGroupNode, tree: viewActive ? treeForView : state?.tree, selected, selectedIds, grab, setGrab,
     select, dispatch, moveMany: onMoveMany, setCollapsedFor, saveFile, openFile, exportPdf,
     newWindow: () => core.newWindow(), undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,

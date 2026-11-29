@@ -8,7 +8,7 @@
 // re-renders from the core's returned state (no optimistic local mutation).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
-import { findNode } from './lib/tree'
+import { findNode, isAncestorOf } from './lib/tree'
 import { aggregateStatus, DOT_LABEL } from './lib/status'
 
 const INDENT = 18 // px per nesting level (matches ul padding-left)
@@ -44,7 +44,7 @@ function dropZone(e, isFolder) {
   return y < r.height / 2 ? 'before' : 'after'
 }
 
-function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap }) {
+function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
   const [over, setOver] = useState(null) // { zone, target, depth, ghost } | null
   const rowRef = useRef(null)
   const { t } = useT()
@@ -73,7 +73,13 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
   const handleDragOver = (e) => {
     if (reorderDisabled) return // filtered view: positions are virtual, no drops
     const files = hasFiles(e)
-    if (!files && (!drag || drag === node.id)) return
+    if (!files && (!drag || forbidden(node.id))) {
+      // The row itself / a descendant of the dragged node is no drop target. Swallow the
+      // event WITHOUT preventDefault: left to bubble, the list-level handler would accept
+      // the drop and move the node to the root (R3-UI-1/UI-5).
+      if (drag) { e.stopPropagation(); setOver(null) }
+      return
+    }
     e.preventDefault()
     e.stopPropagation()
     const zone = dropZone(e, node.is_folder)
@@ -94,9 +100,12 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
   }
 
   const handleDrop = (e) => {
+    // A forbidden row (itself / inside the dragged node) must swallow the drop, else it
+    // bubbles to the list and moves the node to the root (R3-UI-1/UI-5).
+    if (drag && forbidden(node.id) && !hasFiles(e)) { e.stopPropagation(); setOver(null); return }
     if (!over) { setOver(null); return }
     const isFile = over.files
-    if (!isFile && (!drag || drag === node.id)) { setOver(null); return }
+    if (!isFile && !drag) { setOver(null); return }
     e.preventDefault()
     e.stopPropagation()
     const files = isFile ? Array.from(e.dataTransfer.files) : null
@@ -236,7 +245,7 @@ function TreeNode({ node, parentId, index, depth, isLast, selectedIds, primaryId
               editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
               onSelect={onSelect} onContext={onContext}
               onMove={onMove} onMoveMany={onMoveMany} levelsFor={levelsFor} drag={drag} setDrag={setDrag}
-              dragLabel={dragLabel} dragIcon={dragIcon} onDropFiles={onDropFiles} pending={pending} statusMap={statusMap} />
+              dragLabel={dragLabel} dragIcon={dragIcon} onDropFiles={onDropFiles} pending={pending} statusMap={statusMap} forbidden={forbidden} />
           ))}
           {pending.filter((p) => p.parentId === node.id).map((p) => (
             <PendingRow key={p.key} name={p.name} depth={depth + 1} />
@@ -263,6 +272,9 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   // I-5: status dots for ALL rows in one bottom-up pass, recomputed only when the
   // (immutable) tree object changes — not per row, not per unrelated re-render.
   const statusMap = useMemo(() => aggregateStatus(node), [node])
+  // ids that can't be dropped on: the dragged row itself and anything inside a dragged node
+  const dragIds = drag ? (many ? selectedIds : [drag]) : []
+  const forbidden = (id) => id === drag || dragIds.some((d) => isAncestorOf(node, d, id))
   const dragLabel = many ? t('{n} Elemente', { n: selectedIds.length }) : (dragNode?.name ?? '')
   const dragIcon = many ? '🗂' : (dragNode?.is_folder ? '📁' : '📄')
 
@@ -281,7 +293,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
 
   const dropOnRoot = (e) => {
     if (reorderDisabled) return // filtered view: no drops
-    if (hasFiles(e)) { e.preventDefault(); onDropFiles(e.dataTransfer.files, node.id); return } // empty area → root
+    if (hasFiles(e)) { e.preventDefault(); e.stopPropagation(); onDropFiles(e.dataTransfer.files, node.id); return } // empty area → root
     if (!drag) return
     e.preventDefault()
     if (many) onMoveMany(selectedIds, node.id, null)
@@ -296,7 +308,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
           editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
           onSelect={onSelect} onContext={onContext}
           onMove={onMove} onMoveMany={onMoveMany} levelsFor={levelsFor} drag={drag} setDrag={setDrag}
-          dragLabel={dragLabel} dragIcon={dragIcon} onDropFiles={onDropFiles} pending={pending} statusMap={statusMap} />
+          dragLabel={dragLabel} dragIcon={dragIcon} onDropFiles={onDropFiles} pending={pending} statusMap={statusMap} forbidden={forbidden} />
       ))}
       {pending.filter((p) => p.parentId === node.id).map((p) => (
         <PendingRow key={p.key} name={p.name} depth={0} />

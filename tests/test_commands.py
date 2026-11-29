@@ -294,3 +294,28 @@ def test_command_serialisation_roundtrip(cmd):
 def test_command_from_dict_unknown_type_raises():
     with pytest.raises(CommandError):
         command_from_dict({"type": "Nope"})
+
+
+# --- R3-UI-4: multi-node ops keep DOCUMENT order, not click order -----------
+
+def _abc() -> Document:
+    kids = tuple(Node(name=n, id=n) for n in ("A", "B", "C"))
+    return Document(Node(name="r", id="r", is_folder=True, children=kids))
+
+
+def test_move_many_uses_document_order_not_selection_order():
+    d = apply(_abc(), MoveMany(node_ids=["C", "A"], new_parent_id="r", index=None))
+    assert [c.id for c in d.root.children] == ["B", "A", "C"]
+
+
+def test_group_into_folder_uses_document_order_not_selection_order():
+    d = apply(_abc(), GroupIntoFolder(node_ids=["C", "A"], parent_id="r", name="G", new_id="g"))
+    assert [c.id for c in d.find("g").children] == ["A", "C"]
+
+
+def test_document_order_across_levels_and_nesting_still_deduped():
+    # b (inside f) selected before a: preorder is a, f, b -> a then b; f+b dedups to f
+    d = apply(doc(), GroupIntoFolder(node_ids=["b", "a"], parent_id="root", name="G", new_id="grp"))
+    assert [c.id for c in d.find("grp").children] == ["a", "b"]
+    d2 = apply(doc(), GroupIntoFolder(node_ids=["b", "f"], parent_id="root", name="G", new_id="grp"))
+    assert [c.id for c in d2.find("grp").children] == ["f"]

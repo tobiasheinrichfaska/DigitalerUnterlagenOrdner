@@ -172,7 +172,9 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
           <>
             <div className="cm-sep" />
             <button className="danger" onClick={() => {
+              // same path (and folder-contents confirmation) as the Delete key (R3-UI-6)
               if (onDelete && selectedIds?.includes(node.id) && selectedIds.length > 1) { onDelete(); onClose() }
+              else if (onDelete) { onDelete([node.id]); onClose() }
               else run({ type: 'Delete' })
             }}>{t('Löschen')}{selectedIds?.includes(node.id) && selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}</button>
           </>

@@ -578,6 +578,15 @@ def _top_level_ids(doc: Document, ids):
             pid = pmap.get(pid)
         if not nested:
             out.append(nid)
+    # document (pre-order) order, not click order: the group keeps the order it has in the
+    # tree (R3-UI-4). Ids not in the document are left out of `order` and sort last.
+    order = {}
+    stack = [doc.root]
+    while stack:
+        n = stack.pop()
+        order[n.id] = len(order)
+        stack.extend(reversed(n.children))
+    out.sort(key=lambda i: order.get(i, len(order)))
     return out
 
 

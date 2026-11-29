@@ -149,3 +149,14 @@ describe('rangeIds (shift-range over VISIBLE rows)', () => {
     expect(rangeIds(tree, 'nope', 'C')).toBeNull()
   })
 })
+
+describe('visibleOrder ignoreCollapsed (R3-UI-3)', () => {
+  const t = { id: 'r', is_folder: true, children: [
+    { id: 'F', is_folder: true, collapsed: true, children: [{ id: 'K', is_folder: false, children: [] }] },
+  ] }
+  it('skips collapsed children by default, walks them with ignoreCollapsed', async () => {
+    const { visibleOrder: vo } = await import('./treeNav')
+    expect(vo(t).map((e) => e.id)).toEqual(['F'])
+    expect(vo(t, { ignoreCollapsed: true }).map((e) => e.id)).toEqual(['F', 'K'])
+  })
+})

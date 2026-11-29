@@ -32,7 +32,7 @@ its own issue form (**New issue** → pick a template):
 BelegTool is **Windows 10/11 only** (it uses Edge WebView2 and, for Office import,
 MS Office via COM).
 
-**Prerequisites:** Python **3.12** on PATH, **Node.js**, and — for Word/Excel/
+**Prerequisites:** Python **3.13** (CI-tested) on PATH, **Node.js**, and — for Word/Excel/
 PowerPoint import — **Microsoft Office installed locally**.
 
 ```powershell

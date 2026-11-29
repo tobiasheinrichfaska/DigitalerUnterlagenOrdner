@@ -50,6 +50,10 @@ NO_LICENSE_TEXT_EXCEPTIONS: dict[str, str] = {
     "proxy-tools": "Sdist ohne Lizenzdatei; Metadaten: MIT (Jonathan Tushman), siehe docs/licence-audit.md",
 }
 
+# Distribution (canonical name) -> licence, ONLY where the package metadata carries none although the shipped licence file
+# names it (verified against licenses/<dist>/ text). Never used to override a licence the metadata does state.
+LICENSE_OVERRIDES: dict[str, str] = {"clr-loader": "MIT"}
+
 _LICENSE_NAME = re.compile(r"^(licen[cs]e|copying|notice|copyright)", re.IGNORECASE)
 _MAX_LICENSE_FILE_BYTES = 2_000_000  # a licence text is never this big; protects against odd RECORD entries
 
@@ -174,7 +178,7 @@ def collect_python(req_names: list[str], search_path: list[str] | None = None):
             entries[key] = PyEntry(name=name, installed=False, via=via)
             continue
         cands = _license_candidates(dist)
-        entries[key] = PyEntry(name=dist.metadata["Name"], version=dist.version, license=license_expression(dist.metadata),
+        entries[key] = PyEntry(name=dist.metadata["Name"], version=dist.version, license=(lambda l: LICENSE_OVERRIDES.get(key, l) if l == "unbekannt" else l)(license_expression(dist.metadata)),
                                files=[r for _, r in cands], via=via)
         texts[key] = cands
         queue.extend((r, dist.metadata["Name"]) for r in _requires(dist))

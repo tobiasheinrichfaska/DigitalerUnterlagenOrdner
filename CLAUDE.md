@@ -136,7 +136,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 
 | File | Role |
 |---|---|
-| `universal_importer/` | Multi-format import **package**: `importer.py` (the `UniversalImporter` detect+dispatch class), `converters.py` (per-format functions: images jpg/png/webp/heic, Office via COM, txt/html + the `data:`/`cid:` link guard), `archives.py` (thin shim over the separable package `belegtool_archives`, see below: ZIP/TAR/email extraction + bomb guards, with `UniversalImporter` injected as the member converter). `__init__` re-exports the public surface. |
+| `universal_importer/` | Multi-format import **package**: `importer.py` (the `UniversalImporter` detect+dispatch class), `converters.py` (per-format functions: images jpg/jfif/png/bmp/tif/gif/webp/heic (EXIF + alpha→white + 100-MP cap), Office via COM, txt/rtf/md/html/htm (BOM UTF-8/16, strict UTF-8, else cp1252; HTML honours `<meta charset>`) + the `data:`/`cid:` link guard), `archives.py` (thin shim over the separable package `belegtool_archives`, see below: ZIP/TAR/email extraction + bomb guards, with `UniversalImporter` injected as the member converter). `__init__` re-exports the public surface. |
 | `formats/toc_export.py` | PDF export with printed TOC, clickable annotations (pikepdf), sidebar bookmarks, auto-split >100 pages |
 | `formats/compress_pdf_bytes.py` | Render-based compression (JPG/PNG), pikepdf structural compression, method comparison |
 
@@ -268,7 +268,7 @@ render/compress path at startup.
 
 ### Import pipeline
 - **PDF / .belegtool** → loaded directly as nodes
-- **Images** (jpg, png, webp, heic) → converted to PDF
+- **Images** (jpg/jpeg/jfif, png, bmp, tif/tiff, gif, webp, heic) → converted to PDF (EXIF orientation applied; transparency flattened onto WHITE; pixel cap 100 MP incl. every `data:` image in HTML (`MAX_IMAGE_PIXELS_IMPORT`))
 - **Office** (Word/Excel/PPT **+ OpenDocument .odt/.ods/.odp**) → Win32-COM → PDF
   (ODF opens through the matching app — Word/Excel/PowerPoint; **verified end-to-end on a
   real Office machine** by the golden round-trip test, [`tests/test_office_golden.py`](tests/test_office_golden.py))
@@ -596,7 +596,7 @@ the bloat. ⚠ Variants live in the file → it grows; not a separate sidecar.
 ## Build
 
 ### Prerequisites
-- Python 3.13 in PATH — the build pins it via the `py -3.13` launcher (`$PyVer` in `build.ps1`); running from source works on 3.12+
+- Python 3.13 in PATH — the build pins it via the `py -3.13` launcher (`$PyVer` in `build.ps1`); running from source is CI-tested on 3.13 only (3.12/3.14 untested)
 - Node.js (the build runs `npm run build` in `webui/` first)
 - **Edge WebView2 Runtime** on the *target* machine (Win11 has it in-box; Win10 / minimal
   images / Windows Sandbox may not). Missing → the React UI renders **blank**. `host.py`
@@ -643,9 +643,9 @@ is a **separate** npm script (`test:e2e`, NOT part of `npm test`), so it is easy
 the drag-drop + preview-virtualization layer can regress unseen. Run every one:
 
 ```powershell
-.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; ~850 passed, 60 skipped)
+.build_venv\Scripts\python.exe -m pytest          # Python suite (incl. office golden; Linux-Lauf 2026-11-29: 850 passed, 60 skipped, plus 4 Windows-/Root-abhängige Fails dort — Windows-Zahl weicht ab)
 cd webui ; npm run lint                            # eslint — 0 errors
-cd webui ; npm run test:all                        # vitest jsdom (~441) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
+cd webui ; npm run test:all                        # vitest jsdom (496, Stand 2026-11-29) + Playwright REAL Chromium e2e (21) + CSP-Spec (4)
 cd webui ; npm run build                           # vite build must succeed
 ```
 
@@ -1590,7 +1590,7 @@ report known gaps, give the wrong version, etc.).
   §2/§3 point there.
 - **Three install paths**: Microsoft Store (live since 2026-06-08, Store ID `9PL4D25N00XD`,
   guide `docs/Installation_Microsoft_Store.pdf` — **may lag the repo version**), prebuilt
-  onedir zip from GitHub Releases, and from source (Python 3.12+ + Node, `pip install -r
+  onedir zip from GitHub Releases, and from source (Python 3.13 + Node, `pip install -r
   requirements.txt`, `cd webui && npm install && npm run build`, `python host.py`).
 - **Fixtures in `tests/data/input/`** (regen `python tests/make_fixtures.py`).
 - The `config.yml` and template links hardcode the repo URL

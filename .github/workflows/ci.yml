@@ -54,8 +54,13 @@ jobs:
       - name: Hauptrepo-Weiterleitungen auf belegtool-compress pruefen
         # bewusst OHNE -I: formats/ und services/ liegen im Repo-Verzeichnis (cwd)
         run: python -c "import formats.compress_pdf_bytes, services.cpu"
+      - name: Skip-Gate - Pakete der importorskip-Tests muessen importierbar sein
+        # tests/test_audit_r*.py, test_bridge_names.py, test_html_import_e2e.py, test_heic_import.py,
+        # test_lock_io.py skippen still per pytest.importorskip - ohne dieses Gate wuerde ein
+        # kaputtes pywebview/pythonnet/PyMuPDF die Schutztests unbemerkt ausschalten.
+        run: python -I -c "import webview, fitz, xhtml2pdf, win32file, win32com.client"
       - name: pytest
-        run: python -m pytest
+        run: python -m pytest -rs
 
   # Raster-Paritaet pypdfium2 (Produktion) gegen PyMuPDF (nur Dev-Orakel), Messwerkzeug + Paritaetstests.
   # Grundlage/Schwellen: docs/pdfium-spike.md. Zeitmessung (speed) und Latenz sind absichtlich NICHT im CI

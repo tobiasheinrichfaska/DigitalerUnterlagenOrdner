@@ -29,7 +29,7 @@ body:
       label: How did you install / run it?
       options:
         - "Prebuilt folder (BelegTool.exe — no Python/Node)"
-        - "From source (Python 3.12 + Node.js, python host.py)"
+        - "From source (Python 3.13 + Node.js, python host.py)"
     validations:
       required: true
 

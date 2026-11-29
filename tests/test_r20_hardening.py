@@ -158,6 +158,23 @@ def test_s5_nested_zip_covered(monkeypatch):
     assert "big.pdf" not in json.dumps(res)
 
 
+@pytest.mark.xfail(strict=True, reason="R5-5 host hole, fixed in the next commit")
+def test_s5_ratio_guard_hands_an_unsupported_zip_version_to_the_extractor():
+    """R5-5: ``ZipFile()`` raises NotImplementedError for a "version needed to extract" above 6.3. The guard must not leak
+    that raw error; like for BadZipFile it hands the archive on, so the extractor reports it."""
+    from universal_importer import archives
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as zf:
+        zf.writestr("a.pdf", b"%PDF-1.4 x")
+    raw = bytearray(b.getvalue())
+    raw[raw.index(b"PK\x01\x02") + 6] = 255
+    with pytest.raises(NotImplementedError):                                  # precondition: zipfile really raises it
+        zipfile.ZipFile(io.BytesIO(bytes(raw)))
+    seen = []
+    guarded = archives._zip_ratio_guard(lambda data, *a, **k: seen.append(data) or "handed on")
+    assert guarded(bytes(raw)) == "handed on" and seen == [bytes(raw)]
+
+
 # S-6 ------------------------------------------------------------------------
 def test_s6_diag_logs_basename_not_full_path(tmp_path, monkeypatch):
     from core import api as capi

@@ -5,7 +5,11 @@ client-server / SMB store so only one person edits a ``.belegtool`` at a time.
 
 Holds a Win32 handle open with share mode = FILE_SHARE_READ for the file's whole
 edit lifetime — i.e. others may open it read-only, but **no one else can write,
-rename or delete it** (bit-for-bit the share mode Adobe Acrobat uses). The OS frees
+rename or delete it** (the same intent as Adobe Acrobat's lock). Caveat (r9 W10): the
+handle is opened with write access, so every later opener must itself allow
+FILE_SHARE_WRITE; a plain read-only opener (e.g. Explorer copy via CopyFile, which
+opens the source with FILE_SHARE_READ only) gets a sharing violation — copying the
+file while it is being edited is not possible. The OS frees
 the handle when the process dies, so there is no stale lock to clean up.
 
 Because the handle denies write-sharing, the app cannot reopen the file with
@@ -21,6 +25,9 @@ import os
 import sys
 
 from infra.log_config import logger
+
+
+_WRITE_CHUNK = 4 * 1024 * 1024  # r9 W13: bounded WriteFile size, no whole-file RAM copy
 
 
 class FileInUseError(Exception):
@@ -98,7 +105,7 @@ class FileLock:
         mv = memoryview(data)
         written = 0
         while written < len(mv):
-            _hr, n = win32file.WriteFile(self._handle, bytes(mv[written:]))
+            _hr, n = win32file.WriteFile(self._handle, mv[written:written + _WRITE_CHUNK])
             if n <= 0:
                 # N-2 (QS 2026-11-04): an incomplete write must be an ERROR — the old
                 # silent `break` continued into SetEndOfFile/Flush, the save counted as

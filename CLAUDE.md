@@ -433,7 +433,7 @@ Status values: `""` (**no status — the new default**, no dot), `zu erfassen` (
 For a shared (SMB / client-server) store: when enabled, opening a `.belegtool` holds an
 **exclusive Win32 handle** ([`infra/file_lock.py`](infra/file_lock.py)) for the window's
 lifetime, so only one person edits at a time. Share mode `FILE_SHARE_READ` (deny write +
-delete, allow read) — bit-for-bit Acrobat's; the OS frees it on process death (no stale lock).
+delete, allow read) — Acrobat-like (but later openers must allow FILE_SHARE_WRITE, so an Explorer copy during editing fails with a sharing violation); the OS frees it on process death (no stale lock).
 
 - **Enable:** environment variable `BELEG_FILE_LOCK=1` (any of `1/true/yes`). **Off by default**
   (a graphical setting is deferred). Windows-only; non-Windows / errors fall back to no lock.

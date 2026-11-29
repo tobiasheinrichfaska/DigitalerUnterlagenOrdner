@@ -9,6 +9,7 @@ handled separately in :mod:`universal_importer.archives`.
 import io
 import os
 import tempfile
+import time
 from typing import List, Optional, Union
 
 from infra.log_config import logger
@@ -159,7 +160,19 @@ class UniversalImporter:
                     raise ValueError(f"Ungültige PDF-Daten erzeugt für: {name}")
                 return result
             finally:
-                os.unlink(path)
+                # W4 (r9): ein AV-/Indexer-Handle darf das fertige Ergebnis nicht
+                # verwerfen — kleiner Retry, danach nur Warnung.
+                for _attempt in range(3):
+                    try:
+                        os.unlink(path)
+                        break
+                    except FileNotFoundError:
+                        break
+                    except OSError as e:
+                        if _attempt == 2:
+                            logger.warning("Temp-Datei nicht löschbar: %s (%s)", path, e)
+                        else:
+                            time.sleep(0.1)
 
         # Verarbeitung über bekannten Pfad
         if ext in cls.PDF_EXTENSIONS + cls.CUSTOM_EXTENSIONS:

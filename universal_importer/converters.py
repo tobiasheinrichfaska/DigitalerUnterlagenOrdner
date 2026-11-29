@@ -7,6 +7,7 @@ into a single PDF (`ConvertedPDF`). No detection/dispatch logic lives here — t
 
 import base64
 import codecs
+import gc
 import io
 import os
 import re
@@ -384,6 +385,90 @@ def scan_ooxml_external_targets(path: str) -> Optional[str]:
     return None
 
 
+def _best_effort(fn, what: str) -> None:
+    try:
+        fn()
+    except Exception:
+        logger.warning("Office-COM: %s fehlgeschlagen", what, exc_info=True)
+
+
+def _run_office(ext: str, path: str, out_path: str) -> None:
+    """Die eigentliche COM-Konvertierung. Eigene Funktion + Locals in ``finally`` auf
+    None, damit keine COM-Proxys (auch nicht über Traceback-Frames) bis nach
+    ``CoUninitialize`` leben (W1). Ungetestet unter echtem Windows/Office."""
+    if ext in [".doc", ".docx", ".odt"]:
+        word = doc = None
+        try:
+            word = win32com.client.DispatchEx("Word.Application")
+            # Makros/DDE-Ausführung deaktivieren (msoAutomationSecurityForceDisable = 3)
+            word.AutomationSecurity = 3
+            # W3: keine (unsichtbaren) Dialoge, die den Thread blockieren (wdAlertsNone = 0)
+            _best_effort(lambda: setattr(word, "DisplayAlerts", 0), "DisplayAlerts")
+            # Externe Verknüpfungen beim Öffnen NICHT automatisch aktualisieren
+            try:
+                word.Options.UpdateLinksAtOpen = False
+            except Exception:
+                pass
+            # Schreibgeschützt öffnen, nicht in „zuletzt verwendet" aufnehmen
+            doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
+            doc.SaveAs(out_path, FileFormat=17)  # 17 = PDF
+        finally:
+            try:
+                if doc is not None:
+                    doc.Close(SaveChanges=0)  # wdDoNotSaveChanges
+            finally:
+                try:
+                    if word is not None:
+                        word.Quit(SaveChanges=0)  # immer — sonst leakt WINWORD
+                finally:
+                    doc = word = None
+
+    elif ext in [".xls", ".xlsx", ".ods"]:
+        excel = wb = None
+        try:
+            excel = win32com.client.DispatchEx("Excel.Application")
+            excel.AutomationSecurity = 3
+            _best_effort(lambda: setattr(excel, "DisplayAlerts", False), "DisplayAlerts")
+            try:
+                excel.AskToUpdateLinks = False
+            except Exception:
+                pass
+            # UpdateLinks=0 → externe Verknüpfungen nicht aktualisieren; schreibgeschützt
+            wb = excel.Workbooks.Open(path, UpdateLinks=0, ReadOnly=True)
+            wb.ExportAsFixedFormat(0, out_path)  # 0 = PDF
+        finally:
+            try:
+                if wb is not None:
+                    wb.Close(False)
+            finally:
+                try:
+                    if excel is not None:
+                        excel.Quit()
+                finally:
+                    wb = excel = None
+
+    else:  # .ppt/.pptx/.odp
+        powerpoint = ppt = None
+        try:
+            powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
+            powerpoint.AutomationSecurity = 3
+            # PowerPoint kennt kein UpdateLinks-Argument beim Open; verknüpfte
+            # Inhalte deckt der .rels-Pre-Scan oben ab (Restrisiko: Legacy .ppt).
+            ppt = powerpoint.Presentations.Open(path, ReadOnly=True, WithWindow=False)
+            ppt.SaveAs(out_path, 32)  # 32 = PDF
+        finally:
+            try:
+                if ppt is not None:
+                    _best_effort(lambda: setattr(ppt, "Saved", True), "Saved")
+                    ppt.Close()
+            finally:
+                try:
+                    if powerpoint is not None:
+                        powerpoint.Quit()
+                finally:
+                    ppt = powerpoint = None
+
+
 def office_via_com(path: str, ext: str) -> ConvertedPDF:
     ext = ext.lower()
     path = os.path.normpath(os.path.abspath(path))
@@ -409,66 +494,23 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
     # pywebview läuft die Konvertierung auf einem Worker-Thread (die js_api-Aufrufe
     # sind nicht im Hauptthread); mit CoInitialize ist das zulässig, daher keine
     # harte Hauptthread-Beschränkung mehr.
+    # W2 (r9): CoUninitialize nur, wenn CoInitialize auch gelungen ist (Balance).
+    inited = False
     try:
         pythoncom.CoInitialize()
+        inited = True
     except pythoncom.com_error:
         pass  # COM war bereits initialisiert – kein Problem
 
     # Sicheres temporäres Verzeichnis mit garantiertem Cleanup verwenden,
     # statt eines vorhersagbaren Pfads in %TEMP%.
     tmp_dir = tempfile.mkdtemp(prefix="belegtool_office_")
-    out_path = os.path.join(tmp_dir, base_name + ".pdf")
+    # W17 (r9): fester kurzer Name — Office-COM scheitert bei ~259 Zeichen; der
+    # Dokumentname steht separat in ConvertedPDF.name.
+    out_path = os.path.join(tmp_dir, "out.pdf")
 
     try:
-        if ext in [".doc", ".docx", ".odt"]:
-            word = win32com.client.DispatchEx("Word.Application")
-            try:
-                # Makros/DDE-Ausführung deaktivieren (msoAutomationSecurityForceDisable = 3)
-                word.AutomationSecurity = 3
-                # Externe Verknüpfungen beim Öffnen NICHT automatisch aktualisieren
-                try:
-                    word.Options.UpdateLinksAtOpen = False
-                except Exception:
-                    pass
-                # Schreibgeschützt öffnen, nicht in „zuletzt verwendet" aufnehmen
-                doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
-                try:
-                    doc.SaveAs(out_path, FileFormat=17)  # 17 = PDF
-                finally:
-                    doc.Close()
-            finally:
-                word.Quit()  # immer — sonst leakt ein fehlgeschlagener Import WINWORD
-
-        elif ext in [".xls", ".xlsx", ".ods"]:
-            excel = win32com.client.DispatchEx("Excel.Application")
-            try:
-                excel.AutomationSecurity = 3
-                try:
-                    excel.AskToUpdateLinks = False
-                except Exception:
-                    pass
-                # UpdateLinks=0 → externe Verknüpfungen nicht aktualisieren; schreibgeschützt
-                wb = excel.Workbooks.Open(path, UpdateLinks=0, ReadOnly=True)
-                try:
-                    wb.ExportAsFixedFormat(0, out_path)  # 0 = PDF
-                finally:
-                    wb.Close(False)
-            finally:
-                excel.Quit()
-
-        elif ext in [".ppt", ".pptx", ".odp"]:
-            powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
-            try:
-                powerpoint.AutomationSecurity = 3
-                # PowerPoint kennt kein UpdateLinks-Argument beim Open; verknüpfte
-                # Inhalte deckt der .rels-Pre-Scan oben ab (Restrisiko: Legacy .ppt).
-                ppt = powerpoint.Presentations.Open(path, ReadOnly=True, WithWindow=False)
-                try:
-                    ppt.SaveAs(out_path, 32)  # 32 = PDF
-                finally:
-                    ppt.Close()
-            finally:
-                powerpoint.Quit()
+        _run_office(ext, path, out_path)
 
         with open(out_path, "rb") as f:
             buffer = io.BytesIO(f.read())
@@ -481,12 +523,16 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
             os.rmdir(tmp_dir)
         except Exception as cleanup_err:
             logger.warning("Office-Temp-Datei konnte nicht gelöscht werden: %s", cleanup_err)
+        # W1 (r9): COM-Proxys (Locals von _run_office sind bereits None bzw. mit dem
+        # Frame weg) VOR dem Apartment-Abbau endgültig freigeben, auch Zyklen.
+        gc.collect()
         # COM auf diesem (Worker-)Thread wieder freigeben, um die CoInitialize
         # oben auszugleichen.
-        try:
-            pythoncom.CoUninitialize()
-        except Exception:
-            pass
+        if inited:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
 
     if not buffer.getvalue().startswith(b"%PDF"):
         raise ValueError(f"Konvertiertes Dokument scheint kein gültiges PDF zu sein: {path}")

@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { findNode, findParent } from '../lib/tree'
-import { visibleOrder, navStep, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
+import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
 
 // Global keyboard: arrow navigation, Insert carry-move (optical grab → drop, one
 // undoable Move), and Ctrl shortcuts (save/open/export/new-window/undo/redo/delete).
@@ -16,6 +16,9 @@ export function useKeyboard({
   // modal/menu flags: shortcuts must be OFF while any overlay is open
   saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false,
 }) {
+  // Row the last arrow step landed on: a leaf listed under several groups has one id but
+  // several rows, so the id alone can't say which one we are on (would ping-pong).
+  const navRow = useRef(null)
   useEffect(() => {
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
@@ -66,9 +69,10 @@ export function useKeyboard({
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && tree) {
         e.preventDefault()
         const order = visibleOrder(tree, { ignoreCollapsed: viewActive }).filter((en) => !(skipId && skipId(en.id)))
-        const nextId = selected ? navStep(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down') : order[0]?.id
-        const nn = nextId && findNode(tree, nextId)
-        if (nn) select(nn)
+        const fromKey = navRow.current && navRow.current.id === selected?.id ? navRow.current.key : null
+        const next = selected ? navStepEntry(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down', fromKey) : order[0]
+        const nn = next && findNode(tree, next.id)
+        if (nn) { navRow.current = { id: next.id, key: next.key }; select(nn) }
         return
       }
       if (e.key === 'ArrowRight' && selected?.is_folder && tree) {

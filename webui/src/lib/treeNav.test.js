@@ -160,3 +160,19 @@ describe('visibleOrder ignoreCollapsed (R3-UI-3)', () => {
     expect(vo(t, { ignoreCollapsed: true }).map((e) => e.id)).toEqual(['F', 'K'])
   })
 })
+
+describe('navStep with duplicate rows (group-by-tag view)', () => {
+  const T = { id: 'r', children: [
+    { id: 'gA', is_folder: true, children: [{ id: 'x' }, { id: 'y' }] },
+    { id: 'gB', is_folder: true, children: [{ id: 'x' }, { id: 'z' }] },
+  ] }
+  const order = visibleOrder(T)
+  it('gives every row a unique key', () => {
+    expect(new Set(order.map((e) => e.key)).size).toBe(order.length)
+  })
+  it('fromKey disambiguates the second x row', () => {
+    const second = order.filter((e) => e.id === 'x')[1]
+    expect(navStep(order, 'x', 'down', second.key)).toBe('z')
+    expect(navStep(order, 'x', 'down')).toBe('y') // without a key: first occurrence
+  })
+})

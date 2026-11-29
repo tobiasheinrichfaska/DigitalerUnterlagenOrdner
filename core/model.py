@@ -167,6 +167,9 @@ class Document:
     def remove_node(self, node_id: str) -> "Document":
         return Document(remove_node(self.root, node_id))
 
+    def remove_nodes(self, node_ids) -> "Document":
+        return Document(remove_nodes(self.root, node_ids))
+
     def insert_child(self, parent_id: str, child: Node, index: Optional[int] = None) -> "Document":
         return Document(insert_child(self.root, parent_id, child, index))
 
@@ -238,6 +241,32 @@ def remove_node(root: Node, node_id: str) -> Node:
         changed = False
         for c in n.children:
             if c.id == node_id:
+                changed = True
+                continue
+            nc = rec(c)
+            if nc is not c:
+                changed = True
+            kept.append(nc)
+        if not changed:
+            return n
+        return replace(n, children=tuple(kept))
+    return rec(root)
+
+
+def remove_nodes(root: Node, node_ids) -> Node:
+    """One-pass equivalent of ``remove_node`` applied for every id (R5-S2: O(n)
+    instead of O(k*n)). Same structural sharing; the root cannot be removed."""
+    ids = set(node_ids)
+    if root.id in ids:
+        raise ValueError("cannot remove the root node")
+    if not ids:
+        return root
+
+    def rec(n: Node) -> Node:
+        kept: List[Node] = []
+        changed = False
+        for c in n.children:
+            if c.id in ids:
                 changed = True
                 continue
             nc = rec(c)

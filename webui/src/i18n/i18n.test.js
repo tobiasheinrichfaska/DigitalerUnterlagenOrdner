@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222, PLUS 28 audit r4 backend strings (R4-I18N-1/-2/-3: load warnings, PDF-Tool/DATEV/export errors, import/converter/save errors, generic per-file fallback) = 250.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222, PLUS 28 audit r4 backend strings (R4-I18N-1/-2/-3: load warnings, PDF-Tool/DATEV/export errors, import/converter/save errors, generic per-file fallback) = 250, PLUS 1 audit r5 command error (R5-F2 duplicate new_id) = 251.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(250)
+    expect(Object.keys(en).length).toBe(251)
   })
 })
 
@@ -83,6 +83,7 @@ describe('full-coverage languages', () => {
     'Dieser Knoten ist bereits im PDF-Tool geöffnet.',
     'Ordner können nicht im PDF-Tool geöffnet werden.',
     'Knoten hat keine PDF-Daten.',
+    'Knoten-ID bereits vergeben.',
     'Export lieferte keine Datei.',
     'Keine Daten zum Zurückschreiben.',
     'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.',

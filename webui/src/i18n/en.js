@@ -332,6 +332,7 @@ export const en = {
     "'{name}' looks like {label}, not like {ext} – rejected.",
   'Ungültige PDF-Daten erzeugt für: {name}': 'Invalid PDF data produced for: {name}',
   'Ungültige PDF-Daten erzeugt aus Datei: {path}': 'Invalid PDF data produced from file: {path}',
+  'Knoten-ID bereits vergeben.': 'Node ID already in use.',
   'Fehler beim Laden des PDFs: {error}': 'Error loading the PDF: {error}',
   'Unvollständig geschrieben: {written} von {total} Bytes': 'Incompletely written: {written} of {total} bytes',
   'Konnte die vorhandene Datei vor dem Speichern nicht sichern: {path}':

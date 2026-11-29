@@ -345,11 +345,18 @@ def _require_engine(engine):
     return engine
 
 
+def _require_free_id(doc: Document, new_id) -> None:
+    """R5-F2: a caller-supplied node id must not collide (ids key engine/render/variants)."""
+    if new_id and doc.find(new_id) is not None:
+        raise CommandError("Knoten-ID bereits vergeben.")
+
+
 # --- handlers --------------------------------------------------------------
 
 @_handler(AddFolder)
 def _add_folder(doc: Document, cmd: AddFolder, engine=None) -> Document:
     _require_folder(doc, cmd.parent_id)
+    _require_free_id(doc, cmd.new_id)
     folder = Node(name=cmd.name, is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     return doc.insert_child(cmd.parent_id, folder, cmd.index)
@@ -534,9 +541,7 @@ def _delete_many(doc: Document, cmd: DeleteMany, engine=None) -> Document:
             if pid in id_set:  # an ancestor of i is selected too
                 raise CommandError("Gemischte Auswahl: ein Ordner und ein darin liegendes Element sind beide ausgewählt.")
             pid = pmap.get(pid)
-    for i in ids:
-        doc = doc.remove_node(i)
-    return doc
+    return doc.remove_nodes(ids)  # one pass (R5-S2), same result as k remove_node calls
 
 
 @_handler(Move)
@@ -641,6 +646,7 @@ def _group_into_folder(doc: Document, cmd: GroupIntoFolder, engine=None) -> Docu
     if not ids:
         raise CommandError("Nichts zu gruppieren.")
     _validate_move_targets(doc, ids, cmd.parent_id)
+    _require_free_id(doc, cmd.new_id)
     folder = Node(name=cmd.name or "Neue Gruppe", is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     fid = folder.id

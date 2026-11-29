@@ -434,10 +434,16 @@ class CoreApi:
                     logger.warning("[variants] seed on open failed", exc_info=True)
             else:
                 document = Document.empty(self._next_untitled_name())  # "Dokument N"
-        except Exception:
+        except Exception as e:
             if lock is not None:
                 lock.release()  # never leak the handle if the load fails
-            raise
+            if not path:
+                raise
+            # unreadable / too-deep file: a clean {ok:false} (German, localized by the
+            # messages.js templates) instead of a raw exception through the bridge.
+            logger.warning("open failed for %r", path, exc_info=True)
+            msg = str(e) if isinstance(e, ValueError) else f"Fehler beim Laden des PDFs: {e}"
+            return {"ok": False, "error": msg}
         # H-1 (QS 2026-11-04): a DEGRADED load (corrupt structure/pages) must never bind
         # the path — Ctrl+S would overwrite the still-rescuable original with the
         # degraded tree. Unbound, Speichern becomes Speichern-unter (host.save_file).
@@ -570,12 +576,15 @@ class CoreApi:
             cmd = command_from_dict(command)
         except Exception as e:
             return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
-        locked = self._locked_conflict(session, cmd)
+        try:  # R5-F1: unhashable ids / session from a hand-built wire dict
+            locked = self._locked_conflict(session, cmd)
+            removed = self._removed_node_ids(session, cmd) if locked is None else None
+        except TypeError as e:
+            return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
         if locked is not None:
             return {"ok": False, "code": "node_locked", "node_id": locked,
                     "error": "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann "
                              "nicht gleichzeitig geändert werden."}
-        removed = self._removed_node_ids(session, cmd)
         if removed:
             with self._lock:
                 # node uids persist in .belegtool, so the same file open twice shares

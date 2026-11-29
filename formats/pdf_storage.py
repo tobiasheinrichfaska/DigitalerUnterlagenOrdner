@@ -202,8 +202,9 @@ class PDFStorage:
 
     def _parse_json_structure(self, structure, data):
         self.root = PDFNode(name="root", is_folder=True)
-        if structure.get("uid"):
-            self.root.uid = structure["uid"]  # restore the root's id too (not just children)
+        root_uid = self._uid(structure.get("uid"), "root")  # R5-F3: type-checked like child uids
+        if root_uid:
+            self.root.uid = root_uid  # restore the root's id too (not just children)
         if structure.get("collapsed"):
             self.root.collapsed = bool(structure["collapsed"])
         if structure.get("datev"):

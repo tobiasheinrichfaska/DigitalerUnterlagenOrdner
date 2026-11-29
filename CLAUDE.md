@@ -46,9 +46,9 @@ their full history (`git filter-repo --subdirectory-filter`) into
 [`tobiasheinrichfaska/datev-dokab`](https://github.com/tobiasheinrichfaska/datev-dokab),
 [`…/belegtool-archives`](https://github.com/tobiasheinrichfaska/belegtool-archives) and
 [`…/belegtool-compress`](https://github.com/tobiasheinrichfaska/belegtool-compress) (tag `v0.1.0`, branch `main`).
-`requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@v0.1.0` (non-editable; build needs git + network).
-**Change flow:** edit + test in the package repo → tag → bump the tag in `requirements.txt` (and the CI job `raster-parity`) → re-run the
-full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned tag before committing.
+`requirements.txt` pins them as `name @ git+https://github.com/tobiasheinrichfaska/<name>.git@<40-hex-SHA>  # v0.1.0` (commit SHA, tag only in the comment; non-editable; build needs git + network; guard `tests/test_requirements_pins.py`).
+**Change flow:** edit + test in the package repo → tag → bump the SHA (`git ls-remote <repo> refs/tags/<tag>`) in `requirements.txt` (the CI job `raster-parity` reads it from there) → re-run the
+full gate here. For a local dev loop: `pip install -e <clone>` into `.build_venv`, then reinstall the pinned SHA before committing.
 Each package repo has its own CI (`.github/workflows/ci.yml`: ubuntu + windows, Python 3.13, pytest; green 2026-11-27). The host tests that
 read package metadata (`tests/test_no_agpl_pdf_deps.py`) now use the installed distribution's metadata; the CLA-copy test
 (`test_package_cla.py`) is gone — **the CLA exists in four `CONTRIBUTING.md` copies (this repo + the three packages); change them together by hand.**

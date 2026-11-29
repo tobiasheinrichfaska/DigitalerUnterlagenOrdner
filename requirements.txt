@@ -13,7 +13,7 @@ compressed-rtf==1.0.7
 pywin32==312
 pywebview==6.2.1
 pythonnet==3.1.0
-# Separable libraries, own public repos (extracted 2026-11-27 with their history); pinned by tag, NOT editable.
-datev-dokab @ git+https://github.com/tobiasheinrichfaska/datev-dokab.git@v0.1.0
-belegtool-archives @ git+https://github.com/tobiasheinrichfaska/belegtool-archives.git@v0.1.0
-belegtool-compress @ git+https://github.com/tobiasheinrichfaska/belegtool-compress.git@v0.1.0
+# Separable libraries, own public repos (extracted 2026-11-27 with their history); pinned by commit SHA (tag in comment), NOT editable.
+datev-dokab @ git+https://github.com/tobiasheinrichfaska/datev-dokab.git@29cd00295c4a9327a8c9b1ce05db886e20943a8b  # v0.1.0
+belegtool-archives @ git+https://github.com/tobiasheinrichfaska/belegtool-archives.git@df7f25abbfeca083e4fa173819666af76e8ab9ba  # v0.1.0
+belegtool-compress @ git+https://github.com/tobiasheinrichfaska/belegtool-compress.git@503215ecfd68dcd9b448c55b66aaa60fb625eeb7  # v0.1.0

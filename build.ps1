@@ -10,8 +10,8 @@ Remove-Item -Recurse -Force $VenvDir       -ErrorAction SilentlyContinue
 
 Write-Host "=== React-UI bauen (webui/dist) ===" -ForegroundColor Cyan
 Push-Location "$Root\webui"
-npm install
-if ($LASTEXITCODE -ne 0) { Pop-Location; throw "npm install failed" }
+npm ci
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "npm ci failed" }
 npm run build
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "webui build failed" }
 Pop-Location

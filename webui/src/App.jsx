@@ -461,7 +461,7 @@ export default function App() {
   const openInPdfTool = (node) => {
     if (!session || !node || node.is_folder) return
     run(core.openNodeInPdftool(session, node.id)).then((resp) => {
-      if (resp && resp.ok === false) setError(resp.error || 'PDF-Tool konnte nicht geöffnet werden.')
+      if (resp && resp.ok === false) setError(resp.error || t('PDF-Tool konnte nicht geöffnet werden.'))
     })
   }
 

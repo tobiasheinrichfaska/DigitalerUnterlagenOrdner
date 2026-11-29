@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, MINUS the dead key 'Mandantennummer für die DATEV-Ablage' (no t() call; removed, audit r1 F9) = 219, PLUS 2 audit r2 error strings (R2-C2 no-smaller-version, R2-08 session gone) = 221, PLUS 1 audit r4 error string (R4-PT1 multi-sheet document refused by the PDF-Tool save) = 222, PLUS 28 audit r4 backend strings (R4-I18N-1/-2/-3: load warnings, PDF-Tool/DATEV/export errors, import/converter/save errors, generic per-file fallback) = 250.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(222)
+    expect(Object.keys(en).length).toBe(250)
   })
 })
 
@@ -78,6 +78,35 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    // audit r4 (R4-I18N-1/-2/-3) backend strings — de + en only, batch-translated later
+    'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
+    'Dieser Knoten ist bereits im PDF-Tool geöffnet.',
+    'Ordner können nicht im PDF-Tool geöffnet werden.',
+    'Knoten hat keine PDF-Daten.',
+    'Export lieferte keine Datei.',
+    'Keine Daten zum Zurückschreiben.',
+    'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.',
+    'Ausgecheckte Datei ist nicht beschreibbar.',
+    'PDF-Tool konnte nicht geöffnet werden.',
+    '{name}: Tags ungültig – verworfen',
+    '{name}: ungültige Tags verworfen',
+    '{name}: Knoten-ID ungültig – neu vergeben',
+    '{name}: Status ungültig – verworfen',
+    'Baumtiefe überschreitet das Limit von {n} Ebenen.',
+    "Knotenname ungültig ({value}) – ersetzt durch 'unnamed'",
+    '0 lesbare Seiten trotz Dokumentknoten',
+    'Reparatur ergab 0 Seiten',
+    'Bild zu groß (Pixel)',
+    'Textdatei zu groß',
+    'HTML-Datei zu groß',
+    "Unerwarteter Inhalt für '{name}': die Datei beginnt nicht wie ein {ext}.",
+    "'{name}' sieht aus wie {label}, nicht wie {ext} – abgelehnt.",
+    'Ungültige PDF-Daten erzeugt für: {name}',
+    'Ungültige PDF-Daten erzeugt aus Datei: {path}',
+    'Fehler beim Laden des PDFs: {error}',
+    'Unvollständig geschrieben: {written} von {total} Bytes',
+    'Konnte die vorhandene Datei vor dem Speichern nicht sichern: {path}',
+    '{name}: {msg}',
     'Im PDF-Tool öffnen',
     // audit r2 (R2-C2, R2-08) error strings — de + en only, batch-translated later
     'Diese Methode liefert bei diesem DPI keine kleinere Fassung.',

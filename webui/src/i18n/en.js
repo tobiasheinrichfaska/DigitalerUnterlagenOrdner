@@ -304,4 +304,37 @@ export const en = {
   'Lizenz & Quelltext': 'Licence & source code',
   'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md':
     'Free software under AGPL-3.0-or-later; licences of the components: THIRD_PARTY_NOTICES.md',
+  // audit r4 (R4-I18N-1/-2/-3): organizer-visible backend errors / load warnings
+  'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.':
+    'This node is currently being edited in the PDF-Tool and cannot be changed at the same time.',
+  'Dieser Knoten ist bereits im PDF-Tool geöffnet.': 'This node is already open in the PDF-Tool.',
+  'Ordner können nicht im PDF-Tool geöffnet werden.': 'Folders cannot be opened in the PDF-Tool.',
+  'Knoten hat keine PDF-Daten.': 'The node has no PDF data.',
+  'Export lieferte keine Datei.': 'The export produced no file.',
+  'Keine Daten zum Zurückschreiben.': 'No data to write back.',
+  'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.': 'This document is not (validly) linked to DATEV.',
+  'Ausgecheckte Datei ist nicht beschreibbar.': 'The checked-out file is not writable.',
+  'PDF-Tool konnte nicht geöffnet werden.': 'The PDF-Tool could not be opened.',
+  '{name}: Tags ungültig – verworfen': '{name}: invalid tags – discarded',
+  '{name}: ungültige Tags verworfen': '{name}: invalid tags discarded',
+  '{name}: Knoten-ID ungültig – neu vergeben': '{name}: node ID invalid – reassigned',
+  '{name}: Status ungültig – verworfen': '{name}: invalid status – discarded',
+  'Baumtiefe überschreitet das Limit von {n} Ebenen.': 'Tree depth exceeds the limit of {n} levels.',
+  "Knotenname ungültig ({value}) – ersetzt durch 'unnamed'": "Invalid node name ({value}) – replaced by 'unnamed'",
+  '0 lesbare Seiten trotz Dokumentknoten': '0 readable pages despite document nodes',
+  'Reparatur ergab 0 Seiten': 'Repair yielded 0 pages',
+  'Bild zu groß (Pixel)': 'image too large (pixels)',
+  'Textdatei zu groß': 'text file too large',
+  'HTML-Datei zu groß': 'HTML file too large',
+  "Unerwarteter Inhalt für '{name}': die Datei beginnt nicht wie ein {ext}.":
+    "Unexpected content for '{name}': the file does not start like a {ext}.",
+  "'{name}' sieht aus wie {label}, nicht wie {ext} – abgelehnt.":
+    "'{name}' looks like {label}, not like {ext} – rejected.",
+  'Ungültige PDF-Daten erzeugt für: {name}': 'Invalid PDF data produced for: {name}',
+  'Ungültige PDF-Daten erzeugt aus Datei: {path}': 'Invalid PDF data produced from file: {path}',
+  'Fehler beim Laden des PDFs: {error}': 'Error loading the PDF: {error}',
+  'Unvollständig geschrieben: {written} von {total} Bytes': 'Incompletely written: {written} of {total} bytes',
+  'Konnte die vorhandene Datei vor dem Speichern nicht sichern: {path}':
+    'Could not back up the existing file before saving: {path}',
+  '{name}: {msg}': '{name}: {msg}',
 }

@@ -9,4 +9,7 @@ export const enUS = {
   'Zu Favoriten': 'Add to favorites',
   'Aus Favoriten entfernen': 'Remove from favorites',
   'Favorit hinzufügen': 'Add favorite',
+  'Lizenz & Quelltext': 'License & source code',
+  'Freie Software unter AGPL-3.0-or-later; Lizenzen der Bestandteile: THIRD_PARTY_NOTICES.md':
+    'Free software under AGPL-3.0-or-later; licenses of the components: THIRD_PARTY_NOTICES.md',
 }

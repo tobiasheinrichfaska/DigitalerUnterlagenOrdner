@@ -123,3 +123,39 @@ def test_gif_jfif_extensions(tmp_path, ext, fmt):
     Image.new("RGB", (20, 20), "red").save(p, format=fmt)
     assert UniversalImporter.convert(str(p)).data.getvalue().startswith(b"%PDF")
     assert ext in UniversalImporter.get_supported_extensions()
+
+
+# ---- R3N-4 / R3N-5 (audit r4) -------------------------------------------------
+def _png_b64(size, mode="1"):
+    import base64
+    buf = io.BytesIO()
+    Image.new(mode, size).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+@pytest.mark.parametrize("prefix", [
+    "data:application/octet-stream;base64,",
+    "data:;base64,",
+    "DATA:text/plain;charset=x;base64,",
+    "data:image/png;base64,",
+])
+def test_r3n_4_pixel_cap_applies_to_every_data_uri_mime(prefix):
+    uri = prefix + _png_b64((13000, 13000))
+    assert converters.block_remote_link(uri, "") == converters._BLOCKED_PLACEHOLDER
+
+
+def test_r3n_4_small_octet_stream_data_uri_and_non_image_pass():
+    uri = "data:application/octet-stream;base64," + _png_b64((10, 10), "RGB")
+    assert converters.block_remote_link(uri, "") == uri
+    svg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>"
+    assert converters.block_remote_link(svg, "") == svg
+
+
+def test_r3n_5_16bit_grey_is_scaled_not_clipped(tmp_path):
+    for value, expect in ((40000, 156), (200, 0), (65535, 255)):
+        p = tmp_path / f"g{value}.png"
+        Image.new("I;16", (8, 8), value).save(p)
+        res = converters.standard_image(str(p))
+        _, img = _first_page(res.data.getvalue())
+        got = img.getpixel((4, 4))[0]
+        assert abs(got - expect) <= 3, (value, got)

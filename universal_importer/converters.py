@@ -59,7 +59,13 @@ def _open_rgb(source) -> "Image.Image":
         raise ValueError("Bild zu groß (Pixel)")
     _check_pixels(img)
     img = ImageOps.exif_transpose(img)
-    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+    if img.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
+        # R3N-5: 16-bit grey (scanner PNG/TIFF) must be SCALED to 8 bit; convert("RGB") clips
+        # (40000 -> white, 200 -> ~black). 32-bit "I" is scaled the same way when it exceeds 8 bit.
+        if img.mode != "I" or img.getextrema()[1] > 255:
+            img = img.point(lambda v: v * (1 / 256), "L")
+        return img.convert("RGB")
+    if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or (img.mode == "P" and "transparency" in img.info):
         rgba = img.convert("RGBA")
         bg = Image.new("RGB", rgba.size, "white")
         bg.paste(rgba, mask=rgba.getchannel("A"))
@@ -213,8 +219,10 @@ def block_remote_link(uri: str, rel: str):
          (Local File Inclusion / Datenabfluss beim Teilen des Exports).
     """
     u = (uri or "").strip().lower()
-    if u.startswith("data:image/") and ";base64," in u:
-        # Pixel cap also for inline images (size is read lazily, no decode).
+    if u.startswith("data:") and ";base64," in u:
+        # Pixel cap for EVERY base64 data: URI, whatever MIME it claims (R3N-4: the loader
+        # sniffs the content, so octet-stream / empty MIME bypassed the image/* check).
+        # Size is read lazily, no decode.
         try:
             raw = base64.b64decode(uri.strip().split(",", 1)[1], validate=False)
             with Image.open(io.BytesIO(raw)) as im:

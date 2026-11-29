@@ -376,3 +376,32 @@ def test_node_id_survives_save_reload(tmp_path):
     sid2 = api2.open(path=bel)["session"]
     leaf = next(n for n in api2._sessions[sid2].document.root.iter() if not n.is_folder)
     assert leaf.id == saved_id  # uid persisted → attachments match
+
+
+def test_seed_decoded_total_is_bounded_across_attachments(tmp_path, monkeypatch):
+    """R1-01: unpack() capped each blob separately, so many tiny compressed blobs
+    could decode to N x cap in the engine's unbounded persisted layer. The DECODED
+    bytes are now a running budget across all attachments."""
+    from core.bridge import load_belegtool
+    from services import variant_blobs as vb
+    from services import variant_store
+    pdf_a = tmp_path / "a.pdf"; pdf_a.write_bytes(_make_pdf(1))
+    pdf_b = tmp_path / "b.pdf"; pdf_b.write_bytes(_make_pdf(2))
+    pdf_c = tmp_path / "c.pdf"; pdf_c.write_bytes(_make_pdf(3))
+    bel = str(tmp_path / "doc.belegtool")
+    api = CoreApi()
+    sid = api.open()["session"]
+    for p in (pdf_a, pdf_b, pdf_c):
+        api.import_paths(sid, [str(p)])
+    for n in api._sessions[sid].document.root.iter():
+        if not n.is_folder and n.original_data:
+            api._engine.seed_variants(n.original_data, {150: {"jpg": b"V" * 600}})
+    assert api.save(sid, bel)["ok"]
+    document = load_belegtool(bel)
+
+    assert variant_store.seed_variants_from_file(bel, document, RealEngine()) == 3
+
+    monkeypatch.setattr(vb, "MAX_TOTAL_BYTES", 1000)  # per-blob default; 600 fits once
+    eng = RealEngine()
+    seeded = variant_store.seed_variants_from_file(bel, document, eng)
+    assert seeded == 1  # 600 + 600 > 1000 total decoded budget

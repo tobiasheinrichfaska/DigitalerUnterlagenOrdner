@@ -180,12 +180,16 @@ def seed_variants_from_file(path, doc, engine) -> int:
         return 0
     by_id = {n.id: n for n in doc.root.iter() if not n.is_folder and n.original_data}
     seeded = 0
+    # Running DECODED budget across all attachments (unpack caps only per blob; the
+    # engine's persisted layer is unbounded while open → N x cap otherwise).
+    decoded_left = variant_blobs.MAX_TOTAL_BYTES
     for nid, blob in data_by_id.items():
         node = by_id.get(nid)
         if node is None:
             continue
-        variants = variant_blobs.unpack(blob)
+        variants = variant_blobs.unpack(blob, max_total_bytes=decoded_left)
         if variants:
+            decoded_left -= sum(len(d) for m in variants.values() for d in m.values())
             engine.seed_variants(node.original_data, variants)
             seeded += 1
     return seeded

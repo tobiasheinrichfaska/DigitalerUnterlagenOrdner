@@ -23,7 +23,8 @@ $out    = Join-Path $pkg  "out"
 # 1. Build the PyInstaller onedir output (unless reusing it)
 if (-not $SkipBuild) {
   Write-Host "== Building app (build.ps1) =="
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $root "build.ps1")
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "build.ps1")
+  if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed (exit $LASTEXITCODE) - refusing to pack a stale dist" }
 }
 if (-not (Test-Path (Join-Path $dist "BelegTool.exe"))) {
   throw "Build output missing: $dist\BelegTool.exe (run without -SkipBuild)"

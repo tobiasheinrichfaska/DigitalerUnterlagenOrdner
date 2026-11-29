@@ -30,19 +30,21 @@ non-admin users on one machine, roaming **FSLogix** profiles. Don't regress A wh
 
 ## The refinements (prioritized)
 
-### P1 — WebView2 user-data folder MUST be per-user (the one real gap)
-`webview.start(_prewarm, http_port=…)` ([`host.py`](../host.py) ~L394) passes **no `storage_path`**, so
-the Edge WebView2 **user-data folder** (UDF: `Default/`, `GPUCache/`, `Code Cache/`, `blob_storage/`)
-is created at pywebview's default location. On a desktop this is usually fine; on **RDS it's the top
-risk**: if it lands next to the exe in `C:\Program Files\BelegTool`, **standard users can't write there
-→ blank window / launch failure**, and two concurrent users would collide.
-- **Fix:** set an explicit **per-user** UDF, e.g. `webview.start(..., storage_path=<%LOCALAPPDATA%\BelegTool\WebView2>)`
-  (and/or export `WEBVIEW2_USER_DATA_FOLDER` before the runtime loads). Create the dir if absent.
-- **Verify** (this is currently UNVERIFIED): launch as a **non-admin** user with the app in
-  `C:\Program Files\BelegTool` and confirm the UDF is created under the user's profile, the UI renders,
-  and a second concurrent user gets an independent UDF.
+### P1 — WebView2 user-data folder (CORRECTED 2026-11-29, audit R8-P1 — was wrong)
+`webview.start(_warm, http_port=…)` ([`host.py`](../host.py)) passes neither `private_mode` nor `storage_path`.
+pywebview 6.2.1 defaults to **`private_mode=True`**: `winforms.init_storage()` then uses
+`tempfile.TemporaryDirectory()` (per-user `%TEMP%`) as the WebView2 user-data folder, in InPrivate mode,
+and removes it when the window closes. So the UDF is **not** in the Roaming profile (`%APPDATA%\pywebview`)
+and **not** next to the exe — the earlier "Roaming/FSLogix" and "install dir" concerns do not apply.
+(Source-read only; **not verified on Windows**.)
+- **Open question (decision pending, owner: Tobias):** in InPrivate mode `localStorage` does **not** survive an
+  app restart, so UI language, tag favourites and pane widths are reset on every start (and the origin
+  port is random per start anyway). Persisting them needs either `private_mode=False` + `storage_path` under
+  `%LOCALAPPDATA%` + a **stable port** (collision handling for several RDS users), or moving these settings
+  into `infra/settings.py`. Not implemented.
 - **Audit rule:** nothing the app writes at runtime may target the **install dir** or **HKLM** — all
   per-user state goes under `%LOCALAPPDATA%` / `%APPDATA%` / per-user `%TEMP%`.
+- The startup-log fallback now uses `%LOCALAPPDATA%` (R8-P5), not `%APPDATA%`.
 
 ### P2 — Terminal Server install semantics
 - An RDS app should install in **install mode** (`change user /install` … `change user /execute`) so

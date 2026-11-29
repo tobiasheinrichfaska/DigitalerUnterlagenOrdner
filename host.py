@@ -149,9 +149,10 @@ def _startup_log_targets():
     name = "belegtool_startup.log"
     here = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) \
         else os.path.dirname(os.path.abspath(__file__))
-    appdata = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP_NAME)
+    # R8-P5: per-machine-user LOCALAPPDATA (not the Roaming profile) as the fallback
+    localapp = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), APP_NAME)
     import tempfile
-    return [os.path.join(here, name), os.path.join(appdata, name),
+    return [os.path.join(here, name), os.path.join(localapp, name),
             os.path.join(tempfile.gettempdir(), name)]
 
 
@@ -834,5 +835,33 @@ def _startup_target_from_argv(argv):
     return None
 
 
+def _startup_argv_hint(argv):
+    """R8-P7: German hint when a command-line argument is NOT going to be opened
+    (missing file, unsupported type, extra arguments) — None when all is fine."""
+    if len(argv) < 2:
+        return None
+    path = argv[1]
+    if _startup_target_from_argv(argv) is None:
+        name = os.path.basename(str(path)) or str(path)
+        if not os.path.isfile(path):
+            return f"Die Datei „{name}“ wurde nicht gefunden und konnte nicht geöffnet werden."
+        return f"Der Dateityp von „{name}“ wird beim Start nicht unterstützt (.belegtool oder .pdf)."
+    if len(argv) > 2:
+        return "Es wird nur die erste angegebene Datei geöffnet; weitere Argumente wurden ignoriert."
+    return None
+
+
+def _show_startup_hint(msg):
+    _slog(f"startup argument not opened: {msg}")
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, msg, APP_NAME, 0x30)
+    except Exception:
+        print(msg)
+
+
 if __name__ == "__main__":
+    _hint = _startup_argv_hint(sys.argv)
+    if _hint:
+        _show_startup_hint(_hint)
     main(_startup_target_from_argv(sys.argv))

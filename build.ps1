@@ -7,6 +7,7 @@ Write-Host "=== Alte Build-Artefakte entfernen ===" -ForegroundColor Cyan
 Remove-Item -Recurse -Force "$Root\build" -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force "$Root\dist"  -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $VenvDir       -ErrorAction SilentlyContinue
+if (Test-Path "$Root\dist") { throw "dist konnte nicht geloescht werden (laeuft BelegTool.exe?)" }
 
 Write-Host "=== React-UI bauen (webui/dist) ===" -ForegroundColor Cyan
 Push-Location "$Root\webui"

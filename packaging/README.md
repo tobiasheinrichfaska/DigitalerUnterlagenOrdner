@@ -130,6 +130,7 @@ association first, or it overrides this machine-wide handler.
 ## Notes / gotchas
 - Full-trust PyInstaller app → `EntryPoint="Windows.FullTrustApplication"` + `Executable=`
   the onedir exe. No `desktop6`/`desktop2` extensions needed.
-- `PackageIntegrity` content enforcement is on → requires Windows **2004 (19041)**; that's the
-  manifest `MinVersion`. (Drop PackageIntegrity if you must support 1903/1909 — both EOL.)
+- Manifest `MinVersion` is **10.0.17763.0** (Windows 10 1809). `PackageIntegrity` content
+  enforcement is declared and only takes effect on **2004 (19041)+**; on 1809–1909 it is inactive
+  (no error). Drop PackageIntegrity only if it must be enforced everywhere.
 - MSIX virtualises install/registry; the app needs no installer/uninstaller logic.

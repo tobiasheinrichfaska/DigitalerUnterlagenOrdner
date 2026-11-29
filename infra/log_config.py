@@ -11,7 +11,16 @@ _log_dir = os.path.join(
     os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
     "PDF-Storage"
 )
-os.makedirs(_log_dir, exist_ok=True)
+try:
+    os.makedirs(_log_dir, exist_ok=True)
+except OSError:
+    # R8-P6: an unwritable profile must not abort the import (console=False -> silent death)
+    import tempfile
+    _log_dir = os.path.join(tempfile.gettempdir(), "PDF-Storage")
+    try:
+        os.makedirs(_log_dir, exist_ok=True)
+    except OSError:
+        _log_dir = tempfile.gettempdir()
 LOGFILE = os.path.join(_log_dir, "pdf_tool.log")
 
 # LOGLEVEL is controlled via the env var PDF_TOOL_LOG_LEVEL.

@@ -24,7 +24,7 @@
   <Identity
     Name="TobiasHeinrich.BelegTool"
     Publisher="CN=2A87E267-9C96-4414-B440-06EB61A80222"
-    Version="3.9.1.0"
+    Version="3.11.4.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

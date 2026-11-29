@@ -26,7 +26,8 @@ def generated(tmp_path_factory):
     out = tmp_path_factory.mktemp("gen")
     lic, notices = out / "licenses", out / "THIRD_PARTY_NOTICES.md"
     notices.write_text("# head\n\nhand written\n", encoding="utf-8")
-    rc = gen.main(["--out-dir", str(lic), "--notices", str(notices), "--no-npm"])
+    rc = gen.main(["--out-dir", str(lic), "--notices", str(notices), "--no-npm",
+                   "--allow-missing"])  # Linux test venv lacks pywin32/pythonnet/pyinstaller
     return rc, lic, notices.read_text(encoding="utf-8")
 
 
@@ -69,7 +70,7 @@ def test_generator_is_reproducible(tmp_path):
     for d in (a, b):
         d.mkdir()
         (d / "N.md").write_text("# x\n", encoding="utf-8")
-        gen.main(["--out-dir", str(d / "l"), "--notices", str(d / "N.md"), "--no-npm"])
+        gen.main(["--out-dir", str(d / "l"), "--notices", str(d / "N.md"), "--no-npm", "--allow-missing"])
     assert (a / "N.md").read_text(encoding="utf-8") == (b / "N.md").read_text(encoding="utf-8")
     assert sorted(p.relative_to(a / "l").as_posix() for p in (a / "l").rglob("*")) == \
         sorted(p.relative_to(b / "l").as_posix() for p in (b / "l").rglob("*"))
@@ -103,6 +104,33 @@ def test_distribution_without_licence_text_is_an_error(tmp_path, capsys):
     assert rc == 1
     assert "fakepkg-x" in capsys.readouterr().err
     assert "FEHLT" in (tmp_path / "N.md").read_text(encoding="utf-8")
+
+
+def test_missing_requirement_is_an_error_unless_allowed(tmp_path, capsys):
+    """R3-08: a requirement that is not installed must fail the build (rc 1), else a release
+    ships without e.g. datev/belegtool_* and fails only at runtime."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "requirements.txt").write_text("surely-not-installed-pkg-xyz==1.0\n", encoding="utf-8")
+    args = ["--root", str(root), "--no-npm", "--out-dir", str(tmp_path / "l"), "--notices", str(tmp_path / "N.md")]
+    assert gen.main(args) == 1
+    assert "surely-not-installed-pkg-xyz" in capsys.readouterr().err
+    assert gen.main(args + ["--allow-missing"]) == 0
+
+
+def test_build_ps1_checks_pip_and_pyinstaller_exit_codes():
+    ps = _read("build.ps1")
+    after_pip = ps.split("install -r", 1)[1].split("Pop-Location", 1)[0]
+    assert "$LASTEXITCODE" in after_pip, "pip install exit code must be checked"
+    after_pyi = ps.split("pyinstaller.exe", 1)[1].split("datev.config.json bereitstellen", 1)[0]
+    assert "$LASTEXITCODE" in after_pyi, "PyInstaller exit code must be checked"
+
+
+def test_notices_name_the_three_package_repos_not_packages_dir():
+    t = _read("THIRD_PARTY_NOTICES.md")
+    for n in ("datev-dokab", "belegtool-archives", "belegtool-compress"):
+        assert f"github.com/tobiasheinrichfaska/{n}" in t
+    assert "`packages/" not in t
 
 
 def test_exception_list_with_reason_is_honoured(tmp_path, monkeypatch):

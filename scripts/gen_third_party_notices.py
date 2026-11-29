@@ -302,6 +302,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--path", action="append", default=[], help="extra directory searched for installed distributions "
                     "(e.g. an unzipped wheel folder); repeatable")
     ap.add_argument("--no-npm", action="store_true", help="skip the npm part")
+    ap.add_argument("--allow-missing", action="store_true", help="a requirement missing from this venv is only a warning "
+                    "(for non-Windows test venvs); the default is an ERROR so a build never ships without a package")
     ap.add_argument("--check-only", action="store_true", help="collect + verify into a temp dir; do not touch the repo")
     args = ap.parse_args(argv)
 
@@ -322,10 +324,13 @@ def main(argv: list[str] | None = None) -> int:
         write_licenses(out_dir, py_texts, py, npm_texts)
         update_notices(notices, render_generated(py, npm))
 
+    errs = problems(py)
     for e in py.values():
         if not e.installed:
-            print(f"WARNUNG: {e.name} aus requirements.txt ist in diesem venv nicht installiert - nicht erfasst", file=sys.stderr)
-    errs = problems(py)
+            if args.allow_missing:
+                print(f"WARNUNG: {e.name} aus requirements.txt ist in diesem venv nicht installiert - nicht erfasst", file=sys.stderr)
+            else:
+                errs.append(f"{e.name} aus requirements.txt ist in diesem venv nicht installiert (nur mit --allow-missing erlaubt)")
     for m in errs:
         print("FEHLER:", m, file=sys.stderr)
     print(f"{sum(1 for e in py.values() if e.installed)} Python-Distributionen, {len(npm)} npm-Pakete erfasst; {len(errs)} Fehler")

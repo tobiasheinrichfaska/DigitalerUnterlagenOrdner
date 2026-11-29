@@ -11,6 +11,7 @@ Remove-Item -Recurse -Force $VenvDir       -ErrorAction SilentlyContinue
 Write-Host "=== React-UI bauen (webui/dist) ===" -ForegroundColor Cyan
 Push-Location "$Root\webui"
 npm install
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "npm install failed" }
 npm run build
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "webui build failed" }
 Pop-Location
@@ -31,9 +32,11 @@ py "-$PyVer" -m venv $VenvDir
 
 Write-Host "=== Abhaengigkeiten installieren ===" -ForegroundColor Cyan
 & "$VenvDir\Scripts\python.exe" -m pip install --upgrade pip --quiet
+if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
 # requirements.txt pins datev-dokab, belegtool-archives and belegtool-compress as git+https tags (own repos, needs git + network)
 Push-Location $Root
 & "$VenvDir\Scripts\pip.exe" install -r "requirements.txt" --quiet
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "pip install -r requirements.txt failed (datev-dokab/belegtool-archives/belegtool-compress need git + network)" }
 Pop-Location
 
 # Licence texts of ALL installed dependencies -> licenses\ + THIRD_PARTY_NOTICES.md table (bundled by belegtool.spec).
@@ -47,6 +50,7 @@ Write-Host "=== PyInstaller Build (onedir) ===" -ForegroundColor Cyan
     --distpath "$Root\dist" `
     --workpath "$Root\build" `
     --noconfirm
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
 
 # Ship an EDITABLE datev.config.json NEXT TO the exe (PyInstaller datas land under
 # _internal/, but the app reads the config from the exe's own dir). Only seed it if the

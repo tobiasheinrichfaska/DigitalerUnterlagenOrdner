@@ -10,6 +10,7 @@ Examples:
 
 import argparse
 import json
+import os
 
 from core.ipc.client import CoreClient
 from core.ipc.pipe import default_pipe_name
@@ -25,7 +26,9 @@ def main():
         hello = client.hello()
         print("hello ->", json.dumps(hello, ensure_ascii=False))
 
-        opened = client.open(path=args.file, session=hello.get("session"))
+        # the server resolves relative paths against ITS cwd, not ours
+        path = os.path.abspath(args.file) if args.file else None
+        opened = client.open(path=path, session=hello.get("session")) or {}
         tree = opened.get("tree")
         summary = "(no file)" if tree is None else f"root '{tree.get('name')}' with {len(tree.get('children', []))} top-level node(s)"
         print("open  ->", "ok" if opened.get("ok") else "FAIL", "|", summary)

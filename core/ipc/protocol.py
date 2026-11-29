@@ -13,6 +13,8 @@ from typing import Any, Callable, Optional
 
 _HEADER = struct.Struct(">I")  # unsigned 32-bit length prefix
 MAX_MESSAGE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap (previews/PDF blobs)
+MAX_REQUEST_BYTES = 16 * 1024 * 1024   # server side: requests are small JSON commands
+_CHUNK = 1024 * 1024  # R3-C7: never ask the transport for a header-claimed length in one go
 
 
 def encode(obj: Any) -> bytes:
@@ -21,20 +23,28 @@ def encode(obj: Any) -> bytes:
     return _HEADER.pack(len(payload)) + payload
 
 
-def read_message(read_exact: Callable[[int], bytes]) -> Optional[Any]:
-    """Read one framed message; returns ``None`` at end-of-stream."""
+def read_message(read_exact: Callable[[int], bytes],
+                 max_bytes: int = MAX_MESSAGE_BYTES) -> Optional[Any]:
+    """Read one framed message; returns ``None`` at end-of-stream. The payload is read in
+    bounded chunks, so a forged header cannot make the transport reserve ``length`` bytes
+    up front (R3-C7); ``max_bytes`` caps the accepted frame size."""
     header = read_exact(_HEADER.size)
     if not header or len(header) < _HEADER.size:
         return None
     (length,) = _HEADER.unpack(header)
-    if length > MAX_MESSAGE_BYTES:
+    if length > max_bytes:
         raise ValueError(f"message too large: {length} bytes")
     if length == 0:
         return {}
-    payload = read_exact(length)
-    if len(payload) < length:
-        return None  # truncated → treat as closed
-    return json.loads(payload.decode("utf-8"))
+    parts = []
+    remaining = length
+    while remaining > 0:
+        chunk = read_exact(min(remaining, _CHUNK))
+        if not chunk:
+            return None  # truncated → treat as closed
+        parts.append(chunk)
+        remaining -= len(chunk)
+    return json.loads(b"".join(parts).decode("utf-8"))
 
 
 def reader_for_bytes(data: bytes) -> Callable[[int], bytes]:

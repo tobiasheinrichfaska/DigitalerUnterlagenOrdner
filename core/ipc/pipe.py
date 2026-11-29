@@ -56,8 +56,9 @@ def default_pipe_name(suffix: str = "") -> str:
 class PipeConnection:
     """A framed-message connection over a connected win32 pipe handle."""
 
-    def __init__(self, handle):
+    def __init__(self, handle, max_message: int = protocol.MAX_MESSAGE_BYTES):
         self._handle = handle
+        self._max_message = max_message
 
     def read_exact(self, n: int) -> bytes:
         if n <= 0:
@@ -87,7 +88,7 @@ class PipeConnection:
         self.write(protocol.encode(obj))
 
     def recv(self):
-        return protocol.read_message(self.read_exact)
+        return protocol.read_message(self.read_exact, max_bytes=self._max_message)
 
     def close(self) -> None:
         try:
@@ -102,7 +103,8 @@ def create_server_instance(name: str):
     return win32pipe.CreateNamedPipe(
         name,
         win32pipe.PIPE_ACCESS_DUPLEX,
-        win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_READMODE_BYTE | win32pipe.PIPE_WAIT,
+        win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_READMODE_BYTE | win32pipe.PIPE_WAIT
+        | getattr(win32pipe, "PIPE_REJECT_REMOTE_CLIENTS", 0x8),  # R3-C8: local only
         win32pipe.PIPE_UNLIMITED_INSTANCES,
         _BUFSIZE, _BUFSIZE, 0, _owner_only_sa(),
     )

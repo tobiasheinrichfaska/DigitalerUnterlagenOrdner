@@ -1119,13 +1119,13 @@ when it ships, update the named `manual_tests` cases and rebuild the kit in the 
 3. **DPI handling is defective — verified 2026-10-10** (repro with
    `Farbscan_Rechnung_3_Seiten.pdf` from the kit; options at 50–150 DPI = jpg + jpg_color
    (plus png at 50), 200/250 = jpg only, **300 = none**):
-   - a. **A "nothing smaller" result at ONE dpi marks the document no-gain for ALL.**
+   - a. **[FIXED 2026-11-29, audit R2-C1: the verdict is only set for dpi <= DEFAULT_COMPRESSION_DPI, also in `_bake_no_gain`]** **A "nothing smaller" result at ONE dpi marks the document no-gain for ALL.**
      `CoreApi.compress_options` calls `_mark_no_gain` whenever the evaluated DPI yields no
      option. Evaluating 300 sets `compression_no_gain=True` (persisted) although 50–250 offer
      variants; a later evaluation at 150 returns options but the flag stays, the red dot stays
      cleared, and auto-evaluation skips the node. Fix: derive the verdict only from the
      reference DPI (or the lowest), or keep it per DPI, and clear it when any DPI finds a variant.
-   - b. **Applying a method that is not offered at the current DPI is a silent no-op.**
+   - b. **[FIXED 2026-11-29, audit R2-C2: `_compress` raises a CommandError; the UI-side fallback of the dropdown (3b second half) is still open]** **Applying a method that is not offered at the current DPI is a silent no-op.**
      `_compress` returns the document unchanged when `engine.compress` yields `None` → `ok: true`,
      no undo step, no message. In the UI the slider reloads the list, the selected method can
      drop out of it, the `<select>` then *shows* „unkomprimierte Fassung" while its state still

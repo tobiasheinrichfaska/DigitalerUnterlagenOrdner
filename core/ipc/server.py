@@ -90,7 +90,18 @@ class CoreServer:
             self._conns.add(conn)
         try:
             while self._running:
-                req = conn.recv()
+                try:
+                    req = conn.recv()
+                except protocol.FrameTooLarge as e:
+                    # R3N-7: say why instead of dropping silently; the unread payload
+                    # desynchronises the stream, so close afterwards.
+                    logger.warning("Frame abgelehnt: %s", e)
+                    conn.send({"ok": False, "error": str(e)})
+                    break
+                except ValueError as e:  # bad JSON / UTF-8: payload fully consumed, stay open
+                    logger.warning("Ungueltiger Frame: %s", e)
+                    conn.send({"ok": False, "error": f"invalid message: {e}"})
+                    continue
                 if req is None:
                     break  # client disconnected
                 resp = self._dispatch(req)

@@ -17,6 +17,11 @@ MAX_REQUEST_BYTES = 16 * 1024 * 1024   # server side: requests are small JSON co
 _CHUNK = 1024 * 1024  # R3-C7: never ask the transport for a header-claimed length in one go
 
 
+class FrameTooLarge(ValueError):
+    """The header announces a payload above the accepted size. The payload was NOT read,
+    so the stream is out of sync: the receiver answers with an error frame and closes."""
+
+
 def encode(obj: Any) -> bytes:
     """Serialize a JSON-able object to a length-prefixed frame."""
     payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -33,7 +38,7 @@ def read_message(read_exact: Callable[[int], bytes],
         return None
     (length,) = _HEADER.unpack(header)
     if length > max_bytes:
-        raise ValueError(f"message too large: {length} bytes")
+        raise FrameTooLarge(f"message too large: {length} bytes")
     if length == 0:
         return {}
     parts = []

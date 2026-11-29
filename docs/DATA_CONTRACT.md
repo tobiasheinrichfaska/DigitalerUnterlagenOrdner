@@ -37,8 +37,13 @@ Invariants worth preserving (already enforced / tested):
 - A folder's **effective data** is the concatenation of its children's effective
   data (current → original fallback, recursing into sub-folders); folders carry
   no page bytes of their own.
-- DPI-conflict on merge ⇒ `no_compression = true`, `dpi_current = null`,
-  `is_compressed = false` (no contradictory "compressed + no_compression").
+- Merge compression state (R7-L1/M2): same compressed DPI on all inputs ⇒ the compression is kept. DPI conflict /
+  mixed inputs with a source ⇒ `no_compression = true`, `dpi_current = null`,
+  `is_compressed = false` (no contradictory "compressed + no_compression"). If EVERY input is committed (source dropped)
+  the result stays committed: `is_compressed = true`, `no_compression = false`, `dpi_current` = the LOWEST known
+  `dpi_current` of the inputs (invariant: `is_compressed ⇒ dpi_current`). If at least one input is committed and another
+  still has a source, `no_compression = true` is forced (already-compressed pages are never compressed twice), even
+  without a DPI conflict.
 - **Split/Merge carry metadata (QS 2026-11-04, M-2):** split parts inherit
   `tags`, `vz_start`/`vz_end` and `dpi_original` (never the id or compression
   flags); the SplitInto folder variant puts the tags on the NEW FOLDER (tag views
@@ -88,6 +93,8 @@ legitimate `0` stays warning-free). `vz_start`/`vz_end` coerce to int-or-None on
 Save-As (the host suggests `<name> (wiederhergestellt)` so Enter+Ersetzen cannot hit
 the original) and the still-rescuable original is never overwritten; `_import_path`
 **refuses** a degraded `.belegtool`/PDF with the reason.
+
+- **Load validation (R2-03, R2N-3, R5N-1, R6-I-3):** `name`/`tags`/`status` are type-checked on load (wrong types degrade with a warning, never crash); `uid` is typed and DUPLICATE uids are re-assigned fresh; root-level fields round-trip; tags pass through `normalize_tag` (same function as SetTags/TagMany), so a hand-edited file cannot introduce un-normalised or duplicate tags.
 
 **Save (unlocked) is atomic** (M-1): `PDFStorage.save` writes a sibling temp file
 and `os.replace`s it over the target (in-place fallback only when the target is

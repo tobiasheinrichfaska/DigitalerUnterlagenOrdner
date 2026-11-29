@@ -5,8 +5,8 @@
 **Einarbeiten (auf Windows mit Edge):**
 1. Die Edits unten in `manual_tests/*.md` übernehmen; die 6 neuen Beispieldateien (D7) in `scripts/testkit/samples.py` anlegen und in MT-02b nennen (`test_unused_samples` verlangt, dass jedes Sample von mindestens einem Fall genannt wird); optional Sample `Beispielmappe_Struktur.pdf` für MT-50b.
 2. `python scripts/build_testkit.py` ausführen (neu: `manual_tests/testpakete/`, `testpakete.manifest.json`, `00_Start_hier.pdf`; PDFs/Beispieldateien per Git LFS), danach `pytest tests/test_testkit.py`.
-3. Version und Fallzahl nachziehen: bei den vier neuen Fällen (03b, 11b, 02b, 50b) steigt die Zahl von 85 auf **89** — `CLAUDE.md` Zeile 677 (`85 test cases.` → `89 test cases.`) und `docs/test-automation-plan.md` Zeile 75 (`## Klassifikation aller 85 Fälle` → `89`, plus vier Tabellenzeilen für die neuen Fälle inkl. Klassifikation; auch Zeile 3 „85 manuellen Windows-Tests“). Wird nur ein Teil übernommen: 85 + n.
-4. Hinweis D2b: MT-DATEV-03b erst um die „Kennzeichen verschwindet sofort“-Zeile ergänzen, wenn der Code-Fix (`datev_unlinked`) da ist. D8 (nur Meldungstexte) bleibt ohne Edit.
+3. Version und Fallzahl nachziehen: bei den fünf neuen Fällen (03b, 11b, 02b, 50b, DATEV-05b) steigt die Zahl von 85 auf **90** (MT-DATEV-05b: D10) — `CLAUDE.md` Zeile 677 (`85 test cases.` → `90 test cases.`) und `docs/test-automation-plan.md` Zeile 75 (`## Klassifikation aller 85 Fälle` → `90`, plus fünf Tabellenzeilen für die neuen Fälle (03b, 11b, 02b, 50b, DATEV-05b) inkl. Klassifikation; auch Zeile 3 „85 manuellen Windows-Tests“). Wird nur ein Teil übernommen: 85 + n.
+4. MT-DATEV-03b enthält bereits die Zeile „Schritt 2: Das Kennzeichen und **Nach DATEV zurückschreiben** verschwinden **sofort**.“ (D2b ist behoben). D8 (nur Meldungstexte) bleibt ohne Edit.
 
 Zeilennummern beziehen sich auf den Stand HEAD a338dc6 und können abweichen; maßgeblich ist der „alt“-Text.
 
@@ -47,15 +47,14 @@ Einfuegen in manual_tests/10_datev.md direkt NACH dem Ende von MT-DATEV-03 (vor 
 
 **Erwartet:**
 - Schritt 1: Das Kennzeichen **🔗 Mit DATEV verknüpft** bleibt; die Verknüpfung steht auch in der gespeicherten Datei.
+- Schritt 2: Das Kennzeichen und **Nach DATEV zurückschreiben** verschwinden **sofort**.
 - Schritt 3, Kopie: **kein** Kennzeichen „Mit DATEV verknüpft“, **keine** Schaltfläche **Nach DATEV zurückschreiben**; stattdessen **Nach DATEV ablegen** (DATEV-Modus an, Verbindung vorhanden).
 - Schritt 3, Original: das Kennzeichen ist **weiter vorhanden** (Speichern unter berührt die Originaldatei nicht).
 - *Nicht offensichtlich:* Speichern unter **kopiert die DATEV-Herkunft nie** in die neue Datei – eine Kopie kann so nicht versehentlich ein DATEV-Dokument überschreiben.
 ```
-(Zeile „Kennzeichen verschwindet sofort nach Schritt 2“ NICHT aufnehmen, solange D2b offen ist — siehe unten. Rueckgaengig-Zusage aus dem Bericht („Undo/Redo darf die Verknuepfung nie aendern“) nur durch Commit-Message belegt, nicht im Code nachgelesen -> weggelassen.)
+(Rückgängig-Zusage aus dem Bericht („Undo/Redo darf die Verknüpfung nie ändern“) nur durch Commit-Message belegt, nicht im Code nachgelesen -> weggelassen.)
 
-### D2b (NEU, L) | CONFIRMED durch Lesen
-Nach „Speichern unter“ aktualisiert die UI die DATEV-Anzeige nicht: `onSaved` (App.jsx:576) setzt nur `dirty`/`notice`; die Save-Antwort ist `{ok, session, path}` (core/api.py:936, kein `tree`), das Kennzeichen/Button kommen aus `state.tree.datev` (App.jsx:494) -> „🔗 Mit DATEV verknüpft“ und „Nach DATEV zurückschreiben“ bleiben bis zur naechsten Mutation/Neuoeffnung sichtbar, obwohl die Session unverknuepft ist. Klick auf den Button: host `save_to_datev` fragt noch „In DATEV aktualisieren?“, dann `datev_save_back` -> „Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.“ (core/api.py:1829) – es wird nichts geschrieben (sicher), aber irrefuehrend.
-Fix-Skizze: core/api.py `save()` Rueckgabe um `"datev_unlinked": breaks_link` erweitern; App.jsx `onSaved`: `if (resp?.ok) { ...; if (resp.datev_unlinked) { patchProvenance(null); setDatevOpen(null) } }` (`patchProvenance` existiert, App.jsx:496). Test: App.datev.test.jsx (Proxy-Bridge: `saveFileAs` -> `{ok:true,datev_unlinked:true}` -> Badge verschwindet) + tests/test_datev_coreapi.py (Antwort enthaelt `datev_unlinked` True nur bei Pfadwechsel mit Provenienz). Nach dem Fix in MT-DATEV-03b Erwartet ergaenzen: `- Schritt 2: Das Kennzeichen und **Nach DATEV zurückschreiben** verschwinden **sofort**.`
+### D2b | ERLEDIGT (7b9603a) — kein Code-Fix mehr nötig. App.jsx:onSaved holt nach „Speichern unter“ den Dokumentzustand neu; das Kennzeichen „Mit DATEV verknüpft“ und „Nach DATEV zurückschreiben“ verschwinden sofort. Die Zeile in MT-DATEV-03b ist daher JETZT aufzunehmen.
 
 ## D3 | CONFIRMED M
 Beleg: ContextMenu.jsx:176-177 `onDelete([node.id])` bzw. `onDelete()` bei Mehrfachauswahl -> App.jsx:405-410 `deleteSelection(idsOverride)` -> `resolveSel(ids,{warnNone:true})` (App.jsx:303-315, `window.confirm`-Rueckfragen) — also derselbe Weg wie Entf. (Commit 6cf18c7.) Ordner mit Inhalt allein per Rechtsklick -> Rueckfrage „…enthält nicht ausgewählte Elemente…“.
@@ -173,3 +172,42 @@ Edit manual_tests/05_react_ui.md, nach Zeile 276 (der „Das neue Dokument träg
    (Meldungsform pro Datei: `_friendly_import_error`-Praefix „<Datei>: …“; im Test `test_testkit.py`-Stil gegen `CoreApi` pruefen, bevor der exakte Wortlaut fest in den Text geht; „Teilweise importiert — …“ kann den Satz umrahmen.)
 4. MT-03b Erwartet (Zeile ~104) ergaenzen: `- Auch Windows-Textdateien (ANSI) und UTF-16 zeigen die Umlaute korrekt (siehe MT-02b).`
 
+## D9 | CONFIRMED M (manual_tests/10_datev.md) — Sicherungsordner ist %LOCALAPPDATA%
+Beleg: seit R6 liegen die DATEV-Sicherungen unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` (Löschung nach 30 Tagen beim Start; altes Roaming-Verzeichnis ebenfalls aufgeräumt).
+1. Zeile 63
+   alt: `Unter `%APPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des **vorherigen** DATEV-Stands, angelegt **vor** dem Überschreiben.`
+   neu: `Unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des **vorherigen** DATEV-Stands, angelegt **vor** dem Überschreiben (Sicherungen werden nach 30 Tagen beim Start gelöscht).`
+2. Zeile 184: `unter `%APPDATA%\DigitalerUnterlagenOrdner\datev_backups\`` -> `unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\``.
+
+## D10 | CONFIRMED M — MT-DATEV-05b (Ablage-Schutzmechanismen)
+In manual_tests/10_datev.md nach MT-DATEV-05 einfügen (Fallzahl 89 -> 90):
+```
+## MT-DATEV-05b: Ablage-Schutzmechanismen
+**Voraussetzung:** DATEV-Modus an, verbunden, Testmandant. Ein Dokument mit mehreren Teilen beim Export (Aufteilen) bereit.
+**Schritte:**
+1. Ein bereits mit DATEV verknüpftes Dokument öffnen und **Nach DATEV ablegen** versuchen (falls der Eintrag noch erreichbar ist).
+2. Im Ablage-Dialog ein ungültiges Belegdatum (z. B. 31.02.) bzw. Monat ohne Jahr eingeben.
+3. Während einer laufenden Ablage (großes Dokument) im selben Fenster eine zweite Ablage bzw. einen Export starten.
+4. Export → **Nach DATEV ablegen (gleicher Mandant)** mit Aufteilung in mehrere Dateien; eine Datei vorher in DATEV sperren/entfernen, sodass ein Teil scheitert.
+**Erwartet:**
+- Schritt 1: Meldung „Dokument ist bereits mit DATEV verknüpft.“; nichts wird abgelegt.
+- Schritt 2: „Bitte ein gültiges Belegdatum wählen.“; „Ablegen“ bleibt gesperrt bzw. wird abgelehnt.
+- Schritt 3: „DATEV-Ablage läuft bereits.“; der Export ist während der Ablage gesperrt.
+- Schritt 4: „Nur X von Y Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.“ plus „Nicht abgelegt: <Namen>“.
+- Wechselt man während der Ablage das Dokument im Fenster, meldet die App „…Verknüpfung nicht übernommen.“ und das neue Dokument bleibt unverknüpft.
+- Ein Lesezeichen-Export ohne Seiten (leere Teile) erzeugt keinen Fehler/Absturz (D4 des R7-Audits).
+```
+
+## D11 | CONFIRMED M — Ergänzungen aus R7/R8 (Kernverhalten)
+(a) MT-06 (02_tree_operations.md, „N Seiten pro Knoten…“), nach „mit `2` ergibt zwei Einträge…“ anfügen (Code-Fix R8-H15 ist drin):
+   `- *Nicht offensichtlich:* Ist die eingegebene Seitenzahl **gleich oder größer** als die Seitenzahl des Dokuments (z. B. `10` bei 3 Seiten), bricht **N Seiten pro Knoten…** mit der Meldung „Die Teilgröße ist nicht kleiner als die Seitenzahl des Dokuments – es würde nur ein Teil entstehen.“ ab; es wird nichts geändert. (Die Variante **→ neuer Ordner** legt in diesem Fall einen Ordner mit einem Teil an.)`
+(b) MT-56 (F2-Umbenennen, 08_status_dots_help.md) anfügen: `- Ein Name nur aus Leerzeichen wird abgelehnt: „Der Name darf nicht leer sein.“; der alte Name bleibt.`
+(c) MT-41 (Tags, 05_react_ui.md) anfügen: `- Tags werden normalisiert: „  Spende “ wird zu „Spende“, „a  b“ und „a b“ sind dasselbe Tag, eine zweite Schreibweise desselben Unicode-Zeichens (z. B. ä einmal zusammengesetzt, einmal als a + ¨) erzeugt kein Duplikat.`
+(d) MT-47 / MT-12-Bereich (06_status_cache_compression.md bzw. 03) anfügen: `- Zwei bereits komprimierte (gespeicherte, „bereits komprimiert (keine Quelle)“) Dokumente zusammenführen: das Ergebnis bleibt komprimiert, ist nicht erneut komprimierbar und zeigt keinen roten Ring. Wird ein bereits komprimiertes mit einem unkomprimierten Dokument zusammengeführt, lässt sich das Ergebnis nicht komprimieren.`
+(e) D-Hinweis: R7-M1 (Seitenzahl-Guard bei Compress) nur automatisiert (tests/test_audit_r7_semantics.py); keine MT, da nur mit Alt-Dateien herstellbar.
+
+## D12 | CONFIRMED L — Status-Formen, Tastatur, Dateisperre, Drag
+(a) MT-53/54/55 (08_status_dots_help.md): „gelber/grüner/roter Punkt“ -> „Punkt/Symbol in Gelb/Grün/Rot (jeder Status hat zusätzlich eine eigene Form: rot = Quadrat, gelb = Dreieck, grün = Kreis, schwarz = Raute)“; MT-55 „roter Punkt vorn“ -> „roter Ring vorn“. Statusänderungen werden von Screenreadern angesagt (Live-Region) – nur Hinweis, nicht prüfbar ohne Screenreader.
+(b) MT-04/MT-05 (Tastatur) neuer Absatz: `- Tab erreicht den Baum als **einen** Stopp (die Pfeiltasten bewegen sich darin); nach dem Schließen eines Dialogs kehrt der Fokus zur auslösenden Schaltfläche zurück; Tastenkürzel (Entf, Strg+S …) wirken nicht, solange ein Dialog offen ist.`
+(c) MT-59 (Dateisperre) anfügen: `- Nach einem unterbrochenen Speichern (Datei hat .bak/.wip daneben) stellt das nächste Öffnen den alten Stand wieder her, behält .bak bis zum Erfolg und „Speichern unter“ an einen neuen Pfad ignoriert alte .bak/.wip.`
+(d) MT-09/MT-48 anfügen: `- Ein Ziehen eines Knotens auf sich selbst oder einen seiner Nachfahren bewirkt nichts. Ziehen einer Gruppe/Mehrfachauswahl legt die Knoten in der **Reihenfolge des Dokuments** ab. Ein Datei-Drop auf die Wurzel importiert genau einmal. In der Tag-/Gruppenansicht funktioniert die Pfeilnavigation.`

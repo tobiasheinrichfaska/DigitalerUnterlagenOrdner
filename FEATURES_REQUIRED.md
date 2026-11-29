@@ -71,9 +71,10 @@ package is never imported and none of this is reachable.
   `datev_save_back`). On `ok` the linked DATEV document is overwritten (a backup is written
   first) **and the bound `.belegtool` is saved locally in parallel** (no Save-As prompt); a
   non-ok verdict (`declined`/`locked`/`conflict_changed`/`conflict_content`/`no_structure_item`)
-  writes **nothing** to DATEV and offers a local save instead.
+  writes **nothing** to DATEV and offers a local save instead; verdict `checked_out_self` (document is checked out by this user) also writes nothing to DATEV and saves the local working copy.
 - **Not-connected document**: **„Nach DATEV ablegen"** files it as a NEW DATEV document under a
   prompted Mandant (`datev_file`), then shows „verknüpft".
+- **Filing guards (R7):** a document that already carries a DATEV link is refused ("Dokument ist bereits mit DATEV verknüpft."); only one filing per session at a time ("DATEV-Ablage läuft bereits."); if the document was switched while filing, the new link is NOT adopted ("… Verknüpfung nicht übernommen."); a receipt date / year-month must be valid ("Bitte ein gültiges Belegdatum wählen."); export is blocked while a filing runs; a partial multi-part filing reports "Nur X von Y Teil(en) nach DATEV abgelegt …" plus "Nicht abgelegt: <Namen>".
 - **Export → DATEV (same client)**: with a connected document, the export dialog offers „Nach
   DATEV ablegen (gleicher Mandant)"; `datev_export` files **every produced PDF** (single or each
   split part) as its own new document; a partial failure reports „Nur X von Y …".

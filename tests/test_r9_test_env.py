@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""R9 T2/T3/T4: the test environment itself (helpers path, pythonpath, profile isolation)."""
+import configparser
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_t2_create_valid_pdf_is_cwd_independent(tmp_path, monkeypatch):
+    import helpers
+    monkeypatch.chdir(tmp_path)
+    assert helpers.create_valid_pdf(1).startswith(b"%PDF")
+    assert helpers.SAMPLE_PDF.is_absolute()
+
+
+def test_t2_lfs_pointer_fails_loudly_instead_of_blank_fallback(tmp_path, monkeypatch):
+    import helpers
+    ptr = tmp_path / "sample.pdf"
+    ptr.write_bytes(b"version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n")
+    monkeypatch.setattr(helpers, "SAMPLE_PDF", ptr)
+    with pytest.raises(pytest.fail.Exception, match="git lfs pull"):
+        helpers.create_valid_pdf(1)
+
+
+def test_t2_missing_sample_fails_loudly(tmp_path, monkeypatch):
+    import helpers
+    monkeypatch.setattr(helpers, "SAMPLE_PDF", tmp_path / "nope.pdf")
+    with pytest.raises(pytest.fail.Exception, match="git lfs pull"):
+        helpers.create_valid_pdf(1)
+
+
+def test_t3_pytest_ini_puts_repo_root_on_pythonpath():
+    cp = configparser.ConfigParser()
+    cp.read(ROOT / "pytest.ini")
+    assert cp["pytest"]["pythonpath"].strip() == "."
+
+
+def test_t4_profile_dirs_are_isolated_from_the_real_home():
+    tmp = Path(tempfile.gettempdir()).resolve()
+    for var in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
+        p = Path(os.environ[var]).resolve()
+        assert tmp in p.parents or p == tmp, f"{var}={p} is not under the temp dir"

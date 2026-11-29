@@ -572,11 +572,12 @@ def _pack_units(units, max_pages):
 
 def _leaves_with_path(nodes, _path=()):
     """All non-empty leaves in document order, each paired with its folder-name path
-    (so a split part can be rebuilt with the document's folder structure)."""
+    (so a split part can be rebuilt with the document's folder structure). The path holds
+    the folder NODES (identity, not names — R2-02: same-named siblings must stay apart)."""
     out = []
     for node in nodes:
         if node.is_folder:
-            out.extend(_leaves_with_path(node.children, _path + (node.name,)))
+            out.extend(_leaves_with_path(node.children, _path + (node,)))
         elif count_node_pages(node) > 0:
             out.append((node, _path))
     return out
@@ -587,16 +588,17 @@ def _subtree_from_leaves(items):
     items — preserving order and merging shared folders — so a split part keeps the
     document's structure. Folder nodes are fresh; leaf nodes are reused as-is."""
     roots = []
-    index = {}  # path tuple -> folder PDFNode
+    index = {}  # tuple of source-folder ids -> folder PDFNode (R2-02: id path, not names)
 
     def ensure(path):
         if not path:
             return None
-        if path in index:
-            return index[path]
+        key = tuple(id(f) for f in path)
+        if key in index:
+            return index[key]
         parent = ensure(path[:-1])
-        folder = PDFNode(name=path[-1], is_folder=True)
-        index[path] = folder
+        folder = PDFNode(name=path[-1].name, is_folder=True)
+        index[key] = folder
         if parent is None:
             roots.append(folder)
         else:

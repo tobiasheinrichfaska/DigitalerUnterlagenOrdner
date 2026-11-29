@@ -460,21 +460,43 @@ class PDFStorage:
         writer.write(buf)
         return buf.getvalue()
 
+    def _tags(self, raw, name):
+        """R2-03: tags must be a list of strings; anything else is dropped with a
+        warning (a bare string is NOT split into characters)."""
+        if not raw:
+            return []
+        if not isinstance(raw, list):
+            self.load_warnings.append(f"{name}: Tags ungültig – verworfen")
+            return []
+        good = [t for t in raw if isinstance(t, str)]
+        if len(good) != len(raw):
+            self.load_warnings.append(f"{name}: ungültige Tags verworfen")
+        return good
+
+    def _status(self, raw, name):
+        if isinstance(raw, str):
+            return raw
+        self.load_warnings.append(f"{name}: Status ungültig – verworfen")
+        return ""
+
     def _parse_node(self, node_data: dict, reader: PdfReader, current_start: List[int], total_pages: int, depth: int = 0) -> Optional['PDFNode']:
         if depth > _MAX_TREE_DEPTH:
             raise StructureTooDeep(f"Baumtiefe überschreitet das Limit von {_MAX_TREE_DEPTH} Ebenen.")
         name = node_data.get("name", "unnamed")
+        if not isinstance(name, str):  # R2-03: a non-string name would crash export/TOC
+            self.load_warnings.append(f"Knotenname ungültig ({name!r}) – ersetzt durch 'unnamed'")
+            name = "unnamed"
         is_folder = node_data.get("is_folder", False)
 
         if is_folder:
             node = PDFNode(name=name, is_folder=True)
             if node_data.get("uid"):
                 node.uid = node_data["uid"]  # restore persisted id
-            node.status = node_data.get("status", "")  # default: no status
+            node.status = self._status(node_data.get("status", ""), name)  # default: no status
             node.vz_start = self._vz(node_data.get("vz_start"))
             node.vz_end = self._vz(node_data.get("vz_end"))
             node.collapsed = bool(node_data.get("collapsed", False))
-            node.tags = list(node_data.get("tags") or [])
+            node.tags = self._tags(node_data.get("tags"), name)
             for child_data in node_data.get("children", []):
                 child_node = self._parse_node(child_data, reader, current_start, total_pages, depth + 1)
                 if child_node:
@@ -511,10 +533,10 @@ class PDFStorage:
         node = PDFNode(name=name)
         if node_data.get("uid"):
             node.uid = node_data["uid"]  # restore persisted id
-        node.status = node_data.get("status", "")  # default: no status
+        node.status = self._status(node_data.get("status", ""), name)  # default: no status
         node.vz_start = self._vz(node_data.get("vz_start"))  # Veranlagungszeitraum (was dropped on reload)
         node.vz_end = self._vz(node_data.get("vz_end"))
-        node.tags = list(node_data.get("tags") or [])
+        node.tags = self._tags(node_data.get("tags"), name)
         node.compression_no_gain = bool(node_data.get("compression_no_gain", False))
         is_compressed = bool(node_data.get("is_compressed", False))
 

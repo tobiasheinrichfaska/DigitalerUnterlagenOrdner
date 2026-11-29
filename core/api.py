@@ -424,9 +424,14 @@ class CoreApi:
         # degraded tree. Unbound, Speichern becomes Speichern-unter (host.save_file).
         degraded = bool(load_warnings)
         with self._lock:
+            released = None
             if session and session in self._sessions:
                 sid = session
+                old_session = self._sessions[sid]
                 self._sessions[sid] = DocumentSession(document, engine=self._engine)
+                # R3-C2: state of the REPLACED document (variants, page counts, tokens,
+                # pinned bytes) is freed like on close — except what the new one shares.
+                released = self._release_documents_locked(self._session_docs(old_session))
                 # C6: per-document runtime state of the REPLACED document must not leak
                 # into the new one (stale DATEV baseline; PDF-Tool locks of vanished nodes).
                 self._datev_baseline.pop(sid, None)
@@ -460,6 +465,10 @@ class CoreApi:
             resp = self._doc_response_locked(sid)
         if prev_lock is not None:
             prev_lock.release()
+        if released is not None:
+            if self._render_service is not None:
+                self._render_service.prune(self._all_live_node_ids())
+            self._release_documents_after(released)
         # uids persist in .belegtool: a node deleted (set token) in another window
         # must be compressible in this fresh session of the same file.
         self._revive_cancel_tokens(sid)
@@ -671,10 +680,10 @@ class CoreApi:
 
     # --- windowed render cache --------------------------------------------
     def _effective(self, node):
-        """Effective bytes + a content-derived version (so a compress/rotate/edit
-        changes the version and the cache auto-invalidates)."""
-        data = node.current_data or node.original_data
-        return (data, zlib.crc32(data)) if data else (None, 0)
+        """Effective bytes of a node. The content-derived version (so a compress/rotate/
+        edit auto-invalidates the cache) is computed by the caller via ``_version_of``
+        OUTSIDE ``self._lock`` — memoised, never an unmemoised crc32 under the lock (R3-C4)."""
+        return node.current_data or node.original_data
 
     def _leaf_data(self, session, node_id):
         with self._lock:
@@ -743,8 +752,9 @@ class CoreApi:
             node = s.document.find(node_id)
             if node is None:
                 return {"ok": False, "error": f"node not found: {node_id}"}
-            data, version = self._effective(node)
+            data = self._effective(node)
             view_dir = self._view_dirs.get(session)
+        version = self._version_of(data) if data else 0
         if view_dir:
             self._maybe_touch_view_dir(view_dir)  # a rendering view window is alive
         if not data:
@@ -903,6 +913,66 @@ class CoreApi:
         self._release_lock(session)
         return {"ok": True}
 
+    @staticmethod
+    def _session_docs(s):
+        """Every Document a session ever held (current, initial, undo + redo snapshots),
+        de-duplicated by identity — nodes that only live in the history still own
+        runtime state (variants, page counts, cancel tokens) until the session is gone."""
+        docs = {id(s.document): s.document, id(s.initial): s.initial}
+        for prev, _cmd in getattr(s, "_undo", ()):
+            docs[id(prev)] = prev
+        for nxt, _cmd in getattr(s, "_redo", ()):
+            docs[id(nxt)] = nxt
+        return list(docs.values())
+
+    def _release_documents_locked(self, closed_docs):
+        """R3-C2/C3: free the per-document runtime state of ``closed_docs`` that no
+        remaining session still uses (closed minus live, live = every document of every
+        OTHER session incl. their history — node uids persist, so the same file open
+        twice shares ids). Call with ``self._lock`` held, AFTER the session was removed or
+        replaced. Returns what ``_release_documents_after`` needs outside the lock."""
+        live_docs = []
+        for other in self._sessions.values():
+            live_docs.extend(self._session_docs(other))
+        live_ids, live_src, live_data = set(), [], set()
+        for d in live_docs:
+            for n in d.root.iter():
+                live_ids.add(n.id)
+                if n.original_data:
+                    live_src.append(n.original_data)
+                    live_data.add(id(n.original_data))
+                if n.current_data:
+                    live_data.add(id(n.current_data))
+        closed_ids, closed_src, closed_data = set(), [], set()
+        for d in closed_docs:
+            for n in d.root.iter():
+                closed_ids.add(n.id)
+                if n.original_data:
+                    closed_src.append(n.original_data)
+                    closed_data.add(id(n.original_data))
+                if n.current_data:
+                    closed_data.add(id(n.current_data))
+        gone = closed_ids - live_ids
+        for key in [k for k in self._pcount if k[0] in gone]:
+            del self._pcount[key]
+        for nid in gone:
+            ev = self._cancel_tokens.pop(nid, None)
+            if ev is not None:
+                ev.set()  # abort any in-flight compression of a vanished node
+        for k in closed_data - live_data:  # R3-C3: _vcache values pin the bytes themselves
+            ent = self._vcache.get(k)
+            if ent is not None and id(ent[0]) == k:
+                del self._vcache[k]
+        return closed_src, live_src
+
+    def _release_documents_after(self, released):
+        closed_src, live_src = released
+        if hasattr(self._engine, "prune_persisted"):
+            # Free the engine's persisted variant bytes of the closed documents, unless
+            # another open session still shares them (closed-minus-live, never "all not
+            # live": open() seeds variants BEFORE registering the session).
+            self._engine.prune_persisted(closed_src, live_src)
+
     def close_session(self, session: str) -> dict:
         """Free everything a closed window held: its DocumentSession (full bytes +
         undo log), path binding, page-count entries, cancel tokens, file lock and —
@@ -917,19 +987,7 @@ class CoreApi:
             view_dir = self._view_dirs.pop(session, None)
             if view_dir is not None:
                 self._view_touched.pop(view_dir, None)  # drop its keep-alive timestamp too
-            if s is not None:
-                live = set()
-                for other in self._sessions.values():
-                    live.update(n.id for n in other.document.root.iter())
-                # node uids persist in .belegtool, so the same file open twice shares
-                # ids — only drop what no remaining session still uses.
-                gone = {n.id for n in s.document.root.iter()} - live
-                for key in [k for k in self._pcount if k[0] in gone]:
-                    del self._pcount[key]
-                for nid in gone:
-                    ev = self._cancel_tokens.pop(nid, None)
-                    if ev is not None:
-                        ev.set()  # abort any in-flight compression of a vanished node
+            released = self._release_documents_locked(self._session_docs(s)) if s is not None else None
             if self._last_seed and self._last_seed[0] == session:
                 self._last_seed = None  # never resume prefetch for a closed session
         if lock is not None:
@@ -939,15 +997,8 @@ class CoreApi:
             shutil.rmtree(view_dir, ignore_errors=True)
         if self._render_service is not None:
             self._render_service.prune(self._all_live_node_ids())
-        if s is not None and hasattr(self._engine, "prune_persisted"):
-            # Free the engine's persisted variant bytes of THIS closed document,
-            # unless another open session still shares them (same live-elsewhere
-            # idea as the id pruning above; closed−live, never "all not live").
-            closed = [n.original_data for n in s.document.root.iter() if n.original_data]
-            with self._lock:
-                live = [n.original_data for other in self._sessions.values()
-                        for n in other.document.root.iter() if n.original_data]
-            self._engine.prune_persisted(closed, live)
+        if released is not None:
+            self._release_documents_after(released)
         return {"ok": True}
 
     # ----------------------------------------------------------------------

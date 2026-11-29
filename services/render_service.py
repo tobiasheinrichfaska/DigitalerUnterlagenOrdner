@@ -151,8 +151,12 @@ class RenderService:
         self.cache.set_budget(budget_bytes)
 
     def prune(self, live_node_ids) -> None:
-        """Drop cached pages of nodes that no longer exist."""
-        self.cache.keep_only(set(live_node_ids))
+        """Drop cached pages (and access history) of nodes that no longer exist."""
+        live = set(live_node_ids)
+        self.cache.keep_only(live)
+        with self._lock:  # R3-C9: the per-node history was never pruned
+            for nid in [k for k in self._hist if k not in live]:
+                del self._hist[nid]
 
     def stats(self) -> dict:
         """Cache occupancy + whether a background prefetch is currently running."""
@@ -364,6 +368,11 @@ class RenderService:
         gen = self.generation
 
         def job():
+            # R3-C1: a newer foreground request already superseded this run — do not even
+            # build() (it enumerates + hashes every leaf; stale queued jobs used to
+            # redo that work for nothing, thrashing the version cache).
+            if self.generation != gen:
+                return
             with self._lock:
                 self._prefetch = {"prefetch_active": True, "prefetch_warmed": 0}
             warmed = 0

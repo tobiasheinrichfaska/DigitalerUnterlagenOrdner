@@ -285,7 +285,7 @@ branch). The import dialog filter (`host._import_file_types()`) is now derived f
 `get_supported_extensions()` (lazily, to keep the heavy COM import off startup), so newly
 supported formats — incl. ODF — appear instead of the old hand-maintained subset.
 
-**Import hardening (2026-06-12):** the EXE/script signature + magic-byte gate
+**Import hardening (2026-06-12; audit R1 2026-11-29: text/HTML import has its own 20 MB cap `TEXT_CAP_BYTES` + 2000-page cap; Office conversion starts a private `DispatchEx` instance instead of attaching to the user's running app):** the EXE/script signature + magic-byte gate
 (`verify_content_matches_extension`) runs on **both** branches — archive/email
 members (bytes) *and* single-file imports (path: import dialog / OS drag). OOXML
 Office files are pre-scanned (`converters.scan_ooxml_external_targets`) for
@@ -577,7 +577,7 @@ not tree nodes; ignored by plain viewers. `CoreApi.save` calls
 no pickle); `open` calls `seed_variants_from_file` → `RealEngine.seed_variants` (an
 unbounded **persisted** layer next to the LRU memo, guarded by the memo lock).
 **Bomb-guarded at BOTH layers (2026-06-12):** `variant_blobs.unpack` enforces an
-actual-read per-blob total cap (500 MB) + entry-count cap (500); `seed_variants_from_file`
+actual-read per-blob total cap (500 MB, plus a running decoded-bytes budget across all blobs of one file since 2026-11-29) + entry-count cap (500); `seed_variants_from_file`
 caps the `variant_*` attachments processed (500) **and** — one layer up, where the
 bomb actually detonates — never uses pikepdf's uncapped `read_bytes()`: it reads the
 attachment's RAW stream and inflates the `/FlateDecode` incrementally

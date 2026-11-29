@@ -1136,3 +1136,53 @@ def test_datev_export_partial_failure_reports_how_many_landed(tmp_path):
     assert res["filed_ok"] == res["parts"] - 1                 # all but one landed
     assert "von" in res["error"]                               # "Nur X von Y …"
     assert any(f["ok"] for f in res["filed"]) and any(not f["ok"] for f in res["filed"])
+
+
+# --- audit r1: D1 (Save As breaks the link), D2 (provenance survives undo), D6 (export warning) ---
+def _linked_core(tmp_path):
+    prov = {"doc_guid": GUID, "file_id": 1, "structure_item_id": 2,
+            "correspondence_partner_guid": "client-x", "source_name": "R.pdf"}
+    core = _core_with_service(FakeService(prov=prov))
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    assert core._datev_provenance(sid) is not None
+    return core, sid
+
+
+def test_save_as_clears_datev_link_and_copy_carries_none(tmp_path):
+    from core.bridge import load_belegtool
+    core, sid = _linked_core(tmp_path)
+    other = str(tmp_path / "copy.belegtool")
+    assert core.save(sid, other)["ok"]
+    assert core._datev_provenance(sid) is None
+    assert sid not in core._datev_baseline
+    assert load_belegtool(other).root.datev is None          # the copy is not linked either
+    res = core.datev_save_back(sid)
+    assert not res["ok"] and "verkn" in res["error"]
+
+
+def test_save_in_place_keeps_datev_link(tmp_path):
+    core, sid = _linked_core(tmp_path)
+    assert core.save(sid, core.document_path(sid))["ok"]
+    assert core._datev_provenance(sid) is not None
+    assert sid in core._datev_baseline
+
+
+def test_provenance_survives_undo_redo(tmp_path):
+    core, sid = _linked_core(tmp_path)
+    leaf = core._sessions[sid].document.root.children[0].id
+    assert core.dispatch(sid, {"type": "Rename", "node_id": leaf, "name": "neu"})["ok"]
+    core._datev_set_provenance(sid, dict(core._datev_provenance(sid), file_id=9001))
+    core.undo(sid)
+    assert core._datev_provenance(sid)["file_id"] == 9001
+    core.redo(sid)
+    assert core._datev_provenance(sid)["file_id"] == 9001
+
+
+def test_datev_export_passes_the_export_warning_through(tmp_path, monkeypatch):
+    core, sid = _linked_core(tmp_path)
+    out = tmp_path / "p.pdf"
+    out.write_bytes(_pdf())
+    monkeypatch.setattr(core, "export", lambda *a, **k: {
+        "ok": True, "paths": [str(out)], "warning": "Seitenausschnitt fehlgeschlagen"})
+    res = core.datev_export(sid)
+    assert res["ok"] and res["warning"] == "Seitenausschnitt fehlgeschlagen"

@@ -93,12 +93,24 @@ class DocumentSession:
             self._saved_doc = self._doc
         return self._doc
 
+    def _keep_datev(self, snap: Document) -> Document:
+        """DATEV provenance is origin metadata applied silently, not part of the undo
+        history: carry the CURRENT root.datev over a restored snapshot (D2, audit r1).
+        Returns the snapshot object itself when nothing differs (identity = saved marker)."""
+        cur = self._doc.root.datev
+        if snap.root.datev == cur:
+            return snap
+        new = snap.update_node(snap.root.id, datev=cur)
+        if snap is self._saved_doc:
+            self._saved_doc = new  # provenance is not a user edit: still "the saved state"
+        return new
+
     def undo(self) -> Document:
         if not self._undo:
             return self._doc
         prev, cmd = self._undo.pop()
         self._redo.append((self._doc, cmd))
-        self._doc = prev
+        self._doc = self._keep_datev(prev)
         self._dirty = self._doc is not self._saved_doc  # back at the saved state → clean
         return self._doc
 
@@ -107,6 +119,6 @@ class DocumentSession:
             return self._doc
         nxt, cmd = self._redo.pop()
         self._undo.append((self._doc, cmd))
-        self._doc = nxt
+        self._doc = self._keep_datev(nxt)
         self._dirty = self._doc is not self._saved_doc  # forward to the saved state → clean
         return self._doc

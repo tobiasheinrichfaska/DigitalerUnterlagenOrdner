@@ -759,7 +759,9 @@ class CoreApi:
 
     def set_render_budget(self, mb: int) -> dict:
         """Set the render-cache budget (MB). Returns the refreshed stats."""
-        self._renderer().set_budget(max(0, int(mb)) * 1024 * 1024)
+        # R4-BI-4: upper bound — an absurd value (from JS) must not lift the RAM cap
+        mb = min(max(0, int(mb)), self.MAX_RENDER_BUDGET_MB)
+        self._renderer().set_budget(mb * 1024 * 1024)
         seed = self._last_seed  # snapshot once — close_session may null it concurrently (cf. line 198)
         if seed:  # fill the new headroom right away
             self._kick_prewarm(seed[0])
@@ -1140,6 +1142,8 @@ class CoreApi:
     _RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL",
                        *(f"COM{i}" for i in range(1, 10)),
                        *(f"LPT{i}" for i in range(1, 10))}
+
+    MAX_RENDER_BUDGET_MB = 2048  # R4-BI-4 ceiling for set_render_budget
 
     @classmethod
     def _safe_filename(cls, name, default):
@@ -2119,7 +2123,9 @@ class CoreApi:
         except Exception as e:
             return {"ok": False, "error": f"ungültige Daten: {e}"}
         tmpdir = tempfile.mkdtemp(prefix="beleg_import_")
-        path = os.path.join(tmpdir, os.path.basename(name) or "import.bin")
+        # R4-BI-2: keep only the last path component, then neutralise ADS/reserved/illegal names
+        leaf = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+        path = os.path.join(tmpdir, self._safe_filename(leaf, "import.bin"))
         try:
             with open(path, "wb") as f:
                 f.write(data)

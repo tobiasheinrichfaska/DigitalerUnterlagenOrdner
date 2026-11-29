@@ -12,6 +12,7 @@ Run:
   - prod: cd webui && npm run build ; then  python host.py
 """
 
+import inspect
 import io
 import json
 import os
@@ -288,6 +289,17 @@ def _save_geometry(win):
         logger.debug("window geometry save skipped", exc_info=True)
 
 
+def _expose_api(win, api):
+    """R4-BI-1: register ONLY the public HostApi methods on the window via ``expose()``.
+    With ``js_api=api`` pywebview resolves any dotted attribute chain sent over the
+    WebView2 message channel (``_core.open``, ``open.__self__._core.open``), bypassing
+    the guards of the public methods; ``expose()`` entries are looked up by exact name
+    and ``window._js_api`` stays None. pywebview 6.2.1 (util.js_bridge_call); behaviour on
+    other versions / under Windows not verified here."""
+    public = [m for n, m in inspect.getmembers(api, inspect.ismethod) if not n.startswith("_")]
+    win.expose(*public)
+
+
 def _open_window(core, startup_path=None, restore=False,
                  startup_kind="belegtool", startup_session=None):
     """Open a document window with its own HostApi (sharing one CoreApi — sessions
@@ -308,7 +320,8 @@ def _open_window(core, startup_path=None, restore=False,
         kwargs.update(width=int(geom["width"]), height=int(geom["height"]),
                       x=int(geom["x"]), y=int(geom["y"]))
     win = webview.create_window(
-        get_full_title(), _entry_for_kind(startup_kind), js_api=api, **kwargs)  # title: e.g. "DigitalerUnterlagenOrdner 3.11.4" (from version_info)
+        get_full_title(), _entry_for_kind(startup_kind), **kwargs)  # title: e.g. "DigitalerUnterlagenOrdner 3.11.4" (from version_info)
+    _expose_api(win, api)  # R4-BI-1: no js_api=api (dotted-chain access to _core etc.)
     api._uid = win.uid  # bind after creation (storing the window object recurses)
     if restore:
         win.events.closing += lambda: _save_geometry(win)   # remember geometry on close
@@ -512,6 +525,8 @@ class HostApi:
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
         name = (self._core.document_name(session) or "Export").strip() or "Export"
+        # R4-BI-3: ``overwrite`` is set only by the confirmed path below, never from JS.
+        options = {k: v for k, v in (options or {}).items() if k != "overwrite"}
         path = win.create_file_dialog(
             webview.FileDialog.SAVE, save_filename=f"{name}.pdf", file_types=("PDF (*.pdf)",))
         if not path:

@@ -174,3 +174,13 @@ describe('R7-L6 tag normalisation in views', () => {
     expect(g2.children.map((c) => c.name)).toEqual(['Ohne Tags'])
   })
 })
+
+// R7N-5: Python (core.model.normalize_tag) and JS (normTag) share ONE fixture file.
+import parityCases from '../../../tests/tag_normalize_cases.json'
+import { normTag } from './tags'
+describe('normTag parity with core.model.normalize_tag (R7N-5)', () => {
+  it('matches every case of the shared fixture', () => {
+    expect(parityCases.length).toBeGreaterThanOrEqual(10)
+    for (const c of parityCases) expect(normTag(c.input), JSON.stringify(c)).toBe(c.expected)
+  })
+})

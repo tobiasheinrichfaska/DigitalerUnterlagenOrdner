@@ -21,12 +21,17 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 
+# Explicit whitespace class, IDENTICAL to webui/src/lib/tags.js (_TAG_WS) — str.split() and JS \s
+# differ (\x1c-\x1f, \x85 vs U+FEFF). Parity: tests/tag_normalize_cases.json (R7N-5).
+_TAG_WS = re.compile("[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
+
+
 def normalize_tag(tag) -> str:
     """Canonical tag text (R7-L6): NFC, trimmed, inner whitespace runs collapsed.
     Empty string = not a tag. Shared by SetTags/TagMany and the .belegtool loader."""
     if not isinstance(tag, str):
         return ""
-    return " ".join(unicodedata.normalize("NFC", tag).split())
+    return " ".join(p for p in _TAG_WS.split(unicodedata.normalize("NFC", tag)) if p)
 
 # Status values. NO_STATUS ("" — the new default) means the node has no status
 # yet: nothing is set on a freshly drawn/imported/generated node. The three

@@ -335,6 +335,30 @@ describe('App — DATEV filing races (audit r7 D1/D3/D6/D7)', () => {
     expect(screen.queryByText(/Mit DATEV verknüpft/)).toBeNull()
   })
 
+  it('R7N-2: after a FAILED filing (bridge throws) Öffnen/Export are usable again', async () => {
+    const calls = await renderApp({ open: UNLINKED, open_file: UNLINKED, datev_file: () => { throw new Error('bridge down') } })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_file').length).toBe(1))
+    await new Promise((r) => setTimeout(r, 50))
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await waitFor(() => expect(called(calls, 'open_file').length).toBe(1))
+  })
+
+  it('R7N-3: opening another file invalidates a pending client-list load (dialog stays empty)', async () => {
+    const d = deferred()
+    const calls = await renderApp({ open: UNLINKED, open_file: UNLINKED, datev_clients: () => d.p })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_clients').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await waitFor(() => expect(called(calls, 'open_file').length).toBe(1))
+    await new Promise((r) => setTimeout(r, 30))
+    d.resolve({ ok: true, clients: [{ guid: 'cg-1', number: '1', name: 'Alt-Mandant' }] })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/Alt-Mandant/)).toBeNull()
+  })
+
   it('D3: a second export is refused while an export → DATEV is running', async () => {
     const d = deferred()
     const calls = await renderApp({ datev_export: () => d.p })

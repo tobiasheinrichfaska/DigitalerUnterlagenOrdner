@@ -1265,3 +1265,26 @@ def test_r7_d3_second_filing_while_one_runs_is_refused(tmp_path):
     assert len(svc.filed) == 1
     # the guard is released afterwards
     assert core.datev_export(sid, mandant_number=10001)["ok"] is True
+
+
+def test_r7n1_datev_file_releases_busy_even_when_it_raises(tmp_path):
+    core = _core_with_service(FakeService())
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+
+    def boom(*a, **k):
+        raise RuntimeError("upload exploded")
+    orig = core._datev_file_locked
+    core._datev_file_locked = boom
+    with pytest.raises(RuntimeError):
+        core.datev_file(sid, mandant_number=10001, description="x")
+    assert sid not in core._datev_busy
+    core._datev_file_locked = orig
+    res = core.datev_file(sid, mandant_number=10001, description="x")
+    assert "läuft bereits" not in (res.get("error") or "")
+
+
+def test_r7n1_datev_file_releases_busy_after_a_normal_run(tmp_path):
+    core = _core_with_service(FakeService())
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core.datev_file(sid, mandant_number=10001, description="x")
+    assert sid not in core._datev_busy

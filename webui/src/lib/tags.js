@@ -3,7 +3,11 @@
 
 /** Canonical tag text — mirrors core.model.normalize_tag (NFC, trimmed, inner
  *  whitespace collapsed). '' = not a tag. */
-export const normTag = (t) => (typeof t === 'string' ? t.normalize('NFC').split(/\s+/).filter(Boolean).join(' ') : '')
+// Explicit class, IDENTICAL to core/model.py _TAG_WS (JS \s lacks \x1c-\x1f/\x85) — parity fixture
+// tests/tag_normalize_cases.json (R7N-5).
+// eslint-disable-next-line no-control-regex -- the control chars ARE the point (parity with Python)
+export const TAG_WS = /[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/
+export const normTag = (t) => (typeof t === 'string' ? t.normalize('NFC').split(TAG_WS).filter(Boolean).join(' ') : '')
 /** Comparison key for grouping/filtering: normalised + case-folded (R7-L6). */
 const tagKey = (t) => normTag(t).toLowerCase()
 const keysOf = (n) => (n.tags || []).map(tagKey).filter(Boolean)

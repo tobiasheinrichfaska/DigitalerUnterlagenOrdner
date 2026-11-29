@@ -1506,7 +1506,7 @@ Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source
 `t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**266 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice; the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 264`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 266`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

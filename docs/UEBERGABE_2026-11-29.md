@@ -1,3 +1,5 @@
+> **Überholt (Stand 2026-12-02):** datev-dokab #1 closed, #2/#3 merged, #4 offen; belegtool-compress #1-#5 merged, #6 offen; belegtool-archives #1 offen, #2 closed. Aktueller Stand: CLAUDE.md, Abschnitt „Open package PRs“.
+
 # Übergabe für den nächsten Chat — Stand 2026-11-29 (Audit-Schleife der drei Grundlagen-Repos)
 
 > Erster Schritt im neuen Chat: diese Datei lesen, dann `CLAUDE.md` (Abschnitt „The three separable libraries …").

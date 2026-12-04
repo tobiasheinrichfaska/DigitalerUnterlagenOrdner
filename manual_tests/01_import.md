@@ -156,7 +156,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 
 **Hinweis:** Sehr große oder böswillig gepackte Archive (zu viele Einträge oder entpackt zu groß) werden abgelehnt, statt den Arbeitsspeicher zu füllen. Das lässt sich mit den Beispieldateien nicht auslösen.
 
-**Hinweis (ab 3.11.4):** ZIP-Einträge, die mit **BZip2 oder LZMA** gepackt sind (einstellbar z. B. in 7-Zip; Standard ist Deflate), werden aus Sicherheitsgründen nicht entpackt – sie erscheinen als `… – nicht importierbar (nicht unterstütztes Komprimierverfahren …)`. Die übrigen Einträge des Archivs importieren normal. Ebenso bricht ein einzelner defekter oder passwortgeschützter Eintrag das Archiv nicht mehr ab, sondern erscheint mit seinem Grund.
+**Hinweis (ab 3.11.4):** ZIP-Einträge, die mit **BZip2 oder LZMA** gepackt sind (einstellbar z. B. in 7-Zip; Standard ist Deflate), werden aus Sicherheitsgründen nicht entpackt – sie erscheinen als `… – nicht importierbar (nicht unterstütztes Komprimierverfahren …)`. Die übrigen Einträge des Archivs importieren normal. Ebenso bricht ein einzelner defekter oder passwortgeschützter Eintrag das Archiv nicht mehr ab, sondern erscheint mit seinem Grund. Dasselbe gilt für einen sehr großen Eintrag (über 100 MB) mit unplausibler Kompressionsrate (`… – nicht importierbar (ZIP-Archiv enthält einen Eintrag mit unplausibler Kompressionsrate)`).
 
 ---
 

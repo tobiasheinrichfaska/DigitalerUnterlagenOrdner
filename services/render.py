@@ -6,7 +6,7 @@ Pure functions: PDF bytes -> page images / PNG bytes. Extracted from
 ``PDFNode._create_previews`` so the domain model no longer renders previews
 itself (Phase 1 of the React migration).
 
-Rasterizing goes through ``belegtool_compress.raster`` (pypdfium2 behind a process-wide priority lock; an
+Rasterizing goes through ``belegtool_compress.raster`` (pypdfium2 behind a process-wide lock with foreground preference; an
 interactive page overtakes background prefetch/compression work, see ``docs/pdfium-spike.md``).
 
 - ``render_pdf_to_images`` returns PIL images — the headless/test-facing form

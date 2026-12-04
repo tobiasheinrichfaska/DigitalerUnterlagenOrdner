@@ -176,7 +176,9 @@ def test_w3_powerpoint_marked_saved_before_close(tmp_path, monkeypatch):
 def test_w17_output_path_independent_of_document_name(tmp_path, monkeypatch):
     log = []
     _install(monkeypatch, log, "Word")
-    office_via_com(_src(tmp_path, ("x" * 200) + ".docx"), ".docx")
+    # 120 characters: long enough to show up in a derived output name, short enough for the stub to be
+    # writable under a long Windows temp path (MAX_PATH)
+    office_via_com(_src(tmp_path, ("x" * 120) + ".docx"), ".docx")
     out = next(e for e in log if e[:3] == ("call", "doc", "SaveAs"))[3][0]
     assert len(out) < 100 or len(os.path.basename(out)) < 20, out
 

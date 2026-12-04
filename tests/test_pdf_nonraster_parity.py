@@ -57,7 +57,7 @@ CASES = [
     ("userunit-and-rotate", lambda: make_pdf([{"userunit": 2.0, "rotate": 90, "mediabox": [0, 0, 100, 200]}]),
      [(400.0, 200.0)]),
     ("userunit-zero", lambda: make_pdf([{"userunit": 0.0001}]), None),
-    ("rot45-rounds", lambda: make_pdf([{"rotate": 45}]), None),
+    ("rot45-truncated", lambda: make_pdf([{"rotate": 45}]), [A4]),  # pdfium truncates, see PDFIUM_DEVIATES
     ("mediabox-empty", lambda: make_pdf([{"mediabox": [0, 0, 0, 0]}]), [(612.0, 792.0)]),
     ("cropbox-fully-outside", lambda: make_pdf([{"cropbox": [1000, 1000, 2000, 2000]}]), None),
     ("mixed-sizes", lambda: make_pdf([{}, {"mediabox": [0, 0, 300, 400]}, {"rotate": 90}]),
@@ -75,6 +75,9 @@ CASES = [
     ("300-pages", lambda: make_pdf(pages=300), [A4] * 300),
 ]
 IDS = [c[0] for c in CASES]
+# deliberate difference since belegtool-compress 0.2.0: a /Rotate that is no multiple of 90 is truncated like the
+# rasterizer (pdfium) draws it, MuPDF snaps it to the nearest quarter turn
+PDFIUM_DEVIATES = {"rot45-truncated"}
 
 
 def _fitz_dims(data):
@@ -91,6 +94,9 @@ def _close(a, b):
 def test_page_dims_matches_expected_and_fitz(cid, factory, expected):
     data = factory()
     oracle = _fitz_dims(data)
+    if cid in PDFIUM_DEVIATES:
+        assert _close(page_dims(data), expected) and not _close(oracle, expected)
+        return
     if expected is not None:
         assert _close(oracle, expected), "test expectation wrong for fitz: %r" % (oracle,)
     got = page_dims(data)

@@ -83,7 +83,7 @@ def _requires(dist: str):
 def test_compress_package_depends_on_pdfium_not_pymupdf():
     deps, extras = _requires("belegtool-compress")
     assert "pypdfium2" in deps and not (deps & set(FORBIDDEN)), deps
-    assert extras["oracle"] == {"pymupdf"}
+    assert extras["oracle"] == {"pymupdf", "numpy"}
 
 
 def test_no_other_package_metadata_depends_on_it():

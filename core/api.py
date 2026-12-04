@@ -1053,9 +1053,13 @@ class CoreApi:
         if no_comp or not method or method == "original":
             variant = data
         else:
-            with self._compressing():
-                variant = self._engine.compress(data, dpi, method,
-                                                cancel=self._cancel_token(node_id).is_set) or data
+            try:
+                with self._compressing():
+                    variant = self._engine.compress(data, dpi, method,
+                                                    cancel=self._cancel_token(node_id).is_set) or data
+            except Exception:
+                logger.exception("compressed preview failed for node %s", node_id)
+                return {"ok": False, "error": "Komprimierung fehlgeschlagen."}
         version = zlib.crc32(variant)  # variant bytes → its own cache identity
         from base64 import b64encode
         first, count = self._clamp_window(session, node_id, version, variant, first, count)
@@ -2182,8 +2186,9 @@ class CoreApi:
             return
         try:
             # reuse capture_provenance with a synthetic path; the bytes only affect its own
-            # opened_sha256, which we ignore (we keep the open-time hash).
-            fresh_prov, fresh_baseline = svc.capture_provenance(f"x/{doc_guid}/{file_id}", b"")
+            # opened_sha256, which we ignore (we keep the open-time hash). They must not be
+            # empty: datev-dokab >= 0.2.0 then returns no baseline at all.
+            fresh_prov, fresh_baseline = svc.capture_provenance(f"x/{doc_guid}/{file_id}", b"unused")
         except Exception:
             logger.warning("[datev] complete baseline failed", exc_info=True)
             return
@@ -2192,7 +2197,9 @@ class CoreApi:
             if b is not None and b.get("pending_server"):
                 b["open_change_dt"] = (fresh_baseline or {}).get("open_change_dt")
                 b["was_checked_out_at_open"] = bool((fresh_baseline or {}).get("was_checked_out_at_open"))
-                b["pending_server"] = False
+                # a failed server read keeps the half open, so the next write-back asks again
+                b["pending_server"] = not (b["open_change_dt"]
+                                           and (fresh_prov or {}).get("structure_item_id") is not None)
         if fresh_prov:
             merged = dict(prov)
             if fresh_prov.get("structure_item_id") is not None:
@@ -2295,8 +2302,9 @@ class CoreApi:
             # it from the server now (the opened bytes are the current effective bytes) and
             # cache it, so repeated write-back attempts on the same reopened file don't re-read.
             baseline = self._datev_reestablish_baseline(svc, session, prov)
-            with self._lock:
-                self._datev_baseline.setdefault(session, baseline)
+            if baseline["open_change_dt"]:  # never cache a failed server read
+                with self._lock:
+                    self._datev_baseline.setdefault(session, baseline)
         edited = self._datev_effective_bytes(session)
         if not edited:
             diag("[datev] save_back ABORT: empty effective bytes (Keine Daten)")

@@ -34,7 +34,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   const [options, setOptions] = useState(null) // method list, loaded on demand
   const [origSize, setOrigSize] = useState(null) // byte size of the uncompressed source
   const [loading, setLoading] = useState(false) // compression options being computed
-  const [method, setMethod] = useState(node.compression_method ?? 'original')
+  const [error, setError] = useState(null) // the last evaluation failed (not "nothing smaller")
+  const [method,setMethod] = useState(node.compression_method ?? 'original')
   const loadReqId = useRef(0) // bumped on each loadOptions call — last-response-wins guard
 
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
@@ -47,6 +48,16 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const preview = (d, m) => onPreview({ dpi: d, method: m })
+  // Stores an evaluation result and returns its options. A failure leaves the list unloaded
+  // (null), so opening the dropdown again retries.
+  const takeResult = (r) => {
+    const ok = !!r?.ok
+    setError(ok ? null : r?.error || 'Komprimierung fehlgeschlagen.')
+    setOptions(ok ? r.options : null)
+    setOrigSize(ok ? r.original_size : null)
+    setLoading(false)
+    return ok ? r.options : []
+  }
   const loadOptions = (d) => {
     if (off) return
     // Bump the request id so that an earlier in-flight call (e.g. a prior DPI value)
@@ -57,16 +68,13 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     core.compressOptions(session, node.id, d)
       .then((r) => {
         if (reqId !== loadReqId.current) return // superseded by a newer call
-        const opts = r?.ok ? r.options : []
-        setOptions(opts)
-        setOrigSize(r?.ok ? r.original_size : null)
-        setLoading(false)
+        const opts = takeResult(r)
         // refresh the front dot: no smaller option → decided; else still undecided.
         // Only when the call SUCCEEDED — a failed/cancelled {ok:false} proves nothing,
         // so leave the undecided dot (and the persisted no-gain verdict) untouched.
         if (r?.ok && !node.is_compressed) onResolved?.(node.id, opts.length > 0)
       })
-      .catch(() => { if (reqId === loadReqId.current) setLoading(false) })
+      .catch(() => { if (reqId === loadReqId.current) takeResult(null) })
   }
 
   // On displaying a (compressible, not-yet-committed) node: eagerly compute its
@@ -85,10 +93,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     core.compressOptions(session, node.id, d)
       .then((r) => {
         if (!alive) return
-        const opts = r?.ok ? r.options : []
-        setOptions(opts)
-        setOrigSize(r?.ok ? r.original_size : null)
-        setLoading(false)
+        const opts = takeResult(r)
         // no gain → clear the front "undecided" dot, but only on a SUCCESSFUL evaluation:
         // a failed/cancelled {ok:false} must not clear the dot or bake a false no-gain verdict.
         if (r?.ok) onResolved?.(node.id, opts.length > 0)
@@ -97,7 +102,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
         const pick = valid ? remembered : opts[0]?.method // options are smallest-first
         if (pick && pick !== 'original') { setMethod(pick); preview(d, pick) }
       })
-      .catch(() => { if (alive) setLoading(false) })
+      .catch(() => { if (alive) takeResult(null) })
     return () => { alive = false }
   }, [node.id]) // eslint-disable-line react-hooks/exhaustive-deps
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -163,6 +168,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
           {loading ? '…' : kb(sizeNow)}{isBest ? ` · ${t('beste')}` : ''}
         </span>
       )}
+
+      {error && !loading && <span className="error" role="alert">⚠ {t(error)}</span>}
 
       <button onClick={applyChoice} disabled={off || applied}
         title={t('Die aktuell angezeigte Komprimierung übernehmen')}>

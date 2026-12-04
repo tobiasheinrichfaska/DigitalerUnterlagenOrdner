@@ -123,26 +123,29 @@ describe('Preview — render failures are visible (N-5, QS 2026-11-04)', () => {
     }
   }
 
+  // waitFor instead of a fixed sleep: on a loaded runner the banner can take longer than any guess
+  const bannerShown = () => waitFor(
+    () => expect(document.body.textContent).toContain('Seite konnte nicht geladen werden'),
+    { timeout: 5000 },
+  )
+
   it('shows the error instead of "Keine Vorschau" when geometry fails', async () => {
     installFailingApi({ geomFails: true })
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
-    await new Promise((r) => setTimeout(r, 50))
-    expect(document.body.textContent).toContain('Seite konnte nicht geladen werden')
+    await bannerShown()
     expect(document.body.textContent).not.toContain('Keine Vorschau')
   })
 
   it('shows an error banner when the render call reports ok:false', async () => {
     installFailingApi({ renderFails: true })
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
-    await new Promise((r) => setTimeout(r, 50))
-    expect(document.body.textContent).toContain('Seite konnte nicht geladen werden')
+    await bannerShown()
   })
 
   it('shows an error banner when pages come back null (per-page render failure)', async () => {
     installFailingApi({ nullPage: true })
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
-    await new Promise((r) => setTimeout(r, 50))
-    expect(document.body.textContent).toContain('Seite konnte nicht geladen werden')
+    await bannerShown()
   })
 
   it('shows no banner on a healthy render', async () => {

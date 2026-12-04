@@ -318,6 +318,10 @@ class TestImport:
 
     def test_render_cache_starts_warming_by_itself_after_import(self, tmp_path):
         w = Win()
+        # Pin the CPU reading to "idle" BEFORE the import: a busy reading ends the prefetch run for
+        # good (by design, no retry), so on a loaded CI runner (also loaded by the render workers
+        # themselves) the cache stayed partly cold and this test failed at random.
+        w.api._renderer()._cpu_load = lambda: 0.0
         w.imp(tmp_path, "warm.pdf", _pdf(4))
         assert _wait(lambda: w.api.render_stats()["cache_pages"] >= 4)   # no node click needed
 

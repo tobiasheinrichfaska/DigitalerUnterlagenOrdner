@@ -229,3 +229,42 @@ describe('PreviewControls — loadOptions .catch guard', () => {
     await waitFor(() => expect(screen.queryByText(/Komprimierung läuft/)).toBeFalsy())
   })
 })
+
+describe('PreviewControls — a failed evaluation reaches the user', () => {
+  it('shows the backend error and retries on the next dropdown open', async () => {
+    let calls = 0
+    window.pywebview = {
+      api: new Proxy({}, {
+        get(_, prop) {
+          if (prop === 'then') return undefined
+          return () => {
+            if (prop !== 'compress_options') return Promise.resolve({ ok: true })
+            calls += 1
+            return Promise.resolve(calls === 1
+              ? { ok: false, error: 'Komprimierung fehlgeschlagen.' }
+              : { ok: true, options: [{ method: 'jpg', size: 3000 }], original_size: 5000 })
+          }
+        },
+      }),
+    }
+    const { container, onResolved } = setup(makeNode({ id: 'fail1', pdf_length: 2 }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Komprimierung fehlgeschlagen.'))
+    expect(onResolved).not.toHaveBeenCalled()
+    act(() => { container.querySelector('.compress-select').focus() })
+    await waitFor(() => expect(onResolved).toHaveBeenCalledWith('fail1', true))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows an error when the bridge call rejects', async () => {
+    window.pywebview = {
+      api: new Proxy({}, {
+        get(_, prop) {
+          if (prop === 'then') return undefined
+          return () => prop === 'compress_options' ? Promise.reject(new Error('bridge')) : Promise.resolve({ ok: true })
+        },
+      }),
+    }
+    setup(makeNode({ id: 'fail2', pdf_length: 2 }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Komprimierung fehlgeschlagen.'))
+  })
+})

@@ -2197,7 +2197,9 @@ class CoreApi:
             if b is not None and b.get("pending_server"):
                 b["open_change_dt"] = (fresh_baseline or {}).get("open_change_dt")
                 b["was_checked_out_at_open"] = bool((fresh_baseline or {}).get("was_checked_out_at_open"))
-                b["pending_server"] = False
+                # a failed server read keeps the half open, so the next write-back asks again
+                b["pending_server"] = not (b["open_change_dt"]
+                                           and (fresh_prov or {}).get("structure_item_id") is not None)
         if fresh_prov:
             merged = dict(prov)
             if fresh_prov.get("structure_item_id") is not None:
@@ -2300,8 +2302,9 @@ class CoreApi:
             # it from the server now (the opened bytes are the current effective bytes) and
             # cache it, so repeated write-back attempts on the same reopened file don't re-read.
             baseline = self._datev_reestablish_baseline(svc, session, prov)
-            with self._lock:
-                self._datev_baseline.setdefault(session, baseline)
+            if baseline["open_change_dt"]:  # never cache a failed server read
+                with self._lock:
+                    self._datev_baseline.setdefault(session, baseline)
         edited = self._datev_effective_bytes(session)
         if not edited:
             diag("[datev] save_back ABORT: empty effective bytes (Keine Daten)")

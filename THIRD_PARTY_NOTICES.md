@@ -86,8 +86,8 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | arabic-reshaper | 3.1.0 | MIT | 1 (`licenses/arabic-reshaper/`) | xhtml2pdf |
 | asn1crypto | 1.5.1 | MIT | 1 (`licenses/asn1crypto/`) | pyHanko |
 | attrs | 26.1.0 | MIT | 1 (`licenses/attrs/`) | aiohttp |
-| belegtool-archives | 0.1.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-archives/`) | requirements.txt |
-| belegtool-compress | 0.1.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-compress/`) | requirements.txt |
+| belegtool-archives | 0.2.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-archives/`) | requirements.txt |
+| belegtool-compress | 0.2.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-compress/`) | requirements.txt |
 | bottle | 0.13.5 | MIT | 1 (`licenses/bottle/`) | pywebview |
 | certifi | 2026.11.20 | MPL-2.0 | 1 (`licenses/certifi/`) | pyhanko-certvalidator |
 | cffi | 2.1.1 | MIT-0 | 1 (`licenses/cffi/`) | clr_loader |
@@ -96,7 +96,7 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | compressed-rtf | 1.0.7 | MIT | 1 (`licenses/compressed-rtf/`) | requirements.txt |
 | cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | 3 (`licenses/cryptography/`) | pyHanko |
 | cssselect2 | 0.10.1 | BSD License | 1 (`licenses/cssselect2/`) | svglib |
-| datev-dokab | 0.1.0 | AGPL-3.0-or-later | 2 (`licenses/datev-dokab/`) | requirements.txt |
+| datev-dokab | 0.2.0 | AGPL-3.0-or-later | 2 (`licenses/datev-dokab/`) | requirements.txt |
 | frozenlist | 1.8.0 | Apache-2.0 | 1 (`licenses/frozenlist/`) | aiohttp |
 | html5lib | 1.1 | MIT License | 1 (`licenses/html5lib/`) | xhtml2pdf |
 | idna | 3.20 | BSD-3-Clause | 1 (`licenses/idna/`) | yarl |

@@ -1524,3 +1524,66 @@ def test_datev_status_returns_stored_connect_error(monkeypatch, tmp_path):
     core2._datev_mode = True
     core2._datev_failed = True
     assert core2.datev_status()["error"] == "Keine Verbindung zur DATEV-Schnittstelle."
+
+
+# --- a transient server error while (re)building a baseline must not stick --------------------------
+class _FlakyClient:
+    """DATEVconnect fake whose named read fails exactly once."""
+
+    def __init__(self, raw, fail):
+        self.raw, self.fail = raw, fail
+
+    def _once(self, name):
+        if self.fail == name:
+            self.fail = None
+            raise RuntimeError("transient")
+
+    def get_document(self, g):
+        self._once("get_document")
+        return {"change_date_time": "t0", "checked_out": False, "correspondence_partner_guid": "client-x"}
+
+    def get_document_file(self, f):
+        return self.raw
+
+    def list_structure_items(self, g):
+        self._once("list_structure_items")
+        return [{"id": 9085409, "document_file_id": 9085411}]
+
+    def upload_document_file(self, data):
+        return 9001
+
+    def update_structure_item(self, g, sid, f, revision_comment=None):
+        return {"http_status": 204}
+
+
+@pytest.mark.parametrize("fail", ["get_document", "list_structure_items"])
+def test_deferred_baseline_is_retried_after_a_transient_server_error(tmp_path, fail):
+    from datev.inapp import DatevService
+    raw = _pdf(1)
+    checkout = tmp_path / GUID / "9085411.pdf"
+    checkout.parent.mkdir(parents=True)
+    checkout.write_bytes(raw)
+    core = CoreApi()
+    core._datev_mode = True
+    core._datev_connecting = True
+    core._datev_service = None
+    sid = core.open(path=str(checkout))["session"]
+    core._datev_connecting = False
+    core._datev_service = DatevService(_FlakyClient(raw, fail))
+    assert core.datev_save_back(sid, confirmed=True)["ok"] is False
+    res = core.datev_save_back(sid, confirmed=True)
+    assert res["ok"] and res["verdict"] == "ok", res
+
+
+def test_reestablished_baseline_without_server_stamp_is_not_cached(tmp_path, monkeypatch):
+    from datev.inapp import DatevService
+    core = CoreApi()
+    core._datev_mode = True
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core._datev_set_provenance(sid, {"doc_guid": GUID, "file_id": 9085411, "structure_item_id": 9085409})
+    raw = core._datev_effective_bytes(sid)
+    monkeypatch.setattr(core, "_datev_effective_bytes", lambda s: raw)  # server file == opened bytes
+    core._datev_service = DatevService(_FlakyClient(raw, "get_document"))
+    assert core.datev_save_back(sid, confirmed=True)["ok"] is False
+    res = core.datev_save_back(sid, confirmed=True)
+    assert res["ok"] and res["verdict"] == "ok", res

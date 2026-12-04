@@ -444,7 +444,10 @@ class RealEngine:
                     from formats.compress_pdf_bytes import DEFAULT_CONFIG
                     import dataclasses
                     kwargs["config"] = dataclasses.replace(DEFAULT_CONFIG, methods=("pikepdf",))
-                result = compress_all_methods(pdf_bytes, dpi=dpi, cancel=cancel, **kwargs)  # smaller-than-original
+                # strict: a failure raises (CompressionFailed) instead of looking like "nothing smaller",
+                # so it is never memoised
+                result = compress_all_methods(pdf_bytes, dpi=dpi, cancel=cancel, strict=True,
+                                              **kwargs)  # smaller-than-original
             except CompressionCancelled:
                 return {}  # node was removed mid-compress → don't memoise a partial/empty result
             with self._mcache_lock:

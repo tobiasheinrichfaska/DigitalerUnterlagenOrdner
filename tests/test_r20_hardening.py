@@ -141,26 +141,63 @@ def _zip_bomb():
     return b.getvalue()
 
 
-def test_s5_absurd_ratio_member_refused(monkeypatch):
+def _lower_ratio_threshold(monkeypatch):
+    # the guard lives in the package; the host must not carry a copy of it
+    from belegtool_archives import archives as pkg
+    monkeypatch.setattr(pkg, "ZIP_SUSPECT_MEMBER_BYTES", 1024 * 1024)
+
+
+def _names(nodes):
+    for n in nodes:
+        yield n["name"], n
+        yield from _names(n.get("children") or [])
+
+
+def test_s5_host_carries_no_own_ratio_guard():
     from universal_importer import archives
-    monkeypatch.setattr(archives, "ZIP_SUSPECT_MEMBER_BYTES", 1024 * 1024)
-    with pytest.raises(ValueError, match="Kompressionsrate"):
-        archives.extract_zip_to_structure(_zip_bomb())
+    for name in ("_zip_ratio_guard", "ZIP_SUSPECT_MEMBER_BYTES", "ZIP_SUSPECT_RATIO"):
+        assert not hasattr(archives, name), name
+
+
+def test_s5_absurd_ratio_member_degraded_sibling_kept(monkeypatch):
+    from universal_importer import archives
+    _lower_ratio_threshold(monkeypatch)
+    b = io.BytesIO(_zip_bomb())
+    with zipfile.ZipFile(b, "a", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("ok.pdf", b"%PDF-1.4 x")
+    nodes = dict(_names(archives.extract_zip_to_structure(b.getvalue())))
+    bad = [(k, v) for k, v in nodes.items() if k.startswith("big.pdf")]
+    assert len(bad) == 1 and "Kompressionsrate" in bad[0][0] and "content" not in bad[0][1]
+    assert "content" in nodes["ok.pdf"]
 
 
 def test_s5_nested_zip_covered(monkeypatch):
     from universal_importer import archives
-    monkeypatch.setattr(archives, "ZIP_SUSPECT_MEMBER_BYTES", 1024 * 1024)
+    _lower_ratio_threshold(monkeypatch)
     outer = io.BytesIO()
     with zipfile.ZipFile(outer, "w", zipfile.ZIP_STORED) as zf:
         zf.writestr("in.zip", _zip_bomb())
-    res = archives.extract_zip_to_structure(outer.getvalue())
-    assert "big.pdf" not in json.dumps(res)
+    nodes = dict(_names(archives.extract_zip_to_structure(outer.getvalue())))
+    assert "big.pdf" not in nodes
+    assert any(k.startswith("big.pdf") and "Kompressionsrate" in k for k in nodes)
 
 
-def test_s5_ratio_guard_hands_an_unsupported_zip_version_to_the_extractor():
-    """R5-5: ``ZipFile()`` raises NotImplementedError for a "version needed to extract" above 6.3. The guard must not leak
-    that raw error; like for BadZipFile it hands the archive on, so the extractor reports it."""
+def test_s5_real_thresholds_come_from_the_pinned_package():
+    """Unpatched: a member just above the shipped 100 MiB / ratio 200 limits is never inflated into a node."""
+    from universal_importer import archives
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as zf:
+        with zf.open("big.pdf", "w") as f:
+            f.write(b"%PDF-1.4\n")
+            for _ in range(101):
+                f.write(bytes(1024 * 1024))
+    nodes = dict(_names(archives.extract_zip_to_structure(b.getvalue())))
+    assert [k for k in nodes] and all("content" not in v for v in nodes.values())
+    assert any("Kompressionsrate" in k for k in nodes)
+
+
+def test_s5_unsupported_zip_version_is_a_clean_error():
+    """R5-5: a "version needed to extract" above 6.3 must not leak zipfile's raw NotImplementedError."""
     from universal_importer import archives
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w") as zf:
@@ -169,9 +206,8 @@ def test_s5_ratio_guard_hands_an_unsupported_zip_version_to_the_extractor():
     raw[raw.index(b"PK\x01\x02") + 6] = 255
     with pytest.raises(NotImplementedError):                                  # precondition: zipfile really raises it
         zipfile.ZipFile(io.BytesIO(bytes(raw)))
-    seen = []
-    guarded = archives._zip_ratio_guard(lambda data, *a, **k: seen.append(data) or "handed on")
-    assert guarded(bytes(raw)) == "handed on" and seen == [bytes(raw)]
+    with pytest.raises(ValueError, match="Ungültiges ZIP-Archiv"):
+        archives.extract_zip_to_structure(bytes(raw))
 
 
 # S-6 ------------------------------------------------------------------------

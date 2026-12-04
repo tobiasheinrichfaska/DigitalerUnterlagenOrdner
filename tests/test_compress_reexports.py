@@ -9,7 +9,7 @@ from services import cpu as shim_cpu
 
 
 def test_compress_reexport_is_package_object():
-    for name in ("compress_all_methods", "compress_pdf_bytes", "CompressionCancelled",
+    for name in ("compress_all_methods", "compress_pdf_bytes", "CompressionCancelled", "CompressionFailed",
                  "CompressionConfig", "DEFAULT_CONFIG", "reencode_pdf_structure",
                  "recompress_with_pikepdf"):
         assert getattr(shim_compress, name) is getattr(pkg_compress, name), name

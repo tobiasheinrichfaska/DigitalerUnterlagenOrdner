@@ -34,7 +34,6 @@ from belegtool_compress import raster
 
 DPIS = (50, 100, 150, 300)
 MAX_PIXELS = 64_000_000
-PDFIUM_LOCK = raster.PDFIUM_LOCK  # the production lock (measured as shipped)
 
 
 # ---------------------------------------------------------------- backends
@@ -322,15 +321,12 @@ def check_align_annots(cases):
     region = lambda im: im.crop(box)
     m_region = blur_mad(region(f), region(full))
     # same page without annotations/forms must differ visibly -> they ARE drawn by default
-    PDFIUM_LOCK.acquire()
-    try:
-        pdf = pdfium.PdfDocument(data)
-        page = pdf[0]
-        bare = page.render(scale=sc, draw_annots=False, may_draw_forms=False).to_pil().convert("RGB")
-        page.close()
-        pdf.close()
-    finally:
-        PDFIUM_LOCK.release()
+    # direct pdfium use is safe here: this check runs single-threaded
+    pdf = pdfium.PdfDocument(data)
+    page = pdf[0]
+    bare = page.render(scale=sc, draw_annots=False, may_draw_forms=False).to_pil().convert("RGB")
+    page.close()
+    pdf.close()
     m_bare = mad(full, bare)
     print(f"\nAnnotationen/Widgets: Region-MAD (geglättet) fitz vs pdfium = {m_region:.2f}; "
           f"pdfium mit vs. ohne Annotationen/Formulare differiert um {m_bare:.2f} (muss > 0.05 sein)")

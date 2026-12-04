@@ -1053,9 +1053,13 @@ class CoreApi:
         if no_comp or not method or method == "original":
             variant = data
         else:
-            with self._compressing():
-                variant = self._engine.compress(data, dpi, method,
-                                                cancel=self._cancel_token(node_id).is_set) or data
+            try:
+                with self._compressing():
+                    variant = self._engine.compress(data, dpi, method,
+                                                    cancel=self._cancel_token(node_id).is_set) or data
+            except Exception:
+                logger.exception("compressed preview failed for node %s", node_id)
+                return {"ok": False, "error": "Komprimierung fehlgeschlagen."}
         version = zlib.crc32(variant)  # variant bytes → its own cache identity
         from base64 import b64encode
         first, count = self._clamp_window(session, node_id, version, variant, first, count)
@@ -2182,8 +2186,9 @@ class CoreApi:
             return
         try:
             # reuse capture_provenance with a synthetic path; the bytes only affect its own
-            # opened_sha256, which we ignore (we keep the open-time hash).
-            fresh_prov, fresh_baseline = svc.capture_provenance(f"x/{doc_guid}/{file_id}", b"")
+            # opened_sha256, which we ignore (we keep the open-time hash). They must not be
+            # empty: datev-dokab >= 0.2.0 then returns no baseline at all.
+            fresh_prov, fresh_baseline = svc.capture_provenance(f"x/{doc_guid}/{file_id}", b"unused")
         except Exception:
             logger.warning("[datev] complete baseline failed", exc_info=True)
             return

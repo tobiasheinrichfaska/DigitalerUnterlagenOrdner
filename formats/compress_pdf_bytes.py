@@ -9,6 +9,7 @@ Kept so every existing import path (``core.engine`` lazy-imports ``compress_all_
 from belegtool_compress.compress import (  # noqa: F401
     DEFAULT_CONFIG,
     CompressionCancelled,
+    CompressionFailed,
     CompressionConfig,
     compress_all_methods,
     compress_pdf_bytes,

@@ -2,7 +2,13 @@
 
 > Workspace-wide conventions (language, git, build, collaboration): [`c:\skripte\private\general stuff\CLAUDE.md`](../../private/general%20stuff/CLAUDE.md)
 
-> **Branch rule (workspace: own branch → `test` → `main`):** this repo has so far used `master` and has no `test` branch yet. Adapting to the rule is open (decision: Tobias); not introduced.
+> **Branch rule (workspace: own branch → `test` → `main`; the main branch here is `master`; introduced 2026-12-05):**
+> 1. Every change is developed on its **own branch**, started from `test`.
+> 2. It goes into **`test`** first (pull request); the checks must be green. A cloud session may merge into `test` on its own once they are.
+> 3. **`test` has passed** when the checks on `test` are green **and** Tobias has tried that state and said so.
+> 4. Only then **`test` → `master`**, only on Tobias' instruction or after asking him. Nothing else goes into `master`: no feature branch, no direct commit or push. Urgent fixes take the same way.
+>
+> Release tags `v*` are set on `master` only. Releases and the Store upload are manual; nothing deploys automatically from `master`. Read from the default branch only (effective after `test` → `master`): `.github/dependabot.yml`, the issue templates and the `blob/master/...` links (privacy policy, `BETA_TESTING.md`). Dependabot *security* updates ignore `target-branch` and may still open pull requests against `master`; rebuild those on `test`. CodeQL runs as GitHub default setup (no workflow file in this repo).
 
 ---
 
@@ -737,8 +743,8 @@ Workflow for each stable milestone:
 ```powershell
 # 1. bump version_info.py: VERSION = "X.Y.Z"
 # 2. git commit -m "chore: bump version to X.Y.Z"
-# 3. git tag vX.Y.Z
-# 4. git push origin master --tags
+# 3. PR -> test; after Tobias' OK: test -> master (see Branch rule)
+# 4. on master: git tag vX.Y.Z ; git push origin vX.Y.Z
 ```
 
 Push to GitHub regularly — at the end of every meaningful session, not just on version bumps. Remote: `https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner.git`

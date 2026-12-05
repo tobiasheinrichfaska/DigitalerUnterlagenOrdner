@@ -2,16 +2,22 @@ version: 2
 updates:
   - package-ecosystem: "pip"
     directory: "/"
+    target-branch: "test" # Zweigregel; wirkt erst, wenn diese Datei auf master liegt
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
   - package-ecosystem: "npm"
     directory: "/webui"
+    groups:
+      react: # react und react-dom muessen dieselbe Version haben -> immer gemeinsam
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+    target-branch: "test" # Zweigregel; wirkt erst, wenn diese Datei auf master liegt
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "test" # Zweigregel; wirkt erst, wenn diese Datei auf master liegt
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

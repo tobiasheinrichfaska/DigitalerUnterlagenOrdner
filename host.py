@@ -672,6 +672,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # before the dialogs: they may not block the window
         name = (self._core.document_name(session) or "Export").strip() or "Export"
         # R4-BI-3: ``overwrite`` is set only by the confirmed path below, never from JS.
         options = {k: v for k, v in (options or {}).items() if k != "overwrite"}
@@ -688,7 +689,7 @@ class HostApi:
         # a page-supplied flag would skip that confirmation.
         if isinstance(options, dict):
             options = {k: v for k, v in options.items() if k != "overwrite"}
-        result = self._core.export(session, path, node_ids, options)
+        result = self._core.export(session, path, node_ids, options, expect=doc)
         # #13: a split would overwrite existing "_Teil_N" files (the native Save dialog
         # only confirmed the base name) — confirm the ACTUAL part files before clobbering.
         opts = dict(options or {})
@@ -712,9 +713,11 @@ class HostApi:
                 return {"ok": False, "error": "cancelled"}
             if result["code"] == "exists":
                 opts["overwrite"] = True
-            elif not self._core.confirm_overwrite(session, result["path"]):
+            # consent given for the previous document is not recorded for a newly shown one
+            elif (self._core.session_token(session) is doc
+                  and not self._core.confirm_overwrite(session, result["path"])):
                 return result
-            result = self._core.export(session, path, node_ids, opts)
+            result = self._core.export(session, path, node_ids, opts, expect=doc)
         return result
 
     def import_dialog(self, session, parent_id=None):
@@ -816,6 +819,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # before the dialog: it may not block the window
         name = self._core.document_name(session) or "unbenannt"
         # Degraded session (corrupt file opened with warnings): the document name IS
         # the corrupt original's name — suggesting it invites "Enter, Ersetzen? Ja"
@@ -832,7 +836,7 @@ class HostApi:
             return {"ok": False, "error": "cancelled"}
         if isinstance(path, (tuple, list)):
             path = path[0]
-        return self._core.save(session, path, store_alternatives)
+        return self._core.save(session, path, store_alternatives, expect=doc)
 
     # --- DATEV mode (lazy; ops delegate to CoreApi, dialogs run on this window) ---
     def datev_status(self):

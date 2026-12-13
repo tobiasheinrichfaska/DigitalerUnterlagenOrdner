@@ -3,6 +3,8 @@
 """The window's document is replaced (open/new, same session id) or edited while a DATEV
 write-back / filing, an import or a save is still running."""
 
+import os
+
 import fitz
 import pytest
 
@@ -342,3 +344,76 @@ def test_belegtool_write_back_keeps_an_edit_made_during_the_upload_dirty(tmp_pat
         sid, {"type": "Rename", "node_id": _leaf(core, sid), "name": "neu"})
     res = core.datev_save_back(sid)
     assert res["ok"] and res["dirty"] is True
+
+
+# --- 7: native save / export dialogs ---------------------------------------------------
+
+class _PickWin:
+    """A save dialog during which (or during whose confirmation) another document is opened."""
+    uid = "w1"
+
+    def __init__(self, chosen, swap, during="dialog"):
+        self.chosen, self.swap, self.during = chosen, swap, during
+
+    def create_file_dialog(self, *a, **k):
+        if self.during == "dialog":
+            self.swap()
+        return self.chosen
+
+    def create_confirmation_dialog(self, *a):
+        if self.during == "confirm":
+            self.swap()
+        return True
+
+
+@pytest.mark.parametrize("call,name", [("save_file_as", "neu.belegtool"), ("export_dialog", "neu.pdf")])
+def test_dialog_path_is_not_used_for_the_document_opened_meanwhile(tmp_path, monkeypatch, call, name):
+    other = _belegtool(tmp_path / "B.belegtool", "B")
+    before = _pdf_bytes(other)
+    core = CoreApi()
+    sid = _open_a(core, tmp_path, datev=None, baseline=False)
+    chosen = tmp_path / name
+    monkeypatch.setattr(host.webview, "windows", [_PickWin(str(chosen), lambda: core.open(sid, other))])
+    res = getattr(host.HostApi(core, uid="w1"), call)(sid)
+    assert not chosen.exists()
+    assert res["ok"] is False and res["stale"] is True
+    assert core.document_path(sid) == other and _pdf_bytes(other) == before
+
+
+def test_stale_save_is_refused_before_it_asks_about_the_new_documents_original(tmp_path):
+    other = tmp_path / "B.pdf"
+    other.write_bytes(_pdf("B"))
+    core = CoreApi()
+    sid = _open_a(core, tmp_path, datev=None, baseline=False)
+    doc = core.session_token(sid)
+    core.open(sid, str(other))
+    res = core.save(sid, str(other), expect=doc)
+    assert res.get("stale") is True and res.get("code") is None
+
+
+def test_export_consent_is_not_passed_on_to_the_document_opened_meanwhile(tmp_path, monkeypatch):
+    original = tmp_path / "A.pdf"
+    original.write_bytes(_pdf("A"))
+    before = original.read_bytes()
+    core = CoreApi()
+    sid = core.open(path=str(original))["session"]
+    win = _PickWin(str(original), lambda: core.open(sid, str(original)), during="confirm")
+    monkeypatch.setattr(host.webview, "windows", [win])
+    res = host.HostApi(core, uid="w1").export_dialog(sid)
+    assert res["ok"] is False and res["stale"] is True
+    assert original.read_bytes() == before
+    assert core.save(sid, str(original))["code"] == "confirm_overwrite"  # still has to ask
+
+
+def test_export_confirmed_for_a_document_no_longer_shown_writes_nothing(tmp_path, monkeypatch):
+    other = _belegtool(tmp_path / "B.belegtool", "B")
+    core = CoreApi()
+    sid = _open_a(core, tmp_path, datev=None, baseline=False)
+    assert core.import_paths(sid, _files(tmp_path, "eins.pdf"))["ok"]  # two pages -> two parts
+    part = tmp_path / "neu_Teil_1.pdf"
+    part.write_bytes(b"vorhanden")
+    win = _PickWin(str(tmp_path / "neu.pdf"), lambda: core.open(sid, other), during="confirm")
+    monkeypatch.setattr(host.webview, "windows", [win])
+    res = host.HostApi(core, uid="w1").export_dialog(sid, options={"split_pages": 1})
+    assert res["ok"] is False and res["stale"] is True
+    assert part.read_bytes() == b"vorhanden"

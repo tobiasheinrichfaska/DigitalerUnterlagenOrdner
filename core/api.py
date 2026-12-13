@@ -2540,7 +2540,7 @@ class CoreApi:
             if expect is not None and doc_session is not expect:
                 return {"local_saved": None, "local_error": self._SWAPPED_NOT_SAVED,
                         "local_kind": None}
-            local_path = self._paths.get(session)
+            local_path = self.document_path(session)
         if not local_path:
             # A PDF-Tool NODE BINDING (a node opened "in PDF-Tool") has no disk path — its local
             # target is the OWNER node in the organizer document. Push the filed bytes there so

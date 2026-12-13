@@ -40,6 +40,9 @@ const renderApp = async (overrides) => {
   const calls = installApi(overrides)
   render(<App />)
   await screen.findByText(/blattA/, {}, SLOW)
+  // The row can show before React has run the effects of that render (keyboard handler included);
+  // on a busy machine a key press fired now is lost. The dirty flag is pushed by such an effect.
+  await waitFor(() => expect(called(calls, 'set_dirty').at(-1)?.args[0]).toBe(true), SLOW)
   return calls
 }
 

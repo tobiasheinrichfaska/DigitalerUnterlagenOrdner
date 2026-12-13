@@ -46,9 +46,13 @@ export async function openInPdfTool(host, page, name) {
 }
 
 export async function saveInPdfTool(host, tool) {
+  // the host then tells the organizer to re-read its document; that arrives later and
+  // clears its notice, so it must be through before the test goes on
+  const refreshed = host.opened.get('w1').waitForResponse((r) => r.url().endsWith('/api/doc_state'))
   await tool.page.locator('#btn-save').click()
   await expect(tool.page.locator('#pdf-status')).toHaveText('Gespeichert ✓')
   await expect.poll(async () => (await host.window(tool.uid)).dirty).toBe(false)
+  await (await refreshed).finished()
 }
 
 // depth-first leaves of the /JSONStructure tree, each with the pages it owns

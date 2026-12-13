@@ -228,6 +228,26 @@ document.addEventListener('change', touch, true)
 document.addEventListener('keydown', touch, true)
 document.addEventListener('pointerdown', (e) => { if (inEditTarget(e) || textOn) userTouched = true }, true)
 eventBus.on('annotationlayerrendered', () => { if (pdfDoc && !userTouched) baseline = storageHash() })
+// PDF.js raises onSetModified only for the FIRST change since its last reset. Changing, moving,
+// deleting or undoing an object already in the storage (saved before, or loaded with the document)
+// raises nothing, so the storage is compared again after anything that can have changed it.
+let typing = false           // text typed into an editor that PDF.js has not committed yet
+let recheckTimer = 0
+function recheckDirty() {
+  clearTimeout(recheckTimer)
+  recheckTimer = 0
+  if (!pdfDoc || !userTouched) return
+  typing = typing && !!container.querySelector('.freeTextEditor [contenteditable="true"]')
+  if (typing) setDirty(true)
+  else refreshDirty()
+}
+const scheduleRecheck = () => { if (!recheckTimer) recheckTimer = setTimeout(recheckDirty, 50) }
+new MutationObserver(scheduleRecheck).observe(container, { subtree: true, childList: true, attributes: true, characterData: true })
+document.addEventListener('input', (e) => {
+  if (e.target?.closest?.('.freeTextEditor')) typing = true
+  scheduleRecheck()
+}, true)
+document.addEventListener('change', scheduleRecheck, true)
 
 function hasBinding() {
   return !!(bridge && boundSession && pdfDoc)
@@ -265,6 +285,7 @@ async function bakeForDatev() {
 async function saveBack() {
   if (saving) return  // PT-7: no concurrent saves
   if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
+  recheckDirty()  // the click may have committed an editor just now
   // PT-4: nothing edited → nothing to write (a save would replace the node's source and reset
   // its compression decision for byte-identical content).
   if (!dirty) { setStatus(toolT('Keine Änderungen zu speichern.')); return }

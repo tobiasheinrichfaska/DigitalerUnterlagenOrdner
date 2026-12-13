@@ -161,6 +161,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Playwright gegen die ECHTE Python-API (Test-Huelle tests/e2e_host statt pywebview-Fenster), prueft die
+  # geschriebenen Dateien. Linux laeuft mit, damit die Huelle auch im Container (ohne pywin32) nutzbar bleibt.
+  host-e2e:
+    name: Playwright gegen Python-API (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+      - name: Abhaengigkeiten installieren (ohne pywin32 ausserhalb von Windows)
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$RUNNER_OS" != "Windows" ]; then sed -i '/^pywin32/d' requirements.txt; fi
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: npm ci
+        working-directory: webui
+      - run: npx playwright install --with-deps chromium
+        working-directory: webui
+      - run: npm run test:host
+        working-directory: webui
+      - name: Playwright-Spuren hochladen (bei Fehlern)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-host-results-${{ matrix.os }}
+          path: webui/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Optional/manuell: baut die Exe wie build.ps1 (ohne venv-Neuaufbau) und prueft das Bundle.
   # Startet die GUI NICHT (dafuer ist ein spaeterer GUI-Job vorgesehen, siehe Plan).
   exe-smoke:

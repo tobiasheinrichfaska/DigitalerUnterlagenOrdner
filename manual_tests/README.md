@@ -117,6 +117,19 @@ Der PDF-Druck läuft über Microsoft Edge (headless). Der Ordner `testpakete/` g
 
 Wenn sich ein sichtbarer Ablauf im Programm ändert, gehört die Anpassung des Testfalls und das Neuerzeugen des Testpakets in dieselbe Sitzung.
 
+### Automatisch abgedeckt: Oberfläche gegen die echte Python-API
+
+`npm run test:host` (in `webui/`) fährt diese Fälle mit Playwright gegen `HostApi`/`CoreApi` und prüft die **Dateien, die Python geschrieben hat** (Test-Hülle `tests/e2e_host/`, Specs `webui/e2e-host/`). Ersetzt sind dabei nur das pywebview-Fenster und seine nativen Dialoge, gedruckt wird in Chromium statt WebView2.
+
+| Fall | Automatisch geprüft | Bleibt von Hand |
+|---|---|---|
+| 05 · MT-30 | öffnen, umbenennen, „•“, Strg+S, Inhalt der gespeicherten Datei | Programmstart, Titelleiste, echter Öffnen-Dialog |
+| 05 · MT-35 | Rückfrage bei 📂 Öffnen und beim Schließen, Datei bleibt unverändert, Schließen ohne Rückfrage nach dem Speichern | echtes **✕** und der Windows-Dialog |
+| 06 · MT-43 | kleinste Fassung vorausgewählt und gemerkt, über 5 Seiten nichts berechnet, Text-PDF ohne Alternative, gespeicherte Varianten | Lesbarkeit und Aussehen |
+| 09 · MT-51 | Text hinzufügen, „•“ im Hauptfenster, FreeText in der gespeicherten Datei | Aussehen des Textes, Bedienung in WebView2 |
+| 09 · MT-52 | **schlägt erwartungsgemäß fehl (bekannter Fehler):** ein geänderter vorhandener Text wird nicht gespeichert | bis zur Korrektur wie beschrieben prüfen |
+| 09 · MT-53 | Feld und Kästchen ausfüllen, erneut öffnen, Werte in der gespeicherten Datei | Aussehen der Felder |
+
 | Datei | Bereich |
 |---|---|
 | [00_installation.md](00_installation.md) | Installation aus dem Microsoft Store, Version, Deinstallation |

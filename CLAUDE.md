@@ -700,6 +700,13 @@ Do **not** report a clean test run unless `test:e2e` was among them. Chromium is
 installed in this workspace's playwright cache; if a fresh machine lacks it, run
 `npx playwright install chromium` first.
 
+**Host end-to-end (separate, needs Python and Node):** `npm run test:host` in `webui/` (builds, then Playwright
+against the real `HostApi`/`CoreApi`; `BELEG_PYTHON` picks the interpreter, default `.build_venv`). The TEST-ONLY shim
+[`tests/e2e_host/server.py`](tests/e2e_host/server.py) replaces only the pywebview window and its dialogs: 127.0.0.1,
+random token, temp directories, DATEV refused; guard `tests/test_e2e_host.py` (product and build never include it).
+Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu). Known defect held as `test.fail`
+(09 MT-52): editing an existing PDF-Tool text does not mark it dirty, so it is not saved.
+
 ### What each layer covers
 
 Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_storage`, the `pdf_node` round-trip), compression/import (incl. `test_compress_parallel` — content+order match of the multi-worker path), the data-driven `core/` (model, commands, engine, session, bridge, api, ipc, **render_policy**), the render helpers, the CPU-fairness primitives (`test_cpu`), and the pywebview host glue (`test_host.py`). A real-Office COM round-trip is in `test_office_golden.py` (marked `office`; runs by default, auto-skips without Office; fixtures from `make_office_fixtures.py`). The legacy PDFNode-operation/eager-preview unit tests were removed — those operations now live in and are tested through `core/engine`/`core/commands` (`test_split_merge`, `test_engine_commands`, …). Run `pytest` for the current pass count.

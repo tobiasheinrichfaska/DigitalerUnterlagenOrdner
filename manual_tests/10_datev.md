@@ -239,3 +239,19 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Schritt 6: Auch nach dem Zurückschreiben ist der Baum vollständig, inklusive der zweiten Umbenennung.
 - *Nicht offensichtlich:* Ein normales `.pdf` wird weiterhin als `.pdf` abgelegt (MT-DATEV-05). Ein Dokument, das in DATEV schon als `.pdf` angelegt ist, **behält beim Zurückschreiben seinen `.pdf`-Namen** (BelegTool kann ihn nicht umbenennen), enthält aber die vollständige Struktur.
 - *Nicht offensichtlich:* Die Datei enthält auch die berechneten Komprimierungsvarianten und kann deutlich größer sein als ein PDF. Meldet DATEV bei sehr großen Dateien „möglicherweise angelegt/erhalten“ (Zeitüberschreitung), **zuerst in DATEV nachsehen** und im Protokoll die Dateigröße notieren.
+
+---
+
+## MT-DATEV-11: Ungespeichert bleibt ungespeichert beim Zurückschreiben
+
+**Ab Version:** 3.11.5
+
+**Voraussetzungen:** DATEV-Modus **ein**; DATEVconnect erreichbar. Ein verknüpftes Test-**PDF** (keine `.belegtool`), das **nicht** ausgecheckt ist, ist im Hauptfenster mit dem Baum geöffnet.
+
+**Schritte:**
+1. Das Dokument im Baum mit **F2** umbenennen.
+2. Auf **Nach DATEV zurückschreiben** klicken und mit **Ja** bestätigen.
+
+**Erwartet:**
+- Die Meldung „Nach DATEV zurückgeschrieben“ erscheint.
+- *Nicht offensichtlich:* Das **„•“ bleibt stehen**. Ein PDF enthält nur die Seiten; Namen, Ordner und Tags gingen beim Schließen verloren, deshalb fragt das Fenster beim Schließen nach. Mit **💾 Speichern** behalten Sie sie.

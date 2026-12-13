@@ -332,6 +332,13 @@ export const en = {
   'DATEV-Ablage läuft bereits.': 'A DATEV filing is already running.',
   'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.':
     'The document was switched while filing – link not adopted.',
+  // another document was opened while a write-back / filing / import ran
+  'Das Dokument wurde währenddessen gewechselt – nichts nach DATEV übertragen.':
+    'The document was switched meanwhile – nothing was sent to DATEV.',
+  'Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert.':
+    'The document was switched meanwhile – not saved locally.',
+  'Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: {names}':
+    'Import stopped because another document was opened meanwhile. Not imported: {names}',
   'Nur {done} von {n} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.':
     'Only {done} of {n} part(s) filed to DATEV — the ones already filed remain in DATEV.',
   'Nicht abgelegt: {names}': 'Not filed: {names}',

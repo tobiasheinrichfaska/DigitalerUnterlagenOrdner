@@ -23,7 +23,11 @@ async function addNote(tool) {
 }
 
 async function saveOrganizer(page) {
+  await expect(title(page)).toContainText('•')
   await save(page).click()
+  // the dot goes only with the save response: an older „Gespeichert“ notice would not
+  // show that the file has been written
+  await expect(title(page)).not.toContainText('•')
   await expect(page.locator('.notice')).toContainText('Gespeichert')
 }
 

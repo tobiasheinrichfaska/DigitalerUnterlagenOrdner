@@ -45,6 +45,10 @@ class Host {
   async start() {
     this.child = spawn(python(), ['-X', 'utf8', path.join(ROOT, 'tests', 'e2e_host', 'server.py')], { cwd: ROOT })
     this.child.stderr.on('data', (d) => { this.stderr = (this.stderr + d).slice(-20000) })
+    // a shim that goes away on its own only shows as "connection refused": say why
+    this.child.once('close', (code, signal) => {
+      if (!this.stopping) console.log(`host shim ended early (code ${code}, signal ${signal})\n${this.stderr}`)
+    })
     const line = await new Promise((resolve, reject) => {
       const lines = readline.createInterface({ input: this.child.stdout })
       lines.once('line', resolve)
@@ -59,6 +63,7 @@ class Host {
     this.timers.forEach(clearInterval)
     if (!this.child || this.child.exitCode !== null) return
     const gone = new Promise((resolve) => this.child.once('exit', resolve))
+    this.stopping = true
     this.child.stdin.end() // the shim removes its temp directory and ends
     await gone
   }

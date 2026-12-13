@@ -276,6 +276,8 @@ def main() -> int:
         host, port = server.server_address[:2]
         print(json.dumps({"host": host, "port": port, "token": token, "work": str(work)}), file=out, flush=True)
         sys.stdin.read()
+        # if this shows up while a test is still running, stdin ended under the shim
+        print("host shim: stdin closed, shutting down", file=sys.stderr, flush=True)
         server.shutdown()
     finally:
         shutil.rmtree(work, ignore_errors=True)

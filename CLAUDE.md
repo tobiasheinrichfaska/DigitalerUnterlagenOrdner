@@ -606,6 +606,16 @@ and [`docs/datev-provenance.md`](docs/datev-provenance.md).
   backend status field (a future DMS/DokAbRev-aware conditional warning would consume it), not an
   unused value to strip.
 
+### Another document or an edit during a slow operation (the UI is not locked)
+
+`CoreApi.open` reuses the session id, so every slow operation captures the **document object** first
+(`CoreApi.session_token`, host: before its native dialog): DATEV write-back / filing / export, `import_paths`
+/ `import_bytes`. If the window shows another one meanwhile, nothing is sent / nothing is inserted, saved or
+linked there, and the message names what did not happen (`stale: true`; the UI also checks `docEpoch` and waits
+for a running open, `openingRef`). `save` / write-back responses carry `dirty` and the UI mirrors it; a flat
+write-back does not mark folder/name/tag/status changes as saved. Guards: `tests/test_session_races.py`,
+`webui/src/App.races.test.jsx`. Opening is deliberately not blocked (owner decision still open).
+
 ### Persistence / save policy (v3.6.0)
 **Root node metadata is intentionally NOT persisted** (owner decision 2026-11-28): the ROOT node's own
 name/tags/status are not stored in the `.belegtool`; the document name comes from the file name and only

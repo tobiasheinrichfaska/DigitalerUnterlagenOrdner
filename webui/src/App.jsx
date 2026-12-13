@@ -140,6 +140,9 @@ export default function App() {
   // a still-loading filing dialog after Abbrechen / document change (D6).
   const filingRef = useRef(false)
   const fileDlgTok = useRef(0)
+  // Öffnen stays possible during an upload/import: late answers wait for a running open and
+  // then check the epoch, so they never touch the document shown now.
+  const openingRef = useRef(null)
   const refuseWhileFiling = () => {
     if (!filingRef.current) return false
     setError(t('DATEV-Ablage läuft bereits.'))
@@ -330,15 +333,27 @@ export default function App() {
 
   // imports land in the selected folder (or root if a leaf/nothing is selected)
   const importTarget = () => (selected?.is_folder ? selected.id : null)
-  const handleImport = (promise) =>
-    run(promise).then((resp) => {
+  const importAborted = (names) => setError(t('Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: {names}', { names }))
+  // resolves true when another document replaced the one the import was started for
+  const handleImport = (promise, name = null) => {
+    const epoch = docEpoch.current
+    return run(promise).then(async (resp) => {
+      await openingRef.current
+      if (resp?.stale || epoch !== docEpoch.current) {
+        const names = name || resp?.imported?.join(', ')
+        if (names) importAborted(names)
+        else if (resp?.error) setError(resp.error)
+        return true
+      }
       afterChange(resp)
       // raw German composite — localized at render time via lib/messages.js
       // (the 'Teilweise importiert — {warning}' template + per-file templates)
       if (resp?.warning) setError(`Teilweise importiert — ${resp.warning}`)
       if (resp?.notice) setNotice(localizeMessage(t, resp.notice))
-      return offerRepair(resp, session)
+      await offerRepair(resp, session)
+      return false
     })
+  }
 
   // read each dropped file's content and import it under parentId at index (null =
   // append). Multiple files keep their order (index bumps per file).
@@ -355,14 +370,24 @@ export default function App() {
     // show ALL dropped files in the tree immediately as progress placeholders
     setPending((p) => [...p, ...items.map(({ key, name }) => ({ key, name, parentId: target }))])
     // import sequentially (keeps order); drop each placeholder as it finishes
-    for (const it of items) {
+    const epoch = docEpoch.current
+    for (const [i, it] of items.entries()) {
+      let aborted = false
       try {
         const data = await readAsDataURL(it.file)
-        await handleImport(core.importBytes(session, it.name, data, parentId, useIndex))
+        await openingRef.current
+        aborted = epoch !== docEpoch.current
+          || await handleImport(core.importBytes(session, it.name, data, parentId, useIndex), it.name)
       } catch (err) {
         setError(String(err?.message || err))
       } finally {
         setPending((p) => p.filter((x) => x.key !== it.key))
+      }
+      if (aborted) {
+        const rest = items.slice(i)
+        importAborted(rest.map((x) => x.name).join(', '))
+        setPending((p) => p.filter((x) => !rest.some((r) => r.key === x.key)))
+        return
       }
     }
   }
@@ -565,10 +590,9 @@ export default function App() {
   const openFile = () => {
     if (refuseWhileFiling()) return
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
-    run(core.openFile(session)).then((resp) => {
-      adoptOpened(resp)
-      return offerRepair(resp, session)
-    })
+    const opened = run(core.openFile(session)).then((resp) => { adoptOpened(resp); return resp })
+    openingRef.current = opened
+    opened.then((resp) => offerRepair(resp, session))
   }
 
   // --- DATEV mode (v3.10.0; ops delegate to the host, no-ops when mode is off) ---
@@ -590,13 +614,23 @@ export default function App() {
     if (datevServiceConnected !== true) {  // never attempt a write-back without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht zurückgeschrieben.')); return undefined
     }
-    return run(core.saveToDatev(session)).then((res) => {
-    if (res?.ok) {
+    const epoch = docEpoch.current
+    return run(core.saveToDatev(session)).then(async (res) => {
+    await openingRef.current
+    if (res?.stale || epoch !== docEpoch.current) {
+      // the answer belongs to the previous document: no provenance, dirty state or
+      // fallback save for the one shown now
+      const done = t('Nach DATEV zurückgeschrieben')
+      if (res?.ok && !res.local_error) setNotice(datevSavedNotice(done, res))
+      else if (res?.ok) setError(`${done} — ${localizeMessage(t, res.local_error)}`)
+      else if (res?.verdict === 'declined') setError(t('Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert.'))
+      else if (res) setError(res.error || t(datevVerdictKey(res.verdict)))
+    } else if (res?.ok) {
       if (res.provenance) patchProvenance(res.provenance)
       if (res.verdict === 'checked_out_self') {
         // The DATEV doc is checked out by ME → an API write-back is impossible; the local working
         // copy was saved instead and the user checks it in via DATEV.
-        setDirty(false)
+        setDirty(res.dirty ?? false)
         setNotice(datevSavedNotice(t('In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken'), res))
       } else if (res.local_error) {
         // DATEV got the edit, but the parallel local save failed. Say BOTH facts (an error
@@ -607,7 +641,8 @@ export default function App() {
         // The host saved the bound local file in parallel (no Save As prompt). Show the saved
         // file name so the format is explicit — a .belegtool bundle (organizer) vs the plain
         // .pdf of a DATEV checkout — so the user can always tell WHICH format landed on disk.
-        setDirty(false)
+        // Still dirty when a flat PDF could not carry the tree changes.
+        setDirty(res.dirty ?? false)
         setNotice(datevSavedNotice(t('Nach DATEV zurückgeschrieben'), res))
       }
     } else if (res && res.verdict === 'declined') {
@@ -672,7 +707,7 @@ export default function App() {
           // Say both facts and keep the document dirty so the link can be re-saved locally.
           setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
         } else {
-          setDirty(false)
+          setDirty(res.dirty ?? false)
           setError(null)
           setNotice(datevSavedNotice(t('In DATEV abgelegt'), res))
         }
@@ -680,17 +715,18 @@ export default function App() {
     }).finally(() => { filingRef.current = false })
   }
 
-  const onSaved = (resp, mode, store) => {
-    if (resp?.code === 'confirm_overwrite') {
+  const onSaved = (resp, mode, store, epoch) => {
+    if (resp?.ok && (resp.stale || epoch !== docEpoch.current)) {
+      setNotice(t('Gespeichert')) // written, but another document is shown now
+    } else if (resp?.code === 'confirm_overwrite') {
       setOverwriteAsk({ path: resp.path, name: resp.name, backup: resp.backup, mode, store })
     } else if (resp?.ok) {
-      setDirty(false); setNotice(t('Gespeichert'))
+      setDirty(resp.dirty ?? false); setNotice(t('Gespeichert')) // true: edited during the write
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
       if (resp.tree) setState((prev) => (prev ? { ...prev, tree: resp.tree, ...(resp.name ? { name: resp.name } : {}) } : prev))
       if (mode === 'as') {
         // Save As to another path drops the DATEV link in the backend (the save response carries
         // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).
-        const epoch = docEpoch.current
         core.docState(session).then((r) => {
           // another document was opened meanwhile → this answer belongs to the old one (R5N-3)
           if (!r?.ok || epoch !== docEpoch.current || (r.session && r.session !== session)) return
@@ -705,16 +741,18 @@ export default function App() {
   const savingRef = useRef(false)
   const doSave = (mode, store) => {
     savingRef.current = true
+    const epoch = docEpoch.current
     return run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store))
-      .then((resp) => onSaved(resp, mode, store))
+      .then((resp) => onSaved(resp, mode, store, epoch))
       .finally(() => { savingRef.current = false })
   }
   const overwriteOriginal = () => {
     const { path, mode, store } = overwriteAsk
     setOverwriteAsk(null)
     savingRef.current = true
+    const epoch = docEpoch.current
     return run(core.overwriteOriginal(session, path, store))
-      .then((resp) => onSaved(resp, mode, store))
+      .then((resp) => onSaved(resp, mode, store, epoch))
       .finally(() => { savingRef.current = false })
   }
   // Preflight: only ask about alternatives when there are some to embed; else save straight.

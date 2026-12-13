@@ -48,6 +48,9 @@ class DocumentSession:
         # id(old) -> (old, new) for apply_silent successors (keeps ``old`` alive so the id
         # stays unique); lets mark_saved(snapshot) see through derived facts (ST-1).
         self._silent_next: dict = {}
+        # True when the working document is a BelegTool file (opened from a .belegtool / a
+        # structured PDF, or saved once). DATEV then receives that file, not the flat pages.
+        self.belegtool_file = False
 
     @property
     def dirty(self) -> bool:

@@ -85,8 +85,11 @@ def document_to_storage(doc: Document):
     return storage
 
 
-def load_belegtool(path, collect_warnings=None, collect_notices=None) -> Document:
-    """Load a .belegtool into a Document. ``collect_warnings`` (a list) receives the
+def load_belegtool(path, collect_warnings=None, collect_notices=None,
+                   collect_info=None) -> Document:
+    """``collect_info`` (a dict) receives ``structured``: the file carried /JSONStructure.
+
+Load a .belegtool into a Document. ``collect_warnings`` (a list) receives the
     loader's degradation warnings (corrupt structure, truncated/skipped nodes) — the
     caller decides how to surface them (CoreApi.open shows them and refuses to bind
     the path, so a degraded open can never silently overwrite the original)."""
@@ -96,6 +99,8 @@ def load_belegtool(path, collect_warnings=None, collect_notices=None) -> Documen
         collect_warnings.extend(getattr(storage, "load_warnings", ()) or ())
     if collect_notices is not None:  # non-degrading hints (e.g. encrypted PDF)
         collect_notices.extend(getattr(storage, "load_notices", ()) or ())
+    if collect_info is not None:
+        collect_info["structured"] = storage.has_structure
     return document_from_storage(storage)
 
 

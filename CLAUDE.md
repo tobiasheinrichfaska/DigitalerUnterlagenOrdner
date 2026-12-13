@@ -523,10 +523,18 @@ and [`docs/datev-provenance.md`](docs/datev-provenance.md).
   verdict by `_datev_local_persist`. The plain „💾 Speichern" instead uses `save_pdf_bytes`
   (session + disk) for a bridge `.pdf`, or `save_node_back` for a node binding (`save_node_back`
   rejects a bridge session — no binding — which is why the dedicated bridge path exists).
+- **What goes to DATEV** (`_datev_effective_bytes`, owner rule 2026-12-13): a **BelegTool working document**
+  (`DocumentSession.belegtool_file`: opened from a `.belegtool` or a PDF with `/JSONStructure`, or saved once)
+  is sent by „ablegen“ AND „zurückschreiben“ as the **complete file** a save writes (tree + variant attachments,
+  unsaved changes included); a new filing is named `<name>.belegtool`. Anything else is the plain combined PDF
+  (`<name>.pdf`). `datev_export` stays flat PDFs on purpose. Guard: `tests/test_datev_belegtool_filing.py`.
+  Bounds (all in `datev-dokab`, not changed): a write-back cannot rename an existing structure item (a `.pdf`
+  item keeps its name); curl `--max-time` 30 s applies to the now larger uploads (timeout → „maybe
+  created/written“); downloads are capped at 256 MiB while variants may add up to 300 MiB.
 - **Format-aware local save** (`_datev_local_persist`): the parallel local save writes the
   bound path's **own format** — a `.belegtool` keeps the full structure + provenance (so the
-  link round-trips); a checkout **`.pdf`** is overwritten with the **clean effective PDF bytes**
-  (never inject the `.belegtool` structure into a DATEV checkout file). The result carries
+  link round-trips); any other checkout file is overwritten with the bytes DATEV received (plain PDF,
+  or the complete BelegTool file for a BelegTool working document). The result carries
   `local_kind` ('belegtool' | 'pdf') and the UI shows the **saved file name** in the success
   notice (`datevSavedNotice`) so the user can always tell which format landed on disk. Document
   names that become a real temp/disk path (the `datev_export` part files, the `materialize_subset`
@@ -694,7 +702,7 @@ references are in `tests/data/expected/`.
 Step-by-step manual test instructions for a non-developer live in
 [`manual_tests/`](manual_tests/README.md) — **German since 2026-10-10** (workspace rule:
 product text incl. `manual_tests` is German). 11 areas (`00_installation` … `10_datev`),
-86 test cases. Keep them current when user-facing flows change (workspace convention).
+87 test cases. Keep them current when user-facing flows change (workspace convention).
 
 **Tester kit (generated).** The Markdown files are the single source; from them
 `scripts/build_testkit.py` builds [`manual_tests/testpakete/`](manual_tests/testpakete/):

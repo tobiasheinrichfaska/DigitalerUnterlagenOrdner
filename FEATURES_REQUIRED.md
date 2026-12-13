@@ -75,6 +75,11 @@ package is never imported and none of this is reachable.
 - **Not-connected document**: **„Nach DATEV ablegen"** files it as a NEW DATEV document under a
   prompted Mandant (`datev_file`), then shows „verknüpft".
 - **Filing guards (R7):** a document that already carries a DATEV link is refused ("Dokument ist bereits mit DATEV verknüpft."); only one filing per session at a time ("DATEV-Ablage läuft bereits."); if the document was switched while filing, the new link is NOT adopted ("… Verknüpfung nicht übernommen."); a receipt date / year-month must be valid ("Bitte ein gültiges Belegdatum wählen."); export is blocked while a filing runs; a partial multi-part filing reports "Nur X von Y Teil(en) nach DATEV abgelegt …" plus "Nicht abgelegt: <Namen>".
+- **BelegTool files stay BelegTool files**: when the working document is a BelegTool file (opened from a
+  `.belegtool` or a PDF with `/JSONStructure`, or saved once), „Nach DATEV ablegen“ and „Nach DATEV
+  zurückschreiben“ hand over the complete file (tree, metadata, variant attachments, unsaved changes); a new
+  filing is named `.belegtool`. A plain PDF stays a PDF. Export → DATEV stays flat PDFs on purpose.
+  Guard: `tests/test_datev_belegtool_filing.py`.
 - **Export → DATEV (same client)**: with a connected document, the export dialog offers „Nach
   DATEV ablegen (gleicher Mandant)"; `datev_export` files **every produced PDF** (single or each
   split part) as its own new document; a partial failure reports „Nur X von Y …".

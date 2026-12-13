@@ -1,6 +1,6 @@
 {
  "docs/Installation_Microsoft_Store.pdf": "13f6c3375278939c093d06d21a1d419fcbcbd0a7c9657ebde10ab1d560bf1d10",
- "manual_tests/testpakete/00_Start_hier.pdf": "1925e6597cd3fff79e15f84aecc9dc7ca2496ac41476feb79e76c186df9c34c5",
+ "manual_tests/testpakete/00_Start_hier.pdf": "f52e986afa11c7d54558f4822a438e21f1da4022f2e11a12c01810d8e1a0ad19",
  "manual_tests/testpakete/00_installation/MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren/00_MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren.pdf": "ab76e41a1c6931e16ebcdc771b970b9d2f71ea3846b7f87c186c99ee4f88e40b",
  "manual_tests/testpakete/00_installation/MT-INST-02_Installierte-Version-feststellen/00_MT-INST-02_Installierte-Version-feststellen.pdf": "b7d72d7e509cc08ecfcfff61c65fbb148f90d60726f46e9c3b5647e9d46e15f7",
  "manual_tests/testpakete/00_installation/MT-INST-03_BelegTool-deinstallieren/00_MT-INST-03_BelegTool-deinstallieren.pdf": "17b4cde27c8e2b66cdcbb36009b47a5be99c9ebdb4b7449606039d12fb575ecd",
@@ -83,8 +83,9 @@
  "manual_tests/testpakete/10_datev/MT-DATEV-03_Geschuetztes-Zurueckschreiben/10_MT-DATEV-03_Geschuetztes-Zurueckschreiben.pdf": "576e0b5d24e274e3eb34641998201127a2e592fd5004f92a4bbb73ec40d06240",
  "manual_tests/testpakete/10_datev/MT-DATEV-04_Zurueckschreiben-wird-bei-Konflikten-verweigert/10_MT-DATEV-04_Zurueckschreiben-wird-bei-Konflikten-verweigert.pdf": "9d6d891728eacc35815dcb065338526c03a55f34541fe2717bcde1984f580fd0",
  "manual_tests/testpakete/10_datev/MT-DATEV-05_Ein-nicht-verknuepftes-Dokument-nach-DATEV/10_MT-DATEV-05_Ein-nicht-verknuepftes-Dokument-nach-DATEV.pdf": "c01a9a0ded9ed0f30ec87ea2d12d632935bfeffe8040d122387965ea7e457dcc",
- "manual_tests/testpakete/10_datev/MT-DATEV-06_Export-nach-DATEV/10_MT-DATEV-06_Export-nach-DATEV.pdf": "3756b26b423a43c01e2eb75ebdbf8db8a7f1aeb69b9250a60f6dcb6636f643d1",
+ "manual_tests/testpakete/10_datev/MT-DATEV-06_Export-nach-DATEV/10_MT-DATEV-06_Export-nach-DATEV.pdf": "1c8e355b00e9f4dfb63c0fad74dc3942d41e7f797ebe2370abbff3e8dcb2f3ef",
  "manual_tests/testpakete/10_datev/MT-DATEV-07_Ausgeschalteter-Modus-ist-wirklich-unsichtbar/10_MT-DATEV-07_Ausgeschalteter-Modus-ist-wirklich-unsichtbar.pdf": "38ed2fd1386d275a4e40ac744a00313563075a8a07178c10ce5f66b6bb7559b2",
  "manual_tests/testpakete/10_datev/MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und/10_MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und.pdf": "9fe3eeb99413772de48031fbb4d6050e47516fe66ab4b6bda7935974c06bf5b4",
- "manual_tests/testpakete/10_datev/MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV/10_MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV.pdf": "aa341d48bcc68071e97d172ea8f1a0cb7013e86022d09ecd4c95a8934e639e7a"
+ "manual_tests/testpakete/10_datev/MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV/10_MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV.pdf": "aa341d48bcc68071e97d172ea8f1a0cb7013e86022d09ecd4c95a8934e639e7a",
+ "manual_tests/testpakete/10_datev/MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine/10_MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine.pdf": "ecd7e0d907c07aa6c87061acf38c2b347f98f766c485e6470e46ba6d08d04880"
 }

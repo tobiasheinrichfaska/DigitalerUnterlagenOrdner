@@ -4,6 +4,7 @@ import io
 import pikepdf
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PdfReadError
+from pypdf.generic import NameObject
 from infra.limits import BOMB_CAP_BYTES
 from infra.log_config import logger
 
@@ -25,11 +26,23 @@ def _rewrite_tolerant(data: bytes) -> bytes:
             writer.add_page(page)
         if not writer.pages:
             raise ValueError("keine Seiten")
+        _keep_form(reader, writer)
         buf = io.BytesIO()
         writer.write(buf)
     except Exception:
         raise ValueError("Datei ist zu stark beschädigt") from None
     return buf.getvalue()
+
+
+def _keep_form(reader, writer) -> None:
+    """add_page takes the widgets but not the catalog /AcroForm; without it they show empty."""
+    try:
+        form = reader.trailer["/Root"].get("/AcroForm")
+        if form is not None:
+            writer._root_object[NameObject("/AcroForm")] = writer._add_object(
+                form.get_object().clone(writer))
+    except Exception as e:
+        logger.warning("Reparatur: Formularfelder nicht übernommen: %s", e)
 
 
 def repair_pdf(data: bytes) -> bytes:

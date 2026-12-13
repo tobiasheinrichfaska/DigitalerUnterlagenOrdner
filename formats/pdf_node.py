@@ -5,6 +5,8 @@ import uuid
 from typing import Optional, List, Dict, Any
 import pikepdf
 from pypdf import PdfReader, PdfWriter
+
+from formats.pdf_forms import any_form, concat_pages
 from infra.log_config import logger
 
 
@@ -117,12 +119,19 @@ class PDFNode:
         seinen current→original-Fallback und ein Unterordner rekursiv seine
         Daten. Sonst entfielen noch nicht komprimierte Blätter, no_compression-
         Knoten und Unterordner.
+
+        With a form anywhere the pages go through :func:`formats.pdf_forms.concat_pages`,
+        which hands a lone child through unchanged.
         """
+        pairs = [(child, getattr(child, attr, None)) for child in self.children]
+        pairs = [(child, data) for child, data in pairs if isinstance(data, bytes)]
+        if any_form(data for _, data in pairs):
+            return concat_pages(
+                [(data, None) for _, data in pairs], passthrough=True,
+                on_error=lambda i, e: logger.warning(
+                    "Fehler beim Zusammenfügen von %s: %s", pairs[i][0].name, e)) or None
         writer = PdfWriter()
-        for child in self.children:
-            data = getattr(child, attr, None)
-            if not isinstance(data, bytes):
-                continue
+        for child, data in pairs:
             try:
                 for page in PdfReader(io.BytesIO(data)).pages:
                     writer.add_page(page)

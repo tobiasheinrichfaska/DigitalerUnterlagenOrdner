@@ -10,6 +10,7 @@ import stat
 import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
+from formats.pdf_forms import any_form, concat_pages
 from formats.pdf_node import PDFNode
 from core.model import STATUSES
 import os
@@ -792,7 +793,8 @@ class PDFStorage:
         writer: PdfWriter,
         node: PDFNode,
         page_offset: int = 0,
-        parent_outline: Optional[object] = None
+        parent_outline: Optional[object] = None,
+        add_pages: bool = True
     ) -> int:
         """Fügt Seiten und Lesezeichen rekursiv in das PDF ein.
 
@@ -801,6 +803,7 @@ class PDFStorage:
             node: Aktueller PDFNode.
             page_offset: Startseite im Writer.
             parent_outline: Optionaler Elterneintrag für verschachtelte Bookmarks.
+            add_pages: False, wenn die Seiten schon im Writer stehen (nur Lesezeichen).
 
         Returns:
             Neue Seitenzahl nach Einfügen der Inhalte.
@@ -812,11 +815,12 @@ class PDFStorage:
             reader = PdfReader(io.BytesIO(node.current_pdf_data))
             num_pages = len(reader.pages)
 
-            for page in reader.pages:
-                writer.add_page(page)
-            if not hasattr(writer, '_beleg_forms'):
-                writer._beleg_forms = []
-            writer._beleg_forms.append(reader)
+            if add_pages:
+                for page in reader.pages:
+                    writer.add_page(page)
+                if not hasattr(writer, '_beleg_forms'):
+                    writer._beleg_forms = []
+                writer._beleg_forms.append(reader)
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(
@@ -836,11 +840,36 @@ class PDFStorage:
 
         for child in node.children:
             current_page_index = self._append_pages_with_outline(
-                writer, child, current_page_index, outline_entry
+                writer, child, current_page_index, outline_entry, add_pages
             )
 
         return current_page_index
 
+
+    def _writer_with_forms(self) -> Optional[PdfWriter]:
+        """With a form among the leaves: a writer whose pages AND /AcroForm come from
+        :func:`formats.pdf_forms.concat_pages` (per-source fonts and names), outline added.
+        None without forms, or if that copy fails (then :func:`_carry_acroform` applies)."""
+        leaves = []
+
+        def collect(node):
+            if not node.is_folder and node.current_pdf_data:
+                leaves.append(node.current_pdf_data)
+            for child in node.children:
+                collect(child)
+
+        collect(self.root)
+        if not any_form(leaves):
+            return None
+        try:
+            base = concat_pages([(data, None) for data in leaves])
+            writer = PdfWriter(clone_from=io.BytesIO(base))
+            if len(writer.pages) != self._append_pages_with_outline(writer, self.root, add_pages=False):
+                raise ValueError("Seitenzahl weicht ab")
+            return writer
+        except Exception as e:  # never fail a save over form metadata
+            logger.warning("[save] Formularfelder: Ersatzweg nach Fehler: %s", e)
+            return None
 
     def to_bytes(self) -> bytes:
         """Build the .belegtool PDF bytes (pages + /JSONStructure + lossless pikepdf
@@ -852,9 +881,11 @@ class PDFStorage:
 
         # 2. PDF in den RAM schreiben über PdfWriter (interner Aufbau bleibt)
         buffer = io.BytesIO()
-        writer = PdfWriter()
-        self._append_pages_with_outline(writer, self.root)
-        _carry_acroform(writer, getattr(writer, '_beleg_forms', []))
+        writer = self._writer_with_forms()
+        if writer is None:
+            writer = PdfWriter()
+            self._append_pages_with_outline(writer, self.root)
+            _carry_acroform(writer, getattr(writer, '_beleg_forms', []))
         writer.add_metadata({"/JSONStructure": structure_json})
         writer.write(buffer)
         raw_pdf = buffer.getvalue()

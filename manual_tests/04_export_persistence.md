@@ -103,29 +103,32 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 
 ## MT-15c: Ein einzelnes PDF mit „Öffnen“ laden
 
-**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+**Beispieldateien:** `Rechnung_5_Seiten.pdf`, `Teil_A_1_Seite.pdf`
 
 **Voraussetzungen:** BelegTool ist gestartet (leeres Dokument, keine ungespeicherten Änderungen).
 
 **Schritte:**
 1. Auf **📂 Öffnen** klicken. Im Dateidialog den Dateityp auf **„PDF (*.pdf)“** stellen und `Rechnung_5_Seiten.pdf` wählen.
 2. Den Eintrag im Baum anklicken.
-3. Über **▾ → Speichern unter…** als `.belegtool` an einem neuen Ort speichern.
+3. Auf **💾 Speichern** klicken und als `.belegtool` an einem neuen Ort speichern.
+4. Auf **📂 Öffnen** klicken und `Teil_A_1_Seite.pdf` wählen.
 
 **Erwartet:**
-- Schritt 1: Das PDF wird als **neues Dokument** geöffnet. Der Dokumenttitel ist der Dateiname („Rechnung_5_Seiten“); im Baum steht ein Eintrag mit 5 Seiten.
-- Schritt 3: Es entsteht eine `.belegtool`-Datei; die ursprüngliche PDF-Datei bleibt unverändert.
+- Schritt 1: Das PDF wird als **neues Dokument** geöffnet. Der Dokumenttitel ist der Dateiname („Rechnung_5_Seiten“); im Baum steht ein Eintrag mit 5 Seiten. Das **„•“** (ungespeichert) steht sofort da, und unten erscheint der Hinweis „Mehrseitiges PDF als neues, noch nicht gespeichertes Dokument geöffnet …“.
+- Schritt 3: **💾 Speichern** fragt nach einem Namen (vorgeschlagen: `Rechnung_5_Seiten.belegtool`). Es entsteht eine `.belegtool`-Datei; die ursprüngliche PDF-Datei bleibt unverändert, das „•“ verschwindet.
+- Schritt 4: Das einseitige PDF öffnet ohne „•“ und ohne Hinweis.
+- *Nicht offensichtlich:* Wird das mehrseitige PDF ohne Änderung wieder geschlossen (Fenster-X oder **📂 Öffnen** einer anderen Datei), fragt BelegTool trotzdem nach dem Verwerfen – das neue Dokument ist ja noch nirgends gespeichert.
 - *Unterschied zu Importieren:* **📂 Öffnen** ersetzt das angezeigte Dokument, **📥 Importieren** fügt die Datei dem geöffneten Dokument hinzu.
 
-**Hinweis:** **💾 Speichern** (ohne „unter…“) ersetzt ein so geöffnetes PDF erst nach einer Rückfrage, siehe MT-15e.
+**Hinweis:** Das Öffnen mehrseitiger PDFs als neues Dokument ist erst in Versionen **nach 3.11.4** enthalten. Ein **einseitiges** PDF ersetzt **💾 Speichern** erst nach einer Rückfrage, siehe MT-15e.
 
 ---
 
 ## MT-15e: Speichern bei einem PDF – Rückfrage und Sicherungskopie
 
-**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+**Beispieldateien:** `Teil_A_1_Seite.pdf`
 
-**Voraussetzungen:** BelegTool ist gestartet. Eine **Kopie** von `Rechnung_5_Seiten.pdf` liegt in einem eigenen Ordner; dort gibt es noch keine Datei mit der Endung `.bak`.
+**Voraussetzungen:** BelegTool ist gestartet. Eine **Kopie** von `Teil_A_1_Seite.pdf` liegt in einem eigenen Ordner; dort gibt es noch keine Datei mit der Endung `.bak`.
 
 **Schritte:**
 1. Die PDF-Datei mit **📂 Öffnen** laden.
@@ -137,9 +140,10 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 
 **Erwartet:**
 - Schritt 3: Die Rückfrage „Originaldatei überschreiben?“ nennt die Datei und die Sicherungskopie. Nach **Abbrechen** sind Datei (Änderungsdatum) und Ordner unverändert, das „•“ bleibt.
-- Schritt 4: Im Ordner liegt zusätzlich `Rechnung_5_Seiten.pdf.original.bak` mit dem **alten** Stand; die PDF-Datei ist neu geschrieben.
+- Schritt 4: Im Ordner liegt zusätzlich `Teil_A_1_Seite.pdf.original.bak` mit dem **alten** Stand; die PDF-Datei ist neu geschrieben.
 - Schritt 5: Gespeichert **ohne** erneute Rückfrage; es entsteht keine weitere Sicherung.
 - Schritt 6: Die Rückfrage kommt wieder. Die neue Sicherung heißt `…original-2.bak`; die erste bleibt unverändert.
+- *Nicht offensichtlich:* Ein **mehrseitiges** PDF kommt gar nicht so weit: **💾 Speichern** fragt dort nach einem Namen (MT-15c); wählt man darin das Original, erscheint dieselbe Rückfrage.
 - *Nicht offensichtlich:* Um die Sicherung anzusehen, eine Kopie davon anlegen und die Endung `.bak` entfernen.
 - *Nicht offensichtlich:* Dieselbe Rückfrage kommt im PDF-Tool-Fenster (Öffnen mit, MT-15f). Lässt sich die Sicherungskopie nicht anlegen (z. B. Ordner ohne Schreibrecht für neue Dateien), erscheint eine Meldung und das Original bleibt unverändert.
 
@@ -171,19 +175,21 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 
 ## MT-15f: Ein PDF per „Öffnen mit“ an BelegTool übergeben
 
-**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+**Beispieldateien:** `Teil_A_1_Seite.pdf`, `Rechnung_5_Seiten.pdf`
 
 **Voraussetzungen:** Eine Version **nach 3.11.4** ist aus dem Microsoft Store oder maschinenweit (`install-machinewide.ps1`) installiert. Vorher notieren, welches Programm sich bei einem **Doppelklick** auf ein PDF öffnet.
 
 **Schritte:**
-1. Rechtsklick auf `Rechnung_5_Seiten.pdf` → **Öffnen mit** → **BelegTool** (ggf. über **Andere App auswählen**; **nicht** „Immer“ wählen).
+1. Rechtsklick auf `Teil_A_1_Seite.pdf` → **Öffnen mit** → **BelegTool** (ggf. über **Andere App auswählen**; **nicht** „Immer“ wählen).
 2. Das Fenster schließen und die Datei **doppelklicken**.
-3. BelegTool deinstallieren und erneut **Öffnen mit** ansehen.
+3. Rechtsklick auf `Rechnung_5_Seiten.pdf` → **Öffnen mit** → **BelegTool**.
+4. BelegTool deinstallieren und erneut **Öffnen mit** ansehen.
 
 **Erwartet:**
-- Schritt 1: BelegTool wird angeboten und zeigt das PDF im PDF-Tool-Fenster. Läuft BelegTool schon, entsteht ein zweiter Programmstart – das ist so gewollt.
+- Schritt 1: BelegTool wird angeboten und zeigt das einseitige PDF im PDF-Tool-Fenster. Läuft BelegTool schon, entsteht ein zweiter Programmstart – das ist so gewollt.
 - Schritt 2: Es öffnet sich **dasselbe Programm wie vorher** – BelegTool macht sich nicht zum Standardprogramm.
-- Schritt 3: BelegTool wird für PDF nicht mehr angeboten.
+- Schritt 3: Das mehrseitige PDF erscheint im **Hauptfenster mit dem Baum** (ein Eintrag mit 5 Seiten, „•“ und Hinweis wie in MT-15c), nicht im PDF-Tool.
+- Schritt 4: BelegTool wird für PDF nicht mehr angeboten.
 
 ---
 

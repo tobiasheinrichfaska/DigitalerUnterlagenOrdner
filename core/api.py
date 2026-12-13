@@ -25,7 +25,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from core import CORE_VERSION, save_policy, sniff
+from core import CORE_VERSION, open_policy, save_policy, sniff
 from core.bridge import load_belegtool
 from core.commands import _handler as _command_handler  # silent API-internal commands
 from core.commands import (
@@ -565,6 +565,13 @@ class CoreApi:
         if repaired is not None:
             load_warnings.extend(repaired[1])  # what the repair could not rescue
         degraded = bool(load_warnings)
+        as_new = bool(path and repaired is None and not degraded and any(
+            open_policy.opens_as_new_document(path, n.original_data, bool(load_info.get("structured")))
+            for n in document.root.iter() if not n.is_folder and n.original_data))
+        if as_new and lock is not None:  # the original is not this document's file: don't hold it
+            if not reused_lock:
+                lock.release()
+            lock = None
         replaced = None
         released = None
         snap = None
@@ -593,7 +600,7 @@ class CoreApi:
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
             self._datev_baseline.pop(sid, None)  # A-5: the old file's write-back baseline must not leak to the new one
             self._datev_created_unlinked.pop(sid, None)  # R2-2: a (re)opened document is a fresh start
-            self._paths[sid] = path if (path and not degraded) else None  # remember where it came from
+            self._paths[sid] = path if (path and not degraded and not as_new) else None  # where it came from
             if path and os.path.dirname(path) in self._pending_view_dirs:
                 # R2-01: a materialized tag view is a temp copy — never bind its path,
                 # or Ctrl+S saves into the temp dir that close_session then deletes.
@@ -612,6 +619,9 @@ class CoreApi:
                                     "Die Originaldatei wurde nicht verändert.")
             else:
                 self._protected.pop(sid, None)
+            if as_new:
+                self._sessions[sid].mark_unsaved()
+                load_notices.append(open_policy.NEW_DOCUMENT_NOTICE)
             if lock is not None:
                 self._locks[sid] = lock
             # a materialized tag view opened in its new window → bind the temp dir to

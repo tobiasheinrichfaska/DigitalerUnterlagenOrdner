@@ -1,6 +1,6 @@
 {
  "docs/Installation_Microsoft_Store.pdf": "13f6c3375278939c093d06d21a1d419fcbcbd0a7c9657ebde10ab1d560bf1d10",
- "manual_tests/testpakete/00_Start_hier.pdf": "cbae1bf11f33342760cd94f2e76b334dbefe78acaf54a086288a3daefc7d18af",
+ "manual_tests/testpakete/00_Start_hier.pdf": "08cce19113dcb5fb7921fbc7f94995a710abc1952c3d9c8cd9e64f555d5984cb",
  "manual_tests/testpakete/00_installation/MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren/00_MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren.pdf": "ab76e41a1c6931e16ebcdc771b970b9d2f71ea3846b7f87c186c99ee4f88e40b",
  "manual_tests/testpakete/00_installation/MT-INST-02_Installierte-Version-feststellen/00_MT-INST-02_Installierte-Version-feststellen.pdf": "b7d72d7e509cc08ecfcfff61c65fbb148f90d60726f46e9c3b5647e9d46e15f7",
  "manual_tests/testpakete/00_installation/MT-INST-03_BelegTool-deinstallieren/00_MT-INST-03_BelegTool-deinstallieren.pdf": "17b4cde27c8e2b66cdcbb36009b47a5be99c9ebdb4b7449606039d12fb575ecd",
@@ -31,10 +31,10 @@
  "manual_tests/testpakete/04_export_persistence/MT-14_Export-als-PDF-mit-Inhaltsverzeichnis/04_MT-14_Export-als-PDF-mit-Inhaltsverzeichnis.pdf": "52e898bb9346ab674ed76acc6ded996e13695d01b09fea3241b84580c1a9b9e7",
  "manual_tests/testpakete/04_export_persistence/MT-15_Speichern-und-wieder-oeffnen/04_MT-15_Speichern-und-wieder-oeffnen.pdf": "1aab726f1c12c4deda7a3295db6328c5433f9947b098002930134b40afd8bc25",
  "manual_tests/testpakete/04_export_persistence/MT-15b_Datei-per-Doppelklick-oeffnen/04_MT-15b_Datei-per-Doppelklick-oeffnen.pdf": "d29f36c2c63a15eba9d6df4a22add5b92a431336c35e9164cd0f79a67ef2a336",
- "manual_tests/testpakete/04_export_persistence/MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden/04_MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden.pdf": "e034e59841b5e99fda9911cde9b4d58c95906e7804b4baba0f56728a8d37c105",
+ "manual_tests/testpakete/04_export_persistence/MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden/04_MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden.pdf": "963acbcfe6b0d022c2d7f492ee1e67d2e8955348e2c1e1a1e6125f293f416171",
  "manual_tests/testpakete/04_export_persistence/MT-15d_Beschaedigte-belegtool-Datei-oeffnen/04_MT-15d_Beschaedigte-belegtool-Datei-oeffnen.pdf": "38ae48ede6952daa00e506218f0df354564cdce06f0b1ec6c9f9e2fd30aa37e0",
- "manual_tests/testpakete/04_export_persistence/MT-15e_Speichern-bei-einem-PDF-Rueckfrage-und/04_MT-15e_Speichern-bei-einem-PDF-Rueckfrage-und.pdf": "9e11311c0210c8882adfc28b3a38a994fde707eef15cc3b8fb620575389bc933",
- "manual_tests/testpakete/04_export_persistence/MT-15f_Ein-PDF-per-Oeffnen-mit-an-BelegTool-uebergeben/04_MT-15f_Ein-PDF-per-Oeffnen-mit-an-BelegTool-uebergeben.pdf": "9682f141625b4bca0a59ba85c6136501d346f1c9f075060780c91951c2351668",
+ "manual_tests/testpakete/04_export_persistence/MT-15e_Speichern-bei-einem-PDF-Rueckfrage-und/04_MT-15e_Speichern-bei-einem-PDF-Rueckfrage-und.pdf": "7432d703bd22003920c17e6f03bf0f10689a1b79b93d5d48aaefbc85500ee6ee",
+ "manual_tests/testpakete/04_export_persistence/MT-15f_Ein-PDF-per-Oeffnen-mit-an-BelegTool-uebergeben/04_MT-15f_Ein-PDF-per-Oeffnen-mit-an-BelegTool-uebergeben.pdf": "1c76b65fc305826a672c6592a32a81ec5396e76c4d9c982bd469ae74df09aaf2",
  "manual_tests/testpakete/04_export_persistence/MT-15g_Export-auf-das-geoeffnete-PDF-Rueckfrage-und/04_MT-15g_Export-auf-das-geoeffnete-PDF-Rueckfrage-und.pdf": "e77f047e114fa756b79add82e911e18ba136b24b1cdc24a954002aa5a61ad3d1",
  "manual_tests/testpakete/04_export_persistence/MT-17_Uebernommene-Komprimierung-verwirft-die-Quelle/04_MT-17_Uebernommene-Komprimierung-verwirft-die-Quelle.pdf": "3b328c314286e6b4fdb5c9ec376ea42a1d45eba7e736107e638a916d52aaf611",
  "manual_tests/testpakete/04_export_persistence/MT-19_Speichern-Dialog-Komprimierungs-Alternativen/04_MT-19_Speichern-Dialog-Komprimierungs-Alternativen.pdf": "8eb59f77fa62fd1b5944be0ba3cb9890faf68ca2ca2dc603fbcd226f84d9c15c",
@@ -90,7 +90,7 @@
  "manual_tests/testpakete/10_datev/MT-DATEV-05_Ein-nicht-verknuepftes-Dokument-nach-DATEV/10_MT-DATEV-05_Ein-nicht-verknuepftes-Dokument-nach-DATEV.pdf": "c01a9a0ded9ed0f30ec87ea2d12d632935bfeffe8040d122387965ea7e457dcc",
  "manual_tests/testpakete/10_datev/MT-DATEV-06_Export-nach-DATEV/10_MT-DATEV-06_Export-nach-DATEV.pdf": "1c8e355b00e9f4dfb63c0fad74dc3942d41e7f797ebe2370abbff3e8dcb2f3ef",
  "manual_tests/testpakete/10_datev/MT-DATEV-07_Ausgeschalteter-Modus-ist-wirklich-unsichtbar/10_MT-DATEV-07_Ausgeschalteter-Modus-ist-wirklich-unsichtbar.pdf": "38ed2fd1386d275a4e40ac744a00313563075a8a07178c10ce5f66b6bb7559b2",
- "manual_tests/testpakete/10_datev/MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und/10_MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und.pdf": "9fe3eeb99413772de48031fbb4d6050e47516fe66ab4b6bda7935974c06bf5b4",
+ "manual_tests/testpakete/10_datev/MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und/10_MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und.pdf": "59957b9163d00dd7b33ef8468f1b9145a1a9761b74480d3543791435a5944413",
  "manual_tests/testpakete/10_datev/MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV/10_MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV.pdf": "aa341d48bcc68071e97d172ea8f1a0cb7013e86022d09ecd4c95a8934e639e7a",
  "manual_tests/testpakete/10_datev/MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine/10_MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine.pdf": "ecd7e0d907c07aa6c87061acf38c2b347f98f766c485e6470e46ba6d08d04880"
 }

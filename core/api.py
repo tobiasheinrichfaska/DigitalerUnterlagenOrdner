@@ -539,10 +539,11 @@ class CoreApi:
             return refused
         load_warnings: list = []
         load_notices: list = []
+        load_info: dict = {}
         try:
             if path:
                 document = load_belegtool(path, collect_warnings=load_warnings,
-                                          collect_notices=load_notices)
+                                          collect_notices=load_notices, collect_info=load_info)
                 name = os.path.splitext(os.path.basename(path))[0] or "Dokument"
                 document = Document(dataclasses.replace(document.root, name=name))
                 try:  # rehydrate persisted compression variants (instant, no recompute)
@@ -591,6 +592,8 @@ class CoreApi:
                     self._pdftool_bindings.pop(pt, None)
             else:
                 sid = self._new_locked(document)
+            self._sessions[sid].belegtool_file = bool(path) and (
+                path.lower().endswith(".belegtool") or bool(load_info.get("structured")))
             prev_lock = self._locks.pop(sid, None)  # reopening in the same session → drop old lock
             self._datev_baseline.pop(sid, None)  # A-5: the old file's write-back baseline must not leak to the new one
             self._datev_created_unlinked.pop(sid, None)  # R2-2: a (re)opened document is a fresh start
@@ -1352,6 +1355,7 @@ class CoreApi:
             s = self._sessions.get(session)
             if s is not None and s is snap_session:
                 s.mark_saved(snap_doc)  # the snapshot we wrote, not edits made meanwhile (ST-1)
+                s.belegtool_file = True  # a save always writes the BelegTool format
                 # CC-2: a session closed meanwhile must not be re-bound
                 self._paths[session] = path  # bind the session to this file for in-place saves
                 self._degraded.discard(session)  # the rescue is saved — a normal session again
@@ -2230,25 +2234,30 @@ class CoreApi:
         return os.path.join(base, APP_NAME, "datev_backups")
 
     def _datev_effective_bytes(self, session):
-        """The document's bytes for DATEV (the upload AND the content-guard baseline — they must
-        match). MIRRORS the local save's format-awareness (``_datev_local_persist``): a
-        ``.belegtool`` is itself a valid PDF that ALSO embeds its ``/JSONStructure`` tree, so DATEV
-        displays the pages AND BelegTool can restore the full structure when the document is
-        re-opened from DATEV — send THOSE bytes (``to_bytes``), never the structure-stripped flat
-        PDF (DATEV does not require flattening — it stores whatever PDF it is given). A checkout
-        ``.pdf`` (single PDF, no structure) returns its plain combined PDF — also what is written
-        back to the local checkout file, so the two stay byte-consistent."""
-        local_path = self.document_path(session)
+        """The current document's bytes for DATEV (the upload AND the content-guard baseline).
+        A BelegTool working document (``belegtool_file``) is sent as the complete file a normal
+        save would write (pages + ``/JSONStructure`` + variant attachments), never flattened;
+        anything else is the plain combined PDF."""
         with self._lock:
             s = self._sessions.get(session)
             doc = s.document if s else None
+            belegtool = s is not None and s.belegtool_file
         if doc is None:
             return None
         from core.bridge import document_to_storage
-        storage = document_to_storage(doc)
-        if local_path and str(local_path).lower().endswith(".belegtool"):
-            return storage.to_bytes()   # pages + /JSONStructure → structure survives in DATEV
-        return storage.root.current_pdf_data
+        if not belegtool:
+            return document_to_storage(doc).root.current_pdf_data
+        storage = document_to_storage(self._bake_no_gain(doc))
+        if not storage.root.current_pdf_data:
+            return b""  # no pages: never file or write back an empty document
+        from services.variant_store import embed_variants_bytes
+        data, _ = embed_variants_bytes(storage.to_bytes(), doc, self._engine)
+        return data
+
+    def _datev_is_belegtool(self, session) -> bool:
+        with self._lock:
+            s = self._sessions.get(session)
+            return s is not None and s.belegtool_file
 
     def _datev_provenance(self, session):
         with self._lock:
@@ -2378,10 +2387,9 @@ class CoreApi:
     def _datev_local_persist(self, session, edited):
         """Persist the working doc to its bound local path after a DATEV write/file, in sync.
         A ``.belegtool`` path keeps the full structure + provenance (``save`` → mark_saved,
-        clears dirty); any OTHER path — a DATEV **checkout `.pdf`** opened in the PDF-Tool — is
-        overwritten with the clean effective PDF bytes, so the on-disk file stays consistent
-        with what DATEV received (never inject the ``.belegtool`` structure into a checkout
-        file). Returns ``{local_saved, local_error, local_kind}`` — ``local_kind`` ('belegtool'
+        clears dirty); any OTHER path (a DATEV checkout file) is overwritten with ``edited``, the
+        bytes DATEV received: the plain PDF, or the complete BelegTool file for a BelegTool
+        working document. Returns ``{local_saved, local_error, local_kind}`` — ``local_kind`` ('belegtool'
         | 'pdf') lets the UI state WHICH format was saved (the two surfaces save different
         formats, so the user must be able to tell which one landed on disk)."""
         local_path = self.document_path(session)
@@ -2671,10 +2679,13 @@ class CoreApi:
         if not data:
             return {"ok": False, "error": "Keine Daten zum Ablegen."}
         name = (self.document_name(session) or "Beleg").strip() or "Beleg"
+        # DATEV returns a document as the file type it was handed, taken from this name
+        ext = ".belegtool" if self._datev_is_belegtool(session) else ".pdf"
+        file_name = name if ext == ".belegtool" and name.lower().endswith(ext) else name + ext
         try:
             res = svc.file_document(data, client_guid=guid, description=description or name,
                                     domain_id=domain_id, folder_id=folder_id,
-                                    register_id=register_id, structure_name=f"{name}.pdf",
+                                    register_id=register_id, structure_name=file_name,
                                     document_date=document_date, fiscal_year=fiscal_year,
                                     fiscal_month=fiscal_month)
         except Exception as e:  # never let a create error cross the bridge as a raw rejection

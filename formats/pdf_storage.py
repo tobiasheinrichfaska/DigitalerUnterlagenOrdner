@@ -496,6 +496,7 @@ class PDFStorage:
         self.load_warnings: List[str] = []
         # Non-degrading hints (the file loaded fine): shown to the user, never refuse the load.
         self.load_notices: List[str] = []
+        self.has_structure = False  # the loaded PDF carried /JSONStructure
         self._init_parse_state()
         self.root = PDFNode(name="root", is_folder=True)
         if source:
@@ -617,6 +618,7 @@ class PDFStorage:
                     "Dokumentstruktur fehlt – Datei als einzelnes Dokument geladen")
 
             if json_str:
+                self.has_structure = True
                 try:
                     structure = json.loads(json_str)
                     self._parse_json_structure(structure, data)

@@ -131,6 +131,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Es erscheint **kein Dialog zum Speichern** – der Export geht nach DATEV statt auf die Festplatte.
 - Die Meldung lautet **„✓ In DATEV abgelegt (N Dokumente)“**.
 - In DATEV entstehen **N neue Dokumente** beim **selben Mandanten** wie die Quelle. Mit Aufteilung ist **jede Teildatei ein eigenes Dokument** (N = Zahl der Teile), ohne Aufteilung genau eines.
+- *Nicht offensichtlich:* Der Export erzeugt **absichtlich flache PDF-Dateien** (ohne Baumstruktur), auch wenn die Quelle eine `.belegtool` ist. Die vollständige `.belegtool` geht nur mit **Nach DATEV ablegen** / **zurückschreiben** nach DATEV (MT-DATEV-10).
 
 ---
 
@@ -213,3 +214,28 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - In DATEV liegt beim gewählten Mandanten ein **neues** Dokument mit dem bearbeiteten PDF, benannt nach der Bezeichnung.
 - Im **Hauptfenster** enthält der Eintrag jetzt Ihre Notiz. Es erscheint **kein** Fehler „lokal nicht gespeichert“.
 - *Nicht offensichtlich:* Ein aus dem Baum geöffnetes Dokument bietet immer nur **Ablegen** (📤) an, nie **Zurückschreiben** (🔗). Das Zurückschreiben einer verknüpften Mappe geschieht im Hauptfenster (MT-DATEV-03).
+
+---
+
+## MT-DATEV-10: Eine BelegTool-Datei bleibt in DATEV eine BelegTool-Datei
+
+**Ab Version:** 3.11.5
+
+**Beispieldateien:** `Beispielmappe.belegtool`
+
+**Voraussetzungen:** DATEV-Modus **ein**; DATEVconnect erreichbar; `Beispielmappe.belegtool` ist im Hauptfenster geöffnet (nicht mit DATEV verknüpft).
+
+**Schritte:**
+1. Ein Dokument im Baum mit **F2** umbenennen. **Nicht** speichern.
+2. Auf **Nach DATEV ablegen** klicken, den **Testmandanten** wählen und auf **Ablegen** klicken.
+3. In DATEV nachsehen, mit welchem Dateinamen das neue Dokument abgelegt ist.
+4. Das Dokument aus DATEV auschecken und die Datei in BelegTool öffnen.
+5. Das Dokument in DATEV ohne Änderung wieder freigeben (nicht ausgecheckt). Dann in BelegTool einen weiteren Eintrag umbenennen und auf **Nach DATEV zurückschreiben** klicken, mit **Ja** bestätigen.
+6. Erneut aus DATEV auschecken und öffnen.
+
+**Erwartet:**
+- Schritt 3: Die Datei endet auf **`.belegtool`**, nicht auf `.pdf`.
+- Schritt 4: Die Datei öffnet im **Hauptfenster mit dem Baum** (nicht im PDF-Tool), mit denselben Ordnern und Dokumenten, **einschließlich der noch nicht gespeicherten Umbenennung** aus Schritt 1.
+- Schritt 6: Auch nach dem Zurückschreiben ist der Baum vollständig, inklusive der zweiten Umbenennung.
+- *Nicht offensichtlich:* Ein normales `.pdf` wird weiterhin als `.pdf` abgelegt (MT-DATEV-05). Ein Dokument, das in DATEV schon als `.pdf` angelegt ist, **behält beim Zurückschreiben seinen `.pdf`-Namen** (BelegTool kann ihn nicht umbenennen), enthält aber die vollständige Struktur.
+- *Nicht offensichtlich:* Die Datei enthält auch die berechneten Komprimierungsvarianten und kann deutlich größer sein als ein PDF. Meldet DATEV bei sehr großen Dateien „möglicherweise angelegt/erhalten“ (Zeitüberschreitung), **zuerst in DATEV nachsehen** und im Protokoll die Dateigröße notieren.

@@ -182,6 +182,7 @@ for the core service + React UI. **Reference: [`docs/data-model.html`](docs/data
 
 | File | Role |
 |---|---|
+| `core/sniff.py` | Pure content check before open/import/startup (kind + defects), see Known Limitations |
 | `core/model.py` | Immutable `Node`/`Document` value types + pure tree transforms (structural sharing) + serialization |
 | `core/commands.py` | Frozen command data + pure reducer `apply(doc, cmd, engine=None)` (structural + engine-backed) |
 | `core/engine.py` | `Engine` port (compress/rotate/split/merge/page_count) + `RealEngine` |
@@ -1045,19 +1046,25 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
 
 - **Open owner decisions (2026-11-28):** *Decided:* Y-1/Y-2 (images = A4, lossless), V-1 (root not persisted); manual-test patch + kit rebuild done 2026-11-28 (Windows PC). *Decided + implemented (2026-11-28, own branch step):* **German terminology** — tree entry = „Eintrag“ (never Knoten/Element), leaf PDF = „Beleg“, whole `.belegtool` = „Dokument“, „Komprimierung“ (never Kompression), „Aufteilen“ (never Splitten/Teilen); renamed keys in `en.js` + all language files + backend German strings + help; **PDF-Tool + native dialogs localised** (PDF-Tool: `pdftool/lang.js` `toolT`/`applyStaticText`, static markup via `data-i18n*`, same `beleg.lang` as the organizer; native host dialogs: `infra/dialog_text.py` (de source + en), language pushed by the page via `HostApi.set_language`, guarded against `en.js` by `tests/test_dialog_text.py`; other languages fall back to German until the batch pass; the WebView2-missing startup message is not localised); **Yiddish RTL** = text only (`html[data-text-dir="rtl"]` + `unicode-bidi: plaintext`, `dir="auto"` on row names/messages; `<html dir>` is never set → no layout mirroring); **PDF-Tool zoom + page navigation** (`pdftool/zoom.js` pure + tests; buttons, Ctrl+wheel about the pointer, Ctrl +/−/0, fit-width, PgUp/PgDn, jump box; PDFViewer scales canvas/text/form layers together, dirty model untouched; e2e `pdftool-zoom.spec.js`). *Decided + implemented (2026-11-28, later):* CP-6 → import/open of an empty-password-encrypted PDF shows a non-error `notice` (also for archive/mail members); CP-4 → `core/engine.is_text_only_pdf` (deduped, 4 MB/stream + 64 MB/doc decode caps) short-circuits `compress_options` for text-only PDFs, a failure is logged and never marks no-gain; R12-6 → `list_clients` cached 60 s per service/epoch; SK-1 → `release_all` frees the engine/api caches when the last session closes; AC-3 → first Save-As of an untitled document adopts the file stem (silent, undo-safe); DP-2 → CI pytest matrix Python 3.12/3.13/3.14 (raster-parity pins + SHA-pinned actions stay open); IO-4 → host handles the new `backup_failed` verdict; the package fix is [datev-dokab#1](https://github.com/tobiasheinrichfaska/datev-dokab/pull/1) — the pin bump to datev-dokab `v0.2.0` (2026-12-04) brings the package side. *Hardening 2026-11-28 (r20, hostile inputs):* `.belegtool` load caps the summed page-slice bytes (max(128 MiB, 4× file), ≤ 1 GiB) and the node count (50000) with a load warning (degraded/unbound open); image import refuses > 100 MP before decoding; wire commands type-check names (≤ 1000 chars) and `new_id` (str, unique, never the root id); a zip member > 100 MiB with ratio > 200 is not imported (since 2026-12-04 the guard of `belegtool-archives`, member-wise); the diag log writes basenames only. *Tester kit:* rebuilt on Windows by the owner (PR #13); the terminology renames in [`docs/OFFEN_terminologie_2026-11-28.md`](docs/OFFEN_terminologie_2026-11-28.md) are still to be applied to `manual_tests/` + one more kit rebuild on Windows. *Still undecided/open:* FreeText appearance streams (PT-3); Windows ACL preservation on atomic replace. Windows PC run 2026-11-28: [`docs/windows-pc-testlauf-ergebnis-2026-11-28.md`](docs/windows-pc-testlauf-ergebnis-2026-11-28.md).
 
+- **Content check before open/import — owner decision: ambiguous or damaged files are never
+  opened silently.** [`core/sniff.py`](core/sniff.py) (pure, stdlib; pikepdf only for object
+  streams) decides by content: pdf / belegtool / zip / mail / dangerous / empty / other.
+  Executables and empty files are refused; PDF+ZIP polyglots, a missing PDF end and data before
+  `%PDF-` are refused with an **offer to repair** (`CoreApi.repair` → unsaved copy in a temp
+  view dir, the original is never written). A `.belegtool` (or any PDF with a structure) is
+  repaired through the tolerant loader, so a truncated one stays rescuable as far as before; what
+  is lost is shown as a load warning. Tests: `tests/test_sniff.py`, `tests/test_sniff_app.py`,
+  `webui/src/App.repair.test.jsx`. Accepted edges: BOM/blank lines before the header are
+  tolerated; junk after `%%EOF` without PDF objects is tolerated; a cut that leaves an intact
+  earlier `%%EOF` and no opened object behind it is not noticed; an Office file renamed to
+  `.pdf` is treated as a ZIP archive; repair drops appended archives and invalidates signatures;
+  only the last 8 refused files (600 MB) stay repairable; blank-space/Windows-specific checks
+  of the dialog are manual (MT-05c).
+
 - **Open findings from 2026-10-10 (tester-kit build ran every sample through `CoreApi`; none
   fixed yet — triage pending):**
-  - **Single-file `.pdf` import bypasses the content gate.** `CoreApi._import_path` hands
-    `*.pdf` straight to `PDFStorage`, never to `UniversalImporter.convert`, so
-    `verify_content_matches_extension` does not run. A disguised EXE (`MZ…` named `.pdf`), an
-    empty file or plain text is imported as a **0-page node, `ok: true`, no message** —
-    contradicting the "gate runs on both branches" claim under *Import hardening* and
-    `manual_tests` MT-05 step 1 (the archive/e-mail member path refuses correctly). Not code
-    execution (bytes are never run). The existing path tests call `convert()` directly, i.e.
-    not the route the app takes. Guard: `test_app_import_refuses_exe_masquerading_as_pdf`
-    (**strict xfail** — goes red when fixed). Fix needs a decision: a strict `%PDF` prefix
-    check would also reject PDFs with leading junk that `sanitize_pdf` repairs today; and
-    importing `universal_importer` on the PDF path costs its ~2.6 s cold import.
+  - **Single-file `.pdf` import bypassed the content gate. — FIXED** by the content check
+    [`core/sniff.py`](core/sniff.py), see *Content check before open/import* below.
   - **Password-protected PDF imports silently** (page count readable, `ok: true`) but cannot
     be rendered — the "Datei ist passwortgeschützt" branch of `_friendly_import_error` is
     unreachable on this path.

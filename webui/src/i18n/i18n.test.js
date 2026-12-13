@@ -63,7 +63,7 @@ describe('translate (source-string keys)', () => {
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted).
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(379)
+    expect(Object.keys(en).length).toBe(398)
   })
 })
 
@@ -78,6 +78,26 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    // content check + repair offer — de + en only, batch-translated later
+    '„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?',
+    'Die reparierte Kopie wurde in einem neuen Fenster geöffnet.',
+    'Reparierte Kopie – noch nicht gespeichert. Die Originaldatei wurde nicht verändert.',
+    'Die beschädigte Originaldatei wird nicht überschrieben – bitte einen anderen Namen wählen.',
+    'Die Datei steht nicht mehr zur Reparatur bereit – bitte erneut öffnen oder importieren.',
+    '{name}: Datei ist leer',
+    '{name}: Datei ist zugleich PDF und ZIP-Archiv',
+    '{name}: zusätzliche Daten vor dem PDF-Anfang',
+    '{name}: Datei ist unvollständig (PDF-Ende fehlt)',
+    '{name}: Endung passt nicht zum Inhalt – als PDF importiert',
+    '{name}: Endung passt nicht zum Inhalt – als ZIP-Archiv importiert',
+    '{name}: Endung passt nicht zum Inhalt – als E-Mail importiert',
+    '{name}: Archiv oder E-Mail – bitte über „Importieren“ hinzufügen',
+    '{name}: Reparatur fehlgeschlagen ({reason})',
+    'Datei ist passwortgeschützt',
+    'Datei ist zu stark beschädigt',
+    'keine lesbaren Seiten',
+    'Ergebnis ist weiterhin kein einwandfreies PDF',
+    'Ergebnis wäre unverhältnismäßig groß',
     // audit r4 (R4-I18N-1/-2/-3) backend strings — de + en only, batch-translated later
     'Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
     'Dieser Knoten ist bereits im PDF-Tool geöffnet.',

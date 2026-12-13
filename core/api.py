@@ -16,6 +16,7 @@ import dataclasses
 import hashlib
 import os
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -24,7 +25,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from core import CORE_VERSION
+from core import CORE_VERSION, sniff
 from core.bridge import load_belegtool
 from core.commands import _handler as _command_handler  # silent API-internal commands
 from core.commands import (
@@ -132,6 +133,46 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     return f"{name}: {msg}"
 
 
+# Files whose CONTENT is checked before anything is opened ("" = DATEV checkout names).
+_SNIFFED_EXTENSIONS = (".pdf", ".belegtool", ".zip", ".eml", ".msg", "")
+_TAR_SUFFIXES = (".tar", ".tgz", ".tar.gz")
+_DEFECT_TEXT = {
+    sniff.POLYGLOT: "Datei ist zugleich PDF und ZIP-Archiv",
+    sniff.PREFIX: "zusätzliche Daten vor dem PDF-Anfang",
+    sniff.NO_EOF: "Datei ist unvollständig (PDF-Ende fehlt)",
+}
+_MISMATCH_TEXT = {
+    sniff.PDF: "Endung passt nicht zum Inhalt – als PDF importiert",
+    sniff.ZIP: "Endung passt nicht zum Inhalt – als ZIP-Archiv importiert",
+    sniff.MAIL: "Endung passt nicht zum Inhalt – als E-Mail importiert",
+}
+_REPAIRED_SUFFIX = " (repariert)"
+_MAX_REPAIR_CANDIDATES = 8
+_MAX_REPAIR_BYTES = 600 * 1024 * 1024
+
+
+class _Refused(Exception):
+    """A file the content check will not open; ``data`` set = a repair can be offered."""
+
+    def __init__(self, message: str, data: bytes = None):
+        super().__init__(message)
+        self.data = data
+
+
+def _refusal(name: str, ext: str, found, data: bytes):
+    """The refusal for a sniffed file that must not be opened as PDF, else None."""
+    if found.kind == sniff.EMPTY:
+        return _Refused(f"{name}: Datei ist leer")
+    if found.kind == sniff.DANGEROUS:
+        return _Refused(f"{name}: '{name}' sieht aus wie {found.label}, "
+                        f"nicht wie {ext or '.pdf'} – abgelehnt.")
+    if found.defects:
+        return _Refused(f"{name}: {_DEFECT_TEXT[found.defects[0]]}", data)
+    if found.kind == sniff.OTHER and ext in sniff.PDF_EXTENSIONS:
+        return _Refused(f"{name}: beschädigte oder ungültige Datei")
+    return None
+
+
 def _write_file_atomic(path: str, data: bytes) -> None:
     """temp sibling + fsync + replace, so a failure mid-write never truncates the original
     (audit r1 C4). Delegates to the shared, hardened writer (IO-5/R12-1/SE-2:
@@ -216,6 +257,9 @@ class CoreApi:
         self._render_service = None  # lazy windowed render cache (shared across windows)
         self._pcount = {}  # (node_id, version) -> page count, to avoid re-opening the PDF
         self._degraded = set()  # sids whose open was degraded (corrupt file, path unbound)
+        self._repairs = OrderedDict()  # token -> (file name, bytes, original path or None)
+        self._repaired = {}  # repaired temp path -> original path, until it is opened
+        self._protected = {}  # session -> damaged original a repaired copy must not overwrite
         self._vcache = OrderedDict()  # id(bytes) -> (bytes, crc32), memoised versions (LRU)
         self._compress_active = 0  # >0 while a compression runs → background prefetch yields the CPU
         self._last_seed = None  # (session, focus_id, focus_page, dpi) of the last prefetch, to resume
@@ -488,6 +532,11 @@ class CoreApi:
                 except OSError as e:  # R6-I-1: the .bak restore failed — never load the truncated file
                     logger.warning("open: lock/restore failed for %r", path, exc_info=True)
                     return {"ok": False, "error": str(e)}
+        refused = self._refuse_open(path) if path else None
+        if refused is not None:
+            if lock is not None and not reused_lock:
+                lock.release()
+            return refused
         load_warnings: list = []
         load_notices: list = []
         try:
@@ -514,6 +563,10 @@ class CoreApi:
         # H-1 (QS 2026-11-04): a DEGRADED load (corrupt structure/pages) must never bind
         # the path — Ctrl+S would overwrite the still-rescuable original with the
         # degraded tree. Unbound, Speichern becomes Speichern-unter (host.save_file).
+        with self._lock:
+            repaired = self._repaired.get(path) if path else None
+        if repaired is not None:
+            load_warnings.extend(repaired[1])  # what the repair could not rescue
         degraded = bool(load_warnings)
         replaced = None
         released = None
@@ -550,6 +603,16 @@ class CoreApi:
                 self._degraded.add(sid)
             else:
                 self._degraded.discard(sid)  # reopening a healthy file clears the flag
+            if repaired is not None:
+                self._repaired.pop(path, None)
+                self._sessions[sid].mark_unsaved()
+                origin = repaired[0]
+                if origin:
+                    self._protected[sid] = origin
+                load_notices.append("Reparierte Kopie – noch nicht gespeichert. "
+                                    "Die Originaldatei wurde nicht verändert.")
+            else:
+                self._protected.pop(sid, None)
             if lock is not None:
                 self._locks[sid] = lock
             # a materialized tag view opened in its new window → bind the temp dir to
@@ -619,6 +682,101 @@ class CoreApi:
             # degraded content must never feed a DATEV write-back baseline
             resp = self._datev_capture_on_open(sid, path, resp)
         return resp
+
+    def _refuse_open(self, path: str):
+        """Content check before a file is opened as a document (None = go on)."""
+        name = os.path.basename(path)
+        ext = os.path.splitext(path)[1].lower()
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            return None  # the loader reports it
+        found = sniff.sniff_bytes(data, ext)
+        refused = _refusal(name, ext, found, data)
+        if refused is None and found.kind in (sniff.ZIP, sniff.MAIL):
+            refused = _Refused(f"{name}: Archiv oder E-Mail – bitte über „Importieren“ hinzufügen")
+        if refused is None:
+            return None
+        logger.warning("open refused: %s", refused)
+        resp = {"ok": False, "error": str(refused)}
+        if refused.data is not None:
+            resp["repair"] = [self._offer_repair(name, refused.data, path)]
+        return resp
+
+    def _offer_repair(self, name: str, data: bytes, origin: str = None) -> dict:
+        """Keep the damaged bytes server-side; the page only ever holds the token."""
+        token = uuid.uuid4().hex
+        with self._lock:
+            self._repairs[token] = (name, data, origin)
+            while len(self._repairs) > 1 and (
+                    len(self._repairs) > _MAX_REPAIR_CANDIDATES
+                    or sum(len(c[1]) for c in self._repairs.values()) > _MAX_REPAIR_BYTES):
+                self._repairs.popitem(last=False)
+        return {"token": token, "name": name}
+
+    def repair(self, token: str) -> dict:
+        """Write a repaired COPY into a private temp folder; ``open`` it like a tag view
+        (path never bound). The damaged original is not touched."""
+        with self._lock:
+            candidate = self._repairs.pop(token, None)
+        if candidate is None:
+            return {"ok": False, "error": "Die Datei steht nicht mehr zur Reparatur bereit – "
+                                          "bitte erneut öffnen oder importieren."}
+        name, data, origin = candidate
+        view_dir = None
+        try:
+            view_dir = tempfile.mkdtemp(prefix="beleg_view_")
+            stem = self._safe_filename(os.path.splitext(name)[0], "Dokument")[:80]
+            path, warnings = self._write_repaired(
+                view_dir, stem, os.path.splitext(name)[1].lower(), sniff.strip_for_repair(data))
+        except Exception as e:
+            logger.warning("repair failed for %s", name, exc_info=True)
+            if view_dir:
+                shutil.rmtree(view_dir, ignore_errors=True)
+            reason = "Datei ist passwortgeschützt" if "passwor" in str(e).lower() else str(e)[:120]
+            return {"ok": False, "error": f"{name}: Reparatur fehlgeschlagen ({reason})"}
+        with self._lock:
+            self._pending_view_dirs.add(view_dir)
+            self._repaired[path] = (origin, warnings)
+        return {"ok": True, "path": path}
+
+    def _write_repaired(self, view_dir: str, stem: str, ext: str, data: bytes):
+        """``(path, warnings)`` of the repaired copy. A document with a structure goes
+        through the tolerant loader, which rescues more than a byte-level rewrite and
+        keeps the tree; its losses are returned so the user is told about them."""
+        from core.bridge import save_belegtool
+        from infra.tools import repair_pdf
+        warnings: list = []
+        if ext == ".belegtool" or sniff.has_structure(data):
+            source = os.path.join(view_dir, stem + ".belegtool")  # names a flat node
+            with open(source, "wb") as f:
+                f.write(data)
+            document = load_belegtool(source, collect_warnings=warnings)
+            os.remove(source)
+            if not any(n.current_data or n.original_data for n in document.root.iter()
+                       if not n.is_folder):
+                raise ValueError("keine lesbaren Seiten")
+            path = os.path.join(view_dir, stem + _REPAIRED_SUFFIX + ".belegtool")
+            save_belegtool(document, path)
+        else:
+            path = os.path.join(view_dir, stem + _REPAIRED_SUFFIX + ".pdf")
+            with open(path, "wb") as f:
+                f.write(repair_pdf(data))
+        with open(path, "rb") as f:
+            found = sniff.sniff_bytes(f.read(), os.path.splitext(path)[1])
+        if found.kind not in (sniff.PDF, sniff.BELEGTOOL) or found.defects:
+            raise ValueError("Ergebnis ist weiterhin kein einwandfreies PDF")
+        load_belegtool(path)  # fail here, with the reason, not in the new window
+        return path, warnings
+
+    def is_pristine(self, session: str) -> bool:
+        """A still-empty untitled document — a repaired copy may take its place."""
+        with self._lock:
+            s = self._sessions.get(session)
+            return bool(s is not None and not s.dirty and not s.document.root.children
+                        and not self._paths.get(session) and session not in self._degraded
+                        and session not in self._view_dirs)
 
     @staticmethod
     def _same_path(a, b) -> bool:
@@ -1125,6 +1283,9 @@ class CoreApi:
         shutil.rmtree(view_dir, ignore_errors=True)
 
     def _save_locked(self, session: str, path: str, store_alternatives: bool) -> dict:
+        if self._same_path(self._protected.get(session), path):
+            return {"ok": False, "error": "Die beschädigte Originaldatei wird nicht überschrieben – "
+                                          "bitte einen anderen Namen wählen."}
         with self._lock:
             s = self._sessions.get(session)
             if s is None:
@@ -1331,6 +1492,7 @@ class CoreApi:
             s = self._sessions.pop(session, None)
             self._paths.pop(session, None)
             self._degraded.discard(session)
+            self._protected.pop(session, None)
             lock = self._locks.pop(session, None)
             self._datev_baseline.pop(session, None)  # free the DATEV write-back baseline
             self._datev_created_unlinked.pop(session, None)
@@ -2679,6 +2841,45 @@ class CoreApi:
         Office, …) via UniversalImporter. Heavy; call outside the lock."""
         from core.bridge import node_from_pdfnode
         low = path.lower()
+        with self._as_content(path, notices) as real:
+            return self._import_checked(real, notices)
+
+    @contextmanager
+    def _as_content(self, path: str, notices: list = None):
+        """Check the content of ``path``; yield the path to import. That is a temp copy
+        with the matching extension when the content contradicts the file name."""
+        name = os.path.basename(path)
+        ext = os.path.splitext(name)[1].lower()
+        target = None
+        if not path.lower().endswith(_TAR_SUFFIXES + (".dbeleg",)):  # .dbeleg IS a PDF
+            with open(path, "rb") as f:
+                head = f.read(5)
+                sniffed = ext in _SNIFFED_EXTENSIONS
+                data = head + f.read() if sniffed or head == b"%PDF-" else b""
+            if sniffed or data:
+                found = sniff.sniff_bytes(data, ext)
+                refused = _refusal(name, ext, found, data)
+                if refused is not None:
+                    raise refused
+                target = {sniff.PDF: (".pdf", sniff.PDF_EXTENSIONS),
+                          sniff.BELEGTOOL: (".belegtool", sniff.PDF_EXTENSIONS),
+                          sniff.ZIP: (".zip", (".zip",)),
+                          sniff.MAIL: (".msg" if data.startswith(b"\xd0\xcf") else ".eml",
+                                       sniff.MAIL_EXTENSIONS)}.get(found.kind)
+        if target is None or ext in target[1]:
+            yield path
+            return
+        if ext and notices is not None:
+            kind = sniff.PDF if found.kind == sniff.BELEGTOOL else found.kind
+            notices.append(f"{name}: {_MISMATCH_TEXT[kind]}")
+        with tempfile.TemporaryDirectory(prefix="beleg_import_") as tmp:
+            real = os.path.join(tmp, (os.path.splitext(name)[0] or "Datei")[:80] + target[0])
+            shutil.copyfile(path, real)
+            yield real
+
+    def _import_checked(self, path: str, notices: list = None) -> list:
+        from core.bridge import node_from_pdfnode
+        low = path.lower()
         if low.endswith(".belegtool"):
             warnings: list = []
             children = list(load_belegtool(path, collect_warnings=warnings).root.children)
@@ -2708,10 +2909,15 @@ class CoreApi:
         """Import real file paths (from the native dialog) under a folder (or root),
         optionally at a position (index) within that folder."""
         from core.commands import InsertNodes
-        nodes, errors, notices = [], [], []
+        nodes, errors, notices, repairs = [], [], [], []
         for path in paths:
             try:
                 nodes.extend(self._import_path(path, notices))
+            except _Refused as e:
+                logger.warning("import refused: %s", e)
+                errors.append(str(e))
+                if e.data is not None:
+                    repairs.append(self._offer_repair(os.path.basename(path), e.data, path))
             except Exception as e:
                 logger.exception("import failed: %s", path)
                 errors.append(_friendly_import_error(path, e))
@@ -2720,7 +2926,10 @@ class CoreApi:
             if s is None:
                 return {"ok": False, "error": "unknown session"}
             if not nodes:
-                return {"ok": False, "error": "; ".join(errors) or "nichts importiert"}
+                resp = {"ok": False, "error": "; ".join(errors) or "nichts importiert"}
+                if repairs:
+                    resp["repair"] = repairs
+                return resp
             node = s.document.find(parent_id) if parent_id else None
             target = parent_id if (node is not None and node.is_folder) else s.document.root.id
             nodes = _reid_conflicts(s.document, nodes)  # C1: a re-imported .belegtool keeps its uids
@@ -2738,6 +2947,8 @@ class CoreApi:
             resp["warning"] = "; ".join(errors)
         if notices:
             resp["notice"] = "; ".join(notices)
+        if repairs:
+            resp["repair"] = repairs
         return resp
 
     @classmethod

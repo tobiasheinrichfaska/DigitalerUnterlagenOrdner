@@ -19,6 +19,7 @@ import os
 # (and the headless core's startup) fast.
 from pikepdf import open as pike_open
 import pikepdf
+from core.sniff import has_structure
 from infra.tools import sanitize_pdf
 from infra.log_config import logger
 from core.model import normalize_tag
@@ -600,7 +601,7 @@ class PDFStorage:
             # paying a structure parse); only plain .pdf imports keep the fast path.
             is_belegtool = bool(self.filename and self.filename.lower().endswith(".belegtool"))
             json_str = None
-            if b"/JSONStructure" in data or is_belegtool:
+            if is_belegtool or has_structure(data):
                 reader = PdfReader(io.BytesIO(data))
                 metadata = reader.metadata or {}
                 json_data = metadata.get('/JSONStructure')

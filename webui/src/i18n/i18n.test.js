@@ -63,7 +63,7 @@ describe('translate (source-string keys)', () => {
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted).
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(409)
+    expect(Object.keys(en).length).toBe(410)
   })
 })
 
@@ -89,6 +89,7 @@ describe('full-coverage languages', () => {
     '„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?',
     'Die reparierte Kopie wurde in einem neuen Fenster geöffnet.',
     'Reparierte Kopie – noch nicht gespeichert. Die Originaldatei wurde nicht verändert.',
+    'Mehrseitiges PDF als neues, noch nicht gespeichertes Dokument geöffnet. Die Originaldatei wurde nicht verändert.',
     'Die beschädigte Originaldatei wird nicht überschrieben – bitte einen anderen Namen wählen.',
     'Die Datei steht nicht mehr zur Reparatur bereit – bitte erneut öffnen oder importieren.',
     '{name}: Datei ist leer',

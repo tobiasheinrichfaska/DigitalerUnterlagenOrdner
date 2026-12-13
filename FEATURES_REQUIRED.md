@@ -68,6 +68,10 @@ notice reports the file count. (Split mode uses its own TOC, not the index/bookm
   write. A failed backup writes nothing and is shown. `.belegtool`, structured PDFs and DATEV
   checkouts save as before. Guards: `tests/test_save_policy.py`, `webui/src/App.overwrite.test.jsx`,
   `webui/e2e/pdftool-overwrite.spec.js`; manual MT-15e.
+- **A multi-page plain PDF opens as a new unsaved document**: opened directly (double click,
+  „Öffnen mit“, 📂 Öffnen) it shows in the organizer with „•“; **Speichern** asks for a name and
+  never writes the original by itself. A one-page PDF, a `.belegtool`, a structured PDF and a DATEV
+  checkout open as before. Guard: `tests/test_open_multipage_pdf.py`; manual MT-15c / MT-15f.
 - **„Öffnen mit" for `.pdf`** (MSIX and `install-machinewide.ps1`): BelegTool is offered, never set
   as the default program; uninstall removes the entry. No single-instance forwarding. Guard:
   `tests/test_pdf_open_with.py`; manual MT-15f.

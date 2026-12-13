@@ -14,7 +14,7 @@ const de = [
     'Links der Baum, rechts die Seitenvorschau des gewählten Eintrags.',
   ] },
   { t: 'Öffnen & Speichern', items: [
-    '📂 Öffnen lädt eine .belegtool-Datei. Per Kommandozeile / Doppelklick geöffnete Dateien werden direkt geöffnet.',
+    '📂 Öffnen lädt eine .belegtool-Datei. Per Kommandozeile / Doppelklick geöffnete Dateien werden direkt geöffnet: ein einseitiges PDF im PDF-Tool, ein mehrseitiges PDF hier als neues, noch nicht gespeichertes Dokument (auch bei 📂 Öffnen) – Speichern fragt dann nach einem Namen.',
     '💾 Speichern sichert in dieselbe Datei zurück; der Pfeil ▾ daneben öffnet „Speichern unter…“ (neuer Name). In einem Tag-Fenster, einem noch ungespeicherten Dokument oder einer beschädigt geöffneten Datei fragt Speichern immer nach einem Namen.',
     'Gibt es berechnete Komprimierungs-Alternativen, fragt das Speichern, ob sie in die Datei eingebettet werden (größer, sofort beim Öffnen da) oder nicht (kleiner).',
     'DATEV-Modus (Schalter „DATEV“ oben): Dokumente aus der DATEV-Ablage zurückschreiben bzw. neu ablegen; ein ausgechecktes Dokument wird nur lokal gespeichert und in DATEV eingecheckt.',
@@ -85,7 +85,7 @@ const en = [
     'The tree is on the left; the page preview of the selected node is on the right.',
   ] },
   { t: 'Open & Save', items: [
-    '📂 Open loads a .belegtool file. Files opened via the command line / double-click open directly.',
+    '📂 Open loads a .belegtool file. Files opened via the command line / double-click open directly: a one-page PDF in the PDF tool, a multi-page PDF here as a new, not yet saved document (also with 📂 Open) – Save then asks for a name.',
     '💾 Save writes back to the same file; the ▾ arrow next to it opens "Save as…" (new name). In a tag window, an unsaved document or a file that was opened damaged, Save always asks for a name.',
     'If computed compression alternatives exist, saving asks whether to embed them in the file (larger, instantly available on reopen) or not (smaller).',
     'DATEV mode (header toggle "DATEV"): write documents back to the DATEV filing or file them anew; a checked-out document is only saved locally and checked in via DATEV.',

@@ -484,6 +484,7 @@ export const en = {
   '„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?': '“{name}” can be repaired. The original file stays unchanged, the repaired copy is not saved yet. Repair now?',
   'Die reparierte Kopie wurde in einem neuen Fenster geöffnet.': 'The repaired copy was opened in a new window.',
   'Reparierte Kopie – noch nicht gespeichert. Die Originaldatei wurde nicht verändert.': 'Repaired copy – not saved yet. The original file was not changed.',
+  'Mehrseitiges PDF als neues, noch nicht gespeichertes Dokument geöffnet. Die Originaldatei wurde nicht verändert.': 'Multi-page PDF opened as a new, not yet saved document. The original file was not changed.',
   'Die beschädigte Originaldatei wird nicht überschrieben – bitte einen anderen Namen wählen.': 'The damaged original file will not be overwritten – please choose another name.',
   'Die Datei steht nicht mehr zur Reparatur bereit – bitte erneut öffnen oder importieren.': 'The file is no longer available for repair – please open or import it again.',
   '{name}: Datei ist leer': '{name}: file is empty',

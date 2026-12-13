@@ -83,13 +83,14 @@ that target. Three contexts:
 
 | Launched… | Binds to | UI | Persistence |
 |---|---|---|---|
-| **with a `.pdf`** | that **PDF file** | PDF-Tool | edits written **back into the `.pdf`** |
+| **with a one-page `.pdf`** (or a DATEV checkout) | that **PDF file** | PDF-Tool | edits written **back into the `.pdf`** |
+| **with a multi-page plain `.pdf`** | a **new unsaved document** | organizer | Speichern asks for a name ([`core/open_policy.py`](../core/open_policy.py)) |
 | **with a `.belegtool`** (or no args) | the **belegtool** | organizer | as today (save the belegtool) |
 | **from a node** ("Im PDF-Tool öffnen") | that **node** (locked) | PDF-Tool | edits written **back into the node** → belegtool dirty → persisted on belegtool save |
 
 Rules:
 
-1. **PDF binding** — opening a `.pdf` directly (file association / "öffnen mit" /
+1. **PDF binding** (one page, or a DATEV checkout; a multi-page plain PDF goes to the organizer, owner decision 2026-12-13) — opening a `.pdf` directly (file association / "öffnen mit" /
    `BelegTool.exe x.pdf`) routes to the PDF-Tool and binds to the file. OCR / form-fill /
    page-rearrange **overwrite the source `.pdf`** (permanent). *(This intentionally
    reverses the earlier "force Save-As" idea — the PDF-Tool is an editor, not a viewer.)*

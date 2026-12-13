@@ -177,7 +177,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Schritt 4: Nach dem Einchecken zeigt der neue Stand in DATEV die Notiz.
 
 **Schritte (B – verknüpftes, aber nicht ausgechecktes Dokument):**
-5. Ein verknüpftes `.pdf` öffnen, das **nicht** ausgecheckt ist.
+5. Ein verknüpftes, **einseitiges** `.pdf` öffnen, das **nicht** ausgecheckt ist (ein mehrseitiges PDF, das nicht aus DATEV ausgecheckt ist, öffnet im Hauptfenster).
 6. Eine Notiz einfügen, auf **🔗 Nach DATEV zurückschreiben** klicken und mit **Ja** bestätigen.
 
 **Erwartet (B):**
@@ -185,7 +185,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Der Statustext zeigt **„Nach DATEV zurückgeschrieben ✓ · <Datei>.pdf“**; die Datei in DATEV enthält die Notiz; unter `%APPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des vorherigen Stands.
 
 **Schritte (C – weitere Zustände):**
-7. `ZZZ_TEST_Dokument.pdf` (nicht aus DATEV) per Doppelklick bzw. „Öffnen mit → BelegTool“ öffnen.
+7. `ZZZ_TEST_Dokument.pdf` (nicht aus DATEV, **eine Seite**) per Doppelklick bzw. „Öffnen mit → BelegTool“ öffnen.
 8. Den DATEV-Modus ausschalten und die Datei erneut öffnen.
 
 **Erwartet (C):**

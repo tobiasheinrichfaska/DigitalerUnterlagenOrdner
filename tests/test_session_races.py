@@ -206,8 +206,8 @@ def _files(tmp_path, *names):
 def _swap_during_conversion(core, sid, other):
     real, converted = core._import_path, []
 
-    def slow(path, notices=None):
-        nodes = real(path, notices)
+    def slow(path, *args):
+        nodes = real(path, *args)
         converted.append(path)
         if len(converted) == 1:
             core.open(sid, other)

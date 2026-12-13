@@ -177,7 +177,26 @@ Geprüft wird der **Inhalt** einer Datei, nicht nur ihre Endung.
 - Schritt 2: Im Mail-Ordner steht der Anhang als `rechnung.pdf – nicht importierbar ('rechnung.pdf' sieht aus wie Windows-Programm (EXE/DLL), nicht wie .pdf – abgelehnt.)`. Der zweite Anhang `echte_Rechnung.pdf` wird normal importiert.
 - *Nicht offensichtlich:* Das ist das gewollte Sicherheitsverhalten. Eine umbenannte EXE oder ein Skript wird sichtbar abgelehnt und nicht stillschweigend „irgendwie“ übernommen. Dieselbe Prüfung lehnt Word-/Excel-/PowerPoint-Dateien ab, die auf eine externe Vorlage im Netz verweisen.
 
-**Hinweis:** **Bekannte Abweichung in Version 3.11.4 – bitte nicht erneut melden.** Schritt 1 schlägt derzeit fehl: Statt der Ablehnung entsteht ein leerer Eintrag `getarnte_EXE_rechnung` mit 0 Seiten und ohne Meldung. Schritt 2 (Anhang in der E-Mail) verhält sich wie beschrieben. Ausgeführt wird die Datei in keinem Fall.
+---
+
+## MT-05c: Beschädigte Datei – Ablehnung mit Angebot zur Reparatur
+
+**Beispieldateien:** `Rechnung_mit_Vorspann.pdf`, `Archiv_als_PDF_benannt.pdf`
+
+**Voraussetzungen:** BelegTool ist gestartet, das Dokument ist leer und noch nicht gespeichert. `Rechnung_mit_Vorspann.pdf` hat fremde Daten vor dem eigentlichen PDF (wie bei einem missglückten Download).
+
+**Schritte:**
+1. **📂 Öffnen** → `Rechnung_mit_Vorspann.pdf` auswählen und die Rückfrage mit **Abbrechen** beantworten.
+2. **📂 Öffnen** → dieselbe Datei noch einmal und die Rückfrage mit **OK** beantworten.
+3. **💾 Speichern** anklicken.
+4. **📥 Importieren** → `Archiv_als_PDF_benannt.pdf` auswählen.
+
+**Erwartet:**
+- Schritt 1: Die Datei wird **nicht** geöffnet. Die Rückfrage nennt den Grund („zusätzliche Daten vor dem PDF-Anfang“) und bietet die Reparatur an. Nach **Abbrechen** bleibt alles wie zuvor, die rote Meldung mit **⚠** steht da.
+- Schritt 2: Die reparierte Kopie erscheint, gilt als **ungespeichert** („•“ am Speichern-Knopf) und meldet, dass die Originaldatei nicht verändert wurde.
+- Schritt 3: Es öffnet sich **Speichern unter** mit dem Vorschlag „Rechnung_mit_Vorspann (repariert)“. Die Originaldatei bleibt, wie sie war.
+- Schritt 4: Die Datei ist in Wahrheit ein ZIP-Archiv. Sie wird als Archiv importiert und eine Meldung sagt, dass die Endung nicht zum Inhalt passt.
+- *Nicht offensichtlich:* Ist im Fenster schon etwas enthalten, öffnet sich die reparierte Kopie in einem **neuen Fenster**.
 
 ---
 

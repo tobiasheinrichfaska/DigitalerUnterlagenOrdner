@@ -56,6 +56,11 @@ class DocumentSession:
     def dirty(self) -> bool:
         return self._dirty
 
+    def mark_unsaved(self) -> None:
+        """The document exists nowhere the user chose yet (a repaired copy)."""
+        self._saved_doc = None
+        self._dirty = True
+
     def mark_saved(self, doc: Optional[Document] = None) -> None:
         """Record ``doc`` (the snapshot that was actually written; default: the current
         document) as the saved state. An edit made while the write was in flight keeps

@@ -1,6 +1,6 @@
 {
  "docs/Installation_Microsoft_Store.pdf": "13f6c3375278939c093d06d21a1d419fcbcbd0a7c9657ebde10ab1d560bf1d10",
- "manual_tests/testpakete/00_Start_hier.pdf": "f52e986afa11c7d54558f4822a438e21f1da4022f2e11a12c01810d8e1a0ad19",
+ "manual_tests/testpakete/00_Start_hier.pdf": "3614943212f17836e0efce6b0045fe6edf1cdc777cfad39f95dab3e68cbf3932",
  "manual_tests/testpakete/00_installation/MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren/00_MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren.pdf": "ab76e41a1c6931e16ebcdc771b970b9d2f71ea3846b7f87c186c99ee4f88e40b",
  "manual_tests/testpakete/00_installation/MT-INST-02_Installierte-Version-feststellen/00_MT-INST-02_Installierte-Version-feststellen.pdf": "b7d72d7e509cc08ecfcfff61c65fbb148f90d60726f46e9c3b5647e9d46e15f7",
  "manual_tests/testpakete/00_installation/MT-INST-03_BelegTool-deinstallieren/00_MT-INST-03_BelegTool-deinstallieren.pdf": "17b4cde27c8e2b66cdcbb36009b47a5be99c9ebdb4b7449606039d12fb575ecd",
@@ -11,8 +11,9 @@
  "manual_tests/testpakete/01_import/MT-03b_Text-und-HTML-Dateien-importieren/01_MT-03b_Text-und-HTML-Dateien-importieren.pdf": "4212af31ed00c2c958199918f3688fff16729eb34bae6f20f693a969b5ba4b7c",
  "manual_tests/testpakete/01_import/MT-03c_Office-Dateien-importieren/01_MT-03c_Office-Dateien-importieren.pdf": "49c2bf6dd540a3898a7ac1b9e1f672a41cba06e7f773aae786a8c3852109e695",
  "manual_tests/testpakete/01_import/MT-04_Archiv-importieren/01_MT-04_Archiv-importieren.pdf": "e28379cf172d4d2135577887ebcd119fc84bb419fd7258d024485167af52008b",
- "manual_tests/testpakete/01_import/MT-05_Import-Sicherheit-getarnte-Programmdatei-wird/01_MT-05_Import-Sicherheit-getarnte-Programmdatei-wird.pdf": "1bf5bc2df28d379b752f68bee9c728efd8ab4a152dd9a1cd03d50aaa23116e94",
+ "manual_tests/testpakete/01_import/MT-05_Import-Sicherheit-getarnte-Programmdatei-wird/01_MT-05_Import-Sicherheit-getarnte-Programmdatei-wird.pdf": "51c8198b3b4295a68f2cfb7cbe180cb2da0fef165194b7d8abea3bfc978fa685",
  "manual_tests/testpakete/01_import/MT-05b_Nicht-unterstuetzte-Datei-und-Teilimport/01_MT-05b_Nicht-unterstuetzte-Datei-und-Teilimport.pdf": "8fc9540f8c4107f4d6b60b40d61cef09740e8e6d8f82d0f95dc096af9b1da512",
+ "manual_tests/testpakete/01_import/MT-05c_Beschaedigte-Datei-Ablehnung-mit-Angebot-zur/01_MT-05c_Beschaedigte-Datei-Ablehnung-mit-Angebot-zur.pdf": "f2af5fd7b755f8b6dc6a9aa4b5e8421989db794e5e77d7afb9f39b9ca6a1f415",
  "manual_tests/testpakete/01_import/MT-06_Verschachtelte-Container-importieren/01_MT-06_Verschachtelte-Container-importieren.pdf": "fb9be82135320f5beaccd1a7bcd93fb68985d3fcff780d8bc97a9d9d7b85d184",
  "manual_tests/testpakete/02_tree_operations/MT-06_Mehrseitiges-Dokument-aufteilen/02_MT-06_Mehrseitiges-Dokument-aufteilen.pdf": "ceea915d03ee411fd90bc3ab30c76f35bcb3257b3ac08afa27583b505d5bcb2e",
  "manual_tests/testpakete/02_tree_operations/MT-07_Zwei-benachbarte-Dokumente-zusammenfuehren/02_MT-07_Zwei-benachbarte-Dokumente-zusammenfuehren.pdf": "ffc7774d88e94d9fc84efa33ea5d49a0e03adeb7f34a179412e0fe7c136aa14d",

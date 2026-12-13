@@ -25,6 +25,7 @@ import weakref
 
 import webview
 
+from core import sniff
 from core.api import CoreApi
 from infra.dialog_text import tr
 from infra.log_config import logger
@@ -737,6 +738,27 @@ class HostApi:
             self._session = resp.get("session")  # S-7: remember for close-time release
         return resp
 
+    def repair_file(self, token, session=None):
+        """Repair a refused file into a new, unsaved document: in this window when it is
+        still empty, else in a new one (no open document is ever replaced)."""
+        res = self._core.repair(token)
+        if not res.get("ok"):
+            return res
+        view_dir = os.path.dirname(res["path"])
+        if session and self._core.is_pristine(session):
+            resp = self._core.open(session, res["path"])
+            if resp.get("ok"):
+                self._session = resp.get("session")
+            return resp
+        try:
+            out = _open_window(self._core, startup_path=res["path"])
+        except Exception as e:
+            out = {"ok": False, "error": str(e)}
+        if not out.get("ok"):
+            self._core.discard_view_dir(view_dir)
+            return out
+        return {"ok": True, "new_window": True}
+
     def save_info(self, session):
         return self._core.save_info(session)
 
@@ -976,13 +998,12 @@ def _is_datev_checkout_path(path):
     return False
 
 
-def _has_belegtool_structure(path):
-    """Cheap marker check: does the file carry the organizer's /JSONStructure?"""
+def _sniff_startup(path):
+    """Content check of a command-line file; an unreadable one is left to the loader."""
     try:
-        with open(path, "rb") as f:
-            return b"/JSONStructure" in f.read()
+        return sniff.sniff_file(path)
     except OSError:
-        return False
+        return None
 
 
 def _startup_target_from_argv(argv):
@@ -999,16 +1020,19 @@ def _startup_target_from_argv(argv):
     if not os.path.isfile(path):
         return None
     low = path.lower()
-    if low.endswith(".belegtool"):
+    if not (low.endswith((".belegtool", ".pdf")) or _is_datev_checkout_path(path)):
+        return None
+    found = _sniff_startup(path)
+    if found is not None and found.kind in (sniff.EMPTY, sniff.DANGEROUS):
+        return None
+    # R4-PT1: a structure-bearing file (the organizer saved its tree into a .pdf / an
+    # extension-less DATEV checkout) must open in the organizer — the PDF-Tool shows ONE
+    # sheet and a save would reduce the document to it. A damaged file goes there too:
+    # the organizer explains the refusal and offers the repair.
+    if low.endswith(".belegtool") or (
+            found is not None and (found.kind == sniff.BELEGTOOL or found.defects)):
         return {"path": path, "kind": "belegtool"}
-    if low.endswith(".pdf") or _is_datev_checkout_path(path):
-        # R4-PT1: a structure-bearing file (the organizer saved its tree into a .pdf / an
-        # extension-less DATEV checkout) must open in the organizer — the PDF-Tool shows ONE
-        # sheet and a save would reduce the document to it.
-        if _has_belegtool_structure(path):
-            return {"path": path, "kind": "belegtool"}
-        return {"path": path, "kind": "pdf"}
-    return None
+    return {"path": path, "kind": "pdf"}
 
 
 def _startup_argv_hint(argv):
@@ -1021,6 +1045,11 @@ def _startup_argv_hint(argv):
         name = os.path.basename(str(path)) or str(path)
         if not os.path.isfile(path):
             return f"Die Datei „{name}“ wurde nicht gefunden und konnte nicht geöffnet werden."
+        found = _sniff_startup(path)
+        if found is not None and found.kind == sniff.EMPTY:
+            return f"Die Datei „{name}“ ist leer und wird nicht geöffnet."
+        if found is not None and found.kind == sniff.DANGEROUS:
+            return f"Die Datei „{name}“ sieht aus wie {found.label} und wird abgelehnt."
         return f"Der Dateityp von „{name}“ wird beim Start nicht unterstützt (.belegtool oder .pdf)."
     if len(argv) > 2:
         return "Es wird nur die erste angegebene Datei geöffnet; weitere Argumente wurden ignoriert."

@@ -70,7 +70,6 @@ In der Fußzeile jeder Anleitung steht die Version, für die sie geschrieben wur
 ## Bitte nicht als Fehler melden
 
 - **Komprimierung ist nach dem Speichern nicht umkehrbar.** Ein übernommenes Dokument („Lesbarkeit geprüft“) verliert beim Speichern seine Quelle und zeigt danach „bereits komprimiert (keine Quelle)“. Das ist gewollt.
-- **Getarnte Datei direkt importiert** (Bereich 01, MT-05, Schritt 1): In Version 3.11.4 entsteht ein leerer Eintrag statt einer Ablehnung. Die Abweichung ist bekannt.
 - **Mehrseitige TIFF-Bilder:** Es wird nur die erste Seite übernommen. Bekannte Einschränkung.
 
 ## Abweichungen melden

@@ -145,6 +145,35 @@ export default function App() {
     return true
   }
 
+  // a (re)opened document replaces what the window shows
+  const adoptOpened = (resp) => {
+    apply(resp)
+    if (!resp?.ok) return
+    docEpoch.current += 1
+    fileDlgTok.current += 1
+    setGrab(null)
+    setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(!!resp.dirty)
+    setDatevOpen(resp.datev || null) // DATEV provenance/checked-out hint captured at open
+    if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
+    // degraded load (corrupt file): the backend refused to bind the path — tell
+    // the user what was lost and that saving creates a NEW file (H-1/M-3 fix)
+    if (resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
+    else if (resp.notice) setNotice(localizeMessage(t, resp.notice))
+  }
+
+  // Damaged/ambiguous files are refused, never opened silently; repairing one is the
+  // user's decision and yields an unsaved copy (the original is not written).
+  const offerRepair = async (refusal, sid) => {
+    for (const item of refusal?.repair || []) {
+      const reason = localizeMessage(t, refusal.error || refusal.warning || '')
+      const question = t('„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?', { name: item.name })
+      if (!window.confirm(`${reason}\n\n${question}`)) continue
+      const resp = await run(core.repairFile(item.token, sid))
+      if (resp?.new_window) setNotice(t('Die reparierte Kopie wurde in einem neuen Fenster geöffnet.'))
+      else adoptOpened(resp)
+    }
+  }
+
   // Unified preview state for the selected node. Folders → [] (no pages — folders
   // carry no bytes, no bridge roundtrip needed). Leaves (plain stored bytes AND the
   // compressed working-preview) are windowed on demand by <Preview>; nothing to
@@ -229,13 +258,14 @@ export default function App() {
       .then((r) => { if (r?.ok) setConfig(r); return r })
       .catch(() => null)
       .then((r) => run(core.open(null, r?.startup_path || null)).then((resp) => {
-        apply(resp)
-        setDatevOpen(resp?.datev || null) // DATEV provenance/checked-out hint captured at open
-        if (resp?.ok && allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
-        // degraded load (corrupt file): the backend refused to bind the path — tell
-        // the user what was lost and that saving creates a NEW file (H-1/M-3 fix)
-        if (resp?.ok && resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
-        else if (resp?.ok && resp.notice) setNotice(localizeMessage(t, resp.notice))
+        if (resp?.ok || !r?.startup_path || !resp) { adoptOpened(resp); return undefined }
+        // the startup file was refused: give the window an empty document, say why,
+        // and (damaged files) offer the repair
+        return run(core.open(null, null)).then((empty) => {
+          apply(empty)
+          setError(resp.error)
+          return offerRepair(resp, empty?.session)
+        })
       }))
       .catch((e) => setError(String(e.message || e)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,6 +336,7 @@ export default function App() {
       // (the 'Teilweise importiert — {warning}' template + per-file templates)
       if (resp?.warning) setError(`Teilweise importiert — ${resp.warning}`)
       if (resp?.notice) setNotice(localizeMessage(t, resp.notice))
+      return offerRepair(resp, session)
     })
 
   // read each dropped file's content and import it under parentId at index (null =
@@ -534,18 +565,8 @@ export default function App() {
     if (refuseWhileFiling()) return
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
     run(core.openFile(session)).then((resp) => {
-      apply(resp)
-      if (resp?.ok) {
-        docEpoch.current += 1
-        fileDlgTok.current += 1
-        setGrab(null)
-        setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(false)
-        setDatevOpen(resp.datev || null) // refresh the DATEV badge/checked-out hint for the new file
-        if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
-        // degraded load (corrupt file): path unbound by the backend — saving creates a new file
-        if (resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
-        else if (resp.notice) setNotice(localizeMessage(t, resp.notice))
-      }
+      adoptOpened(resp)
+      return offerRepair(resp, session)
     })
   }
 

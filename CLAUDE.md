@@ -468,7 +468,8 @@ catalog), folder data incl. DATEV bytes (`pdf_node._concat_children_data`, a lon
 unless it has encryption, document-level actions or a `/JSONStructure`), export / split export / page slices
 (`toc_export`), `.belegtool` save and the tolerant repair copy (`infra/tools`). Across documents, colliding top-level
 field names get `_2`, `_3`…; `/DR` resources of the same name but another meaning are renamed with their `/DA`.
-A page selection carries only the fields it shows. Nothing is flattened. Guard (renders with pdfium, with and without
+A page selection carries only the fields it shows. Splitting goes through `split_every`: the source is opened and
+analysed once for all parts (guard `tests/test_split_form_cost.py`, counts operations). Nothing is flattened. Guard (renders with pdfium, with and without
 appearance streams): `tests/test_form_fields_survive_copies.py`.
 
 ### File lock — single-writer (v3.9.0, off by default)
@@ -609,7 +610,8 @@ and [`docs/datev-provenance.md`](docs/datev-provenance.md).
 ### Another document or an edit during a slow operation (the UI is not locked)
 
 `CoreApi.open` reuses the session id, so every slow operation captures the **document object** first
-(`CoreApi.session_token`, host: before its native dialog): DATEV write-back / filing / export, `import_paths`
+(`CoreApi.session_token`, host: before its native dialog): „Speichern unter“, PDF export (incl. its overwrite
+questions), DATEV write-back / filing / export, `import_paths`
 / `import_bytes`. If the window shows another one meanwhile, nothing is sent / nothing is inserted, saved or
 linked there, and the message names what did not happen (`stale: true`; the UI also checks `docEpoch` and waits
 for a running open, `openingRef`). `save` / write-back responses carry `dirty` and the UI mirrors it; a flat

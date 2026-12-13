@@ -28,9 +28,9 @@ from formats.pdf_storage import PDFStorage
 def _pdf_safe(text: str) -> str:
     """Y-4: the base-14 fonts only cover cp1252; anything else (and tabs/newlines)
     rendered as black boxes. Expand tabs, fold accents where possible, else '?'."""
-    import unicodedata
     out = []
-    for ch in str(text).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
+    # NFC first: a decomposed umlaut (macOS names) would lose its combining mark to '?'
+    for ch in unicodedata.normalize("NFC", str(text)).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
         try:
             ch.encode("cp1252")
             out.append(ch)

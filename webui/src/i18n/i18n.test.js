@@ -63,7 +63,7 @@ describe('translate (source-string keys)', () => {
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted).
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(410)
+    expect(Object.keys(en).length).toBe(416)
   })
 })
 
@@ -78,6 +78,13 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    // audit 2 import warnings — de + en only, batch-translated later
+    '{name}: HTML konnte nicht dargestellt werden ({reason}) – nur der Text wurde übernommen, ohne Formatierung und Bilder',
+    '{name}: HTML konnte nicht dargestellt werden ({reason})',
+    '{name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert',
+    'Inhalt passt nicht auf die Seite',
+    'Fehler beim Setzen',
+    'Datei beschädigt',
     // overwriting an opened plain PDF — de + en only, batch-translated later
     'Originaldatei überschreiben?',
     '„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.',

@@ -72,6 +72,71 @@ def create_wrapper_node(storage: 'PDFStorage', filename: str) -> PDFNode:
         child.parent = wrapper
     return wrapper
 
+def _subtree(node: PDFNode):
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        yield n
+        stack.extend(n.children)
+
+
+def _folder_levels(node: PDFNode) -> int:
+    if not node.is_folder:
+        return 0
+    return 1 + max((_folder_levels(c) for c in node.children), default=0)
+
+
+def _leaf_bytes(node: PDFNode) -> int:
+    return sum(len(n.original_pdf_data or n.current_pdf_data or b"")
+               for n in _subtree(node) if not n.is_folder)
+
+
+def _expand_belegtool_members(container: PDFNode, warnings: list) -> None:
+    """A .belegtool inside an archive/e-mail arrives as ONE leaf: rebuild its tree, as a
+    direct import does. The container's limits apply to the whole import (entries, bytes,
+    folder depth); what does not fit or is damaged stays that one leaf, with a warning."""
+    from belegtool_archives import archives as limits  # constants are read at call time
+
+    entries = sum(1 for _ in _subtree(container)) - 1
+    used = _leaf_bytes(container)
+    stack = [(container, 0)]
+    while stack:
+        folder, depth = stack.pop()
+        for index, child in enumerate(folder.children):
+            if child.is_folder:
+                stack.append((child, depth + 1))
+                continue
+            data = child.original_pdf_data
+            if not data or not child.name.lower().endswith(".belegtool"):
+                continue
+            reason = None
+            if entries >= limits._ARCHIVE_MAX_MEMBERS or used >= limits._ARCHIVE_MAX_UNCOMPRESSED_BYTES:
+                reason = "Limit überschritten"
+            else:
+                try:
+                    storage = PDFStorage(data)
+                    if not storage.has_structure or storage.load_warnings:
+                        reason = "Datei beschädigt"
+                except Exception as e:
+                    logger.warning(".belegtool im Container nicht lesbar: %s", type(e).__name__)
+                    reason = "Datei beschädigt"
+            if reason is None:
+                replacement = create_wrapper_node(storage, child.name)
+                added = sum(1 for _ in _subtree(replacement))
+                size = _leaf_bytes(replacement)
+                if (entries - 1 + added > limits._ARCHIVE_MAX_MEMBERS
+                        or used + size > limits._ARCHIVE_MAX_UNCOMPRESSED_BYTES
+                        or depth + _folder_levels(replacement) > limits._MAX_TOTAL_FOLDER_DEPTH):
+                    reason = "Limit überschritten"
+            if reason is not None:
+                warnings.append(f"{child.name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert")
+                continue
+            entries += added - 1
+            used += size
+            replacement.parent = folder
+            folder.children[index] = replacement
+
+
 def _carry_acroform(writer: PdfWriter, sources) -> None:
     """Y-6: pypdf copies pages (widgets survive) but never the catalog /AcroForm.
     Rebuild it from the widgets on the writer's pages; /DR /DA /NeedAppearances come
@@ -497,6 +562,8 @@ class PDFStorage:
         self.load_warnings: List[str] = []
         # Non-degrading hints (the file loaded fine): shown to the user, never refuse the load.
         self.load_notices: List[str] = []
+        # Container import only: a member lost content or structure. Shown as a warning.
+        self.content_warnings: List[str] = []
         self.has_structure = False  # the loaded PDF carried /JSONStructure
         self._init_parse_state()
         self.root = PDFNode(name="root", is_folder=True)
@@ -548,33 +615,36 @@ class PDFStorage:
         try:
             if filename.endswith(".zip"):
                 from universal_importer import extract_zip_to_structure
-                from universal_importer.archives import collect_notices
-                with collect_notices(self.load_notices):
+                from universal_importer.archives import collect_notices, collect_warnings
+                with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_zip_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "ZIP-Datei erfolgreich geladen"
+                _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
                 self.root.add_child(node)
                 return
 
             if filename.endswith((".tar", ".tar.gz", ".tgz")):
                 from universal_importer import extract_tar_to_structure
-                from universal_importer.archives import collect_notices
-                with collect_notices(self.load_notices):
+                from universal_importer.archives import collect_notices, collect_warnings
+                with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_tar_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "TAR-Archiv erfolgreich geladen"
+                _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
                 self.root.add_child(node)
                 return
 
             if filename.endswith((".eml", ".msg")):
                 from universal_importer import extract_email_to_structure
-                from universal_importer.archives import collect_notices
-                with collect_notices(self.load_notices):
+                from universal_importer.archives import collect_notices, collect_warnings
+                with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_email_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "E-Mail erfolgreich geladen"
+                _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
                 self.root.add_child(node)
                 return

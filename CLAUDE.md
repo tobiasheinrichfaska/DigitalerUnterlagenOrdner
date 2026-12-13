@@ -324,6 +324,18 @@ a per-page pixel budget (`services/render.MAX_RENDER_PIXELS`) against oversized-
 MediaBox allocation bombs — on the preview paths **and** the compression raster
 path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 
+**Nothing is lost silently on import (audit 2, 2026-12-13;** guard `tests/test_import_audit2.py`):
+- *HTML charset:* non-ASCII bytes that are valid UTF-8 win over `<meta charset>` (the package hands the mail body over
+  re-encoded as UTF-8, old `<meta>` included).
+- *HTML that cannot be laid out* (e.g. a spacer column, a huge font) is imported as **plain text** with a **warning**
+  naming the reason; without any text it is refused (file) or a „nicht importierbar“ entry (mail/archive) plus warning.
+  Members report through `universal_importer/archives.collect_warnings` → `PDFStorage.content_warnings`.
+- *`.belegtool` inside an archive or mail* keeps folders, names, status and tags
+  (`formats/pdf_storage._expand_belegtool_members`, after the package's extraction). The container limits (entries,
+  bytes, folder depth) apply across all members; over a limit or damaged → one leaf with its pages, plus warning.
+- *Decomposed (NFD) umlauts* are composed (NFC) where the base-14 fonts draw them (`converters._printable`,
+  `toc_export._pdf_safe`).
+
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)
 

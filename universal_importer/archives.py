@@ -44,6 +44,26 @@ def collect_notices(sink: list):
         _notice_sink.reset(tok)
 
 
+# Same pattern for members that lost content (failed HTML conversion): a warning, not a hint.
+_warning_sink: contextvars.ContextVar = contextvars.ContextVar("archive_warning_sink", default=None)
+
+
+@contextlib.contextmanager
+def collect_warnings(sink: list):
+    tok = _warning_sink.set(sink)
+    try:
+        yield sink
+    finally:
+        _warning_sink.reset(tok)
+
+
+def _warn(name: str, what) -> None:
+    sink = _warning_sink.get()
+    msg = f"{name}: {what}"
+    if sink is not None and msg not in sink:
+        sink.append(msg)
+
+
 def _note_encrypted(data: bytes, name: str) -> None:
     sink = _notice_sink.get()
     if sink is None or b"/Encrypt" not in data:
@@ -78,10 +98,19 @@ def _check_pdf_member(content: bytes) -> bytes:
 
 def _convert_member(content: bytes, name: str):
     """The injected converter: image / Office / HTML / ... -> PDF (BytesIO)."""
-    is_pdf = os.path.splitext(str(name))[1].lower() in _PDF_MEMBER_EXTENSIONS
+    ext = os.path.splitext(str(name))[1].lower()
+    is_pdf = ext in _PDF_MEMBER_EXTENSIONS
     if is_pdf:
         content = _check_pdf_member(content)
-    out = UniversalImporter.convert(content, name=name).data
+    try:
+        result = UniversalImporter.convert(content, name=name)
+    except Exception as e:
+        if ext in UniversalImporter.HTML_EXTENSIONS:  # the package drops the reason of a mail body
+            _warn(str(name), e)
+        raise
+    if result.warning:
+        _warn(str(name), result.warning)
+    out = result.data
     if is_pdf:
         _note_encrypted(content, name)
     return out

@@ -147,6 +147,57 @@ def test_datev_file_after_the_first_save_is_a_belegtool_file(tmp_path):
     assert b"/JSONStructure" in svc.filed[0]["data"]
 
 
+@pytest.mark.parametrize("name", ["Mappe.belegtool", ""])
+def test_checkout_write_back_twice_then_a_foreign_change(tmp_path, name):
+    """The .belegtool bytes differ between serialisations: the guard must compare the raw
+    checkout / the stored upload (no false conflict) and still see a foreign change."""
+    from datev.inapp import DatevService
+    folder = tmp_path / GUID
+    checkout = folder / "9085411" / name if name else folder / "9085411"
+    checkout.parent.mkdir(parents=True)
+    save_belegtool(_nested_doc(), str(checkout))
+
+    class _Client:
+        def __init__(self):
+            self.files = {9085411: checkout.read_bytes()}
+            self.current = 9085411
+
+        def get_document(self, g):
+            return {"change_date_time": "t0", "checked_out": False}
+
+        def get_document_file(self, f):
+            return self.files[f]
+
+        def list_structure_items(self, g):
+            return [{"id": 9085409, "document_file_id": self.current}]
+
+        def upload_document_file(self, data):
+            new_id = 9001 + len(self.files)
+            self.files[new_id] = bytes(data)
+            return new_id
+
+        def update_structure_item(self, g, sid, f, revision_comment=None):
+            self.current = f
+            return {"http_status": 204}
+
+    client = _Client()
+    core = _core_with_service(DatevService(client))
+    core._datev_backup_dir = lambda: str(tmp_path / "backup")
+    resp = core.open(path=str(checkout))
+    sid, leaf = resp["session"], resp["tree"]["children"][0]["id"]
+
+    for new_name in ("erste", "zweite"):
+        assert core.dispatch(sid, {"type": "Rename", "node_id": leaf, "name": new_name})["ok"]
+        res = core.datev_save_back(sid, confirmed=True)
+        assert res["ok"] and res["verdict"] == "ok", res
+        assert _reopen(tmp_path, client.files[client.current])["children"][0]["name"] == new_name
+
+    client.files[client.current] += b"\n% foreign change"
+    stored = client.current
+    assert core.datev_save_back(sid, confirmed=True)["verdict"] == "conflict_content"
+    assert client.current == stored
+
+
 def test_datev_export_of_a_belegtool_file_stays_a_flat_pdf(tmp_path):
     path = str(tmp_path / "Mappe.belegtool")
     save_belegtool(_nested_doc(), path)

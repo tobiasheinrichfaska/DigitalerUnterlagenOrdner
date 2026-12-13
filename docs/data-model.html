@@ -241,6 +241,7 @@ defaults): verify every count/enum against <span class="mono">core/model.py</spa
 <tr><td><code>dispatch(cmd)</code></td><td>Apply a command; record for undo (skips value-equal no-ops).</td></tr>
 <tr><td><code>undo()</code> / <code>redo()</code> / <code>can_undo()</code> / <code>can_redo()</code></td><td>History over immutable snapshots.</td></tr>
 <tr><td><code>log</code></td><td>Commands on the current path.</td></tr>
+<tr><td><code>belegtool_file</code></td><td>bool, default False. True when opened from a <code>.belegtool</code> / structured PDF or saved once; DATEV filing and write-back then send the full file instead of the flat PDF. Runtime only, not persisted.</td></tr>
 </table>
 <div class="note"><b>Replay invariant (tested):</b>
 <code>apply_all(session.initial, session.log, engine) == session.document</code> — holds through

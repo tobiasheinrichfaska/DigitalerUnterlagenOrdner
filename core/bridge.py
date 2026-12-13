@@ -87,12 +87,11 @@ def document_to_storage(doc: Document):
 
 def load_belegtool(path, collect_warnings=None, collect_notices=None,
                    collect_info=None) -> Document:
-    """``collect_info`` (a dict) receives ``structured``: the file carried /JSONStructure.
-
-Load a .belegtool into a Document. ``collect_warnings`` (a list) receives the
+    """Load a .belegtool into a Document. ``collect_warnings`` (a list) receives the
     loader's degradation warnings (corrupt structure, truncated/skipped nodes) — the
     caller decides how to surface them (CoreApi.open shows them and refuses to bind
-    the path, so a degraded open can never silently overwrite the original)."""
+    the path, so a degraded open can never silently overwrite the original).
+    ``collect_info`` (a dict) receives ``structured``: the file carried /JSONStructure."""
     from formats.pdf_storage import PDFStorage
     storage = PDFStorage(str(path))
     if collect_warnings is not None:

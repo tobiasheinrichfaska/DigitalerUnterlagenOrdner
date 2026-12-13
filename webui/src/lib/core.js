@@ -76,6 +76,7 @@ export const core = {
   setDirty: (value) => call('set_dirty', value),
   open: (session = null, path = null) => call('open', session, path),
   openFile: (session = null) => call('open_file', session),
+  repairFile: (token, session = null) => call('repair_file', token, session),
   saveInfo: (session) => call('save_info', session),
   saveFile: (session, storeAlternatives = true) => call('save_file', session, storeAlternatives),
   saveFileAs: (session, storeAlternatives = true) => call('save_file_as', session, storeAlternatives),

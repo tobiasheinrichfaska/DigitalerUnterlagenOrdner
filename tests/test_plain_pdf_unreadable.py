@@ -40,7 +40,7 @@ def _encrypted():
 
 
 BAD = {
-    "trunc": (P2[:100], "keine lesbaren Seiten"),
+    "trunc": (P2[:100], "PDF-Ende fehlt"),  # refused by the content check, repair offered
     "cyclic": (_cyclic(), "keine lesbaren Seiten"),
     "zero": (_zero_pages(), "keine lesbaren Seiten"),
     "encrypted": (_encrypted(), "passwortgeschützt"),
@@ -73,7 +73,7 @@ def test_mixed_batch_imports_good_and_warns_bad(tmp_path):
     sid = api.open()["session"]
     resp = api.import_paths(sid, [str(good), str(bad)])
     assert resp["ok"] is True
-    assert "keine lesbaren Seiten" in resp.get("warning", "")
+    assert "PDF-Ende fehlt" in resp.get("warning", "")
 
 
 def test_valid_pdf_still_loads():

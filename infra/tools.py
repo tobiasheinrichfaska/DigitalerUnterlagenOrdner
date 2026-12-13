@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 import io
 import pikepdf
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PdfReadError
 from infra.limits import BOMB_CAP_BYTES
 from infra.log_config import logger
@@ -14,6 +14,41 @@ from infra.log_config import logger
 # returned, so downstream fitz/pypdf just fails normally instead of OOMing here).
 _REPAIR_ABS_CAP = BOMB_CAP_BYTES  # 500 MB, mirrors the archive caps
 _REPAIR_RATIO = 50
+
+
+def _rewrite_tolerant(data: bytes) -> bytes:
+    """Page copy through pypdf, which can rebuild a lost xref/trailer where qpdf gives up."""
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        writer = PdfWriter()
+        for page in reader.pages:
+            writer.add_page(page)
+        if not writer.pages:
+            raise ValueError("keine Seiten")
+        buf = io.BytesIO()
+        writer.write(buf)
+    except Exception:
+        raise ValueError("Datei ist zu stark beschädigt") from None
+    return buf.getvalue()
+
+
+def repair_pdf(data: bytes) -> bytes:
+    """Full rewrite (new xref, no bytes outside the PDF). Raises with the reason."""
+    cap = max(_REPAIR_ABS_CAP, len(data) * _REPAIR_RATIO)
+    try:
+        with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pdf:
+            if not len(pdf.pages):
+                raise ValueError("keine lesbaren Seiten")
+            buf = io.BytesIO()
+            pdf.save(buf, compress_streams=True)
+    except pikepdf.PasswordError:
+        raise ValueError("Datei ist passwortgeschützt") from None
+    except pikepdf.PdfError:
+        buf = io.BytesIO(_rewrite_tolerant(data))
+    repaired = buf.getvalue()
+    if len(repaired) > cap:
+        raise ValueError("Ergebnis wäre unverhältnismäßig groß")
+    return repaired
 
 
 def sanitize_pdf(data: bytes) -> bytes:

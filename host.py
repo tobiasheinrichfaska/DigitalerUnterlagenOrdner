@@ -24,7 +24,7 @@ import weakref
 
 import webview
 
-from core import save_policy, sniff
+from core import open_policy, save_policy, sniff
 from core.api import CoreApi
 from infra.dialog_text import tr
 from infra.log_config import logger
@@ -1040,7 +1040,8 @@ def _startup_target_from_argv(argv):
     that file (see docs/pdf-tool.md). The checkout opens in the PDF-Tool so it captures
     DATEV provenance (the link badge) and offers write-back. Returns
     ``{'path': str, 'kind': 'belegtool'|'pdf'}`` or None when there is nothing
-    valid to open."""
+    valid to open. A plain PDF with more than one page opens the organizer instead
+    (core/open_policy.py)."""
     if len(argv) < 2:
         return None
     path = argv[1]
@@ -1058,6 +1059,8 @@ def _startup_target_from_argv(argv):
     # the organizer explains the refusal and offers the repair.
     if low.endswith(".belegtool") or (
             found is not None and (found.kind == sniff.BELEGTOOL or found.defects)):
+        return {"path": path, "kind": "belegtool"}
+    if found is not None and found.kind == sniff.PDF and open_policy.file_opens_as_new_document(path):
         return {"path": path, "kind": "belegtool"}
     return {"path": path, "kind": "pdf"}
 

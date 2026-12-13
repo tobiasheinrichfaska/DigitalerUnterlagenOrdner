@@ -69,7 +69,7 @@ def test_pt1_host_routes_a_structured_pdf_to_the_organizer(tmp_path):
     p = _structured(tmp_path, "x.pdf")
     assert host._startup_target_from_argv(["host.py", str(p)])["kind"] == "belegtool"
     q = tmp_path / "plain.pdf"
-    q.write_bytes(create_valid_pdf(pages=2))
+    q.write_bytes(create_valid_pdf(pages=1))  # multi-page plain PDFs: test_open_multipage_pdf.py
     assert host._startup_target_from_argv(["host.py", str(q)])["kind"] == "pdf"
 
 

@@ -63,7 +63,7 @@ describe('translate (source-string keys)', () => {
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted).
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(398)
+    expect(Object.keys(en).length).toBe(404)
   })
 })
 
@@ -78,6 +78,13 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    // overwriting an opened plain PDF — de + en only, batch-translated later
+    'Originaldatei überschreiben?',
+    '„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.',
+    'Überschreiben',
+    'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.',
+    'Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}',
+    'Bitte einen Dateinamen mit der Endung .pdf wählen.',
     // content check + repair offer — de + en only, batch-translated later
     '„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?',
     'Die reparierte Kopie wurde in einem neuen Fenster geöffnet.',
@@ -357,7 +364,7 @@ describe('translation coverage', () => {
   // entry for each — so a newly-added German string can't ship untranslated.
   const files = ['App.jsx', 'Tree.jsx', 'ContextMenu.jsx', 'PreviewControls.jsx', 'Preview.jsx',
                  'Toolbar.jsx', 'SaveSplitButton.jsx', 'TagEditor.jsx', 'TagViewBar.jsx', 'ExportDialog.jsx',
-                 'HelpModal.jsx', 'PreviewPane.jsx', 'SaveDialog.jsx', 'StatusBar.jsx', 'DatevBar.jsx',
+                 'HelpModal.jsx', 'PreviewPane.jsx', 'SaveDialog.jsx', 'OverwriteDialog.jsx', 'StatusBar.jsx', 'DatevBar.jsx',
                  'DatevFileDialog.jsx', 'lib/status.js']
   const re = /\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
 
@@ -382,7 +389,7 @@ describe('translation coverage', () => {
   it('every toolT("German") literal of the PDF-Tool surface + its static markup has an English translation', () => {
     const toolRe = /\btoolT\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
     const keys = new Set()
-    for (const f of ['pdftool/main.js', 'pdftool/fileDialog.js', 'pdftool/passwordDialog.js']) {
+    for (const f of ['pdftool/main.js', 'pdftool/fileDialog.js', 'pdftool/passwordDialog.js', 'pdftool/overwriteDialog.js']) {
       const src = readFileSync(resolve(srcDir, f), 'utf8')
       let m
       while ((m = toolRe.exec(src))) keys.add(m[2].replace(/\\'/g, "'"))

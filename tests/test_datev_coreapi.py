@@ -198,6 +198,7 @@ def test_save_pdf_bytes_updates_bridge_session_and_writes_pdf(tmp_path):
     core = CoreApi()
     sid = core.open(path=str(pdf))["session"]
     edited = _pdf(3)                                   # stand-in for the edited bytes
+    assert core.confirm_overwrite(sid, str(pdf))       # a plain PDF is only replaced after the user's consent
     res = core.save_pdf_bytes(sid, base64.b64encode(edited).decode())
     assert res["ok"] and res["local_kind"] == "pdf" and res["local_saved"] == str(pdf)
     # the session leaf now holds the edited bytes (what get_pdf_bytes serves / DATEV uploads)
@@ -267,6 +268,7 @@ def test_datev_local_persist_dispatches_on_extension(tmp_path):
     pdf = tmp_path / "x.pdf"                                  # .pdf path → raw bytes written
     pdf.write_bytes(_pdf(1))
     pd = core.open(path=str(pdf))["session"]
+    assert core.confirm_overwrite(pd, str(pdf))       # a plain PDF is only replaced after the user's consent
     r2 = core._datev_local_persist(pd, b"%PDF-1.4 edited")
     assert r2["local_kind"] == "pdf" and pdf.read_bytes() == b"%PDF-1.4 edited"
     new = core.open()["session"]                             # untitled, no bound path
@@ -368,6 +370,7 @@ def test_datev_file_to_pdf_path_overwrites_with_filed_bytes(tmp_path):
     svc = FakeService(prov=None)
     core = _core_with_service(svc)
     sid = core.open(path=str(pdf))["session"]
+    assert core.confirm_overwrite(sid, str(pdf))       # a plain PDF is only replaced after the user's consent
     res = core.datev_file(sid, mandant_number=10001)
     assert res["ok"] and res["local_kind"] == "pdf" and res["local_saved"] == str(pdf)
     assert pdf.read_bytes().startswith(b"%PDF") and pdf.read_bytes() == svc.filed[0]["data"]

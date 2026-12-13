@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Machine-wide install of BelegTool (onedir) + HKLM .belegtool association.
+  Machine-wide install of BelegTool (onedir) + HKLM .belegtool association
+  + an "Open with" entry for .pdf.
 
 .DESCRIPTION
   Installs the PyInstaller onedir build to a machine-wide location and registers the
@@ -14,6 +15,11 @@
     HKLM\Software\Classes\BelegTool.Document         (friendly name, DefaultIcon, open command)
     HKLM\Software\Classes\Applications\BelegTool.exe (clean "Open with" entry + SupportedTypes)
     HKLM\...\Uninstall\BelegTool                     (Programs & Features entry)
+    HKLM\Software\Classes\.pdf\OpenWithProgids        -> BelegTool.Pdf (value only)
+    HKLM\Software\Classes\BelegTool.Pdf               (open command for "Open with")
+
+  BelegTool is never made the default program for .pdf: neither the default value of .pdf
+  nor any per-user choice is written.
 
   Per-user UserChoice for .belegtool outranks HKLM, so any stale per-user association must
   be cleared first (see WindowsNetz items/06-belegtool-rds/Cleanup-BelegtoolAssoc.ps1) or it
@@ -43,6 +49,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgId  = 'BelegTool.Document'
+$PdfProgId = 'BelegTool.Pdf'
+$PdfOpenWith = 'HKLM:\SOFTWARE\Classes\.pdf\OpenWithProgids'
 $ExePath = Join-Path $InstallDir 'BelegTool.exe'
 $UninstKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\BelegTool'
 
@@ -69,8 +77,11 @@ if ($Uninstall) {
       throw "BelegTool laeuft noch ($($running.Count) Prozess(e), Sitzung(en): $(($running.SessionId | Sort-Object -Unique) -join ',')) - bitte schliessen und erneut ausfuehren."
     }
     if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force; "removed $InstallDir" }  # throws on a lock -> keys stay
+    # .pdf belongs to other programs too: remove only our value, never the key
+    if (Test-Path $PdfOpenWith) { Remove-ItemProperty -Path $PdfOpenWith -Name $PdfProgId -ErrorAction SilentlyContinue }
     foreach ($k in @("HKLM:\SOFTWARE\Classes\.belegtool",
                      "HKLM:\SOFTWARE\Classes\$ProgId",
+                     "HKLM:\SOFTWARE\Classes\$PdfProgId",
                      'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe',
                      $UninstKey)) {
       if (Test-Path $k) { Remove-Item $k -Recurse -Force; "removed $k" }
@@ -100,7 +111,7 @@ if ($running.Count -gt 0) {
   Write-Warning "$($running.Count) BelegTool process(es) are running - robocopy may fail on the locked exe. Close BelegTool in all sessions (maintenance window) before updating."
 }
 
-if ($PSCmdlet.ShouldProcess($InstallDir, "Install BelegTool onedir + register .belegtool (HKLM)")) {
+if ($PSCmdlet.ShouldProcess($InstallDir, "Install BelegTool onedir + register .belegtool, offer .pdf under Open with (HKLM)")) {
   # 1. copy payload (mirror = clean update). PRESERVE a configured datev.config.json (host/port)
   #    across updates: exclude it from the mirror so an existing one is neither overwritten nor
   #    deleted, then seed the dist template only if the target has none yet (fresh install).
@@ -127,10 +138,18 @@ if ($PSCmdlet.ShouldProcess($InstallDir, "Install BelegTool onedir + register .b
   New-Item -Path 'HKLM:\SOFTWARE\Classes\.belegtool\OpenWithProgids' -Force | Out-Null
   New-ItemProperty -Path 'HKLM:\SOFTWARE\Classes\.belegtool\OpenWithProgids' -Name $ProgId -Value ([byte[]]@()) -PropertyType None -Force | Out-Null
 
+  # 3b. .pdf: "Open with" only (never the default value of .pdf, never a per-user choice).
+  #     New-Item -Force on an existing key would drop other programs' entries -> only if missing.
+  Set-Default "HKLM:\SOFTWARE\Classes\$PdfProgId" 'PDF-Dokument (BelegTool)'
+  Set-Default "HKLM:\SOFTWARE\Classes\$PdfProgId\shell\open\command" ('"' + $ExePath + '" "%1"')
+  if (-not (Test-Path $PdfOpenWith)) { New-Item -Path $PdfOpenWith -Force | Out-Null }
+  New-ItemProperty -Path $PdfOpenWith -Name $PdfProgId -Value ([byte[]]@()) -PropertyType None -Force | Out-Null
+
   # 4. clean "Open with" application entry
   Set-Default 'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe\shell\open\command' ('"' + $ExePath + '" "%1"')
   New-Item -Path 'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe\SupportedTypes' -Force | Out-Null
   New-ItemProperty -Path 'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe\SupportedTypes' -Name '.belegtool' -Value '' -PropertyType String -Force | Out-Null
+  New-ItemProperty -Path 'HKLM:\SOFTWARE\Classes\Applications\BelegTool.exe\SupportedTypes' -Name '.pdf' -Value '' -PropertyType String -Force | Out-Null
 
   # 5. Programs & Features entry
   $ver = '3.11.4'
@@ -152,5 +171,6 @@ if ($PSCmdlet.ShouldProcess($InstallDir, "Install BelegTool onedir + register .b
   Refresh-Shell
   "Installed BelegTool $ver to $InstallDir"
   "Registered .belegtool -> $ProgId -> `"$ExePath`" `"%1`" (HKLM, all users)"
+  "Offered BelegTool under 'Open with' for .pdf (default program unchanged)"
   if (-not $wv2) { 'NOTE: install WebView2 runtime before users launch (warning above).' }
 }

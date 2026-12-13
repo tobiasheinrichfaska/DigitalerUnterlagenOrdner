@@ -17,7 +17,7 @@ export function useKeyboard({
   // marks synthetic rows (group-by-tag folders) that arrow navigation must not stop on
   viewActive = false, skipId = null,
   // modal/menu flags: shortcuts must be OFF while any overlay is open
-  saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false,
+  saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false, overwriteAskOpen = false,
 }) {
   // Row the last arrow step landed on: a leaf listed under several groups has one id but
   // several rows, so the id alone can't say which one we are on (would ping-pong).
@@ -25,7 +25,7 @@ export function useKeyboard({
   useEffect(() => {
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
-    if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen) return undefined
+    if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen) return undefined
     const onKey = (e) => {
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return

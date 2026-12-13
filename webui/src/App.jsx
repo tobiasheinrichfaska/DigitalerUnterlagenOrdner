@@ -4,6 +4,7 @@ import { Tree } from './Tree'
 import { PreviewPane } from './PreviewPane'
 import { ContextMenu } from './ContextMenu'
 import { SaveDialog } from './SaveDialog'
+import { OverwriteDialog } from './OverwriteDialog'
 import { ExportDialog } from './ExportDialog'
 import { Toolbar } from './Toolbar'
 import { TagViewBar } from './TagViewBar'
@@ -50,7 +51,7 @@ export default function App() {
   const { selected, setSelected, selectedIds, setSelectedIds, anchorId, setAnchorId } = useSelection()
   const [pages, setPages] = useState(null) // null = nothing rendered yet, [] = no preview
   const [busy, setBusy] = useState(0) // active async core calls (counter)
-  const { menu, setMenu, saveAsk, setSaveAsk, exportAsk, setExportAsk, helpOpen, setHelpOpen } = useDialogs()
+  const { menu, setMenu, saveAsk, setSaveAsk, exportAsk, setExportAsk, helpOpen, setHelpOpen, overwriteAsk, setOverwriteAsk } = useDialogs()
   const { tagsOn, setTagsOn, toggleTags, tagSearch, setTagSearch, groupBy, setGroupBy, viewActive, filterActive } = useTagView()
   const [zoom, setZoom] = useState(1) // preview zoom factor
   const [config, setConfig] = useState(null) // fixed core defaults (e.g. default_dpi)
@@ -601,7 +602,7 @@ export default function App() {
         // DATEV got the edit, but the parallel local save failed. Say BOTH facts (an error
         // alone would read as "the write-back failed") and KEEP the document dirty so the
         // user can re-save the local copy to a writable location.
-        setError(`${t('Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.')} ${res.local_error}`)
+        setError(`${t('Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
       } else {
         // The host saved the bound local file in parallel (no Save As prompt). Show the saved
         // file name so the format is explicit — a .belegtool bundle (organizer) vs the plain
@@ -669,7 +670,7 @@ export default function App() {
         if (res.local_error) {
           // Filed to DATEV, but the bound .belegtool couldn't be saved with the new link.
           // Say both facts and keep the document dirty so the link can be re-saved locally.
-          setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${res.local_error}`)
+          setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
         } else {
           setDirty(false)
           setError(null)
@@ -679,8 +680,10 @@ export default function App() {
     }).finally(() => { filingRef.current = false })
   }
 
-  const onSaved = (resp, mode) => {
-    if (resp?.ok) {
+  const onSaved = (resp, mode, store) => {
+    if (resp?.code === 'confirm_overwrite') {
+      setOverwriteAsk({ path: resp.path, name: resp.name, backup: resp.backup, mode, store })
+    } else if (resp?.ok) {
       setDirty(false); setNotice(t('Gespeichert'))
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
       if (resp.tree) setState((prev) => (prev ? { ...prev, tree: resp.tree, ...(resp.name ? { name: resp.name } : {}) } : prev))
@@ -703,7 +706,15 @@ export default function App() {
   const doSave = (mode, store) => {
     savingRef.current = true
     return run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store))
-      .then((resp) => onSaved(resp, mode))
+      .then((resp) => onSaved(resp, mode, store))
+      .finally(() => { savingRef.current = false })
+  }
+  const overwriteOriginal = () => {
+    const { path, mode, store } = overwriteAsk
+    setOverwriteAsk(null)
+    savingRef.current = true
+    return run(core.overwriteOriginal(session, path, store))
+      .then((resp) => onSaved(resp, mode, store))
       .finally(() => { savingRef.current = false })
   }
   // Preflight: only ask about alternatives when there are some to embed; else save straight.
@@ -791,7 +802,7 @@ export default function App() {
     newWindow, undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
-    datevFileOpen: !!datevFileDialog?.open,
+    datevFileOpen: !!datevFileDialog?.open, overwriteAskOpen: !!overwriteAsk,
   })
 
   if (!state && !error) {
@@ -890,6 +901,13 @@ export default function App() {
         <SaveDialog count={saveAsk.count}
           onCancel={() => setSaveAsk(null)}
           onChoose={(store) => { const m = saveAsk.mode; setSaveAsk(null); doSave(m, store) }} />
+      )}
+
+      {overwriteAsk && (
+        <OverwriteDialog name={overwriteAsk.name} backup={overwriteAsk.backup}
+          onCancel={() => setOverwriteAsk(null)}
+          onOverwrite={overwriteOriginal}
+          onSaveAs={() => { setOverwriteAsk(null); saveFileAs() }} />
       )}
 
       {exportAsk && (

@@ -117,7 +117,51 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 - Schritt 3: Es entsteht eine `.belegtool`-Datei; die ursprüngliche PDF-Datei bleibt unverändert.
 - *Unterschied zu Importieren:* **📂 Öffnen** ersetzt das angezeigte Dokument, **📥 Importieren** fügt die Datei dem geöffneten Dokument hinzu.
 
-**Hinweis:** **💾 Speichern** (ohne „unter…“) schreibt bei einem so geöffneten PDF **direkt in die PDF-Datei zurück**. Sie bleibt ein normales PDF, das jeder Betrachter öffnet, wird dabei aber überschrieben. Wer das Original behalten will, nimmt **Speichern unter…**.
+**Hinweis:** **💾 Speichern** (ohne „unter…“) ersetzt ein so geöffnetes PDF erst nach einer Rückfrage, siehe MT-15e.
+
+---
+
+## MT-15e: Speichern bei einem PDF – Rückfrage und Sicherungskopie
+
+**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+
+**Voraussetzungen:** BelegTool ist gestartet. Eine **Kopie** von `Rechnung_5_Seiten.pdf` liegt in einem eigenen Ordner; dort gibt es noch keine Datei mit der Endung `.bak`.
+
+**Schritte:**
+1. Die PDF-Datei mit **📂 Öffnen** laden.
+2. Den Eintrag anklicken und mit **↻** drehen.
+3. Auf **💾 Speichern** klicken. In der Rückfrage auf **Abbrechen** klicken und den Ordner im Explorer ansehen.
+4. Erneut auf **💾 Speichern** klicken und diesmal **Überschreiben** wählen. Den Ordner ansehen.
+5. Noch einmal drehen und **💾 Speichern**.
+6. BelegTool schließen, neu starten, dieselbe PDF-Datei öffnen, drehen, **💾 Speichern** und **Überschreiben** wählen.
+
+**Erwartet:**
+- Schritt 3: Die Rückfrage „Originaldatei überschreiben?“ nennt die Datei und die Sicherungskopie. Nach **Abbrechen** sind Datei (Änderungsdatum) und Ordner unverändert, das „•“ bleibt.
+- Schritt 4: Im Ordner liegt zusätzlich `Rechnung_5_Seiten.pdf.original.bak` mit dem **alten** Stand; die PDF-Datei ist neu geschrieben.
+- Schritt 5: Gespeichert **ohne** erneute Rückfrage; es entsteht keine weitere Sicherung.
+- Schritt 6: Die Rückfrage kommt wieder. Die neue Sicherung heißt `…original-2.bak`; die erste bleibt unverändert.
+- *Nicht offensichtlich:* Um die Sicherung anzusehen, eine Kopie davon anlegen und die Endung `.bak` entfernen.
+- *Nicht offensichtlich:* Dieselbe Rückfrage kommt im PDF-Tool-Fenster (Öffnen mit, MT-15f). Lässt sich die Sicherungskopie nicht anlegen (z. B. Ordner ohne Schreibrecht für neue Dateien), erscheint eine Meldung und das Original bleibt unverändert.
+
+**Hinweis:** Erst in Versionen **nach 3.11.4** enthalten. **Speichern unter…** in der Rückfrage lässt das Original unberührt. `.belegtool`-Dateien und aus DATEV ausgecheckte Dateien werden wie bisher ohne Rückfrage gespeichert.
+
+---
+
+## MT-15f: Ein PDF per „Öffnen mit“ an BelegTool übergeben
+
+**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+
+**Voraussetzungen:** Eine Version **nach 3.11.4** ist aus dem Microsoft Store oder maschinenweit (`install-machinewide.ps1`) installiert. Vorher notieren, welches Programm sich bei einem **Doppelklick** auf ein PDF öffnet.
+
+**Schritte:**
+1. Rechtsklick auf `Rechnung_5_Seiten.pdf` → **Öffnen mit** → **BelegTool** (ggf. über **Andere App auswählen**; **nicht** „Immer“ wählen).
+2. Das Fenster schließen und die Datei **doppelklicken**.
+3. BelegTool deinstallieren und erneut **Öffnen mit** ansehen.
+
+**Erwartet:**
+- Schritt 1: BelegTool wird angeboten und zeigt das PDF im PDF-Tool-Fenster. Läuft BelegTool schon, entsteht ein zweiter Programmstart – das ist so gewollt.
+- Schritt 2: Es öffnet sich **dasselbe Programm wie vorher** – BelegTool macht sich nicht zum Standardprogramm.
+- Schritt 3: BelegTool wird für PDF nicht mehr angeboten.
 
 ---
 

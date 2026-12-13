@@ -183,6 +183,7 @@ for the core service + React UI. **Reference: [`docs/data-model.html`](docs/data
 | File | Role |
 |---|---|
 | `core/sniff.py` | Pure content check before open/import/startup (kind + defects), see Known Limitations |
+| `core/save_policy.py` | When a directly opened plain PDF may be overwritten: consent + backup (`OverwriteGuard`), DATEV checkout path test |
 | `core/model.py` | Immutable `Node`/`Document` value types + pure tree transforms (structural sharing) + serialization |
 | `core/commands.py` | Frozen command data + pure reducer `apply(doc, cmd, engine=None)` (structural + engine-backed) |
 | `core/engine.py` | `Engine` port (compress/rotate/split/merge/page_count) + `RealEngine` |
@@ -703,7 +704,7 @@ references are in `tests/data/expected/`.
 Step-by-step manual test instructions for a non-developer live in
 [`manual_tests/`](manual_tests/README.md) — **German since 2026-10-10** (workspace rule:
 product text incl. `manual_tests` is German). 11 areas (`00_installation` … `10_datev`),
-88 test cases. Keep them current when user-facing flows change (workspace convention).
+90 test cases. Keep them current when user-facing flows change (workspace convention).
 
 **Tester kit (generated).** The Markdown files are the single source; from them
 `scripts/build_testkit.py` builds [`manual_tests/testpakete/`](manual_tests/testpakete/):
@@ -1069,6 +1070,16 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   only the last 8 refused files (600 MB) stay repairable; blank-space/Windows-specific checks
   of the dialog are manual (MT-05c).
 
+- **Plain PDFs: overwrite only with consent (owner decision 2026-12-13).** A directly opened `.pdf`
+  (no `/JSONStructure`, no DATEV checkout path) is replaced only after „Originaldatei überschreiben?"
+  (once per session + file), with a `<file>.original.bak` / `.original-N.bak` written first
+  (exclusive create; `<file>.bak` stays the file lock's). Failed backup = nothing written. The rule is
+  [`core/save_policy.py`](core/save_policy.py); `CoreApi.save` / `save_pdf_bytes` / `save_pdf_as` /
+  the DATEV local persist all go through it, the UI only shows the dialog. Not covered: exporting onto
+  the original (the native dialog asks to replace; no backup). The backups are never cleaned up.
+- **„Open with" for `.pdf` only (owner decision 2026-12-13):** not the default program, no
+  single-instance forwarding (each „Open with" starts a new process).
+
 - **Open findings from 2026-10-10 (tester-kit build ran every sample through `CoreApi`; none
   fixed yet — triage pending):**
   - **Single-file `.pdf` import bypassed the content gate. — FIXED** by the content check
@@ -1078,9 +1089,8 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
     unreachable on this path.
   - **Multi-page TIFF: only the first page is imported**, silently (`standard_image`).
   - **`.rtf` is imported as plain text** — the PDF shows raw RTF control words.
-  - **📂 Öffnen on a plain `.pdf` binds the session to that path**, so 💾 Speichern writes the
-    BelegTool-structured PDF **over the original file** without asking. Possibly intended
-    (PDF-editor semantics) — confirm; `manual_tests` MT-15c warns the tester.
+  - **Saving over an opened plain `.pdf` without asking — FIXED 2026-12-13**, see *Plain PDFs:
+    overwrite only with consent* above.
   - **Store version lags the repo.** The listing is live (Store ID `9PL4D25N00XD`, last
     updated 2026-06-25 ⇒ the 3.9.5 package); no MSIX of 3.10–3.11.3 was submitted. A **3.11.4
     MSIX** was built 2026-11-04 (`packaging/out/BelegTool-3.11.4.0-x64.msix`, package-hygiene

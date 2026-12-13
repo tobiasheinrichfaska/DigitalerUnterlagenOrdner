@@ -59,6 +59,7 @@ def test_pt1_single_pdf_still_works(tmp_path):
     api = CoreApi()
     sid = api.open(path=str(p))["session"]
     assert api.get_pdf_bytes(sid)["ok"]
+    assert api.confirm_overwrite(sid, str(p))  # a plain PDF is only replaced after the user's consent
     assert api.save_pdf_bytes(sid, _b64(3))["ok"]
 
 

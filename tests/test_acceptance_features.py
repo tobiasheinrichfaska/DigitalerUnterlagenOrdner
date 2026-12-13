@@ -1703,6 +1703,7 @@ class TestPdfTool:
         p = _put(tmp_path, "beleg.pdf", _pdf(1))
         api = CoreApi()
         sid = api.open(path=p)["session"]
+        assert api.confirm_overwrite(sid, p)  # a plain PDF is only replaced after the user's consent
         r = api.save_pdf_bytes(sid, base64.b64encode(_pdf(3, "neu")).decode())
         assert r["ok"] and r["local_kind"] == "pdf" and _pages(open(p, "rb").read()) == 3
         assert api.save_node_back(sid, base64.b64encode(_pdf(1)).decode())["ok"] is False

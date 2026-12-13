@@ -25,7 +25,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from core import CORE_VERSION, sniff
+from core import CORE_VERSION, save_policy, sniff
 from core.bridge import load_belegtool
 from core.commands import _handler as _command_handler  # silent API-internal commands
 from core.commands import (
@@ -270,6 +270,7 @@ class CoreApi:
         self._save_locks = {}  # normalised target path -> [Lock, refcount] (HA-1)
         self._save_locks_guard = threading.Lock()
         self._locks = {}  # session -> FileLock (only while file-lock is enabled)
+        self._overwrite = save_policy.OverwriteGuard()  # opened plain PDFs: confirm + backup
         self._view_dirs = {}  # session -> temp beleg_view_* dir of its materialized view (deleted on close)
         self._pending_view_dirs = set()  # materialized view dirs not yet bound to their (new) session
         self._view_touched = {}  # view_dir -> last os.utime, to rate-limit the keep-alive touch
@@ -618,6 +619,9 @@ class CoreApi:
                 self._protected.pop(sid, None)
             if lock is not None:
                 self._locks[sid] = lock
+            opened = self._paths[sid]
+            if opened and save_policy.is_plain_original(opened, bool(load_info.get("structured"))):
+                self._overwrite.register(sid, opened)
             # a materialized tag view opened in its new window → bind the temp dir to
             # this session so close_session can delete it with the window.
             view_dir = os.path.dirname(path) if path else None
@@ -1235,6 +1239,33 @@ class CoreApi:
     # ----------------------------------------------------------------------
     # Save / persistence (lock-aware in-place save vs. plain save-as)
     # ----------------------------------------------------------------------
+    # ----------------------------------------------------------------------
+    # Overwriting an opened plain PDF (policy: core/save_policy.py)
+    # ----------------------------------------------------------------------
+    _BACKUP_FAILED_MSG = "Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}"
+
+    def confirm_overwrite(self, session: str, path: str) -> bool:
+        """The user agreed to replace this opened plain PDF. False for any other path."""
+        return isinstance(path, str) and self._overwrite.confirm(session, path)
+
+    def _ask_overwrite(self, session: str, path: str):
+        """The answer for the UI while ``path`` still needs the confirmation, else None."""
+        if not self._overwrite.needs_confirmation(session, path):
+            return None
+        return {"ok": False, "code": "confirm_overwrite", "path": path,
+                "name": os.path.basename(path),
+                "backup": os.path.basename(save_policy.next_backup_path(path)),
+                "error": "Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern."}
+
+    def _secure_original(self, session: str, path: str):
+        """Backup before the first overwrite. Returns None, or the reason nothing may be written."""
+        try:
+            self._overwrite.secure(session, path)
+        except OSError as e:
+            logger.warning("backup before overwrite failed", exc_info=True)
+            return self._BACKUP_FAILED_MSG.format(reason=e.strerror or str(e))
+        return None
+
     def save_info(self, session: str) -> dict:
         """Preflight for the save dialog: are there computed compression
         alternatives this save would embed? Lets the UI decide whether to ask
@@ -1289,6 +1320,9 @@ class CoreApi:
         if self._same_path(self._protected.get(session), path):
             return {"ok": False, "error": "Die beschädigte Originaldatei wird nicht überschrieben – "
                                           "bitte einen anderen Namen wählen."}
+        ask = self._ask_overwrite(session, path)
+        if ask is not None:
+            return ask
         with self._lock:
             s = self._sessions.get(session)
             if s is None:
@@ -1319,6 +1353,9 @@ class CoreApi:
         in_place_locked = lock is not None and (
             self._same_path(path, old_path)
             or self._same_path(path, getattr(lock, "path", None)))  # degraded session: _paths is None
+        failed = self._secure_original(session, path)
+        if failed:
+            return {"ok": False, "error": failed}
         try:
             if in_place_locked:
                 self._save_through_lock(lock, path, document, store_alternatives)
@@ -1497,6 +1534,7 @@ class CoreApi:
             self._paths.pop(session, None)
             self._degraded.discard(session)
             self._protected.pop(session, None)
+            self._overwrite.forget(session)
             lock = self._locks.pop(session, None)
             self._datev_baseline.pop(session, None)  # free the DATEV write-back baseline
             self._datev_created_unlinked.pop(session, None)
@@ -2053,11 +2091,52 @@ class CoreApi:
         data, err = self._decode_pdf_b64(data_b64)
         if err:
             return err
+        ask = self._ask_overwrite(session, self.document_path(session))
+        if ask is not None:
+            return ask  # nothing changed yet
         res = self._dispatch_pdf_bytes(session, data)
         if not res.get("ok"):
             return res
         res.update(self._datev_local_persist(session, data))   # write the .pdf on disk too
         return res
+
+    def save_pdf_as(self, session: str, data_b64: str, path: str) -> dict:
+        """„Speichern unter“ of the PDF-Tool: write the edited PDF to ``path`` and bind the
+        session to it. The previously opened file stays as it is."""
+        from formats.pdf_storage import write_file_atomic
+        if not isinstance(path, str) or not path.lower().endswith(".pdf"):
+            return {"ok": False, "error": "Bitte einen Dateinamen mit der Endung .pdf wählen."}
+        data, err = self._decode_pdf_b64(data_b64)
+        if err:
+            return err
+        ask = self._ask_overwrite(session, path)
+        if ask is not None:
+            return ask
+        res = self._dispatch_pdf_bytes(session, data)
+        if not res.get("ok"):
+            return res
+        bound = self.document_path(session)
+        with self._save_path_lock(path):
+            failed = self._secure_original(session, path)
+            if failed:
+                return {"ok": False, "error": failed}
+            try:
+                write_file_atomic(path, data)
+            except OSError as e:
+                return {"ok": False, "error": str(e)}
+        if not self._same_path(path, bound):
+            # Save As breaks the DATEV link, like the organizer's save (DV-1)
+            self._datev_set_provenance(session, None)
+            with self._lock:
+                self._datev_baseline.pop(session, None)
+                self._datev_created_unlinked.pop(session, None)
+            self._release_lock(session)
+        with self._lock:
+            s = self._sessions.get(session)
+            if s is not None:
+                s.mark_saved()
+                self._paths[session] = path
+        return {"ok": True, "path": path, "local_saved": path, "local_error": None, "local_kind": "pdf"}
 
     def break_node_binding(self, session: str, node_id: str) -> dict:
         """Release a node's PDF-Tool lock so the organizer op can proceed; the bound
@@ -2420,6 +2499,10 @@ class CoreApi:
             return {"local_saved": save_res.get("path") if save_res.get("ok") else None,
                     "local_error": None if save_res.get("ok") else save_res.get("error"),
                     "local_kind": "belegtool"}
+        ask = self._ask_overwrite(session, local_path)
+        failed = ask["error"] if ask else self._secure_original(session, local_path)
+        if failed:  # a normal opened PDF is never replaced unconfirmed or without its backup
+            return {"local_saved": None, "local_error": failed, "local_kind": "pdf"}
         try:
             from formats.pdf_storage import write_file_atomic
             write_file_atomic(local_path, edited or b"")  # IO-5: temp + replace, .bak-guarded fallback

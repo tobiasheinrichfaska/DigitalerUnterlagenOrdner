@@ -190,6 +190,7 @@ def test_io5_local_pdf_write_is_atomic(tmp_path, refuse):
         f.write(orig)
     api = CoreApi()
     sid = api.open(None, p)["session"]
+    assert api.confirm_overwrite(sid, p)  # a plain PDF is only replaced after the user's consent
     for n in range(1, 8):
         edited = _pdf(3, f"EDIT{n}")
         with Faults("user.pdf", n=n, refuse_replace=refuse) as fi:

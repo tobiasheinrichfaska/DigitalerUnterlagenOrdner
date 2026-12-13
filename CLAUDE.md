@@ -151,6 +151,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 |---|---|
 | `universal_importer/` | Multi-format import **package**: `importer.py` (the `UniversalImporter` detect+dispatch class), `converters.py` (per-format functions: images jpg/jfif/png/bmp/tif/gif/webp/heic (EXIF + alpha→white + 100-MP cap), Office via COM, txt/rtf/md/html/htm (BOM UTF-8/16, strict UTF-8, else cp1252; HTML honours `<meta charset>`) + the `data:`/`cid:` link guard), `archives.py` (thin shim over the separable package `belegtool_archives`, see below: ZIP/TAR/email extraction + bomb guards, with `UniversalImporter` injected as the member converter). `__init__` re-exports the public surface. |
 | `formats/toc_export.py` | PDF export with printed TOC, clickable annotations (pikepdf), sidebar bookmarks, auto-split >100 pages |
+| `formats/pdf_forms.py` | Page copying that keeps form fields: `has_form` / `concat_pages` (see *Form fields* below) |
 | `formats/compress_pdf_bytes.py` | Render-based compression (JPG/PNG), pikepdf structural compression, method comparison |
 
 ### Utilities
@@ -443,6 +444,19 @@ Status values: `""` (**no status — the new default**, no dot), `zu erfassen` (
   (`current_pdf_data`), with the tree serialized into the `/JSONStructure` metadata
   key. Import gates the (expensive) structure parse on a cheap `b"/JSONStructure"`
   byte check.
+
+### Form fields survive page copying (2026-12-13)
+
+A page copy (`pypdf add_page`, `pikepdf pages.extend`) takes the widgets but never the catalog `/AcroForm`; pdfium
+then draws the fields empty and compression rasterises the blanks for good. **Rule: every new page-copying path asks
+[`formats/pdf_forms.has_form`](formats/pdf_forms.py) / `any_form` and builds form documents with `concat_pages`** (paths
+without a form keep their old code). Used by `core/engine` split / split_chunks / merge (rotate already kept the
+catalog), folder data incl. DATEV bytes (`pdf_node._concat_children_data`, a lone sheet passes through byte for byte
+unless it has encryption, document-level actions or a `/JSONStructure`), export / split export / page slices
+(`toc_export`), `.belegtool` save and the tolerant repair copy (`infra/tools`). Across documents, colliding top-level
+field names get `_2`, `_3`…; `/DR` resources of the same name but another meaning are renamed with their `/DA`.
+A page selection carries only the fields it shows. Nothing is flattened. Guard (renders with pdfium, with and without
+appearance streams): `tests/test_form_fields_survive_copies.py`.
 
 ### File lock — single-writer (v3.9.0, off by default)
 
@@ -930,6 +944,11 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   Nutzer holding a live checkout / no SID linkage — is a DATEV-side issue (support ticket drafted).**
   Evidence: `belegtool_diag.log` `[datev] checkout ownership:` lines. Consequence: two *different* Windows
   users with checkouts are still correctly distinguished; the machine label is intentionally ignored.
+- **Form fields after page copies (accepted bounds).** A renamed field (`Name_2`) no longer matches document
+  JavaScript / calculation order (`/CO`); `/CO`, `/XFA` and `/SigFlags` are not carried (a copied signature is invalid
+  anyway). A field spread over several pages becomes one field per part when split (merging the parts gives `name` and
+  `name_2` with the same value). Compression still rasterises: values stay visible but are no longer editable.
+  Files already saved or exported without `/AcroForm` by an older version are not repaired.
 - **Split export uses its own TOC, not the front-matter toggles.** Splitting into several files
   (Open items #13, shipped) always renders a per-file TOC with cross-references to the other parts,
   and **ignores the tag-index / PDF-bookmarks / TOC-links checkboxes** (those apply to single-file

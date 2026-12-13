@@ -67,13 +67,9 @@ test('09 MT-52: the added text stays editable after reopening', async ({ host })
   await tool.page.keyboard.type(CHANGED)
   await expect(tool.page.locator('.freeTextEditor')).toHaveText([CHANGED])
 
-  // KNOWN DEFECT: editing an existing text does not mark the PDF-Tool dirty, so 💾 answers
-  // „Keine Änderungen zu speichern.“ and the window closes without asking: the edit is lost.
-  // Set only here, so that a failure in the steps above still fails the run. Once fixed this
-  // test reports "expected to fail, but passed": remove the next line.
-  test.fail(true, 'PDF-Tool: an edited existing text is not saved')
-  await tool.page.locator('#btn-save').click()
-  await expect(tool.page.locator('#pdf-status')).toHaveText('Gespeichert ✓', { timeout: 5000 })
+  await tool.page.locator('#pdftoolbar').click({ position: { x: 2, y: 2 } }) // leave the text box
+  await expect.poll(async () => (await host.window(tool.uid)).dirty).toBe(true)
+  await saveInPdfTool(host, tool)
   expect(await host.close(tool.uid)).toBe(true)
   await saveOrganizer(page)
   expect(notes(await host.inspect(MAPPE))).toEqual([[DOC, 'FreeText', CHANGED]])

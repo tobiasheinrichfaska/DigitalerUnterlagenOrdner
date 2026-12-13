@@ -342,7 +342,7 @@ export default function App() {
       if (resp?.stale || epoch !== docEpoch.current) {
         const names = name || resp?.imported?.join(', ')
         if (names) importAborted(names)
-        else if (resp?.error) setError(resp.error)
+        else if (resp?.error && resp.error !== 'cancelled') setError(resp.error)
         return true
       }
       afterChange(resp)

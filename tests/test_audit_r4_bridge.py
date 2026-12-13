@@ -136,7 +136,10 @@ def test_export_dialog_ignores_js_supplied_overwrite(tmp_path):
         def document_name(self, s):
             return "d"
 
-        def export(self, session, path, node_ids, options):
+        def session_token(self, s):
+            return None
+
+        def export(self, session, path, node_ids, options, expect=None):
             seen.append(dict(options or {}))
             return {"ok": True}
 

@@ -5,7 +5,7 @@
 A page copy takes the widgets along but never the catalog ``/AcroForm``; without it viewers
 (pdfium, i.e. the preview and Chrome/Edge) show the fields empty and rasterising compression
 burns the blanks in. Every page-copying path asks :func:`has_form` and, for a document with a
-form, builds its pages with :func:`concat_pages`. Nothing is flattened. Documents without a
+form, builds its pages with :func:`concat_pages` (or :func:`split_every`). Nothing is flattened. Documents without a
 form keep the code path they always had.
 
 Across sources, a top-level field name already used by an earlier source gets a ``_n`` suffix
@@ -71,19 +71,58 @@ def _top_field(widget):
     return node
 
 
-def _prune(node, kept_widgets, depth=0) -> bool:
+class _FieldTree:
+    """The ``/Kids`` below one top-level field, read once; a part then only touches the nodes
+    that lead to the widgets it shows (a whole-tree walk per part is quadratic)."""
+
+    def __init__(self, pdf, top):
+        self.kids = {}     # objgen -> (node, sub-fields, widgets)
+        self.parents = {}  # objgen of a sub-field -> objgens of the nodes listing it
+        self.owners = {}   # objgen of a widget -> objgens of the fields listing it
+        stack, seen = [(top, 0)], set()
+        while stack:
+            node, depth = stack.pop()
+            kids = node.get("/Kids")
+            if node.objgen in seen or kids is None or depth >= _MAX_DEPTH:
+                continue
+            seen.add(node.objgen)
+            fields, widgets = [], []
+            for i in range(len(kids)):
+                kid = kids[i]
+                if "/T" not in kid:
+                    widgets.append(kid)
+                    self.owners.setdefault(kid.objgen, []).append(node.objgen)
+                    continue
+                if not kid.is_indirect:
+                    kids[i] = kid = pdf.make_indirect(kid)
+                fields.append(kid)
+                self.parents.setdefault(kid.objgen, []).append(node.objgen)
+                stack.append((kid, depth + 1))
+            self.kids[node.objgen] = (node, fields, widgets)
+
+    def needed(self, kept_widgets) -> set:
+        """The kept fields and everything listing them or their widgets."""
+        stack = list(kept_widgets)
+        stack += [owner for w in kept_widgets for owner in self.owners.get(w, ())]
+        found = set()
+        while stack:
+            key = stack.pop()
+            if key not in found:
+                found.add(key)
+                stack += self.parents.get(key, ())
+        return found
+
+
+def _prune(entry, needed, kept_widgets):
     """Drop sub-fields without a widget on a kept page, so a page selection does not carry the
     values of fields it does not show. The widgets of one field stay together (radio groups
-    index their options by position). Returns whether ``node`` is still needed."""
-    kids = node.get("/Kids")
-    if kids is None or depth >= _MAX_DEPTH:
-        return node.objgen in kept_widgets
-    fields = [k for k in kids if "/T" in k and _prune(k, kept_widgets, depth + 1)]
-    widgets = [k for k in kids if "/T" not in k]
+    index their options by position). Returns ``(node, former /Kids)``."""
+    node, fields, widgets = entry
+    former = node["/Kids"]
     if not any(w.objgen in kept_widgets for w in widgets):
         widgets = []
-    node["/Kids"] = Array(fields + widgets)
-    return bool(fields or widgets)
+    node["/Kids"] = Array([f for f in fields if f.objgen in needed] + widgets)
+    return node, former
 
 
 def _field_tree(top):
@@ -205,23 +244,56 @@ class _Form:
         self.dst.Root.AcroForm = self.dst.make_indirect(form)
 
 
-def _append(dst, form, src, indices):
-    total = len(src.pages)
-    indices = list(range(total)) if indices is None else list(indices)
-    widgets = [_indirect_widgets(src, p) for p in src.pages]
-    if len(set(indices)) < total:
-        from core.engine import _cut_page_cross_references
-        _cut_page_cross_references(src, keep_field_parents=True)
-        kept = {w.objgen for i in indices for w in widgets[i]}
-        source = src.Root.get("/AcroForm")
-        if source is not None:
-            tops = {}
-            for i in indices:
-                for w in widgets[i]:
-                    top = _top_field(w)
-                    tops[top.objgen] = top
-            for top in tops.values():
-                _prune(top, kept)
+class _Source:
+    """One opened source, analysed once however many parts are cut out of it."""
+
+    def __init__(self, pdf):
+        self.pdf = pdf
+        self.total = len(pdf.pages)
+        self.widgets = [_indirect_widgets(pdf, p) for p in pdf.pages]
+        self._cut = False
+        self._trees = {}
+
+    def narrow(self, indices) -> list:
+        """Prepare the source for copying only ``indices``; returns the ``/Kids`` to put back."""
+        if not self._cut:
+            from core.engine import _cut_page_cross_references
+            _cut_page_cross_references(self.pdf, keep_field_parents=True)
+            self._cut = True
+        source = self.pdf.Root.get("/AcroForm")
+        if source is None:
+            return []
+        tops = {}
+        for i in indices:
+            for w in self.widgets[i]:
+                top = _top_field(w)
+                _, kept, chain = tops.setdefault(top.objgen, (top, set(), set()))
+                kept.add(w.objgen)
+                node = w
+                for _ in range(_MAX_DEPTH):  # a /Parent the /Kids do not list is copied too
+                    node = node.get("/Parent")
+                    if node is None:
+                        break
+                    chain.add(node.objgen)
+        former = []
+        for key, (top, kept, chain) in tops.items():
+            tree = self._trees.get(key)
+            if tree is None:
+                tree = _FieldTree(self.pdf, top)
+                if top.is_indirect:  # direct dictionaries share the key (0, 0)
+                    self._trees[key] = tree
+            needed = tree.needed(kept)
+            for node_key in needed | chain | {key}:
+                if node_key in tree.kids:
+                    former.append(_prune(tree.kids[node_key], needed, kept))
+        return former
+
+
+def _append(dst, form, source, indices) -> list:
+    """Copy pages of ``source`` into ``dst``; returns the ``/Kids`` to restore after saving."""
+    src = source.pdf
+    indices = list(range(source.total)) if indices is None else list(indices)
+    former = source.narrow(indices) if len(set(indices)) < source.total else []
     start = len(dst.pages)
     dst.pages.extend([src.pages[i] for i in indices])
     tops = {}
@@ -230,6 +302,31 @@ def _append(dst, form, src, indices):
             top = _top_field(w)
             tops.setdefault(top.objgen, top)
     form.add(src, list(tops.values()))
+    return former
+
+
+def _save(dst, form) -> bytes:
+    form.attach()
+    buf = io.BytesIO()
+    dst.save(buf, deterministic_id=True)  # equal input -> equal bytes (render cache key)
+    return buf.getvalue()
+
+
+def split_every(data, size: int) -> list:
+    """``[(pdf_bytes, page_count), ...]``: ``size`` pages per part, forms included, from one
+    parse of ``data``."""
+    out = []
+    with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as src:
+        source = _Source(src)
+        for start in range(0, source.total, size):
+            indices = range(start, min(start + size, source.total))
+            with pikepdf.new() as dst:
+                form = _Form(dst)
+                former = _append(dst, form, source, indices)
+                out.append((_save(dst, form), len(indices)))
+            for node, kids in former:  # the next part may show what this one dropped
+                node["/Kids"] = kids
+    return out
 
 
 def concat_pages(selections, *, passthrough: bool = False, on_error=None) -> bytes:
@@ -249,17 +346,14 @@ def concat_pages(selections, *, passthrough: bool = False, on_error=None) -> byt
                     opened.append(src)  # stays open: stream data is read at save time
                     if passthrough and len(selections) == 1 and indices is None and _passes_through(src):
                         return data
-                    _append(dst, form, src, indices)
+                    _append(dst, form, _Source(src), indices)
                 except Exception as exc:
                     if on_error is None:
                         raise
                     on_error(position, exc)
             if not len(dst.pages):
                 return b""
-            form.attach()
-            buf = io.BytesIO()
-            dst.save(buf, deterministic_id=True)  # equal input -> equal bytes (render cache key)
-            return buf.getvalue()
+            return _save(dst, form)
     finally:
         for src in opened:
             src.close()

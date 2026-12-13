@@ -1343,6 +1343,9 @@ class CoreApi:
         shutil.rmtree(view_dir, ignore_errors=True)
 
     def _save_locked(self, session: str, path: str, store_alternatives: bool, expect=None) -> dict:
+        # first: a stale call must not ask about the newly shown document's original
+        if expect is not None and self._replaced(session, expect):
+            return {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SAVED}
         if self._is_protected(session, path):
             return {"ok": False, "error": self._PROTECTED_MSG}
         ask = self._ask_overwrite(session, path)
@@ -1618,7 +1621,7 @@ class CoreApi:
     # ----------------------------------------------------------------------
     # Export (PDF + TOC) and materialize-subset (tag view → new window)
     # ----------------------------------------------------------------------
-    def export(self, session: str, path: str, node_ids=None, options=None) -> dict:
+    def export(self, session: str, path: str, node_ids=None, options=None, expect=None) -> dict:
         """Export to a single PDF. ``node_ids`` exports only those subtrees; otherwise
         the whole document. ``options`` (see toc_export.DEFAULT_EXPORT_OPTIONS) toggles
         the printed TOC (+links), the tag index (+links), and the PDF bookmarks."""
@@ -1626,6 +1629,8 @@ class CoreApi:
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
+            if expect is not None and s is not expect:
+                return {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SAVED}
             doc = s.document
         from core.bridge import document_to_storage
         storage = document_to_storage(doc)  # immutable → PDFNode tree (bytes, no preview)

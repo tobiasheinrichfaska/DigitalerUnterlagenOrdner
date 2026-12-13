@@ -1,7 +1,7 @@
 // The UI is not modal during a save / DATEV write-back / import: a late answer must not
 // mark unsaved changes as saved, nor touch a document opened meanwhile. Mocked pywebview core.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import App from './App'
 
 const leaf = (id, name) => ({ id, name, is_folder: false, pdf_length: 1, has_source: true, children: [] })
@@ -131,6 +131,16 @@ describe('App — another document opened during a drop import', () => {
     await screen.findByText(/Nicht importiert: eins\.pdf, zwei\.pdf/)
     expect(called(calls, 'import_bytes')).toHaveLength(1)
     expect(screen.queryByText('zwei.pdf')).toBeNull() // no placeholder left
+  })
+
+  it('a cancelled import dialog stays silent after the switch', async () => {
+    const pending = deferred()
+    const calls = await renderApp({ import_dialog: () => pending.promise })
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
+    await waitFor(() => expect(called(calls, 'import_dialog')).toHaveLength(1))
+    await openB()
+    await act(async () => { pending.resolve({ ok: false, error: 'cancelled' }) })
+    expect(screen.queryByText(/cancelled/)).toBeNull()
   })
 
   it('an answer from before the switch is not applied over the new document', async () => {

@@ -108,7 +108,10 @@ def test_export_dialog_strips_page_supplied_overwrite(monkeypatch):
         def document_name(self, s):
             return "doc"
 
-        def export(self, session, path, node_ids, options):
+        def session_token(self, s):
+            return None
+
+        def export(self, session, path, node_ids, options, expect=None):
             calls.append(dict(options or {}))
             if not (options or {}).get("overwrite"):
                 return {"ok": False, "code": "exists", "existing": [path]}

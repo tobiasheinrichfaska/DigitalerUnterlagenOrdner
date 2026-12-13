@@ -47,6 +47,8 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 - Der Dokumenttitel bleibt „Beispielmappe“; die Datei `Zweite_Mappe.belegtool` selbst wird nicht verändert.
 - Schritt 3 nimmt den gesamten Import in **einem** Schritt zurück.
 
+**Hinweis (nach 3.11.4):** Liegt ein `.belegtool` **in einem ZIP-Archiv oder als E-Mail-Anhang**, bleiben Ordner, Namen, Status und Tags ebenfalls erhalten. Ist das nicht möglich (Datei beschädigt oder zu groß), wird es als ein einzelner Beleg übernommen und eine Meldung nennt den Grund.
+
 ---
 
 ## MT-02: Bild importieren (JPG / PNG / WEBP / HEIC / BMP / TIFF)
@@ -107,6 +109,8 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 - Bei der HTML-Datei ist die Überschrift „Bestellbestätigung“ als Überschrift gesetzt.
 - *Nicht offensichtlich:* Zeichen außerhalb des Windows-Zeichensatzes (z. B. kyrillische Buchstaben, Emoji, „→“) erscheinen als **?**; Tabulatoren werden zu vier Leerzeichen.
 - *Nicht offensichtlich:* Eine Markdown-Datei wird als **reiner Text** übernommen – die Zeichen `#`, `*` und `-` bleiben sichtbar und werden nicht als Formatierung umgesetzt.
+
+**Hinweis (nach 3.11.4):** Manche HTML-Seiten (auch Mailtexte) lassen sich nicht darstellen. Dann wird **nur der Text** ohne Formatierung und Bilder übernommen, und eine Meldung nennt Datei und Grund. Enthält die Seite gar keinen Text, wird sie mit Meldung abgelehnt.
 
 ---
 

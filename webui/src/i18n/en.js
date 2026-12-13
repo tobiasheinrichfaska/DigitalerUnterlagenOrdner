@@ -485,6 +485,12 @@ export const en = {
   'Alle Dateien (*.*)': 'All files (*.*)',
   'Unterstützte Dateien ({pattern})': 'Supported files ({pattern})',
   '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren': '{name}: encrypted PDF – the owner\'s restrictions (printing/copying) are lost when editing',
+  '{name}: HTML konnte nicht dargestellt werden ({reason}) – nur der Text wurde übernommen, ohne Formatierung und Bilder': '{name}: the HTML view could not be created ({reason}) – only the text was imported, without formatting and images',
+  '{name}: HTML konnte nicht dargestellt werden ({reason})': '{name}: the HTML view could not be created ({reason})',
+  '{name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert': '{name}: structure not imported ({reason}) – imported as a single document',
+  'Inhalt passt nicht auf die Seite': 'content does not fit on the page',
+  'Fehler beim Setzen': 'layout error',
+  'Datei beschädigt': 'file damaged',
   'Komprimierung fehlgeschlagen.': 'Compression failed.',
   'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.': 'DATEV may have received the change — check in DATEV before writing again. Saved locally.',
   // content check + repair offer

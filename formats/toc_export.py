@@ -21,15 +21,16 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.lib.units import cm
 
+from formats.pdf_forms import any_form, concat_pages, has_form
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
 
 def _pdf_safe(text: str) -> str:
     """Y-4: the base-14 fonts only cover cp1252; anything else (and tabs/newlines)
     rendered as black boxes. Expand tabs, fold accents where possible, else '?'."""
-    import unicodedata
     out = []
-    for ch in str(text).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
+    # NFC first: a decomposed umlaut (macOS names) would lose its combining mark to '?'
+    for ch in unicodedata.normalize("NFC", str(text)).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
         try:
             ch.encode("cp1252")
             out.append(ch)
@@ -134,26 +135,38 @@ def _export_nodes_to_bytes(nodes: List[PDFNode]) -> bytes:
 
     Limitation (audit finding 7): pages are copied via ``PdfWriter.add_page``,
     which drops source named destinations, link annotations and outlines. Fine
-    for image-only receipts; lossy for structured text PDFs.
+    for image-only receipts; lossy for structured text PDFs. Form fields are kept: with a
+    form among the leaves the pages are copied by :func:`formats.pdf_forms.concat_pages`.
     """
-    writer = PdfWriter()
+    leaves: list = []  # (name, bytes)
 
-    def _append(node: PDFNode):
+    def _collect(node: PDFNode):
         if node.is_folder:
             for child in node.children:
-                _append(child)
+                _collect(child)
         else:
             data = node.current_pdf_data
             if data:
-                try:
-                    for page in PdfReader(io.BytesIO(data)).pages:
-                        writer.add_page(page)
-                except Exception as e:
-                    logger.warning("Export: Seiten von '%s' konnten nicht angehängt werden: %s",
-                                   node.name, e)
+                leaves.append((node.name, data))
 
     for n in nodes:
-        _append(n)
+        _collect(n)
+
+    def _failed(i, e):
+        logger.warning("Export: Seiten von '%s' konnten nicht angehängt werden: %s", leaves[i][0], e)
+
+    if any_form(data for _, data in leaves):
+        content = concat_pages([(data, None) for _, data in leaves], on_error=_failed)
+        if content:
+            return content
+
+    writer = PdfWriter()
+    for i, (_, data) in enumerate(leaves):
+        try:
+            for page in PdfReader(io.BytesIO(data)).pages:
+                writer.add_page(page)
+        except Exception as e:
+            _failed(i, e)
 
     buf = io.BytesIO()
     writer.write(buf)
@@ -431,6 +444,11 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
                 pdf.pages.extend(p.pages)
         with pikepdf.open(io.BytesIO(content_bytes)) as content_pdf:
             pdf.pages.extend(content_pdf.pages)
+            form = content_pdf.Root.get("/AcroForm")
+            if form is not None:  # same object map as the pages: fields stay tied to widgets
+                if not form.is_indirect:
+                    form = content_pdf.make_indirect(form)
+                pdf.Root.AcroForm = pdf.copy_foreign(form)
 
         # PF-4: pikepdf's pdf.pages len()/index are O(pages) once the tree was mutated;
         # snapshot the pages once so every lookup below is O(1).
@@ -840,21 +858,29 @@ def _slice_leaf(leaf, indices, problems=None):
     only trace was the (default-silent) log. The part now carries its REAL page count
     and the failure is reported upward via ``problems`` (→ export ``warning``)."""
     writer = PdfWriter()
+    form_bytes = None
     try:
-        reader = PdfReader(io.BytesIO(leaf.current_pdf_data or b""))
-        for i in indices:
-            writer.add_page(reader.pages[i])
+        data = leaf.current_pdf_data or b""
+        if has_form(data):
+            form_bytes = concat_pages([(data, indices)])
+        else:
+            reader = PdfReader(io.BytesIO(data))
+            for i in indices:
+                writer.add_page(reader.pages[i])
     except Exception as e:  # keep the export going; the missing pages are reported
         logger.warning("Seiten-Split von '%s' fehlgeschlagen: %s", leaf.name, e)
         if problems is not None:
             problems.append(
                 f"{leaf.name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)")
-    buf = io.BytesIO()
-    writer.write(buf)
-    part_bytes = _drop_dead_links(buf.getvalue())
+    if form_bytes:
+        part_bytes, count = _drop_dead_links(form_bytes), len(indices)
+    else:
+        buf = io.BytesIO()
+        writer.write(buf)
+        part_bytes, count = _drop_dead_links(buf.getvalue()), len(writer.pages)
     part = PDFNode(name=f"{leaf.name} (S. {indices[0] + 1}–{indices[-1] + 1})",
                    pdf_data=part_bytes)
-    part.pdf_length = len(writer.pages)  # the REAL count, never the claim
+    part.pdf_length = count  # the REAL count, never the claim
     part.tags = list(getattr(leaf, "tags", []) or [])
     return part
 

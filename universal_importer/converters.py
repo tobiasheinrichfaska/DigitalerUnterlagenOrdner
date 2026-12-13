@@ -12,6 +12,7 @@ import io
 import os
 import re
 import tempfile
+import unicodedata
 import zipfile
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -34,6 +35,7 @@ from infra.log_config import logger
 class ConvertedPDF:
     name: str
     data: io.BytesIO
+    warning: Optional[str] = None  # content imported only partly: shown to the user
 
 
 def passthrough(path: str) -> ConvertedPDF:
@@ -149,7 +151,9 @@ _META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.I
 
 
 def _decode_text(data: bytes, html: bool = False) -> str:
-    """BOM (UTF-8/UTF-16) -> that; HTML: the declared <meta charset>; else strict UTF-8;
+    """BOM (UTF-8/UTF-16) -> that; HTML: non-ASCII bytes that are valid UTF-8, else the
+    declared <meta charset> (a mail body arrives re-encoded as UTF-8 with its old <meta>,
+    and legacy 8-bit text is practically never valid UTF-8); else strict UTF-8;
     else cp1252 (typical German Windows .txt). Cyrillic/CJK stay unsupported
     (Helvetica/WinAnsi only)."""
     data = bytes(data)
@@ -158,6 +162,11 @@ def _decode_text(data: bytes, html: bool = False) -> str:
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
     if html:
+        if not data.isascii():
+            try:
+                return data.decode("utf-8")
+            except UnicodeDecodeError:
+                pass
         m = _META_CHARSET.search(data[:4096])
         if m:
             try:
@@ -299,8 +308,9 @@ def _check_html_complexity(html: str) -> None:
 
 def _printable(text: str) -> str:
     """Expand tabs and replace characters the built-in Helvetica (cp1252) cannot
-    draw with '?' (they would render as black boxes)."""
-    return text.expandtabs(4).encode("cp1252", errors="replace").decode("cp1252")
+    draw with '?' (they would render as black boxes). NFC first: macOS delivers
+    umlauts decomposed, and a lone combining mark is not in cp1252."""
+    return unicodedata.normalize("NFC", text).expandtabs(4).encode("cp1252", errors="replace").decode("cp1252")
 
 
 def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
@@ -413,6 +423,59 @@ class _TooManyPages(Exception):
     pass
 
 
+class _PlainText(HTMLParser):
+    """The readable text of an HTML page: no scripts/styles, one line per block."""
+
+    _SKIP = frozenset(("script", "style", "title"))
+    _BREAKS = _P_CLOSERS | {"br", "tr", "body"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self._skipping = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIP:
+            self._skipping += 1
+        elif tag in self._BREAKS:
+            self.parts.append("\n")
+        elif tag in ("td", "th"):
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in self._SKIP:
+            self._skipping = max(0, self._skipping - 1)
+        elif tag in self._BREAKS:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self._skipping:
+            self.parts.append(data)
+
+
+def _html_plain_text(html: str) -> str:
+    parser = _PlainText()
+    parser.feed(html)
+    parser.close()
+    lines = (" ".join(line.split()) for line in "".join(parser.parts).split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
+_PLAIN_TEXT_NOTE = "[Die HTML-Ansicht konnte nicht erstellt werden – nur der Text, ohne Formatierung und Bilder.]"
+
+
+def _text_fallback(html: str, name: str, reason: str) -> ConvertedPDF:
+    """A page that cannot be laid out keeps its TEXT; without any text it is refused (the
+    caller then keeps the original) instead of being replaced by a placeholder page."""
+    text = _html_plain_text(html)
+    if not text:
+        raise ValueError(f"HTML konnte nicht dargestellt werden ({reason})")
+    result = txt_to_pdf(f"{_PLAIN_TEXT_NOTE}\n\n{text}", name=name)
+    result.warning = (f"HTML konnte nicht dargestellt werden ({reason}) – nur der Text wurde "
+                      "übernommen, ohne Formatierung und Bilder")
+    return result
+
+
 def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF:
     if _exceeds_byte_cap(html):  # bound the parse/render like txt_to_pdf (byte-accurate)
         raise ValueError("HTML-Datei zu groß")
@@ -432,8 +495,11 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
         out = io.BytesIO()
         try:
             return pisa.CreatePDF(src=src, dest=out, link_callback=block_remote_link), out
-        except Exception:  # e.g. ZeroDivisionError on an empty SVG data-URI
+        except Exception as e:  # e.g. ZeroDivisionError on an empty SVG data-URI
+            failures.append(type(e).__name__)
             return None, out
+
+    failures: list = []
 
     pisa_status, buffer = _render(html)
     if pisa_status is None:  # retry once without the (SVG) data-URI images
@@ -441,14 +507,10 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
         pisa_status, buffer = _render(stripped)
 
     if pisa_status is None or pisa_status.err:
-        # Fallback als leeres Dummy-PDF mit Hinweis
-        fallback = io.BytesIO()
-        c = canvas.Canvas(fallback, pagesize=A4)
-        c.drawString(50, A4[1] - 100, "HTML konnte nicht konvertiert werden.")
-        c.drawString(50, A4[1] - 120, f"Dateiname: {name}")
-        c.save()
-        fallback.seek(0)
-        return ConvertedPDF(name=f"{name} – nicht konvertierbar", data=fallback)
+        reason = ("Inhalt passt nicht auf die Seite" if failures[-1:] == ["LayoutError"]
+                  else "Fehler beim Setzen")
+        logger.warning("HTML-Konvertierung fehlgeschlagen (%s)", failures[-1:] or "pisa.err")
+        return _text_fallback(html, name, reason)
 
     buffer.seek(0)
     raw = buffer.read()

@@ -151,6 +151,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 |---|---|
 | `universal_importer/` | Multi-format import **package**: `importer.py` (the `UniversalImporter` detect+dispatch class), `converters.py` (per-format functions: images jpg/jfif/png/bmp/tif/gif/webp/heic (EXIF + alpha→white + 100-MP cap), Office via COM, txt/rtf/md/html/htm (BOM UTF-8/16, strict UTF-8, else cp1252; HTML honours `<meta charset>`) + the `data:`/`cid:` link guard), `archives.py` (thin shim over the separable package `belegtool_archives`, see below: ZIP/TAR/email extraction + bomb guards, with `UniversalImporter` injected as the member converter). `__init__` re-exports the public surface. |
 | `formats/toc_export.py` | PDF export with printed TOC, clickable annotations (pikepdf), sidebar bookmarks, auto-split >100 pages |
+| `formats/pdf_forms.py` | Page copying that keeps form fields: `has_form` / `concat_pages` (see *Form fields* below) |
 | `formats/compress_pdf_bytes.py` | Render-based compression (JPG/PNG), pikepdf structural compression, method comparison |
 
 ### Utilities
@@ -323,6 +324,18 @@ a per-page pixel budget (`services/render.MAX_RENDER_PIXELS`) against oversized-
 MediaBox allocation bombs — on the preview paths **and** the compression raster
 path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 
+**Nothing is lost silently on import (audit 2, 2026-12-13;** guard `tests/test_import_audit2.py`):
+- *HTML charset:* non-ASCII bytes that are valid UTF-8 win over `<meta charset>` (the package hands the mail body over
+  re-encoded as UTF-8, old `<meta>` included).
+- *HTML that cannot be laid out* (e.g. a spacer column, a huge font) is imported as **plain text** with a **warning**
+  naming the reason; without any text it is refused (file) or a „nicht importierbar“ entry (mail/archive) plus warning.
+  Members report through `universal_importer/archives.collect_warnings` → `PDFStorage.content_warnings`.
+- *`.belegtool` inside an archive or mail* keeps folders, names, status and tags
+  (`formats/pdf_storage._expand_belegtool_members`, after the package's extraction). The container limits (entries,
+  bytes, folder depth) apply across all members; over a limit or damaged → one leaf with its pages, plus warning.
+- *Decomposed (NFD) umlauts* are composed (NFC) where the base-14 fonts draw them (`converters._printable`,
+  `toc_export._pdf_safe`).
+
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)
 
@@ -444,6 +457,19 @@ Status values: `""` (**no status — the new default**, no dot), `zu erfassen` (
   (`current_pdf_data`), with the tree serialized into the `/JSONStructure` metadata
   key. Import gates the (expensive) structure parse on a cheap `b"/JSONStructure"`
   byte check.
+
+### Form fields survive page copying (2026-12-13)
+
+A page copy (`pypdf add_page`, `pikepdf pages.extend`) takes the widgets but never the catalog `/AcroForm`; pdfium
+then draws the fields empty and compression rasterises the blanks for good. **Rule: every new page-copying path asks
+[`formats/pdf_forms.has_form`](formats/pdf_forms.py) / `any_form` and builds form documents with `concat_pages`** (paths
+without a form keep their old code). Used by `core/engine` split / split_chunks / merge (rotate already kept the
+catalog), folder data incl. DATEV bytes (`pdf_node._concat_children_data`, a lone sheet passes through byte for byte
+unless it has encryption, document-level actions or a `/JSONStructure`), export / split export / page slices
+(`toc_export`), `.belegtool` save and the tolerant repair copy (`infra/tools`). Across documents, colliding top-level
+field names get `_2`, `_3`…; `/DR` resources of the same name but another meaning are renamed with their `/DA`.
+A page selection carries only the fields it shows. Nothing is flattened. Guard (renders with pdfium, with and without
+appearance streams): `tests/test_form_fields_survive_copies.py`.
 
 ### File lock — single-writer (v3.9.0, off by default)
 
@@ -696,6 +722,13 @@ Do **not** report a clean test run unless `test:e2e` was among them. Chromium is
 installed in this workspace's playwright cache; if a fresh machine lacks it, run
 `npx playwright install chromium` first.
 
+**Host end-to-end (separate, needs Python and Node):** `npm run test:host` in `webui/` (builds, then Playwright
+against the real `HostApi`/`CoreApi`; `BELEG_PYTHON` picks the interpreter, default `.build_venv`). The TEST-ONLY shim
+[`tests/e2e_host/server.py`](tests/e2e_host/server.py) replaces only the pywebview window and its dialogs: 127.0.0.1,
+random token, temp directories, DATEV refused; guard `tests/test_e2e_host.py` (product and build never include it).
+Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu). Known defect held as `test.fail`
+(09 MT-52): editing an existing PDF-Tool text does not mark it dirty, so it is not saved.
+
 ### What each layer covers
 
 Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_storage`, the `pdf_node` round-trip), compression/import (incl. `test_compress_parallel` — content+order match of the multi-worker path), the data-driven `core/` (model, commands, engine, session, bridge, api, ipc, **render_policy**), the render helpers, the CPU-fairness primitives (`test_cpu`), and the pywebview host glue (`test_host.py`). A real-Office COM round-trip is in `test_office_golden.py` (marked `office`; runs by default, auto-skips without Office; fixtures from `make_office_fixtures.py`). The legacy PDFNode-operation/eager-preview unit tests were removed — those operations now live in and are tested through `core/engine`/`core/commands` (`test_split_merge`, `test_engine_commands`, …). Run `pytest` for the current pass count.
@@ -941,6 +974,11 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   Nutzer holding a live checkout / no SID linkage — is a DATEV-side issue (support ticket drafted).**
   Evidence: `belegtool_diag.log` `[datev] checkout ownership:` lines. Consequence: two *different* Windows
   users with checkouts are still correctly distinguished; the machine label is intentionally ignored.
+- **Form fields after page copies (accepted bounds).** A renamed field (`Name_2`) no longer matches document
+  JavaScript / calculation order (`/CO`); `/CO`, `/XFA` and `/SigFlags` are not carried (a copied signature is invalid
+  anyway). A field spread over several pages becomes one field per part when split (merging the parts gives `name` and
+  `name_2` with the same value). Compression still rasterises: values stay visible but are no longer editable.
+  Files already saved or exported without `/AcroForm` by an older version are not repaired.
 - **Split export uses its own TOC, not the front-matter toggles.** Splitting into several files
   (Open items #13, shipped) always renders a per-file TOC with cross-references to the other parts,
   and **ignores the tag-index / PDF-bookmarks / TOC-links checkboxes** (those apply to single-file

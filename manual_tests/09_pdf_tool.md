@@ -127,3 +127,29 @@ Ein Klick auf einen Link im PDF-Tool darf das BelegTool-Fenster nicht verlassen;
 - *Nicht offensichtlich:* Zoomen und Blättern gelten nicht als Änderung – **💾 Speichern** bleibt ausgegraut.
 
 **Hinweis:** Erst in Versionen **nach 3.11.4** enthalten. Mit einer älteren Version bitte „Nicht durchführbar“ ankreuzen.
+
+---
+
+## MT-56: Ausgefüllte Formularfelder bleiben beim Zusammenführen, Aufteilen und Exportieren sichtbar
+
+**Ab Version:** 3.11.4
+
+**Beispieldateien:** `Formular_Antrag.pdf`
+
+**Voraussetzungen:** BelegTool ist gestartet. `Formular_Antrag.pdf` ist **zweimal** importiert.
+
+**Schritte:**
+1. Rechtsklick auf den ersten Eintrag → **Im PDF-Tool öffnen**, in das Feld **Name** `Erster Antrag` tippen, **💾 Speichern**, das Fenster schließen.
+2. Beim zweiten Eintrag genauso vorgehen, mit `Zweiter Antrag`.
+3. Beide Einträge markieren (**Strg + Klick**), Rechtsklick → **Zusammenführen → 1 PDF (2)**.
+4. Den neuen Eintrag anklicken und die Vorschau beider Seiten ansehen.
+5. Auf **⬇ Export PDF** klicken, **Exportieren** wählen, speichern und die Datei in Microsoft Edge öffnen.
+6. In BelegTool den Eintrag per Rechtsklick → **Aufteilen ▸** in einzelne Seiten aufteilen und beide Teile ansehen.
+
+**Erwartet:**
+- Schritt 4: Seite 1 zeigt `Erster Antrag`, Seite 2 zeigt `Zweiter Antrag` – kein Feld ist leer und kein Wert wurde auf die andere Seite übertragen.
+- Schritt 5: Die exportierte Datei zeigt dieselben Werte.
+- Schritt 6: Jeder Teil zeigt seinen eigenen Wert.
+- *Nicht offensichtlich:* Gleich benannte Felder der zweiten Datei bekommen intern den Zusatz `_2`, damit beide Werte getrennt bleiben.
+
+**Hinweis:** Erst in Versionen **nach 3.11.4** enthalten. **Komprimieren** brennt die sichtbaren Werte ins Seitenbild ein; danach lassen sich die Felder nicht mehr ändern.

@@ -20,6 +20,8 @@ from typing import List, Optional, Protocol, runtime_checkable
 import pikepdf
 from pypdf import PdfReader, PdfWriter
 
+from formats.pdf_forms import any_form, concat_pages, has_form
+
 
 @runtime_checkable
 class Engine(Protocol):
@@ -49,12 +51,14 @@ class Engine(Protocol):
 _log = logging.getLogger(__name__)
 
 
-def _cut_page_cross_references(pdf) -> None:
+def _cut_page_cross_references(pdf, keep_field_parents: bool = False) -> None:
     """Prepare the (private, in-memory) parse of the source for copying single pages out of it.
     qpdf nulls references to other source pages on copy, which would leave DEAD internal links
     (GoTo/Dest -> null) in every part; drop those annotations. Also cut what would drag the
     siblings' structures along: an annotation's ``/P`` and (non-popup) ``/Parent`` (form-field
-    trees reach the widgets of every other page) and article beads ``/B``."""
+    trees reach the widgets of every other page) and article beads ``/B``. ``keep_field_parents``
+    keeps a widget's ``/Parent`` (formats.pdf_forms: the field holds name and value; the ``/P``
+    removal above already stops the tree from dragging sibling pages along)."""
     for page_idx, page in enumerate(pdf.pages):
         obj = page.obj
         try:
@@ -73,7 +77,8 @@ def _cut_page_cross_references(pdf) -> None:
                         continue
                     if "/P" in a:
                         del a["/P"]
-                    if "/Parent" in a and a.get("/Subtype") != pikepdf.Name.Popup:
+                    if ("/Parent" in a and a.get("/Subtype") != pikepdf.Name.Popup
+                            and not (keep_field_parents and a.get("/Subtype") == pikepdf.Name.Widget)):
                         del a["/Parent"]
                 except Exception as exc:
                     _log.warning("annotation skipped on page %d: %r", page_idx, exc)
@@ -505,6 +510,8 @@ class RealEngine:
             return buf.getvalue()
 
     def split(self, pdf_bytes: bytes) -> List[bytes]:
+        if has_form(pdf_bytes):
+            return [concat_pages([(pdf_bytes, [i])]) for i in range(self.page_count(pdf_bytes))]
         reader = PdfReader(io.BytesIO(pdf_bytes))
         parts: List[bytes] = []
         for page in reader.pages:
@@ -520,10 +527,16 @@ class RealEngine:
         # per-page split + merge re-parsed per page). Inherited page-tree attributes
         # (MediaBox/Rotate/CropBox/Resources) are materialised by qpdf's page copy.
         # Deliberate limit (like the export path): internal link/GoTo annotations are
-        # dropped (their targets live in other chunks); URI links stay. Outlines and the
-        # AcroForm tree are not carried.
+        # dropped (their targets live in other chunks); URI links stay. Outlines are not
+        # carried; a form is (formats.pdf_forms).
         size = max(1, int(size))
         out: List[tuple] = []
+        if has_form(pdf_bytes):
+            n = self.page_count(pdf_bytes)
+            for i in range(0, n, size):
+                indices = list(range(i, min(i + size, n)))
+                out.append((concat_pages([(pdf_bytes, indices)]), len(indices)))
+            return out
         with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as src:
             _cut_page_cross_references(src)
             n = len(src.pages)
@@ -537,6 +550,8 @@ class RealEngine:
         return out
 
     def merge(self, parts: List[bytes]) -> bytes:
+        if any_form(parts):
+            return concat_pages([(part, None) for part in parts])
         writer = PdfWriter()
         for part in parts:
             for page in PdfReader(io.BytesIO(part)).pages:

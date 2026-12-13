@@ -2955,14 +2955,14 @@ class CoreApi:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
     # --- import ------------------------------------------------------------
-    def _import_path(self, path: str, notices: list = None) -> list:
+    def _import_path(self, path: str, notices: list = None, warnings: list = None) -> list:
         """Import one file from disk into immutable Node(s):
         .belegtool/PDF/zip/tar/email via PDFStorage, everything else (images,
         Office, …) via UniversalImporter. Heavy; call outside the lock."""
         from core.bridge import node_from_pdfnode
         low = path.lower()
         with self._as_content(path, notices) as real:
-            return self._import_checked(real, notices)
+            return self._import_checked(real, notices, warnings)
 
     @contextmanager
     def _as_content(self, path: str, notices: list = None):
@@ -2999,7 +2999,7 @@ class CoreApi:
             shutil.copyfile(path, real)
             yield real
 
-    def _import_checked(self, path: str, notices: list = None) -> list:
+    def _import_checked(self, path: str, notices: list = None, content_warnings: list = None) -> list:
         from core.bridge import node_from_pdfnode
         low = path.lower()
         if low.endswith(".belegtool"):
@@ -3018,10 +3018,14 @@ class CoreApi:
                                  + "; ".join(storage.load_warnings))
             if notices is not None:  # e.g. empty-password encrypted PDF: imported, but say so
                 notices.extend(getattr(storage, "load_notices", None) or [])
+            if content_warnings is not None:
+                content_warnings.extend(storage.content_warnings)
             return [node_from_pdfnode(create_wrapper_node(storage, path))]
         from formats.pdf_node import PDFNode
         from universal_importer import UniversalImporter
         result = UniversalImporter.convert(path)  # images / Office / …
+        if result.warning and content_warnings is not None:
+            content_warnings.append(f"{os.path.basename(path)}: {result.warning}")
         data = result.data.getvalue() if hasattr(result.data, "getvalue") else result.data
         pn = PDFNode(name=result.name)
         pn.set_original_and_current_data(data, None, None, None, False)
@@ -3034,7 +3038,7 @@ class CoreApi:
         nodes, errors, notices, repairs = [], [], [], []
         for path in paths:
             try:
-                nodes.extend(self._import_path(path, notices))
+                nodes.extend(self._import_path(path, notices, errors))
             except _Refused as e:
                 logger.warning("import refused: %s", e)
                 errors.append(str(e))

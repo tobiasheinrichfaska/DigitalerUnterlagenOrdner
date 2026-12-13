@@ -85,6 +85,10 @@ export const MESSAGE_TEMPLATES = [
   { tpl: 'Unvollständig geschrieben: {written} von {n} Bytes' },
   { tpl: '{name} – nicht importierbar ({reason})', nested: ['name', 'reason'] },
   { tpl: '{name} – nicht importierbar', nested: ['name'] },
+  // content lost/changed on import (converters.py, formats/pdf_storage.py)
+  { tpl: '{name}: HTML konnte nicht dargestellt werden ({reason}) – nur der Text wurde übernommen, ohne Formatierung und Bilder', nested: ['reason'] },
+  { tpl: '{name}: HTML konnte nicht dargestellt werden ({reason})', nested: ['reason'] },
+  { tpl: '{name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert', nested: ['reason'] },
   // generic per-file fallback `{name}: {msg}` (api._friendly_import_error): localizes the
   // inner message (e.g. "Bild zu groß (Pixel)"). Tried LAST and never for a message that is
   // itself a static key (e.g. "DATEV: …").

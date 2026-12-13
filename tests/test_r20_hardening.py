@@ -164,7 +164,7 @@ def test_s5_absurd_ratio_member_degraded_sibling_kept(monkeypatch):
     _lower_ratio_threshold(monkeypatch)
     b = io.BytesIO(_zip_bomb())
     with zipfile.ZipFile(b, "a", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("ok.pdf", b"%PDF-1.4 x")
+        zf.writestr("ok.pdf", b"%PDF-1.4 x\n%%EOF")
     nodes = dict(_names(archives.extract_zip_to_structure(b.getvalue())))
     bad = [(k, v) for k, v in nodes.items() if k.startswith("big.pdf")]
     assert len(bad) == 1 and "Kompressionsrate" in bad[0][0] and "content" not in bad[0][1]

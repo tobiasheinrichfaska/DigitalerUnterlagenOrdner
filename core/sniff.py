@@ -15,6 +15,13 @@ DANGEROUS, EMPTY, OTHER = "dangerous", "empty", "other"
 
 POLYGLOT, PREFIX, NO_EOF = "polyglot", "prefix", "no_eof"
 
+# German source texts (keys of webui/src/i18n/en.js) for the reason a PDF is refused.
+DEFECT_TEXT = {
+    POLYGLOT: "Datei ist zugleich PDF und ZIP-Archiv",
+    PREFIX: "zusätzliche Daten vor dem PDF-Anfang",
+    NO_EOF: "Datei ist unvollständig (PDF-Ende fehlt)",
+}
+
 PDF_EXTENSIONS = (".pdf", ".belegtool")
 MAIL_EXTENSIONS = (".eml", ".msg")
 
@@ -40,6 +47,10 @@ _OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _MSG_MARKER = "__substg1.0_".encode("utf-16-le")
 _MAIL_HEADER = re.compile(
     rb"^(?:From|To|Subject|Date|Received|Return-Path|MIME-Version|Content-Type|Message-ID|Delivered-To):",
+    re.M | re.I)
+# Headers only mail carries; "Content-Type" and "Date" also lead a saved HTTP response.
+_MAIL_ONLY_HEADER = re.compile(
+    rb"^(?:From|To|Subject|Received|Return-Path|MIME-Version|Message-ID|Delivered-To):",
     re.M | re.I)
 # An object opened after the last %%EOF = an update that was never finished.
 _OPEN_OBJECT = re.compile(rb"(?<![\d.])\d{1,10}[ \t\r\n]{1,4}\d{1,5}[ \t\r\n]{1,4}obj(?![a-z])")
@@ -162,4 +173,7 @@ def _zip_then_pdf(data: bytes, header: int) -> bool:
 def _looks_like_mail(data: bytes) -> bool:
     head = data[:4096]
     first = _MAIL_HEADER.match(head)
-    return first is not None and len(_MAIL_HEADER.findall(head)) >= 2
+    if first is None or len(_MAIL_HEADER.findall(head)) < 2:
+        return False
+    header_block = re.split(rb"\r?\n\r?\n", head, maxsplit=1)[0]
+    return _MAIL_ONLY_HEADER.search(header_block) is not None

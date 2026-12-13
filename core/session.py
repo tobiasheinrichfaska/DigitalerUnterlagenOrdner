@@ -137,7 +137,8 @@ class DocumentSession:
                 return nd
             self._undo = [(carry(d), c) for d, c in self._undo]
             self._redo = [(carry(d), c) for d, c in self._redo]
-            if self._saved_doc is not self._doc:
+            # None = nothing was saved yet (a repaired copy): there is no marker to carry
+            if self._saved_doc is not None and self._saved_doc is not self._doc:
                 self._saved_doc = carry(self._saved_doc)
         if not self._dirty:
             # a silent fact on a clean document keeps it clean — move the marker along

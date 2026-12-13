@@ -136,11 +136,6 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
 # Files whose CONTENT is checked before anything is opened ("" = DATEV checkout names).
 _SNIFFED_EXTENSIONS = (".pdf", ".belegtool", ".zip", ".eml", ".msg", "")
 _TAR_SUFFIXES = (".tar", ".tgz", ".tar.gz")
-_DEFECT_TEXT = {
-    sniff.POLYGLOT: "Datei ist zugleich PDF und ZIP-Archiv",
-    sniff.PREFIX: "zusätzliche Daten vor dem PDF-Anfang",
-    sniff.NO_EOF: "Datei ist unvollständig (PDF-Ende fehlt)",
-}
 _MISMATCH_TEXT = {
     sniff.PDF: "Endung passt nicht zum Inhalt – als PDF importiert",
     sniff.ZIP: "Endung passt nicht zum Inhalt – als ZIP-Archiv importiert",
@@ -167,7 +162,7 @@ def _refusal(name: str, ext: str, found, data: bytes):
         return _Refused(f"{name}: '{name}' sieht aus wie {found.label}, "
                         f"nicht wie {ext or '.pdf'} – abgelehnt.")
     if found.defects:
-        return _Refused(f"{name}: {_DEFECT_TEXT[found.defects[0]]}", data)
+        return _Refused(f"{name}: {sniff.DEFECT_TEXT[found.defects[0]]}", data)
     if found.kind == sniff.OTHER and ext in sniff.PDF_EXTENSIONS:
         return _Refused(f"{name}: beschädigte oder ungültige Datei")
     return None
@@ -619,9 +614,6 @@ class CoreApi:
                 self._protected.pop(sid, None)
             if lock is not None:
                 self._locks[sid] = lock
-            opened = self._paths[sid]
-            if opened and save_policy.is_plain_original(opened, bool(load_info.get("structured"))):
-                self._overwrite.register(sid, opened)
             # a materialized tag view opened in its new window → bind the temp dir to
             # this session so close_session can delete it with the window.
             view_dir = os.path.dirname(path) if path else None
@@ -659,6 +651,11 @@ class CoreApi:
                     self._locks.pop(sid, None)
                     self._degraded.discard(sid)
                 raise
+            # only now: a failed open above must leave the previous file protected. A degraded
+            # plain PDF is registered too (unbound, but "save as" / export could still hit it).
+            plain = (path and bound_view is None and repaired is None
+                     and save_policy.is_plain_original(path, bool(load_info.get("structured"))))
+            self._overwrite.reopen(sid, path if plain else None)
             if replaced is not None:
                 # CC-1/3 + R3-C2: the replaced document's ids/state are gone (variants, page
                 # counts, tokens, pinned bytes — history-aware, except what other sessions
@@ -1257,6 +1254,13 @@ class CoreApi:
                 "backup": os.path.basename(save_policy.next_backup_path(path)),
                 "error": "Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern."}
 
+    _PROTECTED_MSG = ("Die beschädigte Originaldatei wird nicht überschrieben – "
+                      "bitte einen anderen Namen wählen.")
+
+    def _is_protected(self, session: str, path: str) -> bool:
+        """``path`` is the damaged original this session holds the repaired copy of."""
+        return self._same_path(self._protected.get(session), path)
+
     def _secure_original(self, session: str, path: str):
         """Backup before the first overwrite. Returns None, or the reason nothing may be written."""
         try:
@@ -1317,9 +1321,8 @@ class CoreApi:
         shutil.rmtree(view_dir, ignore_errors=True)
 
     def _save_locked(self, session: str, path: str, store_alternatives: bool) -> dict:
-        if self._same_path(self._protected.get(session), path):
-            return {"ok": False, "error": "Die beschädigte Originaldatei wird nicht überschrieben – "
-                                          "bitte einen anderen Namen wählen."}
+        if self._is_protected(session, path):
+            return {"ok": False, "error": self._PROTECTED_MSG}
         ask = self._ask_overwrite(session, path)
         if ask is not None:
             return ask
@@ -1656,12 +1659,23 @@ class CoreApi:
                 return {"ok": False, "error": f"Zu viele Teile ({planned_n}, höchstens {MAX_EXPORT_PARTS}) – bitte größere Seitenzahl wählen"}
             if planned_n <= 1:
                 will_split = False  # a single part is a plain export: user-confirmed path + options (C5)
+        targets = planned if will_split else [path]  # every file this export writes
+        if any(self._is_protected(session, t) for t in targets):
+            return {"ok": False, "error": self._PROTECTED_MSG}
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
         if will_split and not opts.get("overwrite"):
             existing = [p for p in planned if os.path.exists(p)]
             if existing:
                 return {"ok": False, "code": "exists", "existing": existing, "paths": planned}
+        for target in targets:  # an opened plain PDF: same consent as for saving over it
+            ask = self._ask_overwrite(session, target)
+            if ask is not None:
+                return ask
+        for target in targets:
+            failed = self._secure_original(session, target)
+            if failed:
+                return {"ok": False, "error": failed}
         problems: list = []  # export degradations (failed page slices, N-3) → warning
         try:
             if will_split:
@@ -2109,6 +2123,8 @@ class CoreApi:
         data, err = self._decode_pdf_b64(data_b64)
         if err:
             return err
+        if self._is_protected(session, path):
+            return {"ok": False, "error": self._PROTECTED_MSG}
         ask = self._ask_overwrite(session, path)
         if ask is not None:
             return ask
@@ -2945,7 +2961,9 @@ class CoreApi:
         name = os.path.basename(path)
         ext = os.path.splitext(name)[1].lower()
         target = None
-        if not path.lower().endswith(_TAR_SUFFIXES + (".dbeleg",)):  # .dbeleg IS a PDF
+        if ext == ".dbeleg":  # a PDF under its own extension: judged like one, name kept
+            ext = ".pdf"
+        if not path.lower().endswith(_TAR_SUFFIXES):
             with open(path, "rb") as f:
                 head = f.read(5)
                 sniffed = ext in _SNIFFED_EXTENSIONS

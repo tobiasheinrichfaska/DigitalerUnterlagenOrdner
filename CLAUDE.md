@@ -704,7 +704,7 @@ references are in `tests/data/expected/`.
 Step-by-step manual test instructions for a non-developer live in
 [`manual_tests/`](manual_tests/README.md) — **German since 2026-10-10** (workspace rule:
 product text incl. `manual_tests` is German). 11 areas (`00_installation` … `10_datev`),
-90 test cases. Keep them current when user-facing flows change (workspace convention).
+91 test cases. Keep them current when user-facing flows change (workspace convention).
 
 **Tester kit (generated).** The Markdown files are the single source; from them
 `scripts/build_testkit.py` builds [`manual_tests/testpakete/`](manual_tests/testpakete/):
@@ -1062,7 +1062,10 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   `%PDF-` are refused with an **offer to repair** (`CoreApi.repair` → unsaved copy in a temp
   view dir, the original is never written). A `.belegtool` (or any PDF with a structure) is
   repaired through the tolerant loader, so a truncated one stays rescuable as far as before; what
-  is lost is shown as a load warning. Tests: `tests/test_sniff.py`, `tests/test_sniff_app.py`,
+  is lost is shown as a load warning. The same check applies to `.dbeleg` and to PDFs inside
+  archives/mails (`universal_importer/archives._check_pdf_member`: refused member „… – nicht
+  importierbar (Grund)“, no repair offer there). Tests: `tests/test_sniff.py`, `tests/test_sniff_app.py`,
+  `tests/test_audit_save_export_guards.py`,
   `webui/src/App.repair.test.jsx`. Accepted edges: BOM/blank lines before the header are
   tolerated; junk after `%%EOF` without PDF objects is tolerated; a cut that leaves an intact
   earlier `%%EOF` and no opened object behind it is not noticed; an Office file renamed to
@@ -1075,8 +1078,12 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   (once per session + file), with a `<file>.original.bak` / `.original-N.bak` written first
   (exclusive create; `<file>.bak` stays the file lock's). Failed backup = nothing written. The rule is
   [`core/save_policy.py`](core/save_policy.py); `CoreApi.save` / `save_pdf_bytes` / `save_pdf_as` /
-  the DATEV local persist all go through it, the UI only shows the dialog. Not covered: exporting onto
-  the original (the native dialog asks to replace; no backup). The backups are never cleaned up.
+  the DATEV local persist / `export` (every target, incl. split parts; native dialog in
+  `HostApi.export_dialog`) all go through it, the UI only shows the dialog. Every (re)open in a window
+  forgets consent and backup; `backed_up` counts only a backup really made (a file that cannot be
+  proven absent blocks the write). The damaged original of a repaired copy is refused by save, „Speichern
+  unter“ of the PDF-Tool and export. Not covered: a plain original opened only in ANOTHER window, and
+  external changes between two saves of one session. The backups are never cleaned up.
 - **„Open with" for `.pdf` only (owner decision 2026-12-13):** not the default program, no
   single-instance forwarding (each „Open with" starts a new process).
 

@@ -25,6 +25,8 @@ from belegtool_archives.archives import (  # noqa: F401  (re-exports)
     _split_member_path,
 )
 
+from core import sniff
+
 from .importer import UniversalImporter
 
 
@@ -59,10 +61,28 @@ def _note_encrypted(data: bytes, name: str) -> None:
             sink.append(msg)
 
 
+_PDF_MEMBER_EXTENSIONS = sniff.PDF_EXTENSIONS + tuple(UniversalImporter.CUSTOM_EXTENSIONS)
+
+
+def _check_pdf_member(content: bytes) -> bytes:
+    """The content check of a single-file import, for a PDF inside a container: a damaged or
+    ambiguous one is refused (the package shows the reason on the member). Harmless blank
+    lines or a BOM before the header are cut, as the converter wants "%PDF" first."""
+    found = sniff.sniff_bytes(content, ".pdf")
+    if found.kind not in (sniff.PDF, sniff.BELEGTOOL):
+        return content  # not a PDF at all: the importer's own signature check words that
+    if found.defects:
+        raise ValueError(sniff.DEFECT_TEXT[found.defects[0]])
+    return content[content.find(b"%PDF-"):]
+
+
 def _convert_member(content: bytes, name: str):
     """The injected converter: image / Office / HTML / ... -> PDF (BytesIO)."""
+    is_pdf = os.path.splitext(str(name))[1].lower() in _PDF_MEMBER_EXTENSIONS
+    if is_pdf:
+        content = _check_pdf_member(content)
     out = UniversalImporter.convert(content, name=name).data
-    if os.path.splitext(str(name))[1].lower() == ".pdf":
+    if is_pdf:
         _note_encrypted(content, name)
     return out
 

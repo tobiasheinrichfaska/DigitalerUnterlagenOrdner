@@ -147,6 +147,28 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 
 ---
 
+## MT-15g: Export auf das geöffnete PDF – Rückfrage und Sicherungskopie
+
+**Beispieldateien:** `Rechnung_5_Seiten.pdf`
+
+**Voraussetzungen:** BelegTool ist gestartet. Eine **Kopie** von `Rechnung_5_Seiten.pdf` liegt in einem eigenen Ordner; dort gibt es noch keine Datei mit der Endung `.bak`.
+
+**Schritte:**
+1. Die PDF-Datei mit **📂 Öffnen** laden.
+2. Auf **⬇ Export PDF** klicken, im Dialog **Exportieren** wählen. Im Speicherdialog den vorgeschlagenen Namen (= die geöffnete Datei) im selben Ordner bestätigen und das Ersetzen mit **Ja** bestätigen.
+3. In der Rückfrage „Originaldatei überschreiben?“ auf **Abbrechen** klicken und den Ordner im Explorer ansehen.
+4. Den Export wiederholen und diesmal mit **OK** bestätigen.
+
+**Erwartet:**
+- Schritt 2: Nach dem Windows-Speicherdialog kommt eine **zweite** Rückfrage von BelegTool; sie nennt die Datei und die Sicherungskopie.
+- Schritt 3: Datei (Änderungsdatum) und Ordner sind unverändert.
+- Schritt 4: `Rechnung_5_Seiten.pdf.original.bak` enthält den alten Stand, die PDF-Datei ist der Export.
+- *Nicht offensichtlich:* Die **beschädigte** Originaldatei einer reparierten Kopie (MT-05c) lässt sich auch per Export nicht überschreiben – es erscheint eine rote Meldung.
+
+**Hinweis:** Erst in Versionen **nach 3.11.4** enthalten.
+
+---
+
 ## MT-15f: Ein PDF per „Öffnen mit“ an BelegTool übergeben
 
 **Beispieldateien:** `Rechnung_5_Seiten.pdf`

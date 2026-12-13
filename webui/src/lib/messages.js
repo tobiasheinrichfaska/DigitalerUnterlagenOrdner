@@ -25,6 +25,8 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{n} Seiten mehr als die Struktur beschreibt – nicht zugeordnet' },
   { tpl: '{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)' },
   { tpl: 'ungültige Daten: {error}', whole: true },
+  // another document was opened while the import ran (core/api.py import_paths)
+  { tpl: 'Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: {names}', whole: true },
   { tpl: 'Ohne Seiten übersprungen: {names}', whole: true },
   // audit r7 D7: split export → DATEV partial failure (core/api.py datev_export)
   { tpl: 'Zu viele Teile ({n}, höchstens {max}) – bitte größere Seitenzahl wählen' },

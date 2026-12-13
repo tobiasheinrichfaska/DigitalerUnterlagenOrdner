@@ -801,6 +801,18 @@ class CoreApi:
         """The on-disk path this session is bound to (None if never saved/opened)."""
         return self._paths.get(session)
 
+    _SWAPPED_NOT_SENT = "Das Dokument wurde währenddessen gewechselt – nichts nach DATEV übertragen."
+    _SWAPPED_NOT_SAVED = "Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert."
+
+    def session_token(self, session: str):
+        """The document a window shows right now (host/Python only). open()/new replaces it
+        under the SAME session id, so a slow operation captures this up front."""
+        with self._lock:
+            return self._sessions.get(session)
+
+    def _replaced(self, session: str, doc_session) -> bool:
+        return self.session_token(session) is not doc_session
+
     def session_degraded(self, session: str) -> bool:
         """Whether this session holds a DEGRADED load (corrupt file opened with
         warnings, path unbound). The host's Save-As then suggests a DIFFERENT file
@@ -1283,7 +1295,7 @@ class CoreApi:
         count = pending_variant_count(document, self._engine)
         return {"ok": True, "has_alternatives": count > 0, "count": count}
 
-    def save(self, session: str, path: str, store_alternatives: bool = True) -> dict:
+    def save(self, session: str, path: str, store_alternatives: bool = True, expect=None) -> dict:
         """Save the document to ``path``. When ``store_alternatives`` is False the
         computed compression variants are NOT embedded (smaller file; the options
         recompute on reopen) — the 'Original speichern' choice in the save dialog."""
@@ -1292,7 +1304,7 @@ class CoreApi:
         # HA-1: saves to one target run one after the other (key-repeat, two windows); the
         # second reads the then-current document, so nothing is lost and no temp is shared.
         with self._save_path_lock(path):
-            return self._save_locked(session, path, store_alternatives)
+            return self._save_locked(session, path, store_alternatives, expect)
 
     @contextmanager
     def _save_path_lock(self, path):
@@ -1320,7 +1332,7 @@ class CoreApi:
             self._pending_view_dirs.discard(view_dir)
         shutil.rmtree(view_dir, ignore_errors=True)
 
-    def _save_locked(self, session: str, path: str, store_alternatives: bool) -> dict:
+    def _save_locked(self, session: str, path: str, store_alternatives: bool, expect=None) -> dict:
         if self._is_protected(session, path):
             return {"ok": False, "error": self._PROTECTED_MSG}
         ask = self._ask_overwrite(session, path)
@@ -1330,11 +1342,13 @@ class CoreApi:
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
+            if expect is not None and s is not expect:
+                return {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SAVED}
             document = s.document
             snap_session, snap_doc = s, document  # ST-1/ST-2: what we write / whose it is
-        document = self._bake_no_gain(document)  # persist auto-confirmed no-gain leaves
-        with self._lock:
             old_path = self._paths.get(session)
+            lock = self._locks.get(session)
+        document = self._bake_no_gain(document)  # persist auto-confirmed no-gain leaves
         # Save As breaks the DATEV link (D1, audit r1): a save to a DIFFERENT path than the
         # bound one must neither write the provenance into the copy nor keep it in the session.
         def _norm(p):
@@ -1343,7 +1357,6 @@ class CoreApi:
                        and document.root.datev is not None)
         if breaks_link:
             document = document.update_node(document.root.id, datev=None)
-        lock = self._locks.get(session)
         # DV-1: Save As (target differs from the bound file) breaks the DATEV link — the copy
         # must not carry the provenance. In-place saves keep it.
         bound = old_path
@@ -1377,7 +1390,8 @@ class CoreApi:
                             os.remove(path + suffix)
                         except OSError:
                             pass
-                self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
+                if not self._replaced(session, snap_session):  # never re-lock for another document
+                    self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
         except Exception as e:
             logger.exception("save failed")
             return {"ok": False, "error": str(e)}
@@ -1406,9 +1420,11 @@ class CoreApi:
                 # written, but the new binding/dirty state belongs to the new document
                 stale = s is not None
             view_dir = self._view_dirs.get(session)
+            # an edit made while we wrote keeps the document dirty: the UI mirrors this
+            dirty = s is not None and s.dirty
         if view_dir:
             self._touch_view_dir(view_dir)  # saving through a view keeps it sweep-safe
-        out = {"ok": True, "session": session, "path": path}
+        out = {"ok": True, "session": session, "path": path, "dirty": dirty}
         if renamed:  # AC-3: the UI shows the new document name (root is not persisted in the file)
             with self._lock:
                 if session in self._sessions:
@@ -2360,13 +2376,13 @@ class CoreApi:
             prov = s.document.root.datev if s else None
             return prov if isinstance(prov, dict) else None  # u4 BP-7: never a non-dict
 
-    def _datev_set_provenance(self, session, provenance):
+    def _datev_set_provenance(self, session, provenance, expect=None):
         """Set/clear the root's provenance SILENTLY (origin metadata, not a user edit;
-        no undo/dirty), so a later save persists it."""
+        no undo/dirty), so a later save persists it. ``expect``: only for that document."""
         from core.commands import SetDatev
         with self._slock(session), self._lock:  # R-1
             s = self._sessions.get(session)
-            if s is not None:
+            if s is not None and (expect is None or s is expect):
                 s.apply_silent(SetDatev(provenance))
 
     def _datev_capture_on_open(self, session, path, resp):
@@ -2440,7 +2456,7 @@ class CoreApi:
                          "checked_out_at_open": baseline.get("was_checked_out_at_open", False)}
         return resp
 
-    def _datev_complete_baseline(self, svc, session):
+    def _datev_complete_baseline(self, svc, session, expect=None):
         """Fill the SERVER half of a checkout baseline (``open_change_dt`` /
         ``was_checked_out_at_open`` + the provenance's ``structure_item_id`` /
         ``correspondence_partner_guid``) without re-hashing — preserves the open-time
@@ -2459,6 +2475,8 @@ class CoreApi:
             logger.warning("[datev] complete baseline failed", exc_info=True)
             return
         with self._lock:
+            if expect is not None and self._sessions.get(session) is not expect:
+                return  # another document meanwhile: these server ids are not its own
             b = self._datev_baseline.get(session)
             if b is not None and b.get("pending_server"):
                 b["open_change_dt"] = (fresh_baseline or {}).get("open_change_dt")
@@ -2477,17 +2495,42 @@ class CoreApi:
             # reads/guards the real file (avoids "document_file <n> not found").
             if fresh_prov.get("file_id") is not None:
                 merged["file_id"] = fresh_prov["file_id"]
-            self._datev_set_provenance(session, merged)
+            self._datev_set_provenance(session, merged, expect)
 
-    def _datev_local_persist(self, session, edited):
+    @staticmethod
+    def _datev_bytes_hold_tree(s, doc) -> bool:
+        """True when the bytes DATEV received for ``doc`` lose nothing the user did. A BelegTool
+        working document goes as the complete file; a flat PDF holds pages only, so every
+        folder/name/tag/status must still be as opened."""
+        def shape(n):
+            return [(c.name, c.is_folder, c.tags, c.status, c.vz_start, c.vz_end, shape(c))
+                    for c in n.children]
+        return s.belegtool_file or shape(doc.root) == shape(s.initial.root)
+
+    def _datev_mark_saved(self, session, doc_session, snapshot) -> None:
+        with self._lock:
+            s = self._sessions.get(session)
+            if s is not None and s is doc_session:
+                doc = snapshot if snapshot is not None else s.document
+                if self._datev_bytes_hold_tree(s, doc):
+                    s.mark_saved(doc)
+
+    def _datev_local_persist(self, session, edited, expect=None, snapshot=None):
         """Persist the working doc to its bound local path after a DATEV write/file, in sync.
         A ``.belegtool`` path keeps the full structure + provenance (``save`` → mark_saved,
         clears dirty); any OTHER path (a DATEV checkout file) is overwritten with ``edited``, the
         bytes DATEV received: the plain PDF, or the complete BelegTool file for a BelegTool
         working document. Returns ``{local_saved, local_error, local_kind}`` — ``local_kind`` ('belegtool'
         | 'pdf') lets the UI state WHICH format was saved (the two surfaces save different
-        formats, so the user must be able to tell which one landed on disk)."""
-        local_path = self.document_path(session)
+        formats, so the user must be able to tell which one landed on disk).
+        ``expect``/``snapshot``: the document (session object / tree) ``edited`` was made from;
+        nothing is written once the window shows another one."""
+        with self._lock:
+            doc_session = self._sessions.get(session)
+            if expect is not None and doc_session is not expect:
+                return {"local_saved": None, "local_error": self._SWAPPED_NOT_SAVED,
+                        "local_kind": None}
+            local_path = self._paths.get(session)
         if not local_path:
             # A PDF-Tool NODE BINDING (a node opened "in PDF-Tool") has no disk path — its local
             # target is the OWNER node in the organizer document. Push the filed bytes there so
@@ -2511,7 +2554,7 @@ class CoreApi:
             return {"local_saved": None, "local_error": "Kein lokaler Speicherort gebunden.",
                     "local_kind": None}
         if local_path.lower().endswith(".belegtool"):
-            save_res = self.save(session, local_path)
+            save_res = self.save(session, local_path, expect=doc_session)
             return {"local_saved": save_res.get("path") if save_res.get("ok") else None,
                     "local_error": None if save_res.get("ok") else save_res.get("error"),
                     "local_kind": "belegtool"}
@@ -2522,10 +2565,7 @@ class CoreApi:
         try:
             from formats.pdf_storage import write_file_atomic
             write_file_atomic(local_path, edited or b"")  # IO-5: temp + replace, .bak-guarded fallback
-            with self._lock:  # the on-disk file now matches the session — keep dirty coherent
-                s = self._sessions.get(session)
-                if s is not None:
-                    s.mark_saved()
+            self._datev_mark_saved(session, doc_session, snapshot)  # not if the tree was lost
             return {"local_saved": local_path, "local_error": None, "local_kind": "pdf"}
         except PermissionError as e:
             # The local file is locked — for a DATEV checkout .pdf this is the NORMAL case: DokOrg
@@ -2539,10 +2579,14 @@ class CoreApi:
         except OSError as e:
             return {"local_saved": None, "local_error": str(e), "local_kind": "pdf"}
 
-    def datev_save_back(self, session: str, confirmed: bool = True, comment: str = None) -> dict:
+    def datev_save_back(self, session: str, confirmed: bool = True, comment: str = None,
+                        expect=None) -> dict:
         """Guarded write-back of the working document to its connected DATEV document.
         Re-reads the server, runs the pure guard, and only on ``ok`` overwrites (after a
         local backup). Any non-ok verdict is returned so the UI offers a filesystem save."""
+        # the document the user asked to write back (``expect``: captured before the dialog)
+        doc_session = expect if expect is not None else self.session_token(session)
+        swapped = {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SENT}
         if not self._datev_mode:
             diag("[datev] save_back ABORT: DATEV mode off")
             return {"ok": False, "error": "DATEV-Modus ist aus."}
@@ -2553,10 +2597,12 @@ class CoreApi:
         # A checkout opened NON-BLOCKING (api fix for the 12-20 s freeze) carries only the LOCAL
         # half of its baseline; now that the service is up, fill the server half
         # (open_change_dt / checked_out + the provenance structure_item_id) BEFORE the guard.
+        if self._replaced(session, doc_session):  # swapped during the dialog / connect
+            return swapped
         with self._lock:
             _pending = (self._datev_baseline.get(session) or {}).get("pending_server")
         if _pending:
-            self._datev_complete_baseline(svc, session)
+            self._datev_complete_baseline(svc, session, doc_session)
         prov = self._datev_provenance(session)
         from datev.writeback import valid_provenance
         if not valid_provenance(prov):
@@ -2573,8 +2619,12 @@ class CoreApi:
             baseline = self._datev_reestablish_baseline(svc, session, prov)
             if baseline["open_change_dt"]:  # never cache a failed server read
                 with self._lock:
-                    self._datev_baseline.setdefault(session, baseline)
+                    if self._sessions.get(session) is doc_session:
+                        self._datev_baseline.setdefault(session, baseline)
+        snapshot = doc_session.document if doc_session else None
         edited = self._datev_effective_bytes(session)
+        if self._replaced(session, doc_session):  # nothing was sent yet
+            return swapped
         if not edited:
             diag("[datev] save_back ABORT: empty effective bytes (Keine Daten)")
             return {"ok": False, "error": "Keine Daten zum Zurückschreiben."}
@@ -2587,42 +2637,66 @@ class CoreApi:
             return {"ok": False, "verdict": "error", "error": str(e)}
         diag(f"[datev] save_back result: ok={res.get('ok')} verdict={res.get('verdict')!r} "
              f"error={res.get('error')!r}")
+        if self._replaced(session, doc_session):
+            return self._datev_swapped_result(res)
         if res.get("verdict") == "checked_out_self":
             # The document is checked out by ME → DATEV refuses an API write-back ("can't be changed
             # because it is checked out"). Persist the edit to the LOCAL working copy instead; the
             # user checks it in via DATEV (which uploads this file as the new version). This is the
             # native DokOrg flow and the only thing that works for a checked-out doc.
-            local = self._datev_local_persist(session, edited)
+            local = self._datev_local_persist(session, edited, doc_session, snapshot)
             diag(f"[datev] save_back checked_out_self → local save: "
                  f"saved={local.get('local_saved')!r} error={local.get('local_error')!r}")
             if local.get("local_saved"):
-                return {"ok": True, "verdict": "checked_out_self", **local}
+                return {"ok": True, "verdict": "checked_out_self", **local,
+                        "dirty": self._datev_dirty(session)}
             return {"ok": False, "verdict": "checked_out_self", **local,
                     "error": local.get("local_error") or "Ausgecheckte Datei ist nicht beschreibbar."}
         if res.get("ok"):
             new_prov = res.get("provenance") or prov
-            self._datev_set_provenance(session, new_prov)
+            self._datev_set_provenance(session, new_prov, doc_session)
             with self._lock:
-                self._datev_baseline[session] = {
-                    "open_change_dt": res.get("new_change_dt"),
-                    "was_checked_out_at_open": False,
-                    # prefer the server's stored-bytes hash (the service reads it back); fall
-                    # back to the uploaded bytes only if the service didn't supply it.
-                    "opened_sha256": res.get("new_sha256") or hashlib.sha256(edited).hexdigest()}
+                if self._sessions.get(session) is doc_session:
+                    self._datev_baseline[session] = {
+                        "open_change_dt": res.get("new_change_dt"),
+                        "was_checked_out_at_open": False,
+                        # prefer the server's stored-bytes hash (the service reads it back); fall
+                        # back to the uploaded bytes only if the service didn't supply it.
+                        "opened_sha256": res.get("new_sha256") or hashlib.sha256(edited).hexdigest()}
             # Persist the LOCAL destination alongside DATEV, in sync (no Save As prompt): a
             # .belegtool keeps its structure+provenance; a DATEV checkout .pdf is overwritten
             # with the clean effective bytes (see _datev_local_persist). local_kind tells the UI
             # which format landed so it can say so.
             # NOTE (accepted residual): the write-back snapshot (`edited`) was taken before the
-            # network round-trip; this local save re-reads the *current* session document. The
-            # modal busy-state disables edits during write-back, so the two can't diverge in the
-            # single-window UI — see the residual note in CLAUDE.md.
-            res.update(self._datev_local_persist(session, edited))
+            # network round-trip; a .belegtool local save re-reads the *current* document, so an
+            # edit made meanwhile is in the local file but not yet in DATEV.
+            res.update(self._datev_local_persist(session, edited, doc_session, snapshot))
             if res.get("local_locked"):
+                self._datev_mark_saved(session, doc_session, snapshot)  # DATEV holds it
                 # DATEV already has the edit (this is the ok-path); a locked local checkout file
                 # is expected, not a failure → drop the noise error so the UI shows a clean ✓.
                 res["local_error"] = None
+            res["dirty"] = self._datev_dirty(session)
+            if self._replaced(session, doc_session):
+                res["stale"] = True
         return res
+
+    def _datev_dirty(self, session) -> bool:
+        with self._lock:
+            s = self._sessions.get(session)
+            return s is not None and s.dirty
+
+    def _datev_swapped_result(self, res) -> dict:
+        """The window got another document during the upload: report DATEV's verdict, but
+        set no provenance/baseline and write no file for the new one."""
+        if res.get("verdict") == "checked_out_self":
+            return {"ok": False, "verdict": "checked_out_self", "stale": True,
+                    "local_saved": None, "error": self._SWAPPED_NOT_SAVED}
+        out = dict(res, stale=True)
+        if res.get("ok"):
+            out.pop("provenance", None)
+            out.update(local_saved=None, local_error=self._SWAPPED_NOT_SAVED, local_kind=None)
+        return out
 
     def _datev_reestablish_baseline(self, svc, session, prov):
         """Best-effort baseline for a reopened .belegtool (no live open-time baseline): the
@@ -2732,6 +2806,7 @@ class CoreApi:
         and ``folder_id``/``register_id`` are the optional metadata from the filing dialog.
         R2-2: after a filing that CREATED a document without linking it, a repeat is refused
         (it would silently duplicate) unless ``force_refile`` (explicit user confirmation)."""
+        doc_session = self.session_token(session)  # the document the dialog was filled for
         if self._datev_provenance(session):
             # A second filing would create a duplicate (DokAb has no rollback) — audit r7 D2.
             return {"ok": False, "error": "Dokument ist bereits mit DATEV verknüpft."}
@@ -2740,7 +2815,7 @@ class CoreApi:
         try:
             return self._datev_file_locked(session, client_guid, mandant_number, description,
                                            domain_id, folder_id, register_id, document_date,
-                                           fiscal_year, fiscal_month, force_refile)
+                                           fiscal_year, fiscal_month, force_refile, doc_session)
         finally:
             self._datev_busy_leave(session)
 
@@ -2757,7 +2832,7 @@ class CoreApi:
 
     def _datev_file_locked(self, session, client_guid, mandant_number, description,
                            domain_id, folder_id, register_id, document_date,
-                           fiscal_year, fiscal_month, force_refile=False) -> dict:
+                           fiscal_year, fiscal_month, force_refile=False, doc_session=None) -> dict:
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
@@ -2772,8 +2847,7 @@ class CoreApi:
             return err
         if not guid:
             return {"ok": False, "error": "Kein Mandant angegeben."}
-        with self._lock:
-            s0 = self._sessions.get(session)
+        snapshot = doc_session.document if doc_session else None
         data = self._datev_effective_bytes(session)
         if not data:
             return {"ok": False, "error": "Keine Daten zum Ablegen."}
@@ -2781,6 +2855,8 @@ class CoreApi:
         # DATEV returns a document as the file type it was handed, taken from this name
         ext = ".belegtool" if self._datev_is_belegtool(session) else ".pdf"
         file_name = name if ext == ".belegtool" and name.lower().endswith(ext) else name + ext
+        if self._replaced(session, doc_session):  # nothing was sent yet
+            return {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SENT}
         try:
             res = svc.file_document(data, client_guid=guid, description=description or name,
                                     domain_id=domain_id, folder_id=folder_id,
@@ -2795,7 +2871,8 @@ class CoreApi:
             # the host owns the warning text (old packages only carry `created` + their own text).
             diag(f"[datev] file_document created-but-unlinked (file_id={res.get('file_id')})")
             with self._lock:
-                self._datev_created_unlinked[session] = res.get("file_id") or True
+                if self._sessions.get(session) is doc_session:
+                    self._datev_created_unlinked[session] = res.get("file_id") or True
             res = dict(res)
             res["error"] = self._DATEV_CREATED_UNLINKED_MSG
             res["created_unlinked"] = True
@@ -2804,28 +2881,29 @@ class CoreApi:
             # The create timed out / failed with 5xx: the document MAY exist → same guard as above.
             diag("[datev] file_document maybe-created (unconfirmed)")
             with self._lock:
-                self._datev_created_unlinked[session] = res.get("file_id") or True
+                if self._sessions.get(session) is doc_session:
+                    self._datev_created_unlinked[session] = res.get("file_id") or True
             res = dict(res)
             res["error"] = self._DATEV_MAYBE_CREATED_MSG
             res["created_unlinked"] = True
             return res
         if res.get("ok") and res.get("provenance"):
-            with self._lock:
-                replaced = self._sessions.get(session) is not s0
-            if replaced:
+            if self._replaced(session, doc_session):
                 # The window's document was swapped (open/new) while the upload ran: the DATEV
                 # document exists, but its link must NOT be adopted into / persisted over the
                 # NEW document (audit r7 D1).
                 return {"ok": True, "stale": True, "provenance": res["provenance"],
                         "local_saved": None,
                         "local_error": "Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen."}
-            self._datev_set_provenance(session, res["provenance"])
+            self._datev_set_provenance(session, res["provenance"], doc_session)
             with self._lock:
-                self._datev_baseline.pop(session, None)  # a fresh create resets the baseline
+                if self._sessions.get(session) is doc_session:
+                    self._datev_baseline.pop(session, None)  # a fresh create resets the baseline
             # Persist the new DATEV link locally NOW (a .belegtool keeps the provenance so the
             # link survives a window close; a .pdf is overwritten with the filed bytes). Mirror
             # datev_save_back. local_kind tells the UI which format was saved.
-            res.update(self._datev_local_persist(session, data))
+            res.update(self._datev_local_persist(session, data, doc_session, snapshot))
+            res["dirty"] = self._datev_dirty(session)
         return res
 
     def datev_export(self, session: str, node_ids=None, options=None, client_guid: str = None,
@@ -2834,18 +2912,19 @@ class CoreApi:
         """Export to PDF (single or **split**, honouring ``options``) and file EVERY produced
         PDF as a new DATEV document under the same client. Returns ``{ok, filed, parts}``.
         R2-2: refused after a part was created-but-unlinked unless ``force_refile``."""
+        doc_session = self.session_token(session)
         if not self._datev_busy_enter(session):
             return {"ok": False, "error": "DATEV-Ablage läuft bereits."}
         try:
             return self._datev_export_locked(session, node_ids, options, client_guid,
                                              mandant_number, description, domain_id,
-                                             folder_id, register_id, force_refile)
+                                             folder_id, register_id, force_refile, doc_session)
         finally:
             self._datev_busy_leave(session)
 
     def _datev_export_locked(self, session, node_ids, options, client_guid, mandant_number,
                              description, domain_id, folder_id, register_id,
-                             force_refile=False) -> dict:
+                             force_refile=False, doc_session=None) -> dict:
         svc = self._datev_get_service(block=True)  # user-initiated op → wait for the connect
         if svc is None:
             return {"ok": False, "error": "Keine Verbindung zur DATEV-Schnittstelle."}
@@ -2882,6 +2961,8 @@ class CoreApi:
                 # DV-2: incomplete export (failed page slices / skipped empty leaves) — DokAb has
                 # no revision/rollback, so never file truncated parts; surface the warning instead.
                 return {"ok": False, "error": out["warning"], "warning": out["warning"]}
+            if self._replaced(session, doc_session):  # nothing was sent yet
+                return {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SENT}
             # defensive: an ok export must yield at least one path; never open(None).
             paths = [p for p in (out.get("paths") or [out.get("path")]) if p]
             if not paths:
@@ -2914,7 +2995,8 @@ class CoreApi:
             maybe = sum(1 for f in filed if f["maybe_created"] and not f["ok"])
             if unlinked or maybe:
                 with self._lock:
-                    self._datev_created_unlinked[session] = True
+                    if self._sessions.get(session) is doc_session:
+                        self._datev_created_unlinked[session] = True
             ok = done == len(filed) and bool(filed)
             result = {"ok": ok, "filed": filed, "parts": len(filed), "filed_ok": done}
             if unlinked or maybe:
@@ -3017,12 +3099,18 @@ class CoreApi:
         pn.set_original_and_current_data(data, None, None, None, False)
         return [node_from_pdfnode(pn)]
 
-    def import_paths(self, session: str, paths, parent_id: str = None, index: int = None) -> dict:
+    def import_paths(self, session: str, paths, parent_id: str = None, index: int = None,
+                     expect=None) -> dict:
         """Import real file paths (from the native dialog) under a folder (or root),
-        optionally at a position (index) within that folder."""
+        optionally at a position (index) within that folder. ``expect``: the document the
+        import was started for — nothing lands in one opened meanwhile."""
         from core.commands import InsertNodes
+        doc_session = expect if expect is not None else self.session_token(session)
+        paths = list(paths)
         nodes, errors, notices, repairs = [], [], [], []
         for path in paths:
+            if self._replaced(session, doc_session):
+                break  # do not convert the remaining files for nothing
             try:
                 nodes.extend(self._import_path(path, notices))
             except _Refused as e:
@@ -3037,6 +3125,11 @@ class CoreApi:
             s = self._sessions.get(session)
             if s is None:
                 return {"ok": False, "error": "unknown session"}
+            if s is not doc_session:
+                names = ", ".join(os.path.basename(p) for p in paths)
+                return {"ok": False, "stale": True,
+                        "error": "Import abgebrochen, weil inzwischen ein anderes Dokument "
+                                 f"geöffnet wurde. Nicht importiert: {names}"}
             if not nodes:
                 resp = {"ok": False, "error": "; ".join(errors) or "nichts importiert"}
                 if repairs:
@@ -3050,6 +3143,7 @@ class CoreApi:
             except CommandError as e:
                 return {"ok": False, "error": str(e)}
             resp = self._doc_response_locked(session)
+            resp["imported"] = [os.path.basename(p) for p in paths]
         # re-importing a persisted uid that was deleted elsewhere (set token) must
         # leave the node compressible — same revive as dispatch/undo/redo.
         self._revive_cancel_tokens(session)
@@ -3098,6 +3192,7 @@ class CoreApi:
             data = base64.b64decode((data_b64 or "").split(",")[-1])
         except Exception as e:
             return {"ok": False, "error": f"ungültige Daten: {e}"}
+        doc_session = self.session_token(session)
         from universal_importer.converters import sanitize_node_name
         # R4-BI-2: keep only the last path component (sanitize_node_name), then neutralise
         # ADS/reserved/illegal names; WP-1: never a leading dot / drive / stream name.
@@ -3118,7 +3213,7 @@ class CoreApi:
                     f.write(data)
             except OSError as e:  # R9-E2: never reject with the raw temp path
                 return {"ok": False, "error": f"{leaf[:80]}: nicht importiert ({e.strerror})"}
-            return self.import_paths(session, [path], parent_id, index)
+            return self.import_paths(session, [path], parent_id, index, expect=doc_session)
         except OSError as e:
             return {"ok": False, "error": f"Datei nicht importierbar: {e}"}
         finally:

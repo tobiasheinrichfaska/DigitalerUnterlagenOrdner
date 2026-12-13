@@ -31,7 +31,10 @@ class _RecordingCore:
     def __init__(self):
         self.calls = []
 
-    def datev_save_back(self, session, confirmed=True):
+    def session_token(self, session):
+        return None
+
+    def datev_save_back(self, session, confirmed=True, expect=None):
         self.calls.append((session, confirmed))
         return {"ok": True, "verdict": "ok"}
 

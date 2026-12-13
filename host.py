@@ -721,6 +721,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # before the dialog: it may not block the window
         try:
             result = win.create_file_dialog(
                 webview.FileDialog.OPEN, allow_multiple=True, file_types=_import_file_types(self._lang))
@@ -728,7 +729,7 @@ class HostApi:
             return _dialog_error(e)
         if not result:
             return {"ok": False, "error": "cancelled"}
-        return self._core.import_paths(session, list(result), parent_id)
+        return self._core.import_paths(session, list(result), parent_id, expect=doc)
 
     # host-only ops (native dialogs)
     def open_file(self, session=None):
@@ -847,6 +848,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # the message box does not block the app window
         try:
             confirmed = win.create_confirmation_dialog(
                 tr(self._lang, "In DATEV aktualisieren?"),
@@ -860,7 +862,7 @@ class HostApi:
             return _dialog_error(e)
         if not confirmed:
             return {"ok": False, "verdict": "declined"}
-        return self._core.datev_save_back(session, confirmed=True)
+        return self._core.datev_save_back(session, confirmed=True, expect=doc)
 
     def datev_clients(self):
         return self._core.datev_clients()

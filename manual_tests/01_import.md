@@ -241,3 +241,22 @@ Ein Archiv oder eine E-Mail **innerhalb** eines anderen Containers wird geöffne
 - *Nicht offensichtlich:* Die Verschachtelung ist auf **10 Ebenen** begrenzt (bis Version 3.11.2: 3 Ebenen). Das noch tiefer liegende Archiv wird nicht geöffnet, sondern erscheint als `ebene_12.zip – nicht importierbar (zu tief verschachtelt)`. Das ist ein Schutz vor Endlos-Archiven und kein Fehler.
 
 **Hinweis:** Die Größen- und Mengenbegrenzung gilt **gemeinsam für alle Ebenen**. Ist sie mitten im Import ausgeschöpft, erscheinen der betroffene innere Container **und alle weiteren Einträge** als „… – nicht importierbar (Limit überschritten)“ – der Import bricht nicht ab, und jeder übersprungene Eintrag ist mit Grund sichtbar.
+
+---
+
+## MT-06b: Während eines Imports ein anderes Dokument öffnen
+
+**Ab Version:** 3.11.5
+
+**Beispieldateien:** `Text.odt`, `Rechnung_5_Seiten.pdf`, `Beispielmappe.belegtool`
+
+**Voraussetzungen:** BelegTool ist gestartet mit einem leeren, neuen Dokument; **Microsoft Office** ist installiert (der erste Office-Import dauert einige Sekunden – das ist das Zeitfenster für Schritt 2).
+
+**Schritte:**
+1. Beide Dateien `Text.odt` und `Rechnung_5_Seiten.pdf` zusammen aus dem Explorer auf das Fenster ziehen.
+2. Sofort, solange die Platzhalter im Baum stehen, **Strg+O** drücken und `Beispielmappe.belegtool` öffnen.
+
+**Erwartet:**
+- Die geöffnete Beispielmappe bleibt **unverändert**: keine der beiden Dateien steht darin, kein **„•“**.
+- Eine rote Meldung mit **⚠** lautet „Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: …“ und nennt die Dateien.
+- Die Platzhalter im Baum sind verschwunden.

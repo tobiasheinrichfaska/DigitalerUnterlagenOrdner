@@ -1,0 +1,142 @@
+// The UI is not modal during a save / DATEV write-back / import: a late answer must not
+// mark unsaved changes as saved, nor touch a document opened meanwhile. Mocked pywebview core.
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import App from './App'
+
+const leaf = (id, name) => ({ id, name, is_folder: false, pdf_length: 1, has_source: true, children: [] })
+const treeA = {
+  id: 'rootA', name: 'Mappe A', is_folder: true,
+  datev: { doc_guid: '0a0a0a01-0000-4000-8000-000000000001', file_id: 5, source_name: 'A.pdf' },
+  children: [leaf('a', 'blattA')],
+}
+const treeB = { id: 'rootB', name: 'Mappe B', is_folder: true, datev: null, children: [leaf('b', 'blattB')] }
+const doc = (tree, extra = {}) => ({ ok: true, session: 's', tree, can_undo: false, can_redo: false, ...extra })
+
+function installApi(overrides = {}) {
+  const calls = []
+  const base = {
+    config: () => ({ ok: true, dev: false, default_dpi: 150 }),
+    datev_status: () => ({ ok: true, datev_mode: true, connected: true }),
+    open: () => doc(treeA, { dirty: true }),
+    open_file: () => doc(treeB),
+    page_count: () => ({ ok: true, count: 0 }),
+    page_dims: () => ({ ok: true, dims: [] }),
+    render_window: () => ({ ok: true, pages: [] }),
+    ...overrides,
+  }
+  window.pywebview = {
+    api: new Proxy({}, {
+      get(_t, prop) {
+        if (typeof prop !== 'string' || prop === 'then') return undefined
+        return (...args) => { calls.push({ method: prop, args }); return (base[prop] || (() => ({ ok: true })))(...args) }
+      },
+    }),
+  }
+  return calls
+}
+
+const renderApp = async (overrides) => {
+  const calls = installApi(overrides)
+  render(<App />)
+  await screen.findByText(/blattA/)
+  return calls
+}
+
+const deferred = () => {
+  let resolve
+  const promise = new Promise((r) => { resolve = r })
+  return { promise, resolve }
+}
+const called = (calls, method) => calls.filter((c) => c.method === method)
+const title = () => screen.getByRole('heading', { level: 1 }).textContent
+const openB = async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
+  await screen.findByText(/blattB/)
+}
+const writeBack = () => fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
+
+afterEach(() => { delete window.pywebview; vi.restoreAllMocks() })
+
+describe('App — unsaved state after a save / write-back', () => {
+  it('keeps the dot when the save response says still dirty', async () => {
+    const calls = await renderApp({ save_info: () => ({ ok: true }), save_file: () => ({ ok: true, dirty: true }) })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await screen.findByText(/Gespeichert/)
+    expect(title()).toContain('•')
+    expect(called(calls, 'set_dirty').at(-1).args[0]).toBe(true)
+  })
+
+  it('keeps the dot when a write-back could not carry the tree changes', async () => {
+    await renderApp({ save_to_datev: () => ({ ok: true, verdict: 'ok', local_saved: 'C:\\x\\99', local_kind: 'pdf', dirty: true }) })
+    writeBack()
+    await screen.findByText(/Nach DATEV zurückgeschrieben/)
+    expect(title()).toContain('•')
+  })
+
+  it('clears the dot when the write-back saved everything', async () => {
+    await renderApp({ save_to_datev: () => ({ ok: true, verdict: 'ok', local_saved: 'C:\\x\\99', local_kind: 'pdf', dirty: false }) })
+    writeBack()
+    await screen.findByText(/Nach DATEV zurückgeschrieben/)
+    expect(title()).not.toContain('•')
+  })
+})
+
+describe('App — another document opened during a write-back', () => {
+  it.each([
+    ['a refused write-back', { ok: false, verdict: 'locked', stale: true }],
+    ['a refusal seen only by the UI', { ok: false, verdict: 'locked' }],
+    ['a declined dialog', { ok: false, verdict: 'declined' }],
+  ])('%s does not save the newly opened document', async (_label, answer) => {
+    const pending = deferred()
+    const calls = await renderApp({ save_to_datev: () => pending.promise })
+    writeBack()
+    await openB()
+    pending.resolve(answer)
+    await waitFor(() => expect(document.querySelector('.error').textContent).not.toBe(''))
+    expect(called(calls, 'save_info')).toHaveLength(0)
+    expect(called(calls, 'save_file')).toHaveLength(0)
+  })
+
+  it('a completed upload does not hand its provenance to the new document', async () => {
+    const pending = deferred()
+    await renderApp({ save_to_datev: () => pending.promise })
+    writeBack()
+    await openB()
+    pending.resolve({ ok: true, verdict: 'ok', stale: true, provenance: treeA.datev,
+                      local_error: 'Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert.' })
+    await screen.findByText(/lokal nicht gespeichert/)
+    expect(screen.queryByText(/Mit DATEV verknüpft/)).toBeNull()
+  })
+})
+
+describe('App — another document opened during a drop import', () => {
+  const drop = (...names) => {
+    const files = names.map((n) => new File(['%PDF'], n, { type: 'application/pdf' }))
+    fireEvent.drop(window, { dataTransfer: { files, types: ['Files'] } })
+  }
+
+  it('stops the remaining files and names everything not imported', async () => {
+    const pending = deferred()
+    const calls = await renderApp({ import_bytes: () => pending.promise })
+    drop('eins.pdf', 'zwei.pdf')
+    await waitFor(() => expect(called(calls, 'import_bytes')).toHaveLength(1))
+    await openB()
+    pending.resolve({ ok: false, stale: true, error: 'Import abgebrochen' })
+    await screen.findByText(/Nicht importiert: eins\.pdf, zwei\.pdf/)
+    expect(called(calls, 'import_bytes')).toHaveLength(1)
+    expect(screen.queryByText('zwei.pdf')).toBeNull() // no placeholder left
+  })
+
+  it('an answer from before the switch is not applied over the new document', async () => {
+    const pending = deferred()
+    await renderApp({ import_bytes: () => pending.promise })
+    drop('eins.pdf')
+    await openB()
+    pending.resolve(doc(treeA, { dirty: true, imported: ['eins.pdf'] }))
+    await screen.findByText(/Nicht importiert: eins\.pdf/)
+    expect(screen.getByText(/blattB/)).toBeInTheDocument()
+    expect(screen.queryByText(/blattA/)).toBeNull()
+  })
+})

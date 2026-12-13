@@ -1,6 +1,6 @@
 {
  "docs/Installation_Microsoft_Store.pdf": "13f6c3375278939c093d06d21a1d419fcbcbd0a7c9657ebde10ab1d560bf1d10",
- "manual_tests/testpakete/00_Start_hier.pdf": "cddb7aad531f7b66cdf22520cfecf4bfe7da2812b4779eba4c2ef441caa5a0d3",
+ "manual_tests/testpakete/00_Start_hier.pdf": "0c657ab30367c992422f3624cfa129323c039e6ad49ec2d7aeb9b50c65cf53d5",
  "manual_tests/testpakete/00_installation/MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren/00_MT-INST-01_BelegTool-aus-dem-Microsoft-Store-installieren.pdf": "ab76e41a1c6931e16ebcdc771b970b9d2f71ea3846b7f87c186c99ee4f88e40b",
  "manual_tests/testpakete/00_installation/MT-INST-02_Installierte-Version-feststellen/00_MT-INST-02_Installierte-Version-feststellen.pdf": "b7d72d7e509cc08ecfcfff61c65fbb148f90d60726f46e9c3b5647e9d46e15f7",
  "manual_tests/testpakete/00_installation/MT-INST-03_BelegTool-deinstallieren/00_MT-INST-03_BelegTool-deinstallieren.pdf": "17b4cde27c8e2b66cdcbb36009b47a5be99c9ebdb4b7449606039d12fb575ecd",
@@ -15,6 +15,7 @@
  "manual_tests/testpakete/01_import/MT-05b_Nicht-unterstuetzte-Datei-und-Teilimport/01_MT-05b_Nicht-unterstuetzte-Datei-und-Teilimport.pdf": "8fc9540f8c4107f4d6b60b40d61cef09740e8e6d8f82d0f95dc096af9b1da512",
  "manual_tests/testpakete/01_import/MT-05c_Beschaedigte-Datei-Ablehnung-mit-Angebot-zur/01_MT-05c_Beschaedigte-Datei-Ablehnung-mit-Angebot-zur.pdf": "09bf7881dd55b7674e08318b7bf5e791173148ff235d7c09eaff3546fc25817d",
  "manual_tests/testpakete/01_import/MT-06_Verschachtelte-Container-importieren/01_MT-06_Verschachtelte-Container-importieren.pdf": "fb9be82135320f5beaccd1a7bcd93fb68985d3fcff780d8bc97a9d9d7b85d184",
+ "manual_tests/testpakete/01_import/MT-06b_Waehrend-eines-Imports-ein-anderes-Dokument/01_MT-06b_Waehrend-eines-Imports-ein-anderes-Dokument.pdf": "b44a9749878a8194f7847014f943e1f3194c63ca799d0b49398b5f42a38f692a",
  "manual_tests/testpakete/02_tree_operations/MT-06_Mehrseitiges-Dokument-aufteilen/02_MT-06_Mehrseitiges-Dokument-aufteilen.pdf": "ceea915d03ee411fd90bc3ab30c76f35bcb3257b3ac08afa27583b505d5bcb2e",
  "manual_tests/testpakete/02_tree_operations/MT-07_Zwei-benachbarte-Dokumente-zusammenfuehren/02_MT-07_Zwei-benachbarte-Dokumente-zusammenfuehren.pdf": "ffc7774d88e94d9fc84efa33ea5d49a0e03adeb7f34a179412e0fe7c136aa14d",
  "manual_tests/testpakete/02_tree_operations/MT-08_Ordner-anlegen-umbenennen-loeschen/02_MT-08_Ordner-anlegen-umbenennen-loeschen.pdf": "81a1e3dad09ad423512f16ca98bad8e669d9976555b45b60f8888dcd81c3ab6d",
@@ -91,5 +92,6 @@
  "manual_tests/testpakete/10_datev/MT-DATEV-07_Ausgeschalteter-Modus-ist-wirklich-unsichtbar/10_MT-DATEV-07_Ausgeschalteter-Modus-ist-wirklich-unsichtbar.pdf": "38ed2fd1386d275a4e40ac744a00313563075a8a07178c10ce5f66b6bb7559b2",
  "manual_tests/testpakete/10_datev/MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und/10_MT-DATEV-08_Ausgechecktes-PDF-im-PDF-Tool-bearbeiten-und.pdf": "9fe3eeb99413772de48031fbb4d6050e47516fe66ab4b6bda7935974c06bf5b4",
  "manual_tests/testpakete/10_datev/MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV/10_MT-DATEV-09_Ein-im-PDF-Tool-geoeffnetes-Dokument-nach-DATEV.pdf": "aa341d48bcc68071e97d172ea8f1a0cb7013e86022d09ecd4c95a8934e639e7a",
- "manual_tests/testpakete/10_datev/MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine/10_MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine.pdf": "ecd7e0d907c07aa6c87061acf38c2b347f98f766c485e6470e46ba6d08d04880"
+ "manual_tests/testpakete/10_datev/MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine/10_MT-DATEV-10_Eine-BelegTool-Datei-bleibt-in-DATEV-eine.pdf": "ecd7e0d907c07aa6c87061acf38c2b347f98f766c485e6470e46ba6d08d04880",
+ "manual_tests/testpakete/10_datev/MT-DATEV-11_Ungespeichert-bleibt-ungespeichert-beim/10_MT-DATEV-11_Ungespeichert-bleibt-ungespeichert-beim.pdf": "7e45642b10e6d692cbffa3e077ac836691e3726fbd6846c0c7861863aa69f76f"
 }

@@ -208,7 +208,6 @@ def test_spec_collects_pure_python_lgpl_libs_as_py_files_not_in_the_pyz():
     assert m, "module_collection_mode missing in belegtool.spec"
     modes = dict(re.findall(r"'([\w.]+)'\s*:\s*'([\w+]+)'", m.group(1)))
     assert modes.get("svglib") == "py"
-    assert modes.get("bidi") == "py"
     assert "pyz" not in modes.values()
 
 

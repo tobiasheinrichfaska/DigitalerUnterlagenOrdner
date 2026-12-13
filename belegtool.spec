@@ -95,7 +95,7 @@ a = Analysis(
     # LGPL relinking/exchangeability (docs/licence-audit.md, "LGPL: Austausch/Relinking"): the pure-Python LGPL libraries
     # are collected as plain .py files in _internal/ instead of .pyc inside the PYZ archive, so a user can replace them.
     # 'py' (NOT 'pyz+py': the PYZ copy would win at import). Verified on Linux with PyInstaller 6.20.0; Windows: unverified.
-    module_collection_mode={'svglib': 'py', 'bidi': 'py'},
+    module_collection_mode={'svglib': 'py'},
     optimize=0,
 )
 

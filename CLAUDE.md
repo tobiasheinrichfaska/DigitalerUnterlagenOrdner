@@ -2,7 +2,13 @@
 
 > Workspace-wide conventions (language, git, build, collaboration): [`c:\skripte\private\general stuff\CLAUDE.md`](../../private/general%20stuff/CLAUDE.md)
 
-> **Branch rule (workspace: own branch → `test` → `main`):** this repo has so far used `master` and has no `test` branch yet. Adapting to the rule is open (decision: Tobias); not introduced.
+> **Branch rule (workspace: own branch → `test` → `main`; the main branch here is `master`; introduced 2026-12-05):**
+> 1. Every change is developed on its **own branch**, started from `test`.
+> 2. It goes into **`test`** first (pull request); the checks must be green. A cloud session may merge into `test` on its own once they are.
+> 3. **`test` has passed** when the checks on `test` are green **and** Tobias has tried that state and said so.
+> 4. Only then **`test` → `master`**, only on Tobias' instruction or after asking him. Nothing else goes into `master`: no feature branch, no direct commit or push. Urgent fixes take the same way.
+>
+> Release tags `v*` are set on `master` only. Releases and the Store upload are manual; nothing deploys automatically from `master`. Read from the default branch only (effective after `test` → `master`): `.github/dependabot.yml`, the issue templates and the `blob/master/...` links (privacy policy, `BETA_TESTING.md`). Dependabot *security* updates ignore `target-branch` and may still open pull requests against `master`; rebuild those on `test`. CodeQL runs as GitHub default setup (no workflow file in this repo).
 
 ---
 
@@ -264,7 +270,8 @@ render/compress path at startup.
 | `pikepdf` | Advanced PDF manipulation (annotations, outline/bookmarks) |
 | `pypdf` | PDF read/write (base) |
 | `reportlab` | Render TOC pages (Canvas) |
-| `xhtml2pdf` | HTML-to-PDF |
+| `xhtml2pdf` | HTML-to-PDF (0.2.29: no longer pulls `pyHanko` or `python-bidi`) |
+| `cryptography` | AES decryption in `pypdf` (e.g. empty-password PDFs); direct pin since 2026-12-05, guard `tests/test_deps_pc_gate.py` |
 | `olefile` 0.47 (BSD-2) + `compressed-rtf` 1.0.7 (MIT) | Own Outlook `.msg` reader in `belegtool_archives/msg_reader.py` (replaced extract-msg GPLv3 + RTFDE LGPL on 2026-11-26) |
 | `pywin32` | Word/Excel/PPT conversion via COM |
 | `pyinstaller` | Build tool |
@@ -737,8 +744,8 @@ Workflow for each stable milestone:
 ```powershell
 # 1. bump version_info.py: VERSION = "X.Y.Z"
 # 2. git commit -m "chore: bump version to X.Y.Z"
-# 3. git tag vX.Y.Z
-# 4. git push origin master --tags
+# 3. PR -> test; after Tobias' OK: test -> master (see Branch rule)
+# 4. on master: git tag vX.Y.Z ; git push origin vX.Y.Z
 ```
 
 Push to GitHub regularly — at the end of every meaningful session, not just on version bumps. Remote: `https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner.git`
@@ -1030,7 +1037,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   CSP: erledigt (`vite.config.js` Plugin `csp-meta`, nur Production-Build, `<meta http-equiv>` in `index.html` + `pdf-tool.html`: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; object-src/base-uri/form-action none). Guard: `webui/e2e/csp.spec.js` via `npm run test:csp` (vite preview, Port 5179; in `test:all`). Nicht verifiziert: WebView2 unter Windows.
   Offen aus dem Review (Medium/Low, nicht behoben): PIL ohne `formats=`-Allowlist, `.belegtool`-Seitenvervielfachung/Knotenlimit, DATEV-Backup nicht zwingend vor Write-back, mkstemp-Handles in `datev/transport.py`, Named-Pipe ohne FIRST_PIPE_INSTANCE, COM-Härtung (DisplayAlerts/TOCTOU/DDE).
 
-- **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib/bidi are collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in the main repo's Python sources (the packages' headers are checked in their own repos) (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (seit 2026-11-27 vergleicht kein Test die Kopien; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
+- **Licence hygiene (2026-11-26):** `scripts/gen_third_party_notices.py` (stdlib only, offline, reproducible) collects name/version/licence/licence files of every `requirements.txt` distribution + recursive installed deps (pdfium/Skia `BUILD_LICENSES` from the pypdfium2 wheel) + npm runtime packages into `licenses/<dist>/` (**generated, git-ignored, bundled by `belegtool.spec`**, copied next to the exe by `build_msix.ps1`, run by `build.ps1` before PyInstaller) and refreshes the generated table in `THIRD_PARTY_NOTICES.md`; a distribution without licence text is an ERROR (exception list with reason: only `proxy_tools`). `tests/test_third_party_notices.py` (distributions missing in the test venv are SKIPPED with a message, not green). svglib is collected as `.py` via `module_collection_mode` (LGPL exchangeability, `docs/licence-audit.md` 5a; Windows unverified). SPDX headers (`# SPDX-License-Identifier: AGPL-3.0-or-later` + copyright line from `/LICENSE`) in the main repo's Python sources (the packages' headers are checked in their own repos) (`core/ services/ formats/ infra/ universal_importer/ tools/ scripts/ tests/ host.py version_info.py datev_probe.py`, released by the owner and done 2026-11-26): `python scripts/add_spdx_headers.py [--check]`, guard `tests/test_spdx_headers.py` (also checks that every git-tracked `.py` is inside that scope). JS/JSX in `webui/src/` has **no** SPDX headers yet (separate script needed). Each package has its own `CONTRIBUTING.md` with the CLA copied **verbatim** from the main one (seit 2026-11-27 vergleicht kein Test die Kopien; change all four together). Help modal has „Lizenz & Quelltext“ (AGPL §13 source offer); DATEV non-affiliation sentence in README, store listing and help.
 
 - **Audit-branch behaviour changes (2026-11-28) a maintainer must know:**
   *Import:* images become ONE A4 page each (portrait/landscape by shape, fitted + centred, never cropped), lossless (JPEG keeps its DCT bytes, others Flate); a plain-PDF import refuses unreadable / 0-page / encrypted files with a reason. *Open:* transactional with field validation — invalid fields give the warning „Ungültige Felder…“ and the path stays UNBOUND (Save-As only). *JS bridge:* a facade exposed via `win.expose` (no attribute path to `CoreApi`; the page cannot set the export `overwrite` flag). *Clamps:* page count 0..64, dpi 30..600, render budget 16..4096 MB. *Sessions:* undo/redo are refused while a PDF-Tool lock is held on a node; Save As clears DATEV provenance; `datev_export` refuses when the export produced warnings. *DoS caps:* HTML/text import — 2 MB markup after stripping `data:` payloads, 50k tags, depth 200, text 1M chars; variants — a total decoded cap across blobs; seeded variants are dropped when their page count differs from the node. *a11y:* the tree has ARIA roles with a single tab stop (roving focus); status dots carry a ring and survive forced-colors mode.

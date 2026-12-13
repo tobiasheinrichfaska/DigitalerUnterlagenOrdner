@@ -1,0 +1,66 @@
+// PDF-Tool on a directly opened .pdf („Öffnen mit“): „Speichern“ replaces the original only after
+// the dialog. Stub bridge; the decision itself lives in core/save_policy.py.
+import { test, expect } from '@playwright/test'
+
+test.use({ locale: 'de-DE' })
+
+function installBridge(page) {
+  return page.addInitScript(() => {
+    const calls = []
+    window.__calls = calls
+    const toB64 = (bytes) => {
+      let s = ''
+      for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i])
+      return btoa(s)
+    }
+    window.pywebview = { api: {
+      config: () => ({ ok: true, dev: false, default_dpi: 150, startup_kind: 'pdf', startup_path: 'C:\\x\\scan.pdf' }),
+      open: () => ({ ok: true, session: 'pt1' }),
+      get_pdf_bytes: async () => {
+        const buf = await (await fetch('/spike-form.pdf')).arrayBuffer()
+        return { ok: true, data_b64: toB64(new Uint8Array(buf)) }
+      },
+      set_dirty: () => ({ ok: true }),
+      save_node_back: () => ({ ok: false }),
+      save_pdf_bytes: () => {
+        calls.push('save_pdf_bytes')
+        return { ok: false, code: 'confirm_overwrite', path: 'C:\\x\\scan.pdf', name: 'scan.pdf', backup: 'scan.pdf.original.bak' }
+      },
+      overwrite_original_pdf: (s, path) => {
+        calls.push(`overwrite ${path}`)
+        return { ok: true, local_saved: path, local_error: null }
+      },
+      save_pdf_as: () => ({ ok: false, error: 'cancelled' }),
+      datev_status: () => ({ ok: true, datev_mode: false, connected: false }),
+    } }
+  })
+}
+
+async function editAndSave(page) {
+  await installBridge(page)
+  await page.goto('/pdf-tool.html')
+  const field = page.locator('.annotationLayer input').first()
+  await expect(field).toBeVisible({ timeout: 20000 })
+  await field.fill('edited')
+  await field.blur()
+  await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(true)
+  await page.locator('#btn-save').click()
+  await expect(page.getByRole('dialog', { name: 'Originaldatei überschreiben?' })).toBeVisible()
+}
+
+test('confirming overwrites the original and marks the document saved', async ({ page }) => {
+  await editAndSave(page)
+  await expect(page.getByRole('dialog')).toContainText('scan.pdf.original.bak')
+  await page.getByRole('button', { name: 'Überschreiben' }).click()
+  await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/)
+  expect(await page.evaluate(() => window.__calls)).toEqual(['save_pdf_bytes', 'overwrite C:\\x\\scan.pdf'])
+  expect(await page.evaluate(() => window.__belegDirty)).toBe(false)
+})
+
+test('cancelling writes nothing and keeps the document dirty', async ({ page }) => {
+  await editAndSave(page)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await page.evaluate(() => window.__calls)).toEqual(['save_pdf_bytes'])
+  expect(await page.evaluate(() => window.__belegDirty)).toBe(true)
+})

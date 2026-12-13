@@ -17,7 +17,6 @@ import inspect
 import io
 import json
 import os
-import re
 import sys
 import threading
 import time
@@ -25,7 +24,7 @@ import weakref
 
 import webview
 
-from core import sniff
+from core import save_policy, sniff
 from core.api import CoreApi
 from infra.dialog_text import tr
 from infra.log_config import logger
@@ -762,6 +761,37 @@ class HostApi:
     def save_info(self, session):
         return self._core.save_info(session)
 
+    def overwrite_original(self, session, path, store_alternatives=True):
+        """The user confirmed replacing the opened plain PDF. The core accepts only a path
+        this session itself opened, so page JS cannot pick a write target here."""
+        if not self._core.confirm_overwrite(session, path):
+            return {"ok": False, "error": "Dieser Pfad darf nicht direkt geöffnet werden"}
+        return self._core.save(session, path, store_alternatives)
+
+    def overwrite_original_pdf(self, session, path, data_b64=None):
+        """Same for the PDF-Tool (the plain edited PDF, not the BelegTool format)."""
+        if not self._core.confirm_overwrite(session, path):
+            return {"ok": False, "error": "Dieser Pfad darf nicht direkt geöffnet werden"}
+        return self._core.save_pdf_as(session, data_b64, path)
+
+    def save_pdf_as(self, session, data_b64=None):
+        """PDF-Tool „Speichern unter“: the path comes from the native dialog only."""
+        win = self._win()
+        if win is None:
+            return {"ok": False, "error": "Fenster nicht gefunden"}
+        name = self._core.document_name(session) or "unbenannt"
+        try:
+            path = win.create_file_dialog(
+                webview.FileDialog.SAVE, save_filename=f"{name} (bearbeitet).pdf",
+                file_types=("PDF (*.pdf)",))
+        except Exception as e:
+            return _dialog_error(e)
+        if not path:
+            return {"ok": False, "error": "cancelled"}
+        if isinstance(path, (tuple, list)):
+            path = path[0]
+        return self._core.save_pdf_as(session, data_b64, path)
+
     def save_file(self, session, store_alternatives=True):
         """Save in place if this document already has a path; otherwise prompt once.
         ``store_alternatives`` False → 'Original speichern' (don't embed variants)."""
@@ -980,22 +1010,8 @@ def main(startup_target=None):
         raise
 
 
-# DATEV DokOrg checkout shape: …\<document-guid>\<document-file-id>[\<name>] — the materialized
-# file often has NO extension (…\<guid>\<file-id>) or sits one folder deeper under the numeric
-# file-id (…\DokorgPro\0a0a0a02-…\9085416\<name>). Recognized inline (a plain regex, no import)
-# so a normal launch never pulls the datev package; mirrors the authoritative
-# datev/provenance.parse_checkout_path (the last <GUID>\<numeric> pair at the tail).
-_DATEV_GUID_RE = re.compile(
-    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-
-
-def _is_datev_checkout_path(path):
-    parts = [p for p in re.split(r"[\\/]", str(path)) if p]
-    for gi in (len(parts) - 2, len(parts) - 3):
-        if gi >= 0 and _DATEV_GUID_RE.fullmatch(parts[gi]) \
-                and os.path.splitext(parts[gi + 1])[0].isdigit():
-            return True
-    return False
+# DATEV DokOrg checkout shape (pure, no datev import on a normal launch): core/save_policy.py
+_is_datev_checkout_path = save_policy.is_datev_checkout_path
 
 
 def _sniff_startup(path):

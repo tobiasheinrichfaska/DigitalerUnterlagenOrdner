@@ -7,6 +7,7 @@ export function useDialogs() {
   const [menu, setMenu] = useState(null)            // context menu { x, y, node }
   const [saveAsk, setSaveAsk] = useState(null)      // save dialog { mode:'in'|'as', count }
   const [exportAsk, setExportAsk] = useState(null)  // export options dialog { ids }
+  const [overwriteAsk, setOverwriteAsk] = useState(null) // replace the opened PDF? { path, name, backup, mode, store }
   const [helpOpen, setHelpOpen] = useState(false)
-  return { menu, setMenu, saveAsk, setSaveAsk, exportAsk, setExportAsk, helpOpen, setHelpOpen }
+  return { menu, setMenu, saveAsk, setSaveAsk, exportAsk, setExportAsk, helpOpen, setHelpOpen, overwriteAsk, setOverwriteAsk }
 }

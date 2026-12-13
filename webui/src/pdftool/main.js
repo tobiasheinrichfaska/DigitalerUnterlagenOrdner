@@ -10,6 +10,8 @@ import { EventBus, PDFViewer, PDFLinkService, LinkTarget } from 'pdfjs-dist/web/
 import 'pdfjs-dist/web/pdf_viewer.css'
 import { chooseSource, readyBridge, base64ToUint8, uint8ToBase64, datevAction, createDirtyReporter, saveFailure } from './source.js'
 import { openFileDialog } from './fileDialog.js'
+import { savePdf } from './overwrite.js'
+import { openOverwriteDialog } from './overwriteDialog.js'
 import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
 import { exclusive } from '../lib/exclusive.js'
@@ -236,11 +238,18 @@ function hasBinding() {
 // node binding (save_node_back, needs a pdftool binding) vs a directly-opened .pdf 'bridge'
 // session (save_pdf_bytes — the bridge open creates NO node binding, so save_node_back rejects
 // it). Returns the bridge result.
+// A cancelled overwrite carries a local_error so the DATEV fallbacks report that nothing was written.
+async function saveLocalPdf(b64) {
+  const res = await savePdf({ bridge, session: boundSession, b64, ask: openOverwriteDialog })
+  return res && res.error === 'cancelled'
+    ? { ...res, local_error: 'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.' }
+    : res
+}
 async function bakeEdits() {
   const b64 = uint8ToBase64(await pdfDoc.saveDocument())
   return sourceMode === 'session'
     ? bridge.save_node_back(boundSession, b64)
-    : bridge.save_pdf_bytes(boundSession, b64)
+    : saveLocalPdf(b64)
 }
 
 // Bake edits into the SESSION ONLY (no disk) before a guarded DATEV op — the on-disk .pdf is
@@ -265,6 +274,7 @@ async function saveBack() {
   try {
     const tok = bakeToken()
     const res = await bakeEdits()
+    if (res && res.error === 'cancelled') { setStatus(''); return }  // nothing written
     const fail = saveFailure(res)
     if (fail === null) markSaved(tok)
     setStatus(fail === null ? datevSavedNotice(`${toolT('Gespeichert')} ✓`, res) : toolT('Fehler: {error}', { error: te(fail) }))
@@ -307,7 +317,7 @@ async function datevWriteBack() {
     } else if (res && res.verdict === 'declined') {
       // "Nein" = only update the local checked-out file (no DATEV push); the bake was session-only
       // so persist the edited .pdf to disk now. The user checks it in via DATEV later.
-      const local = await bridge.save_pdf_bytes(boundSession, b64)
+      const local = await saveLocalPdf(b64)
       if (local && local.ok && !local.local_error) markSaved(tok)
       setStatus(local && local.ok && !local.local_error
         ? datevSavedNotice(toolT('Nur lokal gespeichert (nicht in DATEV)'), local)
@@ -324,7 +334,7 @@ async function datevWriteBack() {
       const who = res && res.checkout_by ? ` (${res.checkout_by})` : ''  // locked → WHO has it
       const head = (guard ? toolT(datevVerdictKey(res.verdict))
         : toolT('DATEV: {error}', { error: te((res && res.error) || toolT('fehlgeschlagen')) })) + who
-      const local = await bridge.save_pdf_bytes(boundSession, b64)
+      const local = await saveLocalPdf(b64)
       if (local && local.ok && !local.local_error) markSaved(tok)
       // save_pdf_bytes returns ok:true once the session bake succeeds, even if the on-disk
       // write inside _datev_local_persist failed (local_error set). Only claim "lokal gesichert"

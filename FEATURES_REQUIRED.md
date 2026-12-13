@@ -61,6 +61,17 @@ notice reports the file count. (Split mode uses its own TOC, not the index/bookm
 - Re-opening a `.belegtool` restores the schema losslessly; a committed node returns
   coherently (`current_data` set, `original_data` None) and drop-source-on-save is unchanged.
 
+### 6a. Plain PDFs and „Öffnen mit“ (after v3.11.4)
+- **A plain PDF is never replaced without consent**: the first save over an opened `.pdf` (organizer
+  and PDF-Tool) asks „Originaldatei überschreiben?" (overwrite / save as / cancel) once per session
+  and file, and writes a `<file>.original.bak` (never overwritten: `…original-2.bak`) before the first
+  write. A failed backup writes nothing and is shown. `.belegtool`, structured PDFs and DATEV
+  checkouts save as before. Guards: `tests/test_save_policy.py`, `webui/src/App.overwrite.test.jsx`,
+  `webui/e2e/pdftool-overwrite.spec.js`; manual MT-15e.
+- **„Öffnen mit" for `.pdf`** (MSIX and `install-machinewide.ps1`): BelegTool is offered, never set
+  as the default program; uninstall removes the entry. No single-instance forwarding. Guard:
+  `tests/test_pdf_open_with.py`; manual MT-15f.
+
 ## 7. DATEV mode (v3.10.0 / v3.11.x — off by default, opt-in per user)
 Only when the per-user **DATEV mode** is on (header „DATEV" toggle); when off, the `datev`
 package is never imported and none of this is reachable.

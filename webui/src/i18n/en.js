@@ -500,4 +500,11 @@ export const en = {
   'keine lesbaren Seiten': 'no readable pages',
   'Ergebnis ist weiterhin kein einwandfreies PDF': 'the result is still not a sound PDF',
   'Ergebnis wäre unverhältnismäßig groß': 'the result would be disproportionately large',
+  // overwriting an opened plain PDF (confirm + backup)
+  'Originaldatei überschreiben?': 'Overwrite the original file?',
+  '„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.': '“{name}” will be replaced by the edited version. The backup copy “{backup}” is created first.',
+  'Überschreiben': 'Overwrite',
+  'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.': 'The original file was not overwritten – please save to overwrite it.',
+  'Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}': 'The backup copy could not be created – the original file was not overwritten: {reason}',
+  'Bitte einen Dateinamen mit der Endung .pdf wählen.': 'Please choose a file name ending in .pdf.',
 }

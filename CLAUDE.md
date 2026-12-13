@@ -183,6 +183,7 @@ for the core service + React UI. **Reference: [`docs/data-model.html`](docs/data
 | File | Role |
 |---|---|
 | `core/sniff.py` | Pure content check before open/import/startup (kind + defects), see Known Limitations |
+| `core/open_policy.py` | Pure: a directly opened plain PDF with more than one page opens in the organizer as a new unsaved document (command line routing + `CoreApi.open`) |
 | `core/save_policy.py` | When a directly opened plain PDF may be overwritten: consent + backup (`OverwriteGuard`), DATEV checkout path test |
 | `core/model.py` | Immutable `Node`/`Document` value types + pure tree transforms (structural sharing) + serialization |
 | `core/commands.py` | Frozen command data + pure reducer `apply(doc, cmd, engine=None)` (structural + engine-backed) |
@@ -1094,6 +1095,15 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   proven absent blocks the write). The damaged original of a repaired copy is refused by save, „Speichern
   unter“ of the PDF-Tool and export. Not covered: a plain original opened only in ANOTHER window, and
   external changes between two saves of one session. The backups are never cleaned up.
+- **Multi-page plain PDFs open as a new document (owner decision 2026-12-13).** More than one page,
+  no `/JSONStructure`, no DATEV checkout path ([`core/open_policy.py`](core/open_policy.py)): the
+  command line routes to the organizer and `CoreApi.open` leaves the path UNBOUND, marks the session
+  unsaved and holds no file lock; Speichern asks for a name, and picking the original there goes
+  through the consent + backup above. Accepted: closing it unchanged still asks to discard; PDF
+  bookmarks do not become tree entries (the file is one entry); a signed PDF keeps its bytes until
+  saved, the new file does not keep a valid signature; password-protected PDFs (page count unknown)
+  and one-page PDFs behave as before (📂 Öffnen always used the organizer, also for one page). The
+  PDF-Tool is still reachable per entry („Im PDF-Tool öffnen"), but writes into the entry, not the file.
 - **„Open with" for `.pdf` only (owner decision 2026-12-13):** not the default program, no
   single-instance forwarding (each „Open with" starts a new process).
 

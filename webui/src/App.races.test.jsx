@@ -39,10 +39,11 @@ function installApi(overrides = {}) {
 const renderApp = async (overrides) => {
   const calls = installApi(overrides)
   render(<App />)
-  await screen.findByText(/blattA/)
+  await screen.findByText(/blattA/, {}, SLOW)
   return calls
 }
 
+const SLOW = { timeout: 5000 } // a loaded machine (parallel gate runs)
 const deferred = () => {
   let resolve
   const promise = new Promise((r) => { resolve = r })
@@ -53,7 +54,7 @@ const title = () => screen.getByRole('heading', { level: 1 }).textContent
 const openB = async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
-  await screen.findByText(/blattB/)
+  await screen.findByText(/blattB/, {}, SLOW)
 }
 const writeBack = () => fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
 
@@ -63,7 +64,7 @@ describe('App — unsaved state after a save / write-back', () => {
   it('keeps the dot when the save response says still dirty', async () => {
     const calls = await renderApp({ save_info: () => ({ ok: true }), save_file: () => ({ ok: true, dirty: true }) })
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })
-    await screen.findByText(/Gespeichert/)
+    await screen.findByText(/Gespeichert/, {}, SLOW)
     expect(title()).toContain('•')
     expect(called(calls, 'set_dirty').at(-1).args[0]).toBe(true)
   })

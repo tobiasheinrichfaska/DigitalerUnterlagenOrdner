@@ -20,7 +20,7 @@ from typing import List, Optional, Protocol, runtime_checkable
 import pikepdf
 from pypdf import PdfReader, PdfWriter
 
-from formats.pdf_forms import any_form, concat_pages, has_form
+from formats.pdf_forms import any_form, concat_pages, has_form, split_every
 
 
 @runtime_checkable
@@ -511,7 +511,7 @@ class RealEngine:
 
     def split(self, pdf_bytes: bytes) -> List[bytes]:
         if has_form(pdf_bytes):
-            return [concat_pages([(pdf_bytes, [i])]) for i in range(self.page_count(pdf_bytes))]
+            return [part for part, _ in split_every(pdf_bytes, 1)]
         reader = PdfReader(io.BytesIO(pdf_bytes))
         parts: List[bytes] = []
         for page in reader.pages:
@@ -532,11 +532,7 @@ class RealEngine:
         size = max(1, int(size))
         out: List[tuple] = []
         if has_form(pdf_bytes):
-            n = self.page_count(pdf_bytes)
-            for i in range(0, n, size):
-                indices = list(range(i, min(i + size, n)))
-                out.append((concat_pages([(pdf_bytes, indices)]), len(indices)))
-            return out
+            return split_every(pdf_bytes, size)
         with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as src:
             _cut_page_cross_references(src)
             n = len(src.pages)

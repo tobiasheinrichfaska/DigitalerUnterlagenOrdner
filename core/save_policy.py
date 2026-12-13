@@ -72,6 +72,17 @@ def create_backup(path: str):
     return target
 
 
+def _provably_absent(path: str) -> bool:
+    """True only when the folder can be read and does not list the file. A share that is gone
+    answers "not found" as well, and that proves nothing."""
+    try:
+        names = os.listdir(os.path.dirname(os.path.abspath(path)))
+    except OSError:
+        return False
+    wanted = os.path.normcase(os.path.basename(path))
+    return all(os.path.normcase(name) != wanted for name in names)
+
+
 class OverwriteGuard:
     """Per session: which opened files are plain originals, which of them the user agreed to
     replace, and which already have their backup."""
@@ -102,6 +113,14 @@ class OverwriteGuard:
             if self._entry(session, path) is None:
                 self._files.setdefault(session, {})[path] = {"confirmed": False, "backed_up": False}
 
+    def reopen(self, session, path=None) -> None:
+        """The session opened something (again): no earlier consent or backup still counts,
+        because the file may have changed. ``path`` = the plain original now open, if any."""
+        with self._lock:
+            self._files.pop(session, None)
+        if path:
+            self.register(session, path)
+
     def needs_confirmation(self, session, target) -> bool:
         with self._lock:
             state = self._entry(session, target)
@@ -125,8 +144,10 @@ class OverwriteGuard:
                 return
             if not state["confirmed"]:
                 raise PermissionError("nicht bestätigt")
-            create_backup(target)
-            state["backed_up"] = True
+            if create_backup(target) is not None:
+                state["backed_up"] = True
+            elif not _provably_absent(target):
+                raise OSError("Die Originaldatei ist nicht erreichbar")
 
     def forget(self, session) -> None:
         with self._lock:

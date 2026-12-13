@@ -89,6 +89,7 @@ describe('localizeMessage (host-level backend messages)', () => {
       + readFileSync(resolve(here, '..', '..', '..', 'universal_importer', 'converters.py'), 'utf8')
       + readFileSync(resolve(here, '..', '..', '..', 'universal_importer', 'importer.py'), 'utf8')
       + readFileSync(resolve(here, '..', '..', '..', 'infra', 'file_lock.py'), 'utf8')
+      + readFileSync(resolve(here, '..', '..', '..', 'core', 'sniff.py'), 'utf8')
     const joined = src.replace(/"\s*\n\s*(f?)"/g, '')  // implicit Python string concatenation
     for (const { tpl } of MESSAGE_TEMPLATES) {
       // produced by the separate belegtool-archives package (not in this repo's sources)
@@ -115,6 +116,11 @@ describe('r4: user-visible backend strings are localized', () => {
     ['Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.', 'This document is not (validly) linked to DATEV.'],
     ['Ausgecheckte Datei ist nicht beschreibbar.', 'The checked-out file is not writable.'],
     ['PDF-Tool konnte nicht geöffnet werden.', 'The PDF tool could not be opened.'],
+    // refused PDF inside an archive/mail, and a backup that could not be made
+    ['a.pdf – nicht importierbar (Datei ist zugleich PDF und ZIP-Archiv)', 'a.pdf – not importable (file is a PDF and a ZIP archive at once)'],
+    ['a.pdf – nicht importierbar (Datei ist unvollständig (PDF-Ende fehlt))', 'a.pdf – not importable (file is incomplete (end of PDF missing))'],
+    ['Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: Die Originaldatei ist nicht erreichbar',
+      'The backup copy could not be created – the original file was not overwritten: The original file cannot be reached'],
     // I18N-1 load warnings (also nested in the degraded-open banner)
     ['Knoten A: Tags ungültig – verworfen', 'Knoten A: invalid tags – discarded'],
     ['Knoten A: ungültige Tags verworfen', 'Knoten A: invalid tags discarded'],

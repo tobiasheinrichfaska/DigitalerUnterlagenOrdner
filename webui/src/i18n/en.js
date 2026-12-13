@@ -507,4 +507,10 @@ export const en = {
   'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.': 'The original file was not overwritten – please save to overwrite it.',
   'Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}': 'The backup copy could not be created – the original file was not overwritten: {reason}',
   'Bitte einen Dateinamen mit der Endung .pdf wählen.': 'Please choose a file name ending in .pdf.',
+  // export over an opened original (native dialog) + refused PDFs inside archives/mails
+  '„{name}“ wird durch den Export ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.': '“{name}” will be replaced by the export. The backup copy “{backup}” is created first.',
+  'Datei ist zugleich PDF und ZIP-Archiv': 'file is a PDF and a ZIP archive at once',
+  'zusätzliche Daten vor dem PDF-Anfang': 'extra data before the start of the PDF',
+  'Datei ist unvollständig (PDF-Ende fehlt)': 'file is incomplete (end of PDF missing)',
+  'Die Originaldatei ist nicht erreichbar': 'The original file cannot be reached',
 }

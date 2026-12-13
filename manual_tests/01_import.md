@@ -198,6 +198,8 @@ Geprüft wird der **Inhalt** einer Datei, nicht nur ihre Endung.
 - Schritt 4: Die Datei ist in Wahrheit ein ZIP-Archiv. Sie wird als Archiv importiert und eine Meldung sagt, dass die Endung nicht zum Inhalt passt.
 - *Nicht offensichtlich:* Ist im Fenster schon etwas enthalten, öffnet sich die reparierte Kopie in einem **neuen Fenster**.
 
+**Hinweis (nach 3.11.4):** Dieselbe Prüfung gilt für PDFs **in einem ZIP-/TAR-Archiv oder als E-Mail-Anhang** und für `.dbeleg`-Dateien. Ein beschädigtes PDF im Archiv erscheint als `beleg.pdf – nicht importierbar (…Grund…)`; eine Reparatur wird dort nicht angeboten (die Datei dazu einzeln entpacken und importieren).
+
 ---
 
 ## MT-05b: Nicht unterstützte Datei und Teilimport

@@ -691,18 +691,29 @@ class HostApi:
         result = self._core.export(session, path, node_ids, options)
         # #13: a split would overwrite existing "_Teil_N" files (the native Save dialog
         # only confirmed the base name) — confirm the ACTUAL part files before clobbering.
-        if not result.get("ok") and result.get("code") == "exists":
-            names = "\n".join(os.path.basename(p) for p in result.get("existing", []))
+        opts = dict(options or {})
+        # An opened plain PDF among the targets is replaced only like on save: asked here,
+        # backed up by the core.
+        while not result.get("ok") and result.get("code") in ("exists", "confirm_overwrite"):
+            if result["code"] == "exists":
+                title = tr(self._lang, "Dateien überschreiben?")
+                text = (tr(self._lang, "Diese Dateien existieren bereits und werden überschrieben:")
+                        + "\n" + "\n".join(os.path.basename(p) for p in result.get("existing", [])))
+            else:
+                title = tr(self._lang, "Originaldatei überschreiben?")
+                text = tr(self._lang, "„{name}“ wird durch den Export ersetzt. Vorher wird die "
+                          "Sicherungskopie „{backup}“ angelegt.",
+                          name=result["name"], backup=result["backup"])
             try:
-                confirmed = win.create_confirmation_dialog(
-                    tr(self._lang, "Dateien überschreiben?"),
-                    tr(self._lang, "Diese Dateien existieren bereits und werden überschrieben:") + "\n" + names)
+                confirmed = win.create_confirmation_dialog(title, text)
             except Exception as e:
                 return _dialog_error(e)
             if not confirmed:
                 return {"ok": False, "error": "cancelled"}
-            opts = dict(options or {})
-            opts["overwrite"] = True
+            if result["code"] == "exists":
+                opts["overwrite"] = True
+            elif not self._core.confirm_overwrite(session, result["path"]):
+                return result
             result = self._core.export(session, path, node_ids, opts)
         return result
 

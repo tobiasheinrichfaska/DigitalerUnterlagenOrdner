@@ -47,7 +47,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: beschädigte oder ungültige Datei' },
   { tpl: '{name}: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert' },
   // overwriting an opened plain PDF: the backup failed (core/api.py)
-  { tpl: 'Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}', whole: true },
+  { tpl: 'Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}', nested: ['reason'], whole: true },
   // audit r4: load warnings (formats/pdf_storage.py)
   { tpl: '{name}: Tags ungültig – verworfen' },
   { tpl: '{name}: ungültige Tags verworfen' },

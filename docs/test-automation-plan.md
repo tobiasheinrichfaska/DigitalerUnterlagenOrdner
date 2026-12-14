@@ -176,7 +176,7 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 | 07·MT-52 | Löschen mit Ordner (Rückfragen) | ja | V ✓ (Confirm-Stub) | ubuntu |
 | 07·MT-53 | Umbenennen in der Zeile | ja | V ✓ `Tree.test` | ubuntu |
 | 07·MT-54 | Sprache umschalten | ja | V ✓ `i18n.test`; Neustart-Merken G ○ | ubuntu |
-| 07·MT-55 | Darstellung (Breite, Pfeile) | teilweise | V ✓ `useResizablePane`; Screenshot-Vergleich E ○ (Schriften unterscheiden sich je OS!); Rest: Optik | ubuntu / H |
+| 07·MT-55 | Darstellung (Breite, Pfeile) | teilweise | V ✓ `useResizablePane.test.js` (Breite, Grenzen, Merken); Screenshot-Vergleich E ○ (Schriften unterscheiden sich je OS!); Rest: Optik | ubuntu / H |
 
 ### 08 Status, F2, Hilfe, Export, Sperre
 

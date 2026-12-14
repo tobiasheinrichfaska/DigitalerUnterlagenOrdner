@@ -132,7 +132,7 @@ Wenn sich ein sichtbarer Ablauf im Programm ändert, gehört die Anpassung des T
 | 05 · MT-30 | öffnen, umbenennen, „•“, Strg+S, Inhalt der gespeicherten Datei | Programmstart, Titelleiste, echter Öffnen-Dialog |
 | 05 · MT-31 | mehrere Dateien auf einmal, Ablegen auf Fenster, Ordner, zwischen Zeilen und auf wählbarer Ebene, gespeicherte Struktur | echtes Ziehen aus dem Explorer |
 | 05 · MT-35 | Rückfrage bei 📂 Öffnen und beim Schließen, Datei bleibt unverändert, Schließen ohne Rückfrage nach dem Speichern | echtes **✕** und der Windows-Dialog |
-| 05 · MT-39 | erste Seiten bald da, nur sichtbare Seiten gezeichnet, Platzhalter in Seitengröße. **Position nach Rückkehr von einem kürzeren Dokument schlägt erwartungsgemäß fehl (bekannter Fehler)** | „fühlt sich flüssig an“, Aussehen der Platzhalter; die Position bis zur Korrektur wie beschrieben prüfen |
+| 05 · MT-39 | erste Seiten bald da, nur sichtbare Seiten gezeichnet, Platzhalter in Seitengröße, Position nach Rückkehr von einem kürzeren Dokument | „fühlt sich flüssig an“, Aussehen der Platzhalter |
 | 05 · MT-41 (C) | gefilterte Ansicht: Ziehen, Einfg, Entf, Ablegen, Importieren, ＋ Ordner und Kontextmenü gesperrt, Umbenennen möglich | Teile A, B, B2, B3 und D |
 | 06 · MT-43 | kleinste Fassung vorausgewählt und gemerkt, über 5 Seiten nichts berechnet, Text-PDF ohne Alternative, gespeicherte Varianten | Lesbarkeit und Aussehen |
 | 06 · MT-46 | berechnete Fassungen in der Datei, nach Neustart ohne Neuberechnung | Datei in einem fremden PDF-Betrachter |

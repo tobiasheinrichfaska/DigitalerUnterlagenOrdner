@@ -728,8 +728,7 @@ installed in this workspace's playwright cache; if a fresh machine lacks it, run
 against the real `HostApi`/`CoreApi`; `BELEG_PYTHON` picks the interpreter, default `.build_venv`). The TEST-ONLY shim
 [`tests/e2e_host/server.py`](tests/e2e_host/server.py) replaces only the pywebview window and its dialogs: 127.0.0.1,
 random token, temp directories, DATEV refused; guard `tests/test_e2e_host.py` (product and build never include it).
-Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu). Known defect held as `test.fail`
-(05 MT-39, see Known Limitations).
+Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu).
 
 ### What each layer covers
 
@@ -938,9 +937,6 @@ no-client-list ⇒ no DATEV write** guard.
 Current accepted shortcomings and non-obvious behaviours (lift into release notes as needed).
 Deferred *features* and the full rationale live under **Open / deferred items** below.
 
-- **Preview loses its scroll position** when returning from a document with fewer pages (found 2026-12-14, not fixed):
-  [`Preview.jsx`](webui/src/Preview.jsx) restores it while the other document's pages are still laid out, so it is cut off
-  there and remembered that way. Guard: `webui/e2e-host/preview.spec.js` (05 MT-39, `test.fail`).
 - **Windows-only.** PyInstaller `win64`, Edge WebView2 GUI, hard `pywin32`/`pythonnet` deps,
   COM-based Office import. The PDF core is cross-platform but no port is maintained
   (community RFC: [`docs/cross-platform-port.md`](docs/cross-platform-port.md)).

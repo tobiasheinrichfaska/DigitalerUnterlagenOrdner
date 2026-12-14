@@ -109,9 +109,6 @@ test('05 MT-39: returning from a shorter document keeps the scroll position', as
   await expect(view.locator('.win-page')).toHaveCount(120)
   await expect(view.locator('img').first()).toBeVisible()
 
-  // Known defect (Preview.jsx): the position is restored while the 5 pages of the other
-  // document are still laid out, so it is cut off there and remembered that way.
-  test.fail()
   await expect.poll(() => view.evaluate((el) => el.scrollTop), { timeout: 5000 }).toBe(position)
 })
 

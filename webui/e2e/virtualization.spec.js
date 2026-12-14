@@ -37,4 +37,39 @@ test.describe('windowed preview virtualization', () => {
     // the last page box now shows a rendered image (was a skeleton before)
     await expect(page.locator('.win-preview .win-page').last().locator('img')).toBeVisible()
   })
+
+  // MT-39: each node keeps its own position, also across a much shorter document.
+  test('the scroll position survives a visit to a shorter document', async ({ page }) => {
+    await installBridge(page, { pageCount: 60, pageCounts: { B: 3 } })
+    await page.goto('/')
+    const scroller = page.locator('.win-preview')
+    const top = () => scroller.evaluate((el) => el.scrollTop)
+    // two frames: a pending scroll event (which stores the position) has run by then
+    const settle = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await page.getByText('alpha').click()
+    await expect(scroller.locator('.win-page')).toHaveCount(60)
+    await scroller.locator('[data-page="30"]').evaluate((el) => { el.parentElement.scrollTop = el.offsetTop })
+    await expect(scroller.locator('[data-page="30"] img')).toBeVisible()
+    const position = await top()
+    // In the real app a frame can fall between a position write and the next render, so
+    // its scroll event sees that render. Make that happen on every write.
+    await scroller.evaluate((el) => {
+      const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+      Object.defineProperty(el, 'scrollTop', {
+        get: () => own.get.call(el),
+        set: (v) => { own.set.call(el, v); el.dispatchEvent(new Event('scroll')) },
+      })
+    })
+
+    for (const visit of [1, 2]) { // second round: the geometry of both is cached
+      await page.getByText('beta').click()
+      await expect(scroller.locator('.win-page')).toHaveCount(3)
+      await settle()
+      expect(await top(), `visit ${visit}: the short document starts at its own position`).toBe(0)
+      await page.getByText('alpha').click()
+      await expect(scroller.locator('.win-page')).toHaveCount(60)
+      await settle()
+      expect(await top(), `visit ${visit}: back where it was`).toBe(position)
+    }
+  })
 })

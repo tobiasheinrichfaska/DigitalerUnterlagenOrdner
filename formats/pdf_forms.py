@@ -312,20 +312,59 @@ def _save(dst, form) -> bytes:
     return buf.getvalue()
 
 
+class Splitter:
+    """One source, opened and analysed once however many parts are cut out of it."""
+
+    def __init__(self, data):
+        self._data = data
+        self._source = None
+        self.total = self._open().total
+
+    def _open(self) -> _Source:
+        if self._source is None:
+            pdf = pikepdf.open(io.BytesIO(self._data), suppress_warnings=True)
+            try:
+                self._source = _Source(pdf)
+            except BaseException:
+                pdf.close()
+                raise
+        return self._source
+
+    def cut(self, indices) -> bytes:
+        """One part with the pages ``indices``, forms included."""
+        source = self._open()
+        try:
+            with pikepdf.new() as dst:
+                form = _Form(dst)
+                former = _append(dst, form, source, indices)
+                part = _save(dst, form)
+        except BaseException:
+            self.close()  # possibly left half narrowed: read it afresh next time
+            raise
+        for node, kids in former:  # the next part may show what this one dropped
+            node["/Kids"] = kids
+        return part
+
+    def close(self):
+        if self._source is not None:
+            self._source.pdf.close()
+            self._source = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
 def split_every(data, size: int) -> list:
     """``[(pdf_bytes, page_count), ...]``: ``size`` pages per part, forms included, from one
     parse of ``data``."""
     out = []
-    with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as src:
-        source = _Source(src)
+    with Splitter(data) as source:
         for start in range(0, source.total, size):
             indices = range(start, min(start + size, source.total))
-            with pikepdf.new() as dst:
-                form = _Form(dst)
-                former = _append(dst, form, source, indices)
-                out.append((_save(dst, form), len(indices)))
-            for node, kids in former:  # the next part may show what this one dropped
-                node["/Kids"] = kids
+            out.append((source.cut(indices), len(indices)))
     return out
 
 

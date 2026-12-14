@@ -270,7 +270,7 @@ render/compress path at startup.
 | Package | Purpose |
 |---|---|
 | `pypdfium2` 5.15.2 (BSD-3/Apache-2.0, bundles `pdfium.dll`) | PDF **rasterizing** only, via `belegtool_compress/raster.py` (`services/render.py`, `compress.py`); replaced PyMuPDF (AGPL/Artifex) 2026-11-26 — PyMuPDF is dev/test-only now (`requirements-dev.txt`: oracle + fixture generators) |
-| `Pillow` | Image processing; HEIC support via `pillow-heif` |
+| `Pillow` | Image processing; HEIC support via `pi-heif` |
 | `pikepdf` | Advanced PDF manipulation (annotations, outline/bookmarks) |
 | `pypdf` | PDF read/write (base) |
 | `reportlab` | Render TOC pages (Canvas) |
@@ -468,7 +468,7 @@ catalog), folder data incl. DATEV bytes (`pdf_node._concat_children_data`, a lon
 unless it has encryption, document-level actions or a `/JSONStructure`), export / split export / page slices
 (`toc_export`), `.belegtool` save and the tolerant repair copy (`infra/tools`). Across documents, colliding top-level
 field names get `_2`, `_3`…; `/DR` resources of the same name but another meaning are renamed with their `/DA`.
-A page selection carries only the fields it shows. Splitting goes through `split_every`: the source is opened and
+A page selection carries only the fields it shows. Splitting goes through `split_every` / `Splitter` (also the page-level export split): the source is opened and
 analysed once for all parts (guard `tests/test_split_form_cost.py`, counts operations). Nothing is flattened. Guard (renders with pdfium, with and without
 appearance streams): `tests/test_form_fields_survive_copies.py`.
 

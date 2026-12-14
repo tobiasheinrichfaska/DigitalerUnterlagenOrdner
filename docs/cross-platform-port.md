@@ -19,7 +19,7 @@ Windows bindings:
 | File lock | Win32 `CreateFile` share-mode handle (`infra/file_lock.py`) | already Windows-gated; add a POSIX `fcntl`/`flock` implementation **or** keep it Windows-only |
 | Build | PyInstaller `win64` onedir + `build.ps1` | `.app`/`dmg` (macOS) and an AppImage/binary (Linux) build scripts |
 
-Cross-platform already: PyMuPDF, Pillow/pillow-heif, pikepdf, pypdf, reportlab,
+Cross-platform already: pypdfium2, Pillow/pi-heif, pikepdf, pypdf, reportlab,
 xhtml2pdf, olefile/compressed-rtf (.msg) — so import (minus COM Office), compression, preview, TOC/index
 export and the `.belegtool` format should work as-is.
 

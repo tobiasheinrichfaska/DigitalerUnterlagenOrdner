@@ -142,12 +142,16 @@ test('06 MT-46: computed variants are saved and not computed again after a resta
 test('06 MT-47: the red dot stays away after moving and reopening', async ({ host }) => {
   const name = 'Viele_kleine_Belege.belegtool'
   const page = await start(host)
+  let answered = 0
+  page.on('requestfinished', (r) => { if (r.url().endsWith('/api/compress_options')) answered += 1 })
   await openSample(host, page, name)
   const receipts = page.getByRole('treeitem').filter({ hasText: 'Beleg_' })
   const scans = page.getByRole('treeitem').filter({ hasText: 'Scan_Kassenbon' })
   await expect(receipts).toHaveCount(24)
   await expect(receipts.locator('.alt-dot')).toHaveCount(0, { timeout: 90_000 })
   await expect(scans.locator('.alt-dot')).toHaveCount(2)
+  // the scans keep their dot before and after they are computed: wait for the answers, not the dots
+  await expect.poll(() => answered, { timeout: 90_000 }).toBe(26)
 
   await dragTo(page, 'Beleg_01', 'Ausgang', 'into')
   await expect.poll(async () => (await receipts.allTextContents()).at(-1)).toContain('Beleg_01')
@@ -155,7 +159,10 @@ test('06 MT-47: the red dot stays away after moving and reopening', async ({ hos
   await expect(receipts.locator('.alt-dot')).toHaveCount(0)
   await saveDocument(page)
   await saveAs(host, page, 'entschieden.belegtool')
-  expect(paths(await host.inspect('entschieden.belegtool'))).toContain('Ausgang/Beleg_01.pdf')
+  const saved = await host.inspect('entschieden.belegtool')
+  expect(paths(saved)).toContain('Ausgang/Beleg_01.pdf')
+  const scanned = leaves(saved).filter((leaf) => leaf.name.startsWith('Scan_Kassenbon'))
+  expect(scanned.filter((leaf) => saved.variants[leaf.uid]), 'both scans carry their variants').toHaveLength(2)
 
   const runs = await host.compressions()
   await host.restart().then(async (again) => {

@@ -86,6 +86,13 @@ class Host {
   dialogs() { return this.control('log') }
   inspect(name) { return this.control('inspect', { name }) }
   windows() { return this.control('windows') }
+  files() { return this.control('files') }
+  compressions() { return this.control('compressions') }
+  // a second app start (fresh caches); returns the new app's first page
+  async restart() {
+    await this.control('restart')
+    return (await this.openNewWindow()).page
+  }
   async window(uid) { return (await this.windows()).find((w) => w.uid === uid) }
 
   // show the page of a window Python created (first window, "Im PDF-Tool öffnen", ...)

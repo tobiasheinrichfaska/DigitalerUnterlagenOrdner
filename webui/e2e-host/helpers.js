@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect } from './fixture.js'
 
 export const row = (page, name) => page.getByRole('treeitem').filter({ hasText: name })
@@ -69,4 +70,94 @@ export function leaves(file) {
   walk(file.tree)
   expect(next, 'pages in the file match the structure').toBe(file.pages.length)
   return out
+}
+
+// 💾 and, if the document has computed alternatives, „Wie geplant speichern“
+export async function saveDocument(page) {
+  await save(page).click()
+  const planned = page.getByRole('button', { name: 'Wie geplant speichern' })
+  await expect.poll(async () => {
+    if (await planned.isVisible()) await planned.click()
+    return (await title(page).textContent()).includes('•')
+  }).toBe(false)
+  await expect(page.locator('.notice')).toContainText('Gespeichert')
+}
+
+// the saved tree as pre-order paths; folders end in "/"
+export function paths(file) {
+  const walk = (node, prefix) => node.children.flatMap((c) => (c.is_folder
+    ? [`${prefix}${c.name}/`, ...walk(c, `${prefix}${c.name}/`)]
+    : [prefix + c.name]))
+  return walk(file.tree, '')
+}
+
+export const undo = (page) => page.getByRole('button', { name: 'Rückgängig' })
+export const selected = (page) => page.locator('[role="treeitem"][aria-selected="true"]')
+
+export async function select(page, ...names) {
+  await row(page, names[0]).click()
+  for (const name of names.slice(1)) await row(page, name).click({ modifiers: ['Control'] })
+  await expect(selected(page)).toHaveCount(names.length)
+}
+
+export async function menu(page, name, item) {
+  await row(page, name).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: item, exact: true }).click()
+}
+
+// --- HTML5 drag and drop (the mouse API does not start one) ---------------------
+const Y = { before: () => 2, into: (h) => h / 2, after: (h) => h - 2 }
+const INDENT = 18
+
+export async function point(page, name, zone, level = null) {
+  const box = await row(page, name).boundingBox()
+  const tree = await page.locator('ul.tree').boundingBox()
+  return {
+    clientX: level === null ? box.x + box.width / 2 : tree.x + level * INDENT + 4,
+    clientY: box.y + Y[zone](box.height),
+  }
+}
+
+export async function startDrag(page, name) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+  await row(page, name).dispatchEvent('dragstart', { dataTransfer })
+  return dataTransfer
+}
+
+// an OS file drag carrying generated samples (read from the shim's work directory)
+export async function fileDrag(host, page, names) {
+  const files = []
+  for (const name of names) files.push({ name, b64: readFileSync(await host.sample(name)).toString('base64') })
+  return page.evaluateHandle((list) => {
+    const transfer = new DataTransfer()
+    for (const { name, b64 } of list) {
+      transfer.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name))
+    }
+    return transfer
+  }, files)
+}
+
+export const over = (page, name, dataTransfer, at) => row(page, name).dispatchEvent('dragover', { dataTransfer, ...at })
+export const drop = (page, name, dataTransfer, at) => row(page, name).dispatchEvent('drop', { dataTransfer, ...at })
+
+export async function dragTo(page, from, to, zone, level = null) {
+  const transfer = await startDrag(page, from)
+  const at = await point(page, to, zone, level)
+  await over(page, to, transfer, at)
+  await drop(page, to, transfer, at)
+}
+
+// „Speichern unter…“ (the title only follows the file name for an untitled document)
+export async function saveAs(host, page, name) {
+  await host.chooseFiles([name])
+  await page.getByRole('button', { name: 'Weitere Speicheroptionen' }).click()
+  await page.getByRole('menuitem', { name: 'Speichern unter…' }).click()
+  const planned = page.getByRole('button', { name: 'Wie geplant speichern' })
+  await expect.poll(async () => {
+    if (await planned.isVisible()) await planned.click()
+    return (await host.files()).includes(name)
+  }).toBe(true)
+  await expect(title(page)).not.toContainText('•')
+  await expect(page.locator('.notice')).toContainText('Gespeichert')
+  await expect.poll(async () => (await host.window('w1')).dirty).toBe(false)
 }

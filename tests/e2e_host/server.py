@@ -152,10 +152,25 @@ class Shim:
         files = work / "files"
         files.mkdir()
         self.host = host
+        self.core_class = CoreApi
+        self.compressions = self._count_compressions()
         self.desktop = Desktop(files)
         webview.windows = self.desktop.windows
         webview.create_window = self.desktop.create_window
         host._open_window(CoreApi())
+
+    @staticmethod
+    def _count_compressions() -> list:
+        """Counts the real compression runs: a test can show that a reopened file needs none."""
+        import formats.compress_pdf_bytes as module
+        runs, real = [], module.compress_all_methods
+
+        def counted(*args, **kwargs):
+            runs.append(1)
+            return real(*args, **kwargs)
+
+        module.compress_all_methods = counted
+        return runs
 
     def window(self, uid):
         for window in self.desktop.windows:
@@ -196,6 +211,13 @@ class Shim:
             return scripts
         if op == "close":
             return self.window(body["uid"]).close()
+        if op == "restart":  # a second app start: fresh engine and render caches, same files
+            self.host._open_window(self.core_class())
+            return True
+        if op == "compressions":
+            return len(self.compressions)
+        if op == "files":
+            return sorted(p.name for p in desktop.files.iterdir())
         if op == "inspect":
             from tests.e2e_host.inspect_file import inspect_file
             return inspect_file(desktop.path_of(body["name"]))

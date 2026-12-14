@@ -21,7 +21,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.lib.units import cm
 
-from formats.pdf_forms import any_form, concat_pages, has_form
+from formats.pdf_forms import Splitter, any_form, concat_pages, has_form
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
 
@@ -847,7 +847,32 @@ def _drop_dead_links(data: bytes) -> bytes:
         return data
 
 
-def _slice_leaf(leaf, indices, problems=None):
+def _page_cutter(data):
+    """``indices -> (pdf_bytes, page_count)`` over one parse of ``data``; ``.close()`` frees it."""
+    if has_form(data):
+        splitter = Splitter(data)
+
+        def cut(indices):
+            return splitter.cut(indices), len(indices)
+
+        cut.close = splitter.close
+        return cut
+
+    reader = PdfReader(io.BytesIO(data))
+
+    def cut(indices):
+        writer = PdfWriter()
+        for i in indices:
+            writer.add_page(reader.pages[i])
+        buf = io.BytesIO()
+        writer.write(buf)
+        return buf.getvalue(), len(writer.pages)
+
+    cut.close = lambda: None
+    return cut
+
+
+def _slice_leaf(leaf, indices, problems=None, cutters=None):
     """A new leaf holding only ``indices`` (0-based) of ``leaf``'s pages — for the
     page-level split, where a document is cut across files. The name carries the
     original page range so each part stays identifiable.
@@ -856,36 +881,38 @@ def _slice_leaf(leaf, indices, problems=None):
     hold, or broken bytes) used to produce an EMPTY part that still claimed
     ``len(indices)`` pages — the TOC entries after it pointed one page off, and the
     only trace was the (default-silent) log. The part now carries its REAL page count
-    and the failure is reported upward via ``problems`` (→ export ``warning``)."""
-    writer = PdfWriter()
-    form_bytes = None
+    and the failure is reported upward via ``problems`` (→ export ``warning``).
+
+    ``cutters`` (``id(leaf) -> _page_cutter``) lets all slices of one document share its
+    parse; without it every slice reads the whole document again (quadratic)."""
+    cache = {} if cutters is None else cutters
+    part_bytes = None
     try:
-        data = leaf.current_pdf_data or b""
-        if has_form(data):
-            form_bytes = concat_pages([(data, indices)])
-        else:
-            reader = PdfReader(io.BytesIO(data))
-            for i in indices:
-                writer.add_page(reader.pages[i])
+        cut = cache.get(id(leaf))
+        if cut is None:
+            cut = cache[id(leaf)] = _page_cutter(leaf.current_pdf_data or b"")
+        part_bytes, count = cut(indices)
     except Exception as e:  # keep the export going; the missing pages are reported
         logger.warning("Seiten-Split von '%s' fehlgeschlagen: %s", leaf.name, e)
         if problems is not None:
             problems.append(
                 f"{leaf.name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)")
-    if form_bytes:
-        part_bytes, count = _drop_dead_links(form_bytes), len(indices)
-    else:
+    finally:
+        if cutters is None:
+            for owned in cache.values():
+                owned.close()
+    if part_bytes is None:  # nothing could be cut: an empty part, reported above
         buf = io.BytesIO()
-        writer.write(buf)
-        part_bytes, count = _drop_dead_links(buf.getvalue()), len(writer.pages)
+        PdfWriter().write(buf)
+        part_bytes, count = buf.getvalue(), 0
     part = PDFNode(name=f"{leaf.name} (S. {indices[0] + 1}–{indices[-1] + 1})",
-                   pdf_data=part_bytes)
+                   pdf_data=_drop_dead_links(part_bytes))
     part.pdf_length = count  # the REAL count, never the claim
     part.tags = list(getattr(leaf, "tags", []) or [])
     return part
 
 
-def _subtree_from_pages(group, problems=None):
+def _subtree_from_pages(group, problems=None, cutters=None):
     """Rebuild a part's forest from page units, coalescing consecutive same-leaf
     pages into one (possibly partial) leaf and keeping folder paths. A run that
     covers all of a leaf's pages reuses the leaf untouched; a partial run is sliced."""
@@ -897,7 +924,7 @@ def _subtree_from_pages(group, problems=None):
             runs.append([leaf, path, [pi]])
     items = []
     for leaf, path, indices in runs:
-        part = leaf if len(indices) == count_node_pages(leaf) else _slice_leaf(leaf, indices, problems)
+        part = leaf if len(indices) == count_node_pages(leaf) else _slice_leaf(leaf, indices, problems, cutters)
         items.append((part, path))
     return _subtree_from_leaves(items)
 
@@ -936,7 +963,13 @@ def _plan_groups_impl(nodes, max_pages, level, problems=None):
         for leaf, path in _leaves_with_path(nodes):
             for pi in range(count_node_pages(leaf)):
                 units.append(((leaf, path, pi), 1))
-        return [_subtree_from_pages(grp, problems) for grp in _pack_units(units, max_pages)]
+        cutters = {}
+        try:
+            return [_subtree_from_pages(grp, problems, cutters)
+                    for grp in _pack_units(units, max_pages)]
+        finally:
+            for cut in cutters.values():
+                cut.close()
     raise ValueError(f"unknown split level: {level!r}")
 
 

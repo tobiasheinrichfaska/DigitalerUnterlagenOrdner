@@ -33,8 +33,11 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   const nodeId = node?.id
   const reqKey = previewReq ? `${previewReq.dpi}:${previewReq.method}` : 'orig'
 
-  const [count, setCount] = useState(0)
-  const [dims, setDims] = useState([])
+  // Page geometry, tagged with its node: right after a switch the state still holds the
+  // previous node's pages, and no position may be restored or remembered against those.
+  const [geom, setGeom] = useState({ id: undefined, count: 0, dims: [] })
+  const { count, dims } = geom
+  const ready = geom.id === nodeId
   const [pages, setPages] = useState({}) // pageIndex -> data-URL
   // N-5 (QS 2026-11-04): a failed render/geometry call used to vanish in empty
   // catch handlers — only the skeleton (or a misleading "Keine Vorschau") remained.
@@ -60,9 +63,9 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   // so a switch-back doesn't wait on a page_dims round-trip.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: reset page geometry when the node changes (then refresh from cache/backend)
-    if (!session || !nodeId) { setCount(0); setDims([]); return }
+    if (!session || !nodeId) { setGeom({ id: nodeId, count: 0, dims: [] }); return }
     const cached = geomCache.get(nodeId)
-    if (cached) { setCount(cached.count); setDims(cached.dims) }
+    if (cached) setGeom({ id: nodeId, ...cached })
     // F1 (audit r1): `node` is in the deps — an edit that keeps the id (rotate) yields a
     // new node object; the cached geometry above is shown meanwhile, then refreshed.
     let alive = true
@@ -72,7 +75,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
         if (c?.ok === false || d?.ok === false) setLoadError(true) // geometry failed → say so
         const cnt = c?.ok ? c.count : 0
         const dms = d?.ok ? d.dims : []
-        setCount(cnt); setDims(dms)
+        setGeom({ id: nodeId, count: cnt, dims: dms })
         geomCache.set(nodeId, { count: cnt, dims: dms })
         if (geomCache.size > 64) geomCache.delete(geomCache.keys().next().value)
       })
@@ -191,7 +194,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   }, [visibleRange, fetchMissing, onPage, count])
 
   const onScroll = useCallback(() => {
-    if (nodeId && scrollRef.current) {
+    if (nodeId && ready && scrollRef.current) {
       scrollMemory.set(nodeId, scrollRef.current.scrollTop)
       // Keep scrollMemory bounded (cap at 64 entries, same as geomCache) so
       // it doesn't grow unbounded across a long session with many nodes.
@@ -199,7 +202,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     }
     if (raf.current) return
     raf.current = requestAnimationFrame(() => { raf.current = 0; captureAnchor(); update() })
-  }, [nodeId, update, captureAnchor])
+  }, [nodeId, ready, update, captureAnchor])
 
   // Cancel any pending rAF on unmount to avoid calling update() on an unmounted component.
   useEffect(() => () => { if (raf.current) cancelAnimationFrame(raf.current) }, [])
@@ -208,13 +211,18 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   // Keyed on the node OBJECT (not its id) so a same-id content change — commit
   // ("Lesbarkeit geprüft"), rotate, reset — also refetches, matching the clear effect
   // above (which is what made those need a manual scroll before).
-  useEffect(() => {
+  // The position is set in a layout effect: a shorter document clamps scrollTop and the
+  // browser's scroll event must already find the restored value.
+  useLayoutEffect(() => {
     const root = scrollRef.current
-    if (!root || count === 0) return
-    root.scrollTop = scrollMemory.get(nodeId) || 0
+    if (root && ready && count > 0) root.scrollTop = scrollMemory.get(nodeId) || 0
+  }, [ready, count, node, reqKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!ready || count === 0) return
     const id = requestAnimationFrame(() => { captureAnchor(); update() })
     return () => cancelAnimationFrame(id)
-  }, [count, node, reqKey, update]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, count, node, reqKey, update]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // #9: when the zoom changes the page boxes relayout (heights scale with zoom).
   // Re-apply the captured anchor against the NEW geometry so the document position
@@ -228,7 +236,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     const el = pageEls.current[a.index]
     if (!el) return
     root.scrollTop = scrollForAnchor(el.offsetTop, el.offsetHeight, a.fraction)
-    if (nodeId) scrollMemory.set(nodeId, root.scrollTop)
+    if (nodeId && ready) scrollMemory.set(nodeId, root.scrollTop)
   }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!nodeId) return null

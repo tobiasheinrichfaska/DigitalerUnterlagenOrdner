@@ -2,9 +2,10 @@
 // in a plain browser with no Python host. Every call is recorded on `window.__beleg.calls`
 // so tests can assert what the UI dispatched. Canned data: a small tree plus a
 // multi-page leaf whose pages render as a 1×1 PNG (enough for layout/virtualization).
-export async function installBridge(page, { pageCount = 30 } = {}) {
-  await page.addInitScript((pageCount) => {
-    const leaf = (id, name) => ({ id, name, is_folder: false, pdf_length: pageCount, has_source: true, children: [] })
+export async function installBridge(page, { pageCount = 30, pageCounts = {} } = {}) {
+  await page.addInitScript(({ pageCount, pageCounts }) => {
+    const pagesOf = (id) => pageCounts[id] ?? pageCount
+    const leaf = (id, name) => ({ id, name, is_folder: false, pdf_length: pagesOf(id), has_source: true, children: [] })
     const TREE = {
       id: 'root', name: 'Dok', is_folder: true,
       children: [leaf('A', 'alpha'), leaf('B', 'beta'), leaf('C', 'gamma')],
@@ -17,8 +18,8 @@ export async function installBridge(page, { pageCount = 30 } = {}) {
       open: () => ({ ok: true, session: 's', tree: TREE, can_undo: false, can_redo: false }),
       dispatch: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false }),
       set_dirty: () => ({ ok: true }),
-      page_count: () => ({ ok: true, count: pageCount }),
-      page_dims: () => ({ ok: true, dims: Array.from({ length: pageCount }, () => [595, 842]) }),
+      page_count: (s, id) => ({ ok: true, count: pagesOf(id) }),
+      page_dims: (s, id) => ({ ok: true, dims: Array.from({ length: pagesOf(id) }, () => [595, 842]) }),
       render_window: (s, id, first, count) => ({ ok: true, pages: Array.from({ length: count }, () => PX) }),
       render_stats: () => ({ ok: true, cache_used: 0, cache_budget: 200 * 1024 * 1024, cache_free: 200 * 1024 * 1024, cache_pages: 0, prefetch_active: false }),
     }
@@ -29,5 +30,5 @@ export async function installBridge(page, { pageCount = 30 } = {}) {
       },
     })
     window.pywebview = { api }
-  }, pageCount)
+  }, { pageCount, pageCounts })
 }

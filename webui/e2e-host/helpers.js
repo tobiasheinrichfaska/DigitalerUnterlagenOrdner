@@ -72,14 +72,26 @@ export function leaves(file) {
   return out
 }
 
-// 💾 and, if the document has computed alternatives, „Wie geplant speichern“
+// An edit, undo or save is still on its way while the app is marked busy. A save clicked
+// then can reach the host before it, and the old title and notice look like the result.
+export const idle = (page) => expect(page.locator('.app.busy')).toHaveCount(0)
+
+// 💾 and, if the document has computed alternatives, „Wie geplant speichern“. Returns only
+// after this save's own response: a clean title or an older „Gespeichert“ proves nothing.
 export async function saveDocument(page) {
+  await idle(page)
+  let written = false
+  const onResponse = (r) => { if (r.url().endsWith('/api/save_file')) written = true }
+  page.on('response', onResponse)
   await save(page).click()
   const planned = page.getByRole('button', { name: 'Wie geplant speichern' })
   await expect.poll(async () => {
     if (await planned.isVisible()) await planned.click()
-    return (await title(page).textContent()).includes('•')
-  }).toBe(false)
+    return written
+  }).toBe(true)
+  page.off('response', onResponse)
+  await idle(page)
+  await expect(title(page)).not.toContainText('•')
   await expect(page.locator('.notice')).toContainText('Gespeichert')
 }
 
@@ -138,7 +150,11 @@ export async function fileDrag(host, page, names) {
 }
 
 export const over = (page, name, dataTransfer, at) => row(page, name).dispatchEvent('dragover', { dataTransfer, ...at })
-export const drop = (page, name, dataTransfer, at) => row(page, name).dispatchEvent('drop', { dataTransfer, ...at })
+export async function drop(page, name, dataTransfer, at) {
+  await row(page, name).dispatchEvent('drop', { dataTransfer, ...at })
+  // a row that looks moved may have looked so before: the next step needs the new tree
+  await idle(page)
+}
 
 export async function dragTo(page, from, to, zone, level = null) {
   const transfer = await startDrag(page, from)
@@ -149,6 +165,7 @@ export async function dragTo(page, from, to, zone, level = null) {
 
 // „Speichern unter…“ (the title only follows the file name for an untitled document)
 export async function saveAs(host, page, name) {
+  await idle(page)
   await host.chooseFiles([name])
   await page.getByRole('button', { name: 'Weitere Speicheroptionen' }).click()
   await page.getByRole('menuitem', { name: 'Speichern unter…' }).click()
@@ -157,6 +174,7 @@ export async function saveAs(host, page, name) {
     if (await planned.isVisible()) await planned.click()
     return (await host.files()).includes(name)
   }).toBe(true)
+  await idle(page)
   await expect(title(page)).not.toContainText('•')
   await expect(page.locator('.notice')).toContainText('Gespeichert')
   await expect.poll(async () => (await host.window('w1')).dirty).toBe(false)

@@ -21,6 +21,7 @@ import logging
 import math
 import threading
 from collections import defaultdict
+from contextlib import ExitStack
 from typing import Iterable
 
 import pikepdf
@@ -29,6 +30,8 @@ from PIL import Image, ImageDraw
 from core.redaction import REDACT_DPI, RedactionError, affected_pages, normalize_regions
 
 _JPEG_QUALITY = 88
+_MAX_BURNED_PAGES = 1000          # rendered pages per operation
+_MAX_BURN_PIXELS = 2_000_000_000  # rendered pixels per operation (one A4 page at 200 DPI = 3.9 Mpx)
 
 
 # --- image part (small copy of belegtool_compress.compress, which stays unchanged) ----------
@@ -87,6 +90,8 @@ def take_notes() -> dict:
 def _burn_page(doc, index: int, regions) -> tuple:
     """Render page ``index`` and burn the boxes in: ``(image, width_pt, height_pt)``."""
     from belegtool_compress import pixels
+    from formats import redact_budget as rb
+    rb.check_time()
     w_pt, h_pt = doc.page_size(index)
     dpi = pixels.capped_dpi_for_size(w_pt, h_pt, REDACT_DPI)
     if dpi < REDACT_DPI:
@@ -103,6 +108,37 @@ def _burn_page(doc, index: int, regions) -> tuple:
         x1, y1 = min(W - 1, math.ceil(r.x1 * W)), min(H - 1, math.ceil(r.y1 * H))
         draw.rectangle([x0, y0, max(x0, x1), max(y0, y1)], fill=(0, 0, 0))
     return img, w_pt, h_pt
+
+
+def _check_burn_budget(doc, burned_idx) -> None:
+    """Refuse a job that would render too many pages / pixels (before anything is rendered)."""
+    from belegtool_compress import pixels
+    refusal = RedactionError("Zu viele Seiten für eine Schwärzung (mehr als %d Seiten oder zu viele Bildpunkte): "
+                             "bitte die Datei in Teilen schwärzen. Es wurde nichts geschwärzt." % _MAX_BURNED_PAGES)
+    if len(burned_idx) > _MAX_BURNED_PAGES:
+        raise refusal
+    total = 0
+    for i in burned_idx:
+        w_pt, h_pt = doc.page_size(i)
+        dpi = pixels.capped_dpi_for_size(w_pt, h_pt, REDACT_DPI)
+        total += math.ceil(w_pt * dpi / 72.0) * math.ceil(h_pt * dpi / 72.0)
+        if total > _MAX_BURN_PIXELS:
+            raise refusal
+
+
+def _burn_into_page(dst, doc, i, regions, log):
+    """Render one page, burn it, encode it into ``dst`` and free the bitmap at once (peak = one page)."""
+    try:
+        img, w_pt, h_pt = _burn_page(doc, i, regions)
+        try:
+            return _image_page(dst, img, w_pt, h_pt)
+        finally:
+            img.close()
+    except RedactionError:
+        raise
+    except Exception as e:
+        log.warning("redaction: rendering failed: %s", e)
+        raise RedactionError("Eine Seite kann nicht dargestellt werden. Es wurde nichts geschwärzt.") from None
 
 
 def _image_page(dst, img, w_pt, h_pt):
@@ -153,6 +189,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
         log.warning("redaction: source not readable: %s", e)
         raise RedactionError("Das PDF kann nicht gelesen werden (beschädigt, verschlüsselt oder fehlerhaft "
                              "aufgebaut). Es wurde nichts geschwärzt.") from None
+    stack = ExitStack()
     try:
         if n > rc._MAX_PAGES:
             raise rc._refuse("pages")
@@ -162,28 +199,28 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             log.warning("redaction: rasteriser refused the file: %s", e)
             raise RedactionError("Die Seiten des PDFs können nicht dargestellt werden. Es wurde nichts "
                                  "geschwärzt.") from None
-        with doc_cm as doc:
-            rc.check_page_tree(src, doc.page_count)  # refuses an ambiguous page tree before anything else
-            regions = normalize_regions(list(regions), n)
-            burned_idx = set(range(n)) if rasterize_all else set(affected_pages(regions))
-            by_page = defaultdict(list)
-            for r in regions:
-                by_page[r.page].append(r)
-            plans, verified = {}, set()
-            for i in range(n):
-                rc._tick()
-                if i not in burned_idx:
-                    try:
-                        plans[i] = rc.plan_page(src, i, verified)
-                    except rc.Doubt:
-                        burned_idx.add(i)  # cannot be analysed: rendered like a burned page, never copied unproven
-            try:
-                burned = {p: _burn_page(doc, p, by_page[p]) for p in sorted(burned_idx)}
-            except RedactionError:
-                raise
-            except Exception as e:
-                log.warning("redaction: rendering failed: %s", e)
-                raise RedactionError("Eine Seite kann nicht dargestellt werden. Es wurde nichts geschwärzt.") from None
+        doc = stack.enter_context(doc_cm)  # stays open: burned pages are rendered one by one while the result is built
+        rc.check_page_tree(src, doc.page_count)  # refuses an ambiguous page tree before anything else
+        regions = normalize_regions(list(regions), n)
+        burned_idx = set(range(n)) if rasterize_all else set(affected_pages(regions))
+        by_page = defaultdict(list)
+        for r in regions:
+            by_page[r.page].append(r)
+        plans, verified = {}, set()
+        for i in range(n):
+            rc._tick()
+            if i not in burned_idx:
+                try:
+                    plans[i] = rc.plan_page(src, i, verified)
+                except rc.Doubt:
+                    burned_idx.add(i)  # cannot be analysed: rendered like a burned page, never copied unproven
+        try:
+            _check_burn_budget(doc, sorted(burned_idx))
+        except RedactionError:
+            raise
+        except Exception as e:
+            log.warning("redaction: page size not readable: %s", e)
+            raise RedactionError("Eine Seite kann nicht dargestellt werden. Es wurde nichts geschwärzt.") from None
         kept_plans = [plans[i] for i in sorted(plans)]
         kept_pages = rc.KeptPages({plans[i].page.objgen: i for i in plans if plans[i].page.is_indirect})
         kept_pages.named = rc.named_dests(src)
@@ -196,7 +233,10 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             try:
                 walker.register(form.owned_objs)
                 for i in range(n):
-                    dst.pages.append(_image_page(dst, *burned[i]) if i in burned else rc.build_page(walker, plans[i]))
+                    if i in burned_idx:
+                        dst.pages.append(_burn_into_page(dst, doc, i, by_page[i], log))
+                    else:
+                        dst.pages.append(rc.build_page(walker, plans[i]))
                 walker.strip = set(form.tainted)
                 walker.fill_nodes()
                 rc.build_acroform(walker, dst, form)
@@ -219,6 +259,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             marked.forbidden = forbidden
             return out.getvalue(), n, marked
     finally:
+        stack.close()
         src.close()
 
 

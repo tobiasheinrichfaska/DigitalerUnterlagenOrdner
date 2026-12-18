@@ -71,7 +71,8 @@ _REFUSALS = {
     "pages": "Datei zu groß: Das PDF hat mehr als %d Seiten und kann nicht sicher geschwärzt werden. "
              "Es wurde nichts geschwärzt." % _MAX_PAGES,
     "annots": "Datei zu komplex: Das PDF hat mehr als %d Anmerkungen auf den unveränderten Seiten und kann nicht "
-              "sicher geschwärzt werden. Es wurde nichts geschwärzt." % _MAX_ANNOTS,
+              "sicher geschwärzt werden. Es wurde nichts geschwärzt; die gesamte Datei zu rastern (alle Seiten) "
+              "oder sie in Teilen zu schwärzen umgeht das." % _MAX_ANNOTS,
 }
 
 
@@ -582,6 +583,31 @@ def screen(plans, kept_pages) -> None:
 # Keys that carry a field's value or free text. A field that also has a widget on a burned page loses them
 # on every kept node of that field (fail closed: the shared node cannot be told apart from the burned widget).
 VALUE_KEYS = ("/V", "/DV", "/TU", "/TM", "/Opt", "/Contents", "/RV", "/DS", "/I", "/MK", "/RC", "/AS")
+
+
+def keeps_symbol_look(node) -> bool:
+    """A radio button / check box node (``/FT /Btn``, not a push button; type and flags inherited along ``/Parent``).
+    Its appearance states and caption are symbols (a tick, a dot), never a field value: they stay when the field
+    shares a burned widget. Only the selection (``/V``, ``/AS``) goes. Text and choice fields and push buttons
+    (whose caption is a value) are not covered."""
+    ft = ff = None
+    n = node
+    for _ in range(64):
+        if not isinstance(n, Dictionary):
+            break
+        if ft is None and "/FT" in n:
+            ft = n["/FT"]
+        if ff is None and "/Ff" in n:
+            ff = n["/Ff"]
+        n = n.get("/Parent")
+    try:
+        flags = int(ff) if ff is not None else 0
+    except (TypeError, ValueError):
+        return False
+    return ft == Name.Btn and not flags & (1 << 16)
+
+
+_SYMBOL_DROP = ("/RC", "/AC")  # rollover / alternate caption of a button: free text, not a symbol
 
 
 def _taint(node, owned, depth=0) -> set:
@@ -1278,13 +1304,22 @@ class Walker:
                         new[key] = Array([r for r in (self._node_ref(k) for k in kids) if r is not None])
                 else:
                     spec = KINDS["node"].get(key)
-                    if spec is None or (key in VALUE_KEYS and src.objgen in self.strip):
+                    stripped = src.objgen in self.strip
+                    symbol = stripped and keeps_symbol_look(src)
+                    if key == "/AS" and symbol:  # the selection goes, the state names stay
+                        new[key] = Name.Off
                         continue
-                    if key == "/AP" and src.objgen in self.strip:  # the look of the field would carry its value
+                    if spec is None or (key in VALUE_KEYS and stripped and not (symbol and key == "/MK")):
+                        continue
+                    if key == "/AP" and stripped and not symbol:  # the look of the field would carry its value
                         self.ap_dropped = True
                         continue
                     v = self.clone(spec, src[key])
                     if v is not None:
+                        if symbol and key == "/MK" and isinstance(v, Dictionary):
+                            for k in _SYMBOL_DROP:
+                                if k in v:
+                                    del v[k]
                         new[key] = v
 
     def apply_fixups(self, dst_pages) -> None:
@@ -1733,7 +1768,14 @@ def _prove_fields(src, burned_pages, nodes) -> None:
     for og, (_s, new) in nodes.items():
         if og not in tainted and og not in burned_objs:
             continue
+        symbol = og in tainted and og not in burned_objs and keeps_symbol_look(_s)
         for k in VALUE_KEYS + (("/AP",) if og in tainted else ()):
+            if symbol and k in ("/AP", "/MK", "/AS"):
+                if k == "/AS" and "/AS" in new and new["/AS"] != Name.Off:
+                    raise RedactionError(field_refusal("Formularfeld"))
+                if k == "/MK" and "/MK" in new and any(x in new["/MK"] for x in _SYMBOL_DROP):
+                    raise RedactionError(field_refusal("Formularfeld"))
+                continue
             if k in new:
                 kind = "Formularfeld" if "/FT" in new or "/Parent" in new or "/T" in new else "Anmerkung"
                 raise RedactionError(field_refusal(kind))

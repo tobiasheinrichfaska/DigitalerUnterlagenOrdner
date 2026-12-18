@@ -38,7 +38,7 @@ from core.commands import (
 )
 from core.engine import RealEngine
 from core.model import Document, STATUSES
-from core.redaction import redaction_warnings
+from core.redaction import MAX_REGIONS, RedactionError, normalize_regions, redaction_warnings
 from core.session import DocumentSession
 from infra.log_config import diag, logger
 from version_info import APP_NAME
@@ -965,6 +965,7 @@ class CoreApi:
     # Redaction (Schwärzung)
     # ----------------------------------------------------------------------
     _REDACT_TOKEN_TTL = 300.0
+    _REDACT_TOKENS_PER_SESSION = 8
     _NEEDS_CONFIRMATION = "Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden."
 
     def redact(self, session: str, node_id: str, regions, mode: str = "replace",
@@ -977,14 +978,19 @@ class CoreApi:
         return self._redact_entry(session, node_id, regions, mode, rasterize_all, (), confirmation)
 
     def _redact_key(self, session, node_id, regions, rasterize_all):
-        return (session, node_id, repr(regions), bool(rasterize_all))
+        """Operation key; the regions enter as a digest (a huge list is not kept in memory for 300 s)."""
+        digest = hashlib.sha256(repr(regions).encode("utf-8", "replace")).hexdigest()
+        return (session, node_id, digest, bool(rasterize_all))
+
+    def _sweep_redact_tokens_locked(self) -> None:
+        now = time.monotonic()
+        for t in [t for t, (_k, exp) in self._redact_tokens.items() if exp < now]:
+            del self._redact_tokens[t]
 
     def _confirm_token(self, key, confirmation) -> bool:
         """True and the token is spent iff ``confirmation`` is a live token issued for ``key``."""
         with self._lock:
-            now = time.monotonic()
-            for t in [t for t, (_k, exp) in self._redact_tokens.items() if exp < now]:
-                del self._redact_tokens[t]
+            self._sweep_redact_tokens_locked()
             if not isinstance(confirmation, str):
                 return False
             ent = self._redact_tokens.pop(confirmation, None)
@@ -998,10 +1004,20 @@ class CoreApi:
         while a redaction is running (and save them back afterwards)."""
         confirmed = False
         if mode == "replace":
+            if not isinstance(regions, (list, tuple)) or len(regions) > MAX_REGIONS:
+                return {"ok": False, "error": "Ungültige oder zu viele Schwärzungsflächen."}
+            try:
+                normalize_regions(regions, 1 << 30)  # shape/number check only; the page range is checked at the work
+            except RedactionError as e:
+                return {"ok": False, "error": str(e)}
             key = self._redact_key(session, node_id, regions, rasterize_all)
             if not self._confirm_token(key, confirmation):
                 token = uuid.uuid4().hex
                 with self._lock:
+                    self._sweep_redact_tokens_locked()
+                    mine = [t for t, (k, _e) in self._redact_tokens.items() if k[0] == session]  # oldest first
+                    for t in mine[:max(0, len(mine) - self._REDACT_TOKENS_PER_SESSION + 1)]:
+                        del self._redact_tokens[t]
                     self._redact_tokens[token] = (key, time.monotonic() + self._REDACT_TOKEN_TTL)
                 return {"ok": False, "code": "needs_confirmation", "confirmation": token,
                         "error": self._NEEDS_CONFIRMATION}

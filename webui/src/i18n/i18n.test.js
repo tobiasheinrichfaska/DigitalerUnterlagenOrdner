@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted).
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the current total to 433.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(419)
+    expect(Object.keys(en).length).toBe(433)
   })
 })
 
@@ -78,6 +78,21 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    // redaction backend messages — de + en only, batch-translated later
+    'Eintrag hat keine Daten zum Schwärzen.',
+    'Die geschwärzte Fassung hat eine andere Seitenzahl und wird verworfen.',
+    'Keine Schwärzungsfläche angegeben.',
+    'Zu viele Schwärzungsflächen.',
+    'Keine verwertbare Schwärzungsfläche (leer oder außerhalb der Seite).',
+    'Ungültige Schwärzungsfläche.',
+    'Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden.',
+    'Nur ein Beleg kann geschwärzt werden.',
+    'Sicherungskopien der Originaldatei enthalten noch die ungeschwärzte Fassung. Bitte selbst löschen.',
+    'Das Dokument ist mit DATEV verbunden: Die Ablage dort enthält (und der Server behält möglicherweise) die ungeschwärzte Fassung.',
+    'Lokale DATEV-Sicherungen (Ordner datev_backups, 30 Tage) können die ungeschwärzte Fassung enthalten.',
+    'Dieselbe Quelle ist noch in einem weiteren Fenster geöffnet: Dort bleibt die ungeschwärzte Fassung sichtbar, bis es geschlossen wird.',
+    'Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.',
+    'Name und Schlagwörter des Eintrags werden nicht geschwärzt – bitte prüfen, ob dort vertrauliche Angaben stehen.',
     // another document opened during a write-back / import — de + en only, batch-translated later
     'Das Dokument wurde währenddessen gewechselt – nichts nach DATEV übertragen.',
     'Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert.',

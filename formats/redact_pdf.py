@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""Redaction of a PDF by rasterising only the affected pages.
+
+An affected page is rendered by pdfium (annotations + form fields drawn), black boxes are
+burned into the PIXELS (Pillow) and the page is replaced by that one image. The result is built
+in a brand-new ``pikepdf.Pdf`` so nothing of the source document level survives (Info, XMP,
+outline, attachments, names, JavaScript). Unaffected pages are copied as pages (form values
+kept, internal link/dest cross references cut, page-level /Metadata /PieceInfo /Thumb dropped).
+
+FAIL CLOSED: before the result is returned it is checked (page count, no text/fonts on a
+burned page, none of the caller's marker strings anywhere in the decompressed file). Any doubt
+raises ``RedactionError``; nothing is returned. What cannot be proven is listed in CLAUDE.md
+(text inside scanned images, other copies on disk/RAM)."""
+
+from __future__ import annotations
+
+import io
+import math
+from collections import defaultdict
+from typing import Iterable
+
+import pikepdf
+from PIL import Image, ImageDraw
+
+from core.redaction import REDACT_DPI, RedactionError, affected_pages, normalize_regions
+from formats.pdf_forms import concat_pages
+
+_PAGE_KEYS = ("/Metadata", "/PieceInfo", "/Thumb", "/B", "/AA")
+_JPEG_QUALITY = 88
+
+
+# --- image part (small copy of belegtool_compress.compress, which stays unchanged) ----------
+
+def _png_idat(data: bytes):
+    """``(width, height, colour_type, idat)`` of an 8-bit, non-interlaced grey/RGB PNG."""
+    import struct
+    pos, idat, hdr = 8, [], None
+    while pos + 8 <= len(data):
+        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            hdr = struct.unpack(">IIBBBBB", body)
+        elif ctype == b"IDAT":
+            idat.append(body)
+        elif ctype == b"IEND":
+            break
+    if hdr is None or not idat or hdr[2] != 8 or hdr[3] != 2 or hdr[6] != 0:
+        raise RedactionError("Interner Fehler: PNG nicht einbettbar.")
+    return hdr[0], hdr[1], b"".join(idat)
+
+
+def _image_xobject(pdf, img: Image.Image):
+    """Smaller of JPEG / PNG as a PDF image XObject."""
+    Name = pikepdf.Name
+    jpg, png = io.BytesIO(), io.BytesIO()
+    img.save(jpg, "JPEG", quality=_JPEG_QUALITY, optimize=True)
+    img.save(png, "PNG", compress_level=6)
+    w, h = img.size
+    if len(jpg.getvalue()) <= len(png.getvalue()):
+        stream = pikepdf.Stream(pdf, jpg.getvalue())
+        stream.Filter = Name.DCTDecode
+    else:
+        _w, _h, idat = _png_idat(png.getvalue())
+        stream = pikepdf.Stream(pdf, idat)
+        stream.Filter = Name.FlateDecode
+        stream.DecodeParms = pikepdf.Dictionary(Predictor=15, Colors=3, BitsPerComponent=8, Columns=w)
+    stream.Type, stream.Subtype = Name.XObject, Name.Image
+    stream.ColorSpace, stream.BitsPerComponent = Name.DeviceRGB, 8
+    stream.Width, stream.Height = w, h
+    return stream
+
+
+def _burn_page(doc, index: int, regions) -> tuple:
+    """Render page ``index`` and burn the boxes in: ``(image, width_pt, height_pt)``."""
+    from belegtool_compress import pixels
+    w_pt, h_pt = doc.page_size(index)
+    dpi = pixels.capped_dpi_for_size(w_pt, h_pt, REDACT_DPI)
+    img = doc.render(index, dpi).convert("RGB")
+    W, H = img.size
+    draw = ImageDraw.Draw(img)
+    for r in regions:
+        # outward rounding + 1 px so sub-pixel misalignment never leaves a bright edge
+        x0, y0 = max(0, math.floor(r.x0 * W) - 1), max(0, math.floor(r.y0 * H) - 1)
+        x1, y1 = min(W - 1, math.ceil(r.x1 * W)), min(H - 1, math.ceil(r.y1 * H))
+        draw.rectangle([x0, y0, max(x0, x1), max(y0, y1)], fill=(0, 0, 0))
+    return img, w_pt, h_pt
+
+
+def _image_page(dst, img, w_pt, h_pt):
+    xobj = _image_xobject(dst, img)
+    content = "q %.4f 0 0 %.4f 0 0 cm /Im0 Do Q" % (w_pt, h_pt)
+    return pikepdf.Page(pikepdf.Dictionary(
+        Type=pikepdf.Name.Page,
+        MediaBox=pikepdf.Array([0, 0, float(w_pt), float(h_pt)]),
+        Contents=dst.make_stream(content.encode("ascii")),
+        Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=xobj))))
+
+
+# --- assembly -------------------------------------------------------------------------------
+
+def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
+    """``(result bytes, page count, burned page indices)``."""
+    from belegtool_compress import raster
+    try:
+        with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as src:
+            n = len(src.pages)
+    except Exception as e:
+        raise RedactionError(f"Das PDF kann nicht gelesen werden: {e}") from e
+    regions = normalize_regions(list(regions), n)
+    burned_idx = tuple(range(n)) if rasterize_all else affected_pages(regions)
+    by_page = defaultdict(list)
+    for r in regions:
+        by_page[r.page].append(r)
+    try:
+        burned = {}
+        with raster.open_pdf(pdf_bytes) as doc:
+            for p in burned_idx:
+                burned[p] = _burn_page(doc, p, by_page[p])
+    except RedactionError:
+        raise
+    except Exception as e:
+        raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
+    kept = [i for i in range(n) if i not in burned]
+    base = concat_pages([(pdf_bytes, kept)]) if kept else b""
+    dst = pikepdf.open(io.BytesIO(base)) if base else pikepdf.new()
+    try:
+        for pg in dst.pages:
+            for k in _PAGE_KEYS:
+                if k in pg.obj:
+                    del pg.obj[k]
+        for p in sorted(burned):
+            dst.pages.insert(p, _image_page(dst, *burned[p]))
+        out = io.BytesIO()
+        dst.save(out)
+        return out.getvalue(), n, burned_idx
+    finally:
+        dst.close()
+
+
+# --- self-check -----------------------------------------------------------------------------
+
+def _needles(marker: str) -> set:
+    spell = {marker.encode("utf-8"), marker.encode("utf-16-be"),
+             b"\xfe\xff" + marker.encode("utf-16-be"), marker.encode("utf-16-le")}
+    try:
+        spell.add(marker.encode("latin-1"))
+    except UnicodeEncodeError:
+        pass
+    out = set(spell)
+    for s in spell:
+        out.add(s.hex().upper().encode())
+        out.add(s.hex().lower().encode())
+    return out
+
+
+def verify(result: bytes, page_count: int, burned: Iterable[int], markers=()) -> None:
+    """Raise ``RedactionError`` unless ``result`` is provably free of what we can check."""
+    from pypdf import PdfReader
+    try:
+        with pikepdf.open(io.BytesIO(result)) as pdf:
+            if len(pdf.pages) != page_count:
+                raise RedactionError("Selbstprüfung: Seitenzahl weicht ab.")
+            for p in burned:
+                obj = pdf.pages[p].obj
+                res = obj.get("/Resources")
+                if res is None or "/Font" in res or "/Annots" in obj or "/AA" in obj:
+                    raise RedactionError(f"Selbstprüfung: Seite {p + 1} ist nicht rein bildhaft.")
+                xo = res.get("/XObject")
+                if xo is None or len(list(xo.keys())) != 1:
+                    raise RedactionError(f"Selbstprüfung: Seite {p + 1} hat unerwartete Inhalte.")
+                data = b"".join(s.read_bytes() for s in (
+                    list(obj.Contents) if isinstance(obj.Contents, pikepdf.Array) else [obj.Contents]))
+                if b"BT" in data or b"TJ" in data or b"Tj" in data:
+                    raise RedactionError(f"Selbstprüfung: Seite {p + 1} enthält Text.")
+            blobs = [result]
+            if markers:
+                flat = io.BytesIO()
+                pdf.save(flat, object_stream_mode=pikepdf.ObjectStreamMode.disable,
+                         stream_decode_level=pikepdf.StreamDecodeLevel.generalized,
+                         compress_streams=False)
+                blobs.append(flat.getvalue())
+                try:
+                    for name, spec in pdf.attachments.items():
+                        blobs.append(name.encode("utf-8"))
+                except Exception:
+                    pass
+        reader = PdfReader(io.BytesIO(result))
+        for p in burned:
+            if (reader.pages[p].extract_text() or "").strip():
+                raise RedactionError(f"Selbstprüfung: Seite {p + 1} enthält noch Text.")
+        for m in markers:
+            if any(n in b for b in blobs for n in _needles(m)):
+                raise RedactionError("Selbstprüfung: ein zu schwärzender Text ist noch in der Datei enthalten.")
+    except RedactionError:
+        raise
+    except Exception as e:  # unreadable result: never hand it out
+        raise RedactionError(f"Selbstprüfung fehlgeschlagen: {e}") from e
+
+
+def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+    """Redacted copy of ``pdf_bytes`` (see module docstring). Raises ``RedactionError``."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise RedactionError("Keine PDF-Daten.")
+    result, n, burned = _assemble(bytes(pdf_bytes), regions, bool(rasterize_all))
+    verify(result, n, burned, tuple(markers or ()))
+    return result

@@ -32,10 +32,12 @@ from core.commands import (
     DEFAULT_COMPRESSION_DPI,
     CommandError,
     Compress,
+    Redact,
     command_from_dict,
 )
 from core.engine import RealEngine
 from core.model import Document, STATUSES
+from core.redaction import redaction_warnings
 from core.session import DocumentSession
 from infra.log_config import diag, logger
 from version_info import APP_NAME
@@ -890,6 +892,9 @@ class CoreApi:
             cmd = command_from_dict(command)
         except Exception as e:
             return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
+        if isinstance(cmd, Redact) and cmd.in_place:
+            return {"ok": False, "error": "Das Schwärzen im Original ist unwiderruflich und läuft "
+                                          "nur über den eigenen Schwärzen-Aufruf."}
         if isinstance(cmd, Compress):  # SEC-4: untrusted dpi
             try:
                 cmd = dataclasses.replace(
@@ -938,6 +943,104 @@ class CoreApi:
             self._renderer().prune(self._all_live_node_ids())  # free vanished nodes' renders
             self._kick_prewarm(session)  # keep the cache warming around the new state
         return resp
+
+    # ----------------------------------------------------------------------
+    # Redaction (Schwärzung)
+    # ----------------------------------------------------------------------
+    def redact(self, session: str, node_id: str, regions, mode: str = "replace",
+               rasterize_all: bool = False, markers=(), confirmed: bool = False) -> dict:
+        """Burn black boxes into a leaf. ``mode="replace"`` applies to the original and is
+        IRREVERSIBLE (no undo; every cache that held the old bytes is purged) — the caller must
+        pass ``confirmed=True`` after asking the user; ``mode="copy"`` inserts the redacted
+        version next to the original (undoable, original stays). ``regions`` are
+        ``[page, x0, y0, x1, y1]`` in fractions of the visible page. The answer carries the
+        document state plus ``warnings`` (copies of the old content this cannot reach)."""
+        if mode not in ("replace", "copy"):
+            return {"ok": False, "error": f"Unbekannte Schwärzungsart: {mode!r}"}
+        if mode == "replace" and not confirmed:
+            return {"ok": False, "code": "needs_confirmation",
+                    "error": "Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden."}
+        try:
+            cmd = Redact(node_id, regions=regions, rasterize_all=rasterize_all, markers=markers,
+                         in_place=(mode == "replace"))
+        except (TypeError, ValueError) as e:
+            return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
+        with self._lock:
+            s = self._sessions.get(session)
+            if s is None:
+                return {"ok": False, "error": "unknown session"}
+            if (session, node_id) in self._node_locks:
+                return {"ok": False, "code": "node_locked", "node_id": node_id,
+                        "error": "Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann "
+                                 "nicht gleichzeitig geändert werden."}
+            node = s.document.find(node_id)
+            if node is None or node.is_folder:
+                return {"ok": False, "error": "Nur ein Beleg kann geschwärzt werden."}
+            old = [b for d in self._session_docs(s) for n in d.root.iter() if n.id == node_id
+                   for b in (n.original_data, n.current_data) if b]
+            warnings = redaction_warnings(self._redaction_facts(session, s, node))
+        ev = self._cancel_tokens.get(node_id)
+        if ev is not None:
+            ev.set()  # an in-flight compression of the old bytes must not re-memoise them
+        if mode == "copy":
+            resp = self._mutate(session, lambda sess: sess.dispatch(cmd))
+            if resp.get("ok"):
+                with self._lock:
+                    kids = [c.id for c in s.document.parent_of(node_id).children]
+                resp["node_id"] = kids[kids.index(node_id) + 1]
+        else:
+            resp = self._mutate(session, lambda sess: sess.apply_irreversible(cmd))
+            if resp.get("ok"):
+                self._purge_after_redaction(node_id, old)
+                resp["node_id"] = node_id
+        resp = self._after_mutate(session, resp)
+        if resp.get("ok"):
+            resp["mode"] = mode
+            resp["warnings"] = warnings
+        return resp
+
+    def _purge_after_redaction(self, node_id, old_sources) -> None:
+        """Forget every cache that still pins the pre-redaction bytes of ``node_id``."""
+        with self._lock:
+            old_ids = {id(b) for b in old_sources}
+            for key in [k for k, (b, _v) in self._vcache.items() if id(b) in old_ids]:
+                del self._vcache[key]
+            for key in [k for k in self._pcount if k[0] == node_id]:
+                del self._pcount[key]
+            self._last_seed = None
+        forget = getattr(self._engine, "forget", None)
+        if forget is not None:
+            forget(*old_sources)
+        if self._render_service is not None:
+            self._render_service.invalidate(node_id)
+
+    def _redaction_facts(self, session, s, node) -> dict:
+        """What a redaction cannot reach, observed now (caller holds ``self._lock``)."""
+        path = self._paths.get(session)
+        backups = []
+        if path:
+            folder, base = os.path.dirname(path) or ".", os.path.basename(path)
+            try:
+                backups = sorted(n for n in os.listdir(folder)
+                                 if n == base + ".bak" or (n.startswith(base + ".original") and n.endswith(".bak")))
+            except OSError:
+                backups = []
+        others = 0
+        for sid, other in self._sessions.items():
+            if sid == session:
+                continue
+            if (path and self._paths.get(sid) == path) or other.document.find(node.id) is not None:
+                others += 1
+        datev_dirs = (self._datev_backup_dir(), self._legacy_datev_backup_dir())
+        has_backups = any(os.path.isdir(d) and any(True for _ in os.scandir(d)) for d in datev_dirs)
+        return {
+            "backup_files": backups,
+            "datev_linked": bool(s.document.root.datev),
+            "datev_backups": bool(s.document.root.datev) and has_backups,
+            "other_windows": others,
+            "saved_file_stale": bool(path) and os.path.isfile(path),
+            "name_tags": True,
+        }
 
     def _refresh_live_bytes(self):
         """Tell the engine how many leaf-source bytes all open sessions hold (sizes its
@@ -1938,7 +2041,7 @@ class CoreApi:
         metadata). These conflict with a PDF-Tool lock; Move/Rename/SetStatus/SetTags/
         collapse do not."""
         name = type(cmd).__name__
-        if name in ("Compress", "Rotate", "Split", "SplitInto", "Commit", "Reset", "Delete"):
+        if name in ("Compress", "Rotate", "Redact", "Split", "SplitInto", "Commit", "Reset", "Delete"):
             return [cmd.node_id]
         if name in ("Merge", "DeleteMany"):
             return list(cmd.node_ids)

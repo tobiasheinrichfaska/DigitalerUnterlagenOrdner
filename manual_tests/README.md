@@ -159,3 +159,5 @@ Ohne Playwright, als vitest (`npm test`): 07 · MT-55 Breite der Baumansicht (zi
 | [10_datev.md](10_datev.md) | DATEV-Modus – **braucht einen DATEV-Arbeitsplatz** |
 
 **Bekannt:** Die Test-IDs sind nur **innerhalb eines Bereichs** eindeutig (z. B. gibt es MT-50 in den Bereichen 07, 08 und 09). Die PDF-Namen tragen deshalb die Bereichsnummer.
+
+**Vorab (noch ohne Oberfläche):** [`vorab_schwaerzen.md`](vorab_schwaerzen.md) enthält vorbereitete Testfälle für das Schwärzen (Backend fertig, Bedienung folgt). Die Datei ist bewusst nicht Teil des Testpakets, bis die Oberfläche existiert.

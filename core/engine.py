@@ -47,6 +47,10 @@ class Engine(Protocol):
     def merge(self, parts: List[bytes]) -> bytes:
         """Concatenate PDFs page-by-page (used in D3b)."""
 
+    def redact(self, pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+        """PDF with black boxes burned into the pixels of the affected pages (or of all pages with
+        ``rasterize_all``); fail-closed self-check, raises ``core.redaction.RedactionError``."""
+
 
 _log = logging.getLogger(__name__)
 
@@ -283,6 +287,32 @@ class RealEngine:
         # than max(64 MiB, 2x the bytes that were still live after the last sweep).
         self._dlive_bytes = 0
         self._dlive_budget = 64 * 1024 * 1024
+
+    def forget(self, *sources: bytes) -> None:
+        """Drop every cached trace of the given source byte strings (variant memo, persisted
+        variants, digest memos) — used after an irreversible redaction so the old version is no
+        longer reachable from this engine. Hashes directly (never re-pins the source)."""
+        drop = {hashlib.sha1(b).digest() for b in sources if b}
+        if not drop:
+            return
+        with self._mcache_lock:
+            for key in [k for k in self._mcache if k[0] in drop]:
+                del self._mcache[key]
+            for key in [k for k in self._persisted if k[0] in drop]:
+                del self._persisted[key]
+            for dg in drop:
+                self._pidx.pop(dg, None)
+        with self._dcache_lock:
+            for key, (old, dg) in [(k, v) for k, v in self._dcache.items() if v[1] in drop]:
+                del self._dcache[key]
+                self._dcache_bytes -= len(old)
+            for key, (old, dg) in [(k, v) for k, v in self._dlive.items() if v[1] in drop]:
+                del self._dlive[key]
+                self._dlive_bytes -= len(old)
+
+    def redact(self, pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+        from formats.redact_pdf import redact_pdf
+        return redact_pdf(pdf_bytes, regions, rasterize_all, markers)
 
     def release_all(self) -> None:
         """SK-1: drop every cached byte string (variant memo, persisted variants, digest

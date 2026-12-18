@@ -153,6 +153,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 | `formats/toc_export.py` | PDF export with printed TOC, clickable annotations (pikepdf), sidebar bookmarks, auto-split >100 pages |
 | `formats/pdf_forms.py` | Page copying that keeps form fields: `has_form` / `concat_pages` (see *Form fields* below) |
 | `formats/compress_pdf_bytes.py` | Render-based compression (JPG/PNG), pikepdf structural compression, method comparison |
+| `formats/redact_pdf.py` | Redaction engine (2026-12-18): affected pages (or all with `rasterize_all`) rendered by pdfium at fixed 200 DPI colour (pixel-capped), black boxes burned in with Pillow, page replaced by ONE image (JPEG or PNG, whichever is smaller; ~40 lines copied from `belegtool_compress`, the package is unchanged); result built in a NEW `pikepdf.Pdf` (no Info/XMP/outline/attachments/names); unaffected pages copied via `pdf_forms.concat_pages` (form values kept, link/dest cross references cut) minus page-level `/Metadata /PieceInfo /Thumb /B /AA`; **fail-closed self-check** (`verify`: page count, burned pages image-only + no text, none of the caller's `markers` — UTF-8/UTF-16/hex spellings — in the decompressed file) |
 
 ### Utilities
 
@@ -188,13 +189,16 @@ for the core service + React UI. **Reference: [`docs/data-model.html`](docs/data
 | `core/save_policy.py` | When a directly opened plain PDF may be overwritten: consent + backup (`OverwriteGuard`), DATEV checkout path test |
 | `core/model.py` | Immutable `Node`/`Document` value types + pure tree transforms (structural sharing) + serialization |
 | `core/commands.py` | Frozen command data + pure reducer `apply(doc, cmd, engine=None)` (structural + engine-backed) |
-| `core/engine.py` | `Engine` port (compress/rotate/split/merge/page_count) + `RealEngine` |
-| `core/session.py` | `DocumentSession`: undo/redo + event log (replay invariant) |
+| `core/engine.py` | `Engine` port (compress/rotate/split/merge/page_count/**redact**) + `RealEngine` (incl. `forget(*sources)`: drops every variant/digest memo of given old bytes) |
+| `core/redaction.py` | **Pure** redaction types (2026-12-18, backend only): `Region` (fractions 0..1 of the visible page, top-left origin), `normalize_regions` (clamp like Compress, corners ordered, slivers dropped, page range, NaN/inf refused, zero usable regions refused), `affected_pages`, `RedactionError`, data-driven `redaction_warnings(facts)` (static texts + `details`) |
+| `core/session.py` | `DocumentSession`: undo/redo + event log (replay invariant); `apply_irreversible(Redact(in_place=True))` clears undo/redo/`initial`/saved marker/silent memo (an in-place `Redact` through `dispatch` is refused) |
 | `core/bridge.py` | Convert ↔ `PDFStorage`/`.belegtool` (load/save real files into the model) |
 | `core/ipc/{server,pipe,protocol,client}.py` + `core/cli.py`, `core/__main__.py` | Per-user named-pipe **core service** (Step 0a): IPC transport (`core/ipc/`) + CLI entry points (`core/cli`, `python -m core`) |
 
 Covered by `tests/test_model.py`, `test_commands.py`, `test_engine_commands.py`,
 `test_split_merge.py`, `test_session.py`, `test_bridge.py`, `test_core_*.py`.
+
+**Redaction ("Schwärzung") — backend done, NO UI yet (2026-12-18, branch `feat/redaction-core`).** `Redact(node_id, regions, rasterize_all, markers, in_place)` (wire: regions list ⇄ tuple; a wire `Redact` with `in_place` is refused). `CoreApi.redact(session, node_id, regions, mode="replace"|"copy", rasterize_all, markers, confirmed)`: **replace** = irreversible (needs `confirmed=True`, else `code: needs_confirmation`), runs `DocumentSession.apply_irreversible`, then `_purge_after_redaction` (engine `forget`, version memo `_vcache`, `_pcount`, `_last_seed`, render cache of the node, in-flight compression token) so no old bytes stay reachable; **copy** = undoable `InsertNodes`-style sibling „<name> (geschwärzt)“, original stays. Refused while the node is locked by the PDF tool (`code: node_locked`). The answer carries `warnings` (`{code, text, details}`: `.original.bak`/`.bak` next to the bound file, DATEV link + `datev_backups`, same source in another window, the saved file still holding the old version, name/tags not redacted). Owner decisions 2026-12-15: replace is the default, copy the second mode; only affected pages are rasterized (`rasterize_all` for the whole file); fixed 200 DPI colour. Tests: `tests/test_redaction_core.py` (fake engine), `test_redact_pdf.py` (marker PDF with the secret in text, outline, Info (incl. UTF-16BE), XMP, annotation, form value, attachment, embedded image; pdfium + pypdf text AND raw search of every decompressed object; image diff; **negative control**: a naive black overlay MUST fail the same leak checks; rotated/CropBox/UserUnit/landscape; pixel cap; compress after redact), `test_redact_api.py` (session/engine/render-cache purge, `.belegtool` round trip incl. variant attachments). Manual cases (UI not available yet): [`manual_tests/vorab_schwaerzen.md`](manual_tests/vorab_schwaerzen.md).
 
 ### React UI + pywebview host (the new front end)
 
@@ -746,6 +750,8 @@ references are in `tests/data/expected/`.
 
 ### Manual tests (human tester)
 
+> Redaction cases live in `manual_tests/vorab_schwaerzen.md` (outside the kit until the UI exists).
+
 Step-by-step manual test instructions for a non-developer live in
 [`manual_tests/`](manual_tests/README.md) — **German since 2026-10-10** (workspace rule:
 product text incl. `manual_tests` is German). 11 areas (`00_installation` … `10_datev`),
@@ -932,6 +938,7 @@ no-client-list ⇒ no DATEV write** guard.
 
 ## Known Limitations
 
+- **Redaction (backend only, no UI yet) — what is NOT proven (2026-12-18).** The result is checked fail-closed (page count, burned pages image-only/no text, caller-supplied marker strings absent from the decompressed file), but: (1) **text inside a scanned image is not recognised** (no OCR) — only the boxes the user draws remove it; (2) the self-check can only look for markers it is given, it proves nothing about unknown secrets; (3) **unaffected pages keep their text, annotations, form values and any hidden content** (only page-level `/Metadata /PieceInfo /Thumb` are dropped) unless `rasterize_all` is used; (4) **RAM, swap, the OS clipboard, thumbnails/search indexes and copies outside the app** cannot be purged — Python `bytes` are immutable and not wiped, only unreferenced; the purge covers session, undo/redo, engine memos, version memo, page counts and render cache, but a background thread that still holds a reference (in-flight render/compression) is only cancelled/ignored; (5) **other copies** are only *warned about*: `.original.bak`/`.bak`, the saved file until saved again, DATEV server history and local `datev_backups`, another window with the same source (it keeps its old bytes), name and tags of the entry; (6) a burned page loses its text layer, links, form fields and annotations (document-level outline, names, attachments and metadata are dropped for the whole file); (7) file size grows (≈150–400 KB per burned text page at 200 DPI); on an oversized page the 64 MP budget lowers the DPI below 200 (logged, not shown); (8) a document that pdfium cannot render is refused, never half-redacted; (9) dynamic backend messages (e.g. „Seite 5 liegt außerhalb des Dokuments“) are not yet localised (German fallback).
 - **Tester kit: Edge print can hang.** Headless Edge now and then never exits on a random page; `scripts/testkit/pdf.py` retries (3 attempts, 90 s each). Regenerating the kit needs Windows + Edge.
 
 Current accepted shortcomings and non-obvious behaviours (lift into release notes as needed).

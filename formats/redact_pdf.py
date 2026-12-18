@@ -146,11 +146,11 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             by_page = defaultdict(list)
             for r in regions:
                 by_page[r.page].append(r)
-            plans = {}
+            plans, verified = {}, set()
             for i in range(n):
                 if i not in burned_idx:
                     try:
-                        plans[i] = rc.plan_page(src, i)
+                        plans[i] = rc.plan_page(src, i, verified)
                     except rc.Doubt:
                         burned_idx.add(i)  # cannot be analysed: rendered like a burned page, never copied unproven
             try:
@@ -178,7 +178,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
                 rc.build_ocproperties(walker, dst, src)
                 rc.build_document_level(walker, dst, src, kept_pages, set(burned_idx))
                 walker.apply_fixups(dst.pages)
-                rc.prove_outline(dst, burned_idx)
+                rc.prove_outline(dst, burned_idx, src, kept_pages)
                 forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut, walker.kept_nodes)
                 # the NEW raster pages are the result itself: a byte-equal stream (the wrapper of an earlier
                 # redaction of the same page, the same pixels) is not a leak of the original

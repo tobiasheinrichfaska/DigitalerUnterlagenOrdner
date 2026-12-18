@@ -33,7 +33,9 @@ not defined for them, so nothing is half-redacted."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
+from collections import Counter
 import re
 
 import pikepdf
@@ -236,8 +238,20 @@ class PagePlan:
         return out
 
 
+_USAGE_CACHE_MAX = 256 * 1024  # larger streams are not kept
+
+
+@functools.lru_cache(maxsize=4096)
+def _tokenised_usage(data: bytes) -> tuple:
+    """Pure in ``data``; the same resource streams are analysed again by the planner, the dry run, the copy and the
+    proof (measured: ~5x per stream on a 10-page document), so the result is kept (immutable form)."""
+    return tuple((c, frozenset(n)) for c, n in rcont.used_resources(data).items())
+
+
 def _content_usage(data: bytes) -> dict:
     try:
+        if len(data) <= _USAGE_CACHE_MAX:
+            return {c: set(n) for c, n in _tokenised_usage(data)}
         return rcont.used_resources(data)
     except rcont.Unparseable as e:
         raise Doubt(str(e)) from e
@@ -315,7 +329,9 @@ def usage(res, data: bytes) -> dict:
 _PLAN_USAGE = usage  # the planner's seam; ``prove`` always calls ``usage`` itself
 
 
-def plan_page(src, index) -> PagePlan:
+def plan_page(src, index, verified=None) -> PagePlan:
+    """``verified``: optional set shared by the pages of one run; the resource entries (src objgens) the dry run has
+    already cloned without ``Doubt`` need no second dry run on the next page."""
     page = src.pages[index].obj
     plan = PagePlan(index, page)
     for k in _PAGE_PLAIN:
@@ -346,7 +362,7 @@ def plan_page(src, index) -> PagePlan:
                 entries = {k: v[k] for k in v.keys() if k in used.get(key, ())}
                 if entries:
                     plan.resources.append((key, entries))
-    _dry_run(plan)
+    _dry_run(plan, verified)
     arr = page.get("/Annots")
     if isinstance(arr, Array):
         for i in range(len(arr)):
@@ -359,7 +375,7 @@ def plan_page(src, index) -> PagePlan:
     return plan
 
 
-def _dry_run(plan) -> None:
+def _dry_run(plan, verified=None) -> None:
     """Clone the page's resources into a scratch document: content that cannot be tokenised anywhere below
     (a form or pattern with its own resources) raises ``Doubt`` HERE, while the page can still be rasterised."""
     import pikepdf as _pk
@@ -371,7 +387,12 @@ def _dry_run(plan) -> None:
             if key == "/ProcSet":
                 continue
             for obj in payload.values():
+                og = obj.objgen if isinstance(obj, (Dictionary, Stream)) and obj.is_indirect else None
+                if verified is not None and og in verified:
+                    continue
                 walker.clone(CATEGORIES[key], obj)
+                if verified is not None and og is not None:
+                    verified.add(og)
     finally:
         scratch.close()
 
@@ -1222,30 +1243,58 @@ _VIEWER_PREFS = ("/HideToolbar", "/HideMenubar", "/HideWindowUI", "/FitWindow", 
 _OUTLINE_LIMIT = 20_000
 
 
+def _outline_kind(node, kept_pages):
+    """``(kind, payload)`` of an outline entry: ``kept`` (spec of a kept page), ``uri`` (URI string, positive list),
+    ``none`` (a pure group) or ``dead`` (a burned/unresolvable target or any other action)."""
+    d, act = node.get("/Dest"), node.get("/A")
+    if d is None and act is not None:
+        if not isinstance(act, Dictionary):
+            return "dead", None
+        if act.get("/S") == Name.GoTo:
+            d = act.get("/D")
+        elif act.get("/S") == Name.URI and isinstance(act.get("/URI"), pikepdf.String):
+            return "uri", pikepdf.Object.parse(act["/URI"].unparse())
+        else:
+            return "dead", None
+    if d is None:
+        return "none", None
+    spec = dest_spec(d, kept_pages)
+    return ("kept", spec) if spec is not None else ("dead", None)
+
+
+def _is_open(node) -> bool:
+    try:
+        return int(node.get("/Count", 0) or 0) > 0
+    except (TypeError, ValueError):
+        return False  # a non-numeric /Count is ignored; the real one is recomputed from the kept entries
+
+
 def _outline_specs(src_root, kept_pages) -> list:
-    """Pure specs of the outline entries that lead to a KEPT page, children cleaned the same way. An entry whose
-    destination is a burned page is dropped WITH its title (its kept descendants move up); an entry without any
-    destination is a group and stays only if something below it does."""
+    """Pure specs of the outline entries that stay. An entry whose target is a burned page is dropped WITH its title;
+    a group (no target) keeps its title only if NOTHING below it was dropped for that reason (a group title may
+    describe what was burned) - otherwise it dissolves and its kept descendants move up."""
     budget = [_OUTLINE_LIMIT]
 
     def chain(parent, depth, seen):
-        out, node = [], parent.get("/First")
-        while isinstance(node, Dictionary) and depth < 32 and budget[0] > 0:
+        out, tainted, node = [], False, parent.get("/First")
+        while isinstance(node, Dictionary):
+            if depth >= 32 or budget[0] <= 0:
+                tainted = True  # cut off: unknown what was below
+                break
             if node.is_indirect:
                 if node.objgen in seen:
+                    tainted = True
                     break
                 seen.add(node.objgen)
             budget[0] -= 1
-            kids = chain(node, depth + 1, seen)
-            d = node.get("/Dest")
-            act = node.get("/A")
-            if d is None and isinstance(act, Dictionary) and act.get("/S") == Name.GoTo:
-                d = act.get("/D")
-            spec = dest_spec(d, kept_pages) if d is not None else None
-            if spec is not None or (d is None and not isinstance(act, Dictionary) and kids):
+            kids, kids_tainted = chain(node, depth + 1, seen)
+            kind, payload = _outline_kind(node, kept_pages)
+            tainted = tainted or kids_tainted or kind == "dead"
+            if kind in ("kept", "uri") or (kind == "none" and kids and not kids_tainted):
                 title = node.get("/Title")
                 item = {"title": pikepdf.Object.parse(title.unparse()) if isinstance(title, pikepdf.String) else None,
-                        "dest": spec, "kids": kids, "open": int(node.get("/Count", 0) or 0) > 0}
+                        "dest": payload if kind == "kept" else None, "uri": payload if kind == "uri" else None,
+                        "kids": kids, "open": _is_open(node)}
                 for k in ("/C", "/F"):
                     if k in node:
                         item[k] = node[k]
@@ -1253,9 +1302,9 @@ def _outline_specs(src_root, kept_pages) -> list:
             else:
                 out.extend(kids)
             node = node.get("/Next")
-        return out
+        return out, tainted
 
-    return chain(src_root, 0, set())
+    return chain(src_root, 0, set())[0]
 
 
 def _visible(item) -> int:
@@ -1282,6 +1331,8 @@ def build_outline(walker, dst, src, kept_pages) -> None:
                 node["/Next"] = nodes[i + 1]
             if item["dest"] is not None:
                 node["/Dest"] = walker._dest(item["dest"])
+            elif item["uri"] is not None:
+                node["/A"] = Dictionary(S=Name.URI, URI=item["uri"])
             for k in ("/C", "/F"):
                 if k in item:
                     v = walker.plain(item[k])
@@ -1301,13 +1352,42 @@ def build_outline(walker, dst, src, kept_pages) -> None:
     dst.Root.Outlines = top
 
 
-def prove_outline(dst, burned) -> None:
-    """Independent of the builder: no outline entry of the result points at a burned page."""
+def _outline_allowed_titles(src_root, kept_pages) -> Counter:
+    """Titles (as written) the result MAY contain, counted from the source by a second, independent walk: an entry
+    with a kept target or a URI, and a group none of whose descendants is dead (burned target / other action /
+    cut off)."""
+    allowed, budget = Counter(), [_OUTLINE_LIMIT]
+
+    def walk(node, depth, seen):
+        """-> True when this subtree holds something dead or was not fully seen."""
+        bad = False
+        while isinstance(node, Dictionary):
+            if depth >= 32 or budget[0] <= 0 or (node.is_indirect and node.objgen in seen):
+                return True
+            if node.is_indirect:
+                seen.add(node.objgen)
+            budget[0] -= 1
+            below = walk(node.get("/First"), depth + 1, seen)
+            kind = _outline_kind(node, kept_pages)[0]
+            title = node.get("/Title")
+            if isinstance(title, pikepdf.String) and (kind in ("kept", "uri") or (kind == "none" and not below)):
+                allowed[title.unparse()] += 1
+            bad = bad or below or kind == "dead"
+            node = node.get("/Next")
+        return bad
+
+    walk(src_root.get("/First"), 0, set())
+    return allowed
+
+
+def prove_outline(dst, burned, src=None, kept_pages=None) -> None:
+    """Independent of the builder: no outline entry of the result points at a burned page, and (with ``src``) no
+    title of the result belongs to an entry that was dead or had a dead descendant."""
     top = dst.Root.get("/Outlines")
     if not isinstance(top, Dictionary):
         return
     burned_pages = {dst.pages[i].obj.objgen for i in burned}
-    seen, stack = set(), [top.get("/First")]
+    seen, stack, titles = set(), [top.get("/First")], Counter()
     while stack:
         node = stack.pop()
         if not isinstance(node, Dictionary) or node.objgen in seen:
@@ -1316,7 +1396,14 @@ def prove_outline(dst, burned) -> None:
         d = node.get("/Dest")
         if isinstance(d, Array) and len(d) and isinstance(d[0], Dictionary) and d[0].objgen in burned_pages:
             raise RedactionError("Selbstprüfung: ein Lesezeichen verweist auf eine geschwärzte Seite.")
+        if isinstance(node.get("/Title"), pikepdf.String):
+            titles[node.Title.unparse()] += 1
         stack += [node.get("/First"), node.get("/Next")]
+    src_root = src.Root.get("/Outlines") if src is not None else None
+    if isinstance(src_root, Dictionary):
+        allowed = _outline_allowed_titles(src_root, kept_pages)
+        if any(c > allowed[t] for t, c in titles.items()):
+            raise RedactionError("Selbstprüfung: ein Lesezeichen-Titel gehört zu einem entfernten Eintrag.")
 
 
 def _number_tree(node, out, depth=0, seen=None):
@@ -1357,7 +1444,9 @@ def build_page_labels(src, dst, burned) -> None:
         style = spec.get("/S")
         style = style if isinstance(style, Name) and str(style) in ("/D", "/R", "/r", "/A", "/a") else None
         prefix = spec.get("/P")
-        prefix = pikepdf.Object.parse(prefix.unparse()) if isinstance(prefix, pikepdf.String) and i not in burned else None
+        # a prefix of a range that BEGINS on a burned page may be that page's own text: dropped for the whole range
+        prefix = (pikepdf.Object.parse(prefix.unparse())
+                  if isinstance(prefix, pikepdf.String) and i not in burned and start not in burned else None)
         try:
             st = int(spec.get("/St", 1)) + (i - start)
         except (TypeError, ValueError):

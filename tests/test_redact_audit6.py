@@ -292,11 +292,11 @@ def test_lang_markinfo_viewerprefs_pagelabels_survive_by_positive_list():
     assert "/StructTreeRoot" not in pdf.Root
 
 
-def test_a_kept_page_in_a_labelled_range_keeps_the_prefix():
+def test_a_kept_page_in_a_range_starting_on_a_kept_page_keeps_the_prefix():
     pdf = pikepdf.open(io.BytesIO(_doc_level()))
-    pdf.Root.PageLabels = Dictionary(Nums=Array([0, Dictionary(S=Name.D, P=String("Anh-"))]))
+    pdf.Root.PageLabels = Dictionary(Nums=Array([1, Dictionary(S=Name.D, P=String("Anh-"))]))
     out = redact_pdf(_save(pdf), TOP)
     o = pikepdf.open(io.BytesIO(out))
     labels = o.Root.PageLabels.Nums
     flat = {int(labels[i]): labels[i + 1] for i in range(0, len(labels), 2)}
-    assert "/P" not in flat[0] and str(flat[1].P) == "Anh-" and int(flat[1].get("/St", 2)) == 2
+    assert "/P" not in flat[0] and str(flat[1].P) == "Anh-" and int(flat[1].get("/St", 1)) == 1

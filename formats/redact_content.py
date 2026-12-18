@@ -63,8 +63,9 @@ def _find_ei(data: bytes, start: int) -> int:
         i = j + 1
 
 
-def used_resources(data: bytes) -> dict:
-    """``{category: {name, ...}}`` for every category in ``CATS`` (all keys present)."""
+def used_resources(data: bytes, ops: set | None = None) -> dict:
+    """``{category: {name, ...}}`` for every category in ``CATS`` (all keys present). ``ops``, if given, collects
+    every operator token seen (as bytes)."""
     out = {c: set() for c in CATS}
     n = len(data)
     i = 0
@@ -151,6 +152,8 @@ def used_resources(data: bytes) -> dict:
                 continue
             if stack:
                 raise Unparseable("operator inside a container")
+            if ops is not None:
+                ops.add(tok)
             if tok == b"BI":
                 if inline is not None:
                     raise Unparseable("nested BI")

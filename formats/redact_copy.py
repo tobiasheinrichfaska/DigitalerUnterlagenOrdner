@@ -35,12 +35,13 @@ from __future__ import annotations
 
 import functools
 import hashlib
+from decimal import Decimal
 from collections import Counter
 import re
 import threading
 
 import pikepdf
-from pikepdf import Array, Dictionary, Name, Stream
+from pikepdf import Array, Dictionary, Name, Stream, String
 
 from core.redaction import RedactionError
 from formats import redact_budget as rb
@@ -605,6 +606,93 @@ def keeps_symbol_look(node) -> bool:
     except (TypeError, ValueError):
         return False
     return ft == Name.Btn and not flags & (1 << 16)
+
+
+_STATE_NAME = re.compile(r"^(Off|Yes|On|True|False|[0-9]{1,2}|[A-Z]{1,2})$")
+_CAPTION_OK = frozenset("lnu48ChcsqFfx\u2713\u2714\u25cf")
+_MK_NUMERIC = ("/BC", "/BG", "/R", "/TP")
+# path / colour / state operators only: no text, no image, no shading, no pattern, no ExtGState (its /SMask can hold text)
+_PATH_OPS = frozenset(b"q Q cm re m l c v y h f F f* S s B B* b b* W W* n w d J j M i g G rg RG k K Do".split())
+_LOOK_STREAMS, _LOOK_DEPTH = 64, 6
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float, Decimal))
+
+
+def _look_stream_ok(st, budget, depth=0) -> bool:
+    """A kept symbol stream draws paths only: tokenised with the content tokeniser, a ``Do`` only to a form XObject
+    that passes the same test. Anything unreadable, over budget or not a form is not a symbol."""
+    if not isinstance(st, Stream) or depth > _LOOK_DEPTH or budget[0] <= 0:
+        return False
+    budget[0] -= 1
+    try:
+        _tick()
+        if st.get("/Subtype") != Name.Form:
+            return False
+        ops = set()
+        used = rcont.used_resources(_decoded(st), ops)
+        if not ops <= _PATH_OPS:
+            return False
+        names = used.get("/XObject", ())
+        if names:
+            res = st.get("/Resources")
+            xo = res.get("/XObject") if isinstance(res, Dictionary) else None
+            if not isinstance(xo, Dictionary):
+                return False
+            for n in names:
+                hit = next((xo[k] for k in n if k in xo), None)
+                if not _look_stream_ok(hit, budget, depth + 1):
+                    return False
+        return True
+    except Exception:  # unreadable, too large, tokeniser doubt: not provable
+        return False
+
+
+def _look_group_ok(entry, budget) -> bool:
+    if isinstance(entry, Stream):
+        return _look_stream_ok(entry, budget)
+    if not isinstance(entry, Dictionary):
+        return False
+    for state, st in entry.items():
+        if not _STATE_NAME.match(str(state).lstrip("/")) or not _look_stream_ok(st, budget):
+            return False
+    return True
+
+
+def _mk_ok(mk) -> bool:
+    if not isinstance(mk, Dictionary):
+        return False
+    for k, v in mk.items():
+        if k in _SYMBOL_DROP:
+            continue  # removed on copy, absent in the result
+        if k == "/CA":
+            if not isinstance(v, String) or not (len(str(v)) == 0 or (len(str(v)) == 1 and str(v) in _CAPTION_OK)):
+                return False
+        elif k in _MK_NUMERIC:
+            if not (_is_num(v) or (isinstance(v, Array) and all(_is_num(x) for x in v))):
+                return False
+        else:
+            return False
+    return True
+
+
+def symbol_look_ok(node) -> bool:
+    """The look of a radio / check box node is provably a symbol: /AP only /N /D /R with short state names and
+    path-only streams, /MK only numbers plus a one-character caption. Judged on the node itself, never on its
+    declared type alone."""
+    try:
+        ap = node.get("/AP")
+        if ap is not None:
+            if not isinstance(ap, Dictionary) or any(k not in ("/N", "/D", "/R") for k in ap.keys()):
+                return False
+            budget = [_LOOK_STREAMS]
+            if not all(_look_group_ok(v, budget) for v in ap.values()):
+                return False
+        mk = node.get("/MK")
+        return mk is None or _mk_ok(mk)
+    except Exception:
+        return False
 
 
 _SYMBOL_DROP = ("/RC", "/AC")  # rollover / alternate caption of a button: free text, not a symbol
@@ -1305,7 +1393,7 @@ class Walker:
                 else:
                     spec = KINDS["node"].get(key)
                     stripped = src.objgen in self.strip
-                    symbol = stripped and keeps_symbol_look(src)
+                    symbol = stripped and keeps_symbol_look(src) and symbol_look_ok(src)
                     if key == "/AS" and symbol:  # the selection goes, the state names stay
                         new[key] = Name.Off
                         continue
@@ -1768,7 +1856,8 @@ def _prove_fields(src, burned_pages, nodes) -> None:
     for og, (_s, new) in nodes.items():
         if og not in tainted and og not in burned_objs:
             continue
-        symbol = og in tainted and og not in burned_objs and keeps_symbol_look(_s)
+        symbol = (og in tainted and og not in burned_objs and keeps_symbol_look(_s) and keeps_symbol_look(new)
+                  and symbol_look_ok(new))
         for k in VALUE_KEYS + (("/AP",) if og in tainted else ()):
             if symbol and k in ("/AP", "/MK", "/AS"):
                 if k == "/AS" and "/AS" in new and new["/AS"] != Name.Off:

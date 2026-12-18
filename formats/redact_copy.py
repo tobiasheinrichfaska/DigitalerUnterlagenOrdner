@@ -385,9 +385,52 @@ def screen(plans, kept_pages) -> None:
         plan.widgets = [a for a in plan.annots if a.get("/Subtype") == Name.Widget]
 
 
+# Keys that carry a field's value or free text. A field that also has a widget on a burned page loses them
+# on every kept node of that field (fail closed: the shared node cannot be told apart from the burned widget).
+VALUE_KEYS = ("/V", "/DV", "/TU", "/TM", "/Opt", "/Contents", "/RV", "/DS", "/I")
+
+
+def _taint(node, owned, depth=0) -> set:
+    """Kept field nodes that share their field with a burned widget: a node with a burned (not owned) node below
+    it, and the ``/T``-less kids (widgets of the same field) below such a node. A kid with its own ``/T`` is its
+    own field and keeps its value."""
+    if depth > 64 or not isinstance(node, Dictionary):
+        return set()
+    kids = [k for k in (node.get("/Kids") if isinstance(node.get("/Kids"), Array) else []) if isinstance(k, Dictionary)]
+    out = set()
+    shared = any(not k.is_indirect or k.objgen not in owned for k in kids)
+    for k in kids:
+        if k.is_indirect and k.objgen in owned:
+            out |= _taint(k, owned, depth + 1)
+    if shared and node.is_indirect and node.objgen in owned:
+        out.add(node.objgen)
+    # a tainted node passes the taint on to its own-field-less kids
+    for k in kids:
+        if node.is_indirect and node.objgen in out and k.is_indirect and k.objgen in owned and "/T" not in k:
+            out.add(k.objgen)
+    return out
+
+
 class FormPlan:
     def __init__(self):
         self.tops, self.owned_objs, self.dr_entries, self.scalars = [], [], [], {}
+        self.tainted = set()  # objgens of kept field nodes whose field also has a widget on a burned page
+
+
+def _subtree(node, depth=0, seen=None):
+    """Every node below ``node`` (Kids), ``node`` included; direct (non-indirect) kids yield ``None`` keys."""
+    seen = set() if seen is None else seen
+    out = [node]
+    kids = node.get("/Kids") if isinstance(node, Dictionary) else None
+    if depth < 64 and isinstance(kids, Array):
+        for k in kids:
+            if isinstance(k, Dictionary):
+                if k.is_indirect:
+                    if k.objgen in seen:
+                        continue
+                    seen.add(k.objgen)
+                out += _subtree(k, depth + 1, seen)
+    return out
 
 
 def plan_form(src, plans) -> tuple:
@@ -413,6 +456,8 @@ def plan_form(src, plans) -> tuple:
             if top.objgen not in seen_tops and ("/FT" in top or "/T" in top):
                 seen_tops.add(top.objgen)
                 form.tops.append(top)
+    for top in form.tops:
+        form.tainted |= _taint(top, owned)
     srcform = src.Root.get("/AcroForm")
     if form.tops and isinstance(srcform, Dictionary):
         for k in ("/DA", "/Q", "/NeedAppearances"):
@@ -536,6 +581,7 @@ class Walker:
         self.memo = {}          # src objgen -> dst object (only successful clones)
         self.kept_nodes = {}    # src objgen -> (src, dst placeholder) of kept annotations and field nodes
         self.fixups = []        # (dst array, src page objgen): destinations on kept pages
+        self.strip = set()      # src objgens of field nodes that lose their value keys (FormPlan.tainted)
         self._depth = 0
 
     # -- generic -------------------------------------------------------------------------------
@@ -779,7 +825,7 @@ class Walker:
                         new[key] = Array([r for r in (self._node_ref(k) for k in kids) if r is not None])
                 else:
                     spec = KINDS["node"].get(key)
-                    if spec is None:
+                    if spec is None or (key in VALUE_KEYS and src.objgen in self.strip):
                         continue
                     v = self.clone(spec, src[key])
                     if v is not None:
@@ -853,9 +899,132 @@ def build_acroform(walker: Walker, dst, form: FormPlan):
     dst.Root.AcroForm = dst.make_indirect(out)
 
 
+def build_ocproperties(walker: Walker, dst, src) -> None:
+    """Optional-content state of the layers kept pages use (positive list): a layer hidden in the source stays
+    hidden. Layers only burned pages use, ``/Order`` / ``/RBGroups`` / ``/Locked`` and anything else are not carried."""
+    oc = src.Root.get("/OCProperties")
+    if not isinstance(oc, Dictionary):
+        return
+    ocgs = oc.get("/OCGs")
+    if not isinstance(ocgs, Array):
+        return
+
+    def mapped(arr):
+        out = []
+        for g in (list(arr) if isinstance(arr, Array) else []):
+            if isinstance(g, Dictionary) and g.is_indirect and g.get("/Type") == Name.OCG and g.objgen in walker.memo:
+                out.append(walker.memo[g.objgen])
+        return out
+
+    used = mapped(ocgs)
+    if not used:
+        return
+    d = Dictionary()
+    sd = oc.get("/D")
+    if isinstance(sd, Dictionary):
+        for k in ("/BaseState", "/Intent"):
+            if k in sd:
+                v = walker.plain(sd[k])
+                if v is not None:
+                    d[k] = v
+        for k in ("/ON", "/OFF"):
+            m = mapped(sd.get(k))
+            if m:
+                d[k] = Array(m)
+        auto = []
+        for a in (list(sd["/AS"]) if isinstance(sd.get("/AS"), Array) else []):
+            if isinstance(a, Dictionary):
+                m = mapped(a.get("/OCGs"))
+                if m:
+                    e = Dictionary(OCGs=Array(m))
+                    for k in ("/Event", "/Category"):
+                        if k in a:
+                            v = walker.plain(a[k])
+                            if v is not None:
+                                e[k] = v
+                    auto.append(e)
+        if auto:
+            d["/AS"] = Array(auto)
+    dst.Root.OCProperties = Dictionary(OCGs=Array(used), D=d)
+
+
 # --- proof ----------------------------------------------------------------------------------------
 
-def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()) -> Forbidden:
+def _burned_field_tops(src, burned_pages) -> list:
+    tops = []
+    for i in burned_pages:
+        annots = src.pages[i].obj.get("/Annots")
+        for a in (list(annots) if isinstance(annots, Array) else []):
+            if not isinstance(a, Dictionary):
+                continue
+            node = a
+            for _ in range(64):
+                parent = node.get("/Parent")
+                if not isinstance(parent, Dictionary):
+                    break
+                node = parent
+            tops.append(node)
+    return tops
+
+
+def _text_of(v, depth=0) -> set:
+    if depth > 8:
+        return set()
+    if isinstance(v, Array):
+        out = set()
+        for e in v:
+            out |= _text_of(e, depth + 1)
+        return out
+    if isinstance(v, (Dictionary, Stream)):
+        return set()
+    try:
+        t = str(v)
+    except Exception:
+        return set()
+    return {t} if isinstance(v, pikepdf.String) and t else set()
+
+
+def _prove_fields(src, burned_pages, nodes) -> None:
+    """Independent of the planner: no kept node of a field that has a widget on a burned page may keep a value or
+    text key, and no kept node may carry a string that a burned-page widget or its field chain carries."""
+    tainted, secrets = set(), set()
+
+    def spread(n, depth=0):  # a node's own-field-less kids share its field
+        for k in (list(n.get("/Kids")) if isinstance(n.get("/Kids"), Array) else []):
+            if isinstance(k, Dictionary) and k.is_indirect and "/T" not in k and k.objgen not in tainted and depth < 64:
+                tainted.add(k.objgen)
+                spread(k, depth + 1)
+
+    for i in burned_pages:
+        annots = src.pages[i].obj.get("/Annots")
+        for a in (list(annots) if isinstance(annots, Array) else []):
+            if not isinstance(a, Dictionary):
+                continue
+            for k in VALUE_KEYS:
+                if k in a:
+                    secrets |= _text_of(a[k])
+            node = a
+            for _ in range(64):
+                parent = node.get("/Parent")
+                if not isinstance(parent, Dictionary):
+                    break
+                node = parent
+                if node.is_indirect:
+                    tainted.add(node.objgen)
+                for k in VALUE_KEYS:
+                    if k in node:
+                        secrets |= _text_of(node[k])
+                spread(node)
+    for og, (_s, new) in nodes.items():
+        for k in VALUE_KEYS:
+            if k not in new:
+                continue
+            if og in tainted or _text_of(new[k]) & secrets:
+                raise RedactionError("Selbstprüfung: ein Formularfeld, das auch auf einer geschwärzten Seite "
+                                     "steht, behielt seinen Wert oder Text.")
+
+
+def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset(), nodes=None) -> Forbidden:
     """Raise unless nothing that only a burned page reaches was copied; return the stream digests
     of that burned-only material for the output-level check."""
     burned_roots = []
@@ -866,6 +1035,8 @@ def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()
         if res is not None:
             burned_roots.append(res)
     b_max = _reach(burned_roots)
+    if nodes:
+        _prove_fields(src, burned_pages, nodes)
     roots = [r for p in plans for r in p.shared_roots()] + [e[2] for e in form.dr_entries]
     allowed = _reach(roots, cut)
     for p in plans:  # their own contents, annotations and field chain are theirs by definition

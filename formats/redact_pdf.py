@@ -148,10 +148,12 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
                 walker.register(form.owned_objs)
                 for i in range(n):
                     dst.pages.append(_image_page(dst, *burned[i]) if i in burned else rc.build_page(walker, plans[i]))
+                walker.strip = set(form.tainted)
                 walker.fill_nodes()
                 rc.build_acroform(walker, dst, form)
+                rc.build_ocproperties(walker, dst, src)
                 walker.apply_fixups(dst.pages)
-                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut)
+                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut, walker.kept_nodes)
             except RedactionError:
                 raise
             except Exception as e:

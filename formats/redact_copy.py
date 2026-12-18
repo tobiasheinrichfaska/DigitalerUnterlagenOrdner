@@ -45,6 +45,7 @@ from formats import redact_content as rcont
 # --- vocabulary (data) ----------------------------------------------------------------------------
 
 P = "plain"
+_MAX_CLONE_DEPTH = 120
 _GUARD_NAMES = (Name.Page, Name.Pages, Name.Catalog)
 
 _PAGE_PLAIN = ("/MediaBox", "/CropBox", "/BleedBox", "/TrimBox", "/ArtBox", "/Rotate", "/UserUnit", "/Tabs", "/Dur")
@@ -106,7 +107,7 @@ KINDS = {
              "/RT": P, "/IT": P, "/DA": P, "/Q": P, "/DS": P, "/CL": P, "/RD": P, "/L": P, "/LE": P, "/IC": P,
              "/LL": P, "/LLE": P, "/Cap": P, "/LLO": P, "/CP": P, "/Vertices": P, "/InkList": P, "/Sy": P,
              "/AP": "ap", "/FT": P, "/Ff": P, "/V": P, "/DV": P, "/Opt": P, "/TI": P, "/I": P, "/MaxLen": P,
-             "/TU": P, "/TM": P, "/MK": "mk"},
+             "/TU": P, "/TM": P, "/MK": "mk", "/OC": "oc"},
 }
 
 ANNOT_SUBTYPES = frozenset({"/Link", "/Text", "/FreeText", "/Line", "/Square", "/Circle", "/Polygon", "/PolyLine",
@@ -231,6 +232,7 @@ class PagePlan:
         for key, payload in self.resources:
             out.extend(payload.values() if isinstance(payload, dict) else [payload])
         out += [a["/AP"] for a in self.annots if "/AP" in a]
+        out += [a["/OC"] for a in self.annots if "/OC" in a]
         return out
 
 
@@ -241,12 +243,24 @@ def _content_usage(data: bytes) -> dict:
         raise Doubt(str(e)) from e
 
 
+def _is_content_stream(cat, obj) -> bool:
+    """Only a form XObject and a tiling pattern carry a content stream; an image, a shading or anything else
+    is binary data and must never be tokenised."""
+    if not isinstance(obj, Stream):
+        return False
+    if cat == "/XObject":
+        return obj.get("/Subtype") == Name.Form
+    if cat == "/Pattern":
+        return obj.get("/PatternType") == 1
+    return False
+
+
 def _inherit_usage(cat, obj) -> dict:
     """What a resource object looks up in the PAGE's resources (it has none of its own), by category."""
     out = {c: set() for c in rcont.CATS}
     try:
         blobs = []
-        if cat in ("/XObject", "/Pattern") and isinstance(obj, Stream) and "/Resources" not in obj:
+        if _is_content_stream(cat, obj) and "/Resources" not in obj:
             blobs.append(_decoded(obj))
         elif cat == "/Font" and isinstance(obj, Dictionary) and obj.get("/Subtype") == Name.Type3 \
                 and "/Resources" not in obj:
@@ -588,6 +602,20 @@ def compute_cut(src) -> frozenset:
         r = _inherited(page.obj, "/Resources")
         if r is not None:
             res_roots.append(r)
+        # what a page copy reads besides its resources: /Group (colour space), the appearance streams and the
+        # optional-content membership of its annotations and of their field chains
+        if page.obj.get("/Group") is not None:
+            res_roots.append(page.obj["/Group"])
+        annots = page.obj.get("/Annots")
+        for a in (list(annots) if isinstance(annots, Array) else []):
+            node = a
+            for _ in range(65):
+                if not isinstance(node, Dictionary):
+                    break
+                for key in ("/AP", "/OC"):
+                    if node.get(key) is not None:
+                        res_roots.append(node[key])
+                node = node.get("/Parent")
     if isinstance(acro, Dictionary) and isinstance(acro.get("/DR"), Dictionary):
         res_roots.append(acro["/DR"])
     doc_only = set(_reach(doc_roots, private)) - set(_reach(res_roots, private))
@@ -606,12 +634,16 @@ class Walker:
         self.fixups = []        # (dst array, src page objgen): destinations on kept pages
         self.strip = set()      # src objgens of field nodes that lose their value keys (FormPlan.tainted)
         self._depth = 0
+        self.burned_only_ocgs = frozenset()  # src objgens of OCGs no kept page uses itself but a burned page reaches
+        self.stand_ins = {}     # src objgen of such a group -> nameless copy that keeps its place and state
 
     # -- generic -------------------------------------------------------------------------------
     def plain(self, obj, depth=0):
         """Data only: never an indirect dictionary or stream, never a page/pages/catalog object."""
-        if depth > 24 or isinstance(obj, Stream):
+        if isinstance(obj, Stream):
             return None
+        if depth > 24:
+            raise RedactionError("Seitenanalyse fehlgeschlagen.")
         if isinstance(obj, Dictionary):
             if obj.is_indirect or obj.get("/Type") in _GUARD_NAMES:
                 return None
@@ -628,8 +660,10 @@ class Walker:
         return obj
 
     def clone(self, spec, obj):
-        if obj is None or self._depth > 40:
+        if obj is None:
             return None
+        if self._depth > _MAX_CLONE_DEPTH:  # never drop silently: a lost resource would change the page
+            raise RedactionError("Seitenanalyse fehlgeschlagen: Inhalt zu tief verschachtelt.")
         if spec == P:
             return self.plain(obj)
         self._depth += 1
@@ -637,7 +671,10 @@ class Walker:
             if isinstance(spec, list):
                 if not isinstance(obj, Array):
                     return None
-                return Array([self.clone(spec[0], e) for e in obj])
+                items = [self.clone(spec[0], e) for e in obj]
+                if any(i is None for i in items):
+                    raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                return Array(items)
             handler = getattr(self, "_k_" + spec, None)
             return handler(obj) if handler else self._typed(spec, obj)
         finally:
@@ -678,7 +715,10 @@ class Walker:
                 if isinstance(e, Array):
                     out.append(self._k_cs(e))
                 elif isinstance(e, Stream):
-                    out.append(self._typed("icc" if "/N" in e else "func", e))
+                    c = self._typed("icc" if "/N" in e else "func", e)
+                    if c is None:  # an [/ICCBased null] would be a silent loss of the colour space
+                        raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                    out.append(c)
                 elif isinstance(e, Dictionary):
                     out.append(self._typed("func", e) if "/FunctionType" in e else self.plain(e))
                 else:
@@ -737,6 +777,16 @@ class Walker:
     def _k_shading(self, obj):
         return self._typed("shadingk", obj) if isinstance(obj, (Dictionary, Stream)) else None
 
+    def _ocg(self, obj, force=False):
+        """A group of a kept page. One that only a burned page uses itself (a kept OCMD merely lists it) is
+        replaced by a nameless stand-in: its /Name and /Usage are the burned page's, its state stays."""
+        if isinstance(obj, Dictionary) and obj.is_indirect and obj.objgen in self.burned_only_ocgs:
+            if obj.objgen not in self.stand_ins:
+                self.stand_ins[obj.objgen] = self.dst.make_indirect(
+                    Dictionary(Type=Name.OCG, Name=pikepdf.String("Ebene")))
+            return self.stand_ins[obj.objgen]
+        return self._typed("ocg", obj, force=force)
+
     def _k_ve(self, obj, depth=0):
         """A visibility expression ``[/And|/Or|/Not elem ...]``: operators stay, every group is mapped to its copy
         (with its state in /OCProperties), sub-expressions recurse. An element that is neither is not guessed:
@@ -748,7 +798,7 @@ class Walker:
             if isinstance(e, Array):
                 out.append(self._k_ve(e, depth + 1))
             elif isinstance(e, Dictionary) and e.get("/Type") == Name.OCG:
-                v = self._typed("ocg", e, force=True)
+                v = self._ocg(e, force=True)
                 if v is None:
                     raise RedactionError("Seitenanalyse fehlgeschlagen.")
                 out.append(v)
@@ -760,7 +810,7 @@ class Walker:
         if not isinstance(obj, Dictionary):
             return None
         t = obj.get("/Type")
-        return self._typed("ocg", obj) if t == Name.OCG else self._typed("ocmd", obj) if t == Name.OCMD else None
+        return self._ocg(obj) if t == Name.OCG else self._typed("ocmd", obj) if t == Name.OCMD else None
 
     def _k_ocgs(self, obj):
         if isinstance(obj, Array):
@@ -954,8 +1004,11 @@ def build_ocproperties(walker: Walker, dst, src) -> None:
     def mapped(arr):
         out = []
         for g in (list(arr) if isinstance(arr, Array) else []):
-            if isinstance(g, Dictionary) and g.is_indirect and g.get("/Type") == Name.OCG and g.objgen in walker.memo:
-                out.append(walker.memo[g.objgen])
+            if isinstance(g, Dictionary) and g.is_indirect and g.get("/Type") == Name.OCG:
+                if g.objgen in walker.stand_ins:
+                    out.append(walker.stand_ins[g.objgen])
+                elif g.objgen in walker.memo:
+                    out.append(walker.memo[g.objgen])
         return out
 
     used = mapped(ocgs)
@@ -1072,6 +1125,7 @@ def _proof_roots(plan: PagePlan) -> list:
     resource entries its tokenised content really looks up. A resource the planner took along without a
     lookup is not in this list - if a burned page reaches it, ``prove`` refuses."""
     out = list(plan.typed.values()) + list(plan.contents) + [a["/AP"] for a in plan.annots if "/AP" in a]
+    out += [a["/OC"] for a in plan.annots if "/OC" in a]
     res = _inherited(plan.page, "/Resources")
     if not isinstance(res, Dictionary):
         return out
@@ -1088,17 +1142,52 @@ def _proof_roots(plan: PagePlan) -> list:
     return out
 
 
+def _burned_roots(src, burned_pages) -> list:
+    roots = []
+    for i in burned_pages:
+        page = src.pages[i].obj
+        roots += [page[k] for k in page.keys() if k != "/Parent"]
+        res = _inherited(page, "/Resources")
+        if res is not None:
+            roots.append(res)
+    return roots
+
+
+def _direct_ocgs(roots) -> set:
+    """OCGs a set of roots uses itself: found anywhere except through an OCMD's /OCGs or /VE."""
+    seen, found, stack = set(), set(), list(roots)
+    while stack:
+        o = stack.pop()
+        if isinstance(o, (Stream, Dictionary)):
+            if o.is_indirect:
+                if o.objgen in seen:
+                    continue
+                seen.add(o.objgen)
+            t = o.get("/Type")
+            if t in _GUARD_NAMES or t == Name.OCMD:
+                continue
+            if t == Name.OCG:
+                if o.is_indirect:
+                    found.add(o.objgen)
+                continue
+            stack.extend(o[k] for k in o.keys())
+        elif isinstance(o, Array):
+            stack.extend(list(o))
+    return found
+
+
+def burned_only_ocgs(src, burned_pages, plans) -> frozenset:
+    """OCGs a burned page reaches that no kept page uses by itself (a kept OCMD may only list them)."""
+    reached = {k for k, o in _reach(_burned_roots(src, burned_pages)).items()
+               if isinstance(o, Dictionary) and o.get("/Type") == Name.OCG}
+    direct = _direct_ocgs([r for p in plans for r in _proof_roots(p)])
+    return frozenset(reached - direct)
+
+
 def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset(), nodes=None) -> Forbidden:
     """Raise unless nothing that only a burned page reaches was copied; return the stream digests
     of that burned-only material for the output-level check."""
-    burned_roots = []
-    for i in burned_pages:
-        page = src.pages[i].obj
-        burned_roots += [page[k] for k in page.keys() if k != "/Parent"]
-        res = _inherited(page, "/Resources")
-        if res is not None:
-            burned_roots.append(res)
-    b_max = _reach(burned_roots)
+    b_max = _reach(_burned_roots(src, burned_pages))
     if nodes:
         _prove_fields(src, burned_pages, nodes)
     roots = [r for p in plans for r in _proof_roots(p)] + [e[2] for e in form.dr_entries]
@@ -1108,6 +1197,10 @@ def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()
             allowed[o.objgen] = o
     for o in form.owned_objs:
         allowed[o.objgen] = o
+    ocg_leak = copied & burned_only_ocgs(src, burned_pages, plans)
+    if ocg_leak:
+        raise RedactionError("Selbstprüfung: eine Ebene (OCG), die nur eine geschwärzte Seite selbst nutzt, "
+                             "wurde mit Namen kopiert.")
     leaked = [k for k in copied if k in b_max and k not in allowed]
     if leaked:
         raise RedactionError("Selbstprüfung: ein Objekt, das nur eine geschwärzte Seite erreicht, wurde kopiert.")

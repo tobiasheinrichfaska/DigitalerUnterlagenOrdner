@@ -144,6 +144,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
         cut = rc.compute_cut(src)
         with pikepdf.new() as dst:
             walker = rc.Walker(dst, cut, kept_pages)
+            walker.burned_only_ocgs = rc.burned_only_ocgs(src, sorted(burned_idx), kept_plans)
             try:
                 walker.register(form.owned_objs)
                 for i in range(n):

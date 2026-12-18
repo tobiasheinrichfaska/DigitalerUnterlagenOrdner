@@ -547,6 +547,7 @@ class FormPlan:
     def __init__(self):
         self.tops, self.owned_objs, self.dr_entries, self.scalars = [], [], [], {}
         self.tainted = set()  # objgens of kept field nodes whose field also has a widget on a burned page
+        self.keep_empty = False  # write an (empty) /AcroForm although no field is kept
 
 
 def _subtree(node, depth=0, seen=None):
@@ -591,7 +592,10 @@ def plan_form(src, plans) -> tuple:
     for top in form.tops:
         form.tainted |= _taint(top, owned)
     srcform = src.Root.get("/AcroForm")
-    if form.tops and isinstance(srcform, Dictionary):
+    # pdfium draws a kept annotation that has no /AP (FreeText, Text, Square, Stamp ...) only when the catalog has an
+    # /AcroForm (its /NeedAppearances, /DA, /DR): keep an empty one even without a kept field
+    form.keep_empty = isinstance(srcform, Dictionary) and any("/AP" not in a for p in plans for a in p.annots)
+    if (form.tops or form.keep_empty) and isinstance(srcform, Dictionary):
         for k in ("/DA", "/Q", "/NeedAppearances"):
             if k in srcform:
                 form.scalars[k] = srcform[k]
@@ -1163,7 +1167,7 @@ def build_page(walker: Walker, plan: PagePlan):
 
 
 def build_acroform(walker: Walker, dst, form: FormPlan):
-    if not form.tops:
+    if not form.tops and not form.keep_empty:
         return
     tops = [walker.kept_nodes[t.objgen][1] for t in form.tops if t.objgen in walker.kept_nodes]
     out = Dictionary(Fields=Array(tops))
@@ -1471,13 +1475,18 @@ def build_page_labels(src, dst, burned) -> None:
         dst.Root.PageLabels = Dictionary(Nums=nums)
 
 
+_LANG_TAG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}")
+
+
 def build_document_level(walker, dst, src, kept_pages, burned) -> None:
     """The few document-level keys that are safe by construction (positive list); everything else (struct tree,
     output intents, XMP, names, JavaScript ...) stays out."""
     root = src.Root
     lang = root.get("/Lang")
     if isinstance(lang, pikepdf.String):
-        dst.Root.Lang = pikepdf.Object.parse(lang.unparse())
+        tag = str(lang)
+        if _LANG_TAG.fullmatch(tag):  # only a short language tag; any other text could carry content
+            dst.Root.Lang = pikepdf.String(tag)
     mi = root.get("/MarkInfo")
     if isinstance(mi, Dictionary) and isinstance(mi.get("/Marked"), bool):
         dst.Root.MarkInfo = Dictionary(Marked=mi["/Marked"])
@@ -1513,27 +1522,17 @@ def _burned_field_tops(src, burned_pages) -> list:
     return tops
 
 
-def _text_of(v, depth=0) -> set:
-    if depth > 8:
-        return set()
-    if isinstance(v, Array):
-        out = set()
-        for e in v:
-            out |= _text_of(e, depth + 1)
-        return out
-    if isinstance(v, (Dictionary, Stream)):
-        return set()
-    try:
-        t = str(v)
-    except Exception:
-        return set()
-    return {t} if isinstance(v, pikepdf.String) and t else set()
+def field_refusal(kind: str) -> str:
+    """Refusal text of the field proof: names the kind of object, never its value."""
+    return (f"Selbstprüfung: ein {kind}, das auch auf einer geschwärzten Seite steht, behielt seinen Wert oder Text. "
+            "Es wurde nichts geschwärzt; die gesamte Datei zu rastern (alle Seiten) umgeht das.")
 
 
 def _prove_fields(src, burned_pages, nodes) -> None:
-    """Independent of the planner: no kept node of a field that has a widget on a burned page may keep a value or
-    text key, and no kept node may carry a string that a burned-page widget or its field chain carries."""
-    tainted, secrets = set(), set()
+    """Independent of the planner: no kept node that IS a burned-page annotation, sits in the field chain of one, or
+    shares a field with one may keep a value or text key. Decided by object identity: equal text on an independent
+    object of a kept page (a stamp, a same-named field) is its own content and stays."""
+    tainted, burned_objs = set(), set()
 
     def spread(n, depth=0):  # a node's own-field-less kids share its field
         for k in (list(n.get("/Kids")) if isinstance(n.get("/Kids"), Array) else []):
@@ -1546,9 +1545,8 @@ def _prove_fields(src, burned_pages, nodes) -> None:
         for a in (list(annots) if isinstance(annots, Array) else []):
             if not isinstance(a, Dictionary):
                 continue
-            for k in VALUE_KEYS:
-                if k in a:
-                    secrets |= _text_of(a[k])
+            if a.is_indirect and (a.get("/Subtype") == Name.Widget or "/FT" in a or "/Parent" in a):
+                burned_objs.add(a.objgen)  # a plain annotation object shared with a kept page is that page's own
             node = a
             for _ in range(64):
                 parent = node.get("/Parent")
@@ -1557,17 +1555,14 @@ def _prove_fields(src, burned_pages, nodes) -> None:
                 node = parent
                 if node.is_indirect:
                     tainted.add(node.objgen)
-                for k in VALUE_KEYS:
-                    if k in node:
-                        secrets |= _text_of(node[k])
                 spread(node)
     for og, (_s, new) in nodes.items():
+        if og not in tainted and og not in burned_objs:
+            continue
         for k in VALUE_KEYS:
-            if k not in new:
-                continue
-            if og in tainted or _text_of(new[k]) & secrets:
-                raise RedactionError("Selbstprüfung: ein Formularfeld, das auch auf einer geschwärzten Seite "
-                                     "steht, behielt seinen Wert oder Text.")
+            if k in new:
+                kind = "Formularfeld" if "/FT" in new or "/Parent" in new or "/T" in new else "Anmerkung"
+                raise RedactionError(field_refusal(kind))
 
 
 def _proof_roots(plan: PagePlan) -> list:

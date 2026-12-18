@@ -106,6 +106,9 @@ _WARNINGS = (
     ("compressed_source", "compressed_source", bool,
      "Geschwärzt wird die angezeigte Fassung (die komprimierte, falls Sie komprimiert haben): Sie wird die neue Quelle, "
      "die unkomprimierte Qualität der übrigen Seiten ist danach nicht mehr verfügbar.", lambda v: []),
+    ("reduced_resolution", "reduced_pages", bool,
+     "Auf sehr großen Seiten wurde die Auflösung unter 200 DPI gesenkt (Speicherbegrenzung); die geschwärzten "
+     "Seiten sind dort weniger scharf.", lambda v: [str(p + 1) for p in v]),
     ("name_tags", "name_tags", lambda v: True,
      "Name und Schlagwörter des Eintrags werden nicht geschwärzt – bitte prüfen, ob dort vertrauliche "
      "Angaben stehen.", lambda v: []),

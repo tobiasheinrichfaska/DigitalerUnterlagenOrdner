@@ -1071,7 +1071,10 @@ class CoreApi:
         resp = self._after_mutate(session, resp)
         if resp.get("ok"):
             resp["mode"] = mode
-            resp["warnings"] = warnings
+            from formats.redact_pdf import take_notes  # same thread as the engine call above
+            reduced = take_notes()["reduced_pages"]
+            resp["warnings"] = warnings + [w for w in redaction_warnings({"reduced_pages": reduced})
+                                          if w["code"] == "reduced_resolution"]
         return resp
 
     def _drop_view_files(self, session) -> None:

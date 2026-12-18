@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
 import math
+import threading
 from collections import defaultdict
 from typing import Iterable
 
@@ -71,11 +73,27 @@ def _image_xobject(pdf, img: Image.Image):
     return stream
 
 
+_notes = threading.local()
+
+
+def take_notes() -> dict:
+    """What the last redaction on this thread observed and the result bytes cannot tell (read once):
+    ``reduced_pages`` = burned pages rendered below ``REDACT_DPI`` because of the pixel budget (0-based)."""
+    n = getattr(_notes, "value", None) or {}
+    _notes.value = {"reduced_pages": []}
+    return {"reduced_pages": sorted(n.get("reduced_pages", []))}
+
+
 def _burn_page(doc, index: int, regions) -> tuple:
     """Render page ``index`` and burn the boxes in: ``(image, width_pt, height_pt)``."""
     from belegtool_compress import pixels
     w_pt, h_pt = doc.page_size(index)
     dpi = pixels.capped_dpi_for_size(w_pt, h_pt, REDACT_DPI)
+    if dpi < REDACT_DPI:
+        logging.getLogger(__name__).info("redaction: page %d rendered at %s DPI (budget)", index, dpi)
+        if getattr(_notes, "value", None) is None:
+            _notes.value = {"reduced_pages": []}
+        _notes.value["reduced_pages"].append(index)
     img = doc.render(index, dpi).convert("RGB")
     W, H = img.size
     draw = ImageDraw.Draw(img)
@@ -278,6 +296,7 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
     if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
         raise RedactionError("Keine PDF-Daten.")
     from formats import redact_copy as rc
+    _notes.value = {"reduced_pages": []}
     try:
         result, n, burned = _assemble(bytes(pdf_bytes), regions, bool(rasterize_all))
         verify(result, n, burned, tuple(markers or ()), getattr(burned, "forbidden", None))

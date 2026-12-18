@@ -608,56 +608,198 @@ def keeps_symbol_look(node) -> bool:
     return ft == Name.Btn and not flags & (1 << 16)
 
 
-_STATE_NAME = re.compile(r"^(Off|Yes|On|True|False|[0-9]{1,2}|[A-Z]{1,2})$")
-_CAPTION_OK = frozenset("lnu48ChcsqFfx\u2713\u2714\u25cf")
+_STATE_NAME = re.compile(r"(Off|Yes|On|True|False|Choice[0-9]{1,2}|[0-9]{1,2}|[A-Z]{1,2})")
+_CAPTION_OK = frozenset("lnu48ChcsqFfx✓✔●")
 _MK_NUMERIC = ("/BC", "/BG", "/R", "/TP")
-# path / colour / state operators only: no text, no image, no shading, no pattern, no ExtGState (its /SMask can hold text)
-_PATH_OPS = frozenset(b"q Q cm re m l c v y h f F f* S s B B* b b* W W* n w d J j M i g G rg RG k K Do".split())
-_LOOK_STREAMS, _LOOK_DEPTH = 64, 6
+_LOOK_STREAMS, _LOOK_DEPTH, _LOOK_OPS = 64, 6, 20000
+_ZA_CHARS = frozenset(b"lnu48ChcsqFfx")
 
 
 def _is_num(v) -> bool:
-    return isinstance(v, (int, float, Decimal))
+    return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
 
 
-def _look_stream_ok(st, budget, depth=0) -> bool:
-    """A kept symbol stream draws paths only: tokenised with the content tokeniser, a ``Do`` only to a form XObject
-    that passes the same test. Anything unreadable, over budget or not a form is not a symbol."""
-    if not isinstance(st, Stream) or depth > _LOOK_DEPTH or budget[0] <= 0:
+# A symbol look is REBUILT from this grammar, never copied: numbers, path/colour/state operators, `/Name Do`
+# (renamed), one fixed ZapfDingbats glyph and `/Tx BMC ... EMC`. Comments, strings, hex strings, dictionaries, other
+# names, inline images and every other operator make the look "not provable".
+_ARITY = {b"q": 0, b"Q": 0, b"h": 0, b"f": 0, b"F": 0, b"f*": 0, b"S": 0, b"s": 0, b"B": 0, b"B*": 0, b"b": 0,
+          b"b*": 0, b"W": 0, b"W*": 0, b"n": 0, b"cm": 6, b"re": 4, b"m": 2, b"l": 2, b"c": 6, b"v": 4, b"y": 4,
+          b"w": 1, b"J": 1, b"j": 1, b"M": 1, b"i": 1, b"g": 1, b"G": 1, b"rg": 3, b"RG": 3, b"k": 4, b"K": 4,
+          b"BT": 0, b"ET": 0, b"Td": 2, b"EMC": 0}
+_WS = b"\x00\t\n\x0c\r "
+_TOK = re.compile(
+    rb"[\x00\t\n\x0c\r ]*(?:(?P<num>[+-]?(?:[0-9]{1,12}(?:\.[0-9]{0,12})?|\.[0-9]{1,12}))"
+    rb"|(?P<name>/[A-Za-z0-9_.+-]{0,32})|(?P<str>\([A-Za-z0-9]\))|(?P<br>[\[\]])|(?P<op>[A-Za-z][A-Za-z*]{0,2}))")
+_DELIM = frozenset(b"\x00\t\n\x0c\r []/(")
+
+
+def _symbol_content(data: bytes):
+    """``(normalised content, [original XObject names in order of use])`` or None when the content is not provably a
+    symbol. The output is serialised from the parsed operations only."""
+    out, stack, used, arr, i, ops = [], [], [], None, 0, 0
+    while True:
+        m = _TOK.match(data, i)
+        if m is None:
+            return (b"\n".join(out), used) if not data[i:].strip(_WS) and arr is None and not stack else None
+        i = m.end()
+        kind = m.lastgroup
+        tok = m.group(kind)
+        if kind in ("num", "name", "op") and i < len(data) and data[i] not in _DELIM:
+            return None
+        if kind == "num":
+            (arr if arr is not None else stack).append(("n", tok) if arr is None else tok)
+        elif kind == "br":
+            if tok == b"[":
+                if arr is not None:
+                    return None
+                arr = []
+            else:
+                if arr is None:
+                    return None
+                stack.append(("a", arr))
+                arr = None
+        elif arr is not None:
+            return None
+        elif kind == "name":
+            stack.append(("name", tok))
+        elif kind == "str":
+            stack.append(("s", tok))
+        else:
+            ops += 1
+            if ops > _LOOK_OPS or len(stack) > 8:
+                return None
+            kinds = [k for k, _ in stack]
+            if tok in _ARITY:
+                if kinds != ["n"] * _ARITY[tok]:
+                    return None
+            elif tok == b"d":
+                if kinds != ["a", "n"]:
+                    return None
+            elif tok == b"Do":
+                if kinds != ["name"]:
+                    return None
+                if stack[0][1] not in used:
+                    used.append(stack[0][1])
+                stack = [("name", b"/X%d" % used.index(stack[0][1]))]
+            elif tok == b"Tf":
+                if kinds != ["name", "n"] or stack[0][1] != b"/ZaDb":
+                    return None
+            elif tok == b"Tj":
+                if kinds != ["s"] or stack[0][1][1] not in _ZA_CHARS:
+                    return None
+            elif tok == b"BMC":
+                if kinds != ["name"] or stack[0][1] != b"/Tx":
+                    return None
+            else:
+                return None
+            parts = []
+            for k, v in stack:
+                parts.append(b"[" + b" ".join(v) + b"]" if k == "a" else v)
+            parts.append(tok)
+            out.append(b" ".join(parts))
+            stack = []
+            if arr is not None:
+                return None
+
+
+def _num_list(v, n):
+    if not isinstance(v, Array) or len(v) != n or not all(_is_num(x) for x in v):
+        return None
+    return [float(x) for x in v]
+
+
+_FORM_KEYS = frozenset({"/Type", "/Subtype", "/BBox", "/Matrix", "/Resources", "/Length", "/Filter"})
+
+
+def _zadb_font_ok(f) -> bool:
+    return (isinstance(f, Dictionary) and set(f.keys()) <= {"/Type", "/Subtype", "/BaseFont"}
+            and f.get("/Type") in (None, Name.Font) and f.get("/Subtype") in (None, Name.Type1)
+            and f.get("/BaseFont") in (None, Name.ZapfDingbats))
+
+
+def _strict_form_dict(st) -> bool:
+    """What the copy writes and nothing else: no foreign key, no string anywhere (the proof re-checks the result)."""
+    if any(k not in _FORM_KEYS for k in st.keys()):
         return False
-    budget[0] -= 1
-    try:
-        _tick()
-        if st.get("/Subtype") != Name.Form:
-            return False
-        ops = set()
-        used = rcont.used_resources(_decoded(st), ops)
-        if not ops <= _PATH_OPS:
-            return False
-        names = used.get("/XObject", ())
-        if names:
-            res = st.get("/Resources")
-            xo = res.get("/XObject") if isinstance(res, Dictionary) else None
-            if not isinstance(xo, Dictionary):
-                return False
-            for n in names:
-                hit = next((xo[k] for k in n if k in xo), None)
-                if not _look_stream_ok(hit, budget, depth + 1):
-                    return False
+    if st.get("/Type") not in (None, Name.XObject) or st.get("/Filter") not in (None, Name.FlateDecode):
+        return False
+    res = st.get("/Resources")
+    if res is None:
         return True
-    except Exception:  # unreadable, too large, tokeniser doubt: not provable
+    if not isinstance(res, Dictionary) or any(k not in ("/XObject", "/Font") for k in res.keys()):
         return False
+    font = res.get("/Font")
+    if font is not None and (not isinstance(font, Dictionary) or set(font.keys()) > {"/ZaDb"}
+                             or not all(_zadb_font_ok(v) for v in font.values())):
+        return False
+    xo = res.get("/XObject")
+    return xo is None or (isinstance(xo, Dictionary) and all(re.fullmatch(r"/X[0-9]{1,3}", k) for k in xo.keys()))
 
 
-def _look_group_ok(entry, budget) -> bool:
+def _form_plan(st, budget, depth=0, strict=False):
+    """A pure plan ``{bbox, matrix, content, xo, font}`` for one symbol stream, or None. The stream dictionary is
+    never carried over; only /BBox and /Matrix as numbers survive, the content is re-serialised."""
+    if not isinstance(st, Stream) or depth > _LOOK_DEPTH or budget[0] <= 0:
+        return None
+    budget[0] -= 1
+    _tick()
+    if st.get("/Subtype") != Name.Form or (strict and not _strict_form_dict(st)):
+        return None
+    bbox = _num_list(st.get("/BBox"), 4)
+    mx = st.get("/Matrix")
+    matrix = None if mx is None else _num_list(mx, 6)
+    if bbox is None or (mx is not None and matrix is None):
+        return None
+    got = _symbol_content(_decoded(st))
+    if got is None:
+        return None
+    content, used = got
+    xo = {}
+    if used:
+        res = st.get("/Resources")
+        xos = res.get("/XObject") if isinstance(res, Dictionary) else None
+        if not isinstance(xos, Dictionary):
+            return None
+        for idx, nm in enumerate(used):
+            hit = xos.get(nm.decode("ascii"))
+            sub = _form_plan(hit, budget, depth + 1, strict)
+            if sub is None:
+                return None
+            xo["/X%d" % idx] = sub
+    return {"bbox": bbox, "matrix": matrix, "content": content, "xo": xo, "font": b"/ZaDb" in content}
+
+
+def _make_form(dst, plan):
+    s = dst.make_stream(plan["content"])
+    s["/Type"], s["/Subtype"] = Name.XObject, Name.Form
+    s["/BBox"] = Array(plan["bbox"])
+    if plan["matrix"] is not None:
+        s["/Matrix"] = Array(plan["matrix"])
+    res = Dictionary()
+    if plan["xo"]:
+        res["/XObject"] = Dictionary({k: _make_form(dst, p) for k, p in plan["xo"].items()})
+    if plan["font"]:
+        res["/Font"] = Dictionary(ZaDb=dst.make_indirect(
+            Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.ZapfDingbats)))
+    s["/Resources"] = res
+    return s
+
+
+def _look_group_plan(entry, budget, strict):
     if isinstance(entry, Stream):
-        return _look_stream_ok(entry, budget)
+        p = _form_plan(entry, budget, 0, strict)
+        return None if p is None else ("s", p)
     if not isinstance(entry, Dictionary):
-        return False
+        return None
+    states = {}
     for state, st in entry.items():
-        if not _STATE_NAME.match(str(state).lstrip("/")) or not _look_stream_ok(st, budget):
-            return False
-    return True
+        if not _STATE_NAME.fullmatch(str(state).lstrip("/")):
+            return None
+        p = _form_plan(st, budget, 0, strict)
+        if p is None:
+            return None
+        states[str(state)] = p
+    return ("d", states)
 
 
 def _mk_ok(mk) -> bool:
@@ -677,22 +819,103 @@ def _mk_ok(mk) -> bool:
     return True
 
 
-def symbol_look_ok(node) -> bool:
-    """The look of a radio / check box node is provably a symbol: /AP only /N /D /R with short state names and
-    path-only streams, /MK only numbers plus a one-character caption. Judged on the node itself, never on its
-    declared type alone."""
+def look_plan(node, strict=False):
+    """``{"/N": plan, ...}`` (maybe empty) when the look of a radio / check box node is provably a symbol: /AP only
+    /N /D /R with short state names and re-buildable streams, /MK only numbers plus a one-character caption.
+    Judged on the node itself, never on its declared type. None otherwise. ``strict`` (the proof, on the result)
+    also demands that the stream dictionaries hold nothing but what the copy writes."""
     try:
+        plans = {}
         ap = node.get("/AP")
         if ap is not None:
             if not isinstance(ap, Dictionary) or any(k not in ("/N", "/D", "/R") for k in ap.keys()):
-                return False
+                return None
             budget = [_LOOK_STREAMS]
-            if not all(_look_group_ok(v, budget) for v in ap.values()):
-                return False
+            for k, v in ap.items():
+                g = _look_group_plan(v, budget, strict)
+                if g is None:
+                    return None
+                plans[k] = g
         mk = node.get("/MK")
-        return mk is None or _mk_ok(mk)
+        return plans if mk is None or _mk_ok(mk) else None
+    except RedactionError:
+        raise
+    except Exception:  # unreadable, too large, tokeniser doubt: not provable
+        return None
+
+
+def symbol_look_ok(node, strict=False) -> bool:
+    return look_plan(node, strict) is not None
+
+
+def build_look(dst, plans):
+    ap = Dictionary()
+    for k, (kind, p) in plans.items():
+        if kind == "s":
+            ap[k] = _make_form(dst, p)
+        else:
+            ap[k] = Dictionary({s: _make_form(dst, pp) for s, pp in p.items()})
+    return ap
+
+
+# --- shared (tainted) field nodes: a whitelist of keys with typed values, never a blacklist ------------------------
+_TAINT_FREE = ("/Type", "/Subtype", "/Rect", "/F", "/Ff", "/FT", "/T", "/DA", "/Q", "/Border", "/BS", "/H", "/MaxLen")
+_TAINT_LOOK = ("/AP", "/AS", "/MK")
+_TAINT_STRUCT = ("/Parent", "/Kids")
+_DA_NUM = r"-?[0-9]{1,6}(?:\.[0-9]{1,6})?"
+_DA_RE = re.compile(r"(/[A-Za-z0-9.\-]{1,40}) " + _DA_NUM + r" Tf(?: (?:" + _DA_NUM + r" g|(?:" + _DA_NUM + r" ){2}" + _DA_NUM
+                    + r" rg|(?:" + _DA_NUM + r" ){3}" + _DA_NUM + r" k))?")
+_DA_FONT = re.compile(r"/(?:Helv|HeBo|HeOb|HeBO|TiRo|TiBo|TiIt|TiBI|Cour|CoBo|CoOb|CoBO|ZaDb|Symb|F[0-9]{1,3})")
+
+
+def _taint_value(key, v, strict=False):
+    """A clean copy of the value of a whitelisted key on a shared field node, or None (the key is then dropped, or
+    the proof refuses). Only numbers, short names from fixed sets and a default-appearance string of the form
+    ``/<Font> <size> Tf [colour]``; the field name ``/T`` is the one free string (it is the field's identity)."""
+    try:
+        if key == "/Type":
+            return Name.Annot if v == Name.Annot else None
+        if key == "/Subtype":
+            return Name(str(v)) if isinstance(v, Name) and str(v) in ANNOT_SUBTYPES else None
+        if key == "/FT":
+            return Name(str(v)) if isinstance(v, Name) and str(v) in ("/Btn", "/Tx", "/Ch", "/Sig") else None
+        if key in ("/F", "/Ff", "/MaxLen"):
+            return v if _is_num(v) else None
+        if key == "/Q":
+            return v if _is_num(v) and 0 <= v <= 2 else None
+        if key == "/Rect":
+            n = _num_list(v, 4)
+            return None if n is None else Array(n)
+        if key == "/T":
+            return _direct(v) if isinstance(v, String) else None
+        if key == "/DA":
+            if not isinstance(v, String):
+                return None
+            text = str(v)
+            m = _DA_RE.fullmatch(text)
+            return String(text) if m and _DA_FONT.fullmatch(m.group(1)) else None
+        if key == "/Border":
+            return Array(list(v)) if isinstance(v, Array) and len(v) <= 3 and all(_is_num(x) for x in v) else None
+        if key == "/BS":
+            if not isinstance(v, Dictionary) or (strict and not set(v.keys()) <= {"/W", "/S"}):
+                return None
+            out = Dictionary()
+            if "/W" in v:
+                if not _is_num(v["/W"]):
+                    return None
+                out["/W"] = v["/W"]
+            if "/S" in v:
+                if not (isinstance(v["/S"], Name) and str(v["/S"]) in ("/S", "/D", "/B", "/I", "/U")):
+                    return None
+                out["/S"] = Name(str(v["/S"]))
+            return out
+        if key == "/H":
+            return Name(str(v)) if isinstance(v, Name) and str(v) in ("/N", "/I", "/O", "/P", "/T") else None
+    except RedactionError:
+        raise
     except Exception:
-        return False
+        return None
+    return None
 
 
 _SYMBOL_DROP = ("/RC", "/AC")  # rollover / alternate caption of a button: free text, not a symbol
@@ -1373,7 +1596,17 @@ class Walker:
 
     def fill_nodes(self):
         for src, new in [v for v in self.kept_nodes.values()]:
+            stripped = src.objgen in self.strip
+            plan = look_plan(src) if stripped and keeps_symbol_look(src) else None
+            symbol = plan is not None
             for key in list(src.keys()):
+                if stripped and key not in _TAINT_FREE + _TAINT_LOOK + _TAINT_STRUCT:
+                    continue  # a node that shares a field with a burned widget keeps a whitelist, nothing else
+                if stripped and key in _TAINT_FREE:
+                    v = _taint_value(key, src[key])
+                    if v is not None:
+                        new[key] = v
+                    continue
                 if key == "/A":
                     spec = clean_action(src["/A"], self.kept_pages)
                     if spec is not None and src.get("/Subtype") == Name.Link:
@@ -1392,15 +1625,16 @@ class Walker:
                         new[key] = Array([r for r in (self._node_ref(k) for k in kids) if r is not None])
                 else:
                     spec = KINDS["node"].get(key)
-                    stripped = src.objgen in self.strip
-                    symbol = stripped and keeps_symbol_look(src) and symbol_look_ok(src)
                     if key == "/AS" and symbol:  # the selection goes, the state names stay
                         new[key] = Name.Off
                         continue
                     if spec is None or (key in VALUE_KEYS and stripped and not (symbol and key == "/MK")):
                         continue
-                    if key == "/AP" and stripped and not symbol:  # the look of the field would carry its value
-                        self.ap_dropped = True
+                    if key == "/AP" and stripped:
+                        if not symbol:  # the look of the field would carry its value
+                            self.ap_dropped = True
+                            continue
+                        new[key] = build_look(self.dst, plan)  # rebuilt from parsed operations, never copied
                         continue
                     v = self.clone(spec, src[key])
                     if v is not None:
@@ -1857,7 +2091,14 @@ def _prove_fields(src, burned_pages, nodes) -> None:
         if og not in tainted and og not in burned_objs:
             continue
         symbol = (og in tainted and og not in burned_objs and keeps_symbol_look(_s) and keeps_symbol_look(new)
-                  and symbol_look_ok(new))
+                  and symbol_look_ok(new, strict=True))
+        if og in tainted:
+            for k in new.keys():
+                if k in _TAINT_LOOK or k in _TAINT_STRUCT:
+                    continue
+                if k not in _TAINT_FREE or _taint_value(k, new[k], True) is None:
+                    kind = "Formularfeld" if "/FT" in new or "/Parent" in new or "/T" in new else "Anmerkung"
+                    raise RedactionError(field_refusal(kind))
         for k in VALUE_KEYS + (("/AP",) if og in tainted else ()):
             if symbol and k in ("/AP", "/MK", "/AS"):
                 if k == "/AS" and "/AS" in new and new["/AS"] != Name.Off:

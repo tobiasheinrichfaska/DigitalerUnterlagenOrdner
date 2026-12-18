@@ -147,6 +147,21 @@ class OverwriteGuard:
             for state in self._files.get(session, {}).values():
                 state["redacted"] = True
 
+    def paths(self, session) -> list:
+        """The plain originals this session opened (also those it holds unbound, e.g. a multi-page PDF)."""
+        with self._lock:
+            return list(self._files.get(session, {}))
+
+    def forgo_all(self, session) -> bool:
+        """``forgo`` for every plain original of the session; False when it has none or nothing was redacted."""
+        with self._lock:
+            states = list(self._files.get(session, {}).values())
+            if not states or not all(st["redacted"] for st in states):
+                return False
+            for st in states:
+                st["forgo"] = True
+            return True
+
     def forgo(self, session, target) -> bool:
         """After an irreversible redaction: no backup of this file in this session (the backup would keep
         the unredacted version). False when ``target`` is not a plain original of this session."""

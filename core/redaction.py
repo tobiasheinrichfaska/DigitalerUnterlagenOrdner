@@ -103,6 +103,9 @@ _WARNINGS = (
      lambda v: list(v)),
     ("saved_file", "saved_file_stale", bool,
      "Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.", lambda v: []),
+    ("compressed_source", "compressed_source", bool,
+     "Geschwärzt wird die angezeigte Fassung (die komprimierte, falls Sie komprimiert haben): Sie wird die neue Quelle, "
+     "die unkomprimierte Qualität der übrigen Seiten ist danach nicht mehr verfügbar.", lambda v: []),
     ("name_tags", "name_tags", lambda v: True,
      "Name und Schlagwörter des Eintrags werden nicht geschwärzt – bitte prüfen, ob dort vertrauliche "
      "Angaben stehen.", lambda v: []),

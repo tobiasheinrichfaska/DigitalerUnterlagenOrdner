@@ -285,6 +285,7 @@ class CoreApi:
         self._locks = {}  # session -> FileLock (only while file-lock is enabled)
         self._overwrite = save_policy.OverwriteGuard()  # opened plain PDFs: confirm + backup
         self._view_dirs = {}  # session -> temp beleg_view_* dir of its materialized view (deleted on close)
+        self._view_origin = {}  # materialized view dir -> session it was cut from
         self._pending_view_dirs = set()  # materialized view dirs not yet bound to their (new) session
         self._view_touched = {}  # view_dir -> last os.utime, to rate-limit the keep-alive touch
         self._renderer_lock = threading.Lock()  # guards the lazy RenderService build
@@ -1016,9 +1017,7 @@ class CoreApi:
         if confirmed is not True:
             return {"ok": False, "code": "needs_confirmation",
                     "error": "Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen."}
-        with self._lock:
-            path = self._paths.get(session)
-        if not path or not self._overwrite.forgo(session, path):
+        if not self._overwrite.forgo_all(session):
             return {"ok": False, "error": "Die Sicherungskopie kann nur nach einer Schwärzung dieser geöffneten Datei weggelassen werden."}
         return {"ok": True, "session": session}
 
@@ -1067,12 +1066,29 @@ class CoreApi:
             if resp.get("ok"):
                 self._purge_after_redaction(node_id, old)
                 self._overwrite.mark_redacted(session)
+                self._drop_view_files(session)
                 resp["node_id"] = node_id
         resp = self._after_mutate(session, resp)
         if resp.get("ok"):
             resp["mode"] = mode
             resp["warnings"] = warnings
         return resp
+
+    def _drop_view_files(self, session) -> None:
+        """A view / repaired copy was materialized into this window's own ``beleg_view_*`` folder; after an
+        irreversible redaction that file still holds the unredacted version, and the window never reads it again
+        (path unbound, the data lives in the session). Only files of our own folder are removed."""
+        with self._lock:
+            view_dir = self._view_dirs.get(session)
+        if not view_dir or not os.path.basename(view_dir).startswith("beleg_view_"):
+            return
+        try:
+            for name in os.listdir(view_dir):
+                full = os.path.join(view_dir, name)
+                if os.path.isfile(full):
+                    os.remove(full)
+        except OSError:
+            logger.warning("could not remove the materialized view file after a redaction", exc_info=True)
 
     def _purge_after_redaction(self, node_id, old_sources) -> None:
         """Forget every cache that still pins the pre-redaction bytes of ``node_id``."""
@@ -1092,31 +1108,42 @@ class CoreApi:
 
     def _redaction_facts(self, session, s, node) -> dict:
         """What a redaction cannot reach, observed now (caller holds ``self._lock``)."""
-        path = self._paths.get(session)
+        paths = []
+        for p in [self._paths.get(session)] + self._overwrite.paths(session):
+            if p and not any(self._same_path(p, q) for q in paths):
+                paths.append(p)
         backups = []
-        if path:
+        for path in paths:
             folder, base = os.path.dirname(path) or ".", os.path.basename(path)
             try:
-                backups = sorted(n for n in os.listdir(folder)
-                                 if n == base + ".bak" or (n.startswith(base + ".original") and n.endswith(".bak")))
+                backups += sorted(n for n in os.listdir(folder)
+                                  if n == base + ".bak" or (n.startswith(base + ".original") and n.endswith(".bak")))
             except OSError:
-                backups = []
+                pass
+        own_paths = set(paths)
         others = 0
         for sid, other in self._sessions.items():
             if sid == session:
                 continue
-            if (path and self._paths.get(sid) == path) or other.document.find(node.id) is not None:
+            theirs = [self._paths.get(sid)] + self._overwrite.paths(sid)
+            if any(a and b and self._same_path(a, b) for a in own_paths for b in theirs) \
+                    or other.document.find(node.id) is not None:
                 others += 1
+        others += sum(1 for d, origin in self._view_origin.items()
+                      if origin == session and d in self._pending_view_dirs)  # a view not opened yet
         datev_dirs = (self._datev_backup_dir(), self._legacy_datev_backup_dir())
         has_backups = any(os.path.isdir(d) and any(True for _ in os.scandir(d)) for d in datev_dirs)
+        on_disk = [p for p in paths if os.path.isfile(p)]
+        will = [save_policy.next_backup_path(p) if p != self._paths.get(session) else os.path.basename(save_policy.next_backup_path(p))
+                for p in on_disk if self._overwrite.will_backup(session, p)]
         return {
             "backup_files": backups,
             "datev_linked": bool(s.document.root.datev),
             "datev_backups": bool(s.document.root.datev) and has_backups,
             "other_windows": others,
-            "saved_file_stale": bool(path) and os.path.isfile(path),
-            "backup_on_save": [os.path.basename(save_policy.next_backup_path(path))]
-            if path and os.path.isfile(path) and self._overwrite.will_backup(session, path) else None,
+            "saved_file_stale": bool(on_disk),
+            "backup_on_save": will or None,
+            "compressed_source": node.current_data is not None and node.current_data is not node.original_data,
             "name_tags": True,
         }
 
@@ -2024,6 +2051,7 @@ class CoreApi:
             return {"ok": False, "error": str(e)}
         with self._lock:  # remember the temp dir until its new window opens (then per-session)
             self._pending_view_dirs.add(os.path.dirname(path))
+            self._view_origin[os.path.dirname(path)] = session
         return {"ok": True, "path": path, "count": sum(1 for _ in new_root.iter()) - 1}
 
     # ----------------------------------------------------------------------

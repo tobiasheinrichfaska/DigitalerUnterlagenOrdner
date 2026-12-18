@@ -278,6 +278,18 @@ def _inherit_usage(cat, obj) -> dict:
     return out
 
 
+def content_of(owner) -> bytes:
+    """The decoded content an object with its own ``/Resources`` looks them up with: a form / tiling pattern stream,
+    or the glyph procedures of a Type3 font. Anything else has no content (nothing is looked up)."""
+    if isinstance(owner, Stream) and (owner.get("/Subtype") == Name.Form or owner.get("/PatternType") == 1):
+        return _decoded(owner)
+    if isinstance(owner, Dictionary) and owner.get("/Subtype") == Name.Type3:
+        procs = owner.get("/CharProcs")
+        return b"\n".join(_decoded(procs[k]) for k in (procs.keys() if isinstance(procs, Dictionary) else [])
+                          if isinstance(procs[k], Stream))
+    return b""
+
+
 def usage(res, data: bytes) -> dict:
     """``{category: names}`` a page's content ``data`` looks up in ``res``, tokenised (never a name in a string
     or comment, never a name of another category), plus - transitively - what its forms, patterns and Type3
@@ -334,6 +346,7 @@ def plan_page(src, index) -> PagePlan:
                 entries = {k: v[k] for k in v.keys() if k in used.get(key, ())}
                 if entries:
                     plan.resources.append((key, entries))
+    _dry_run(plan)
     arr = page.get("/Annots")
     if isinstance(arr, Array):
         for i in range(len(arr)):
@@ -346,8 +359,71 @@ def plan_page(src, index) -> PagePlan:
     return plan
 
 
+def _dry_run(plan) -> None:
+    """Clone the page's resources into a scratch document: content that cannot be tokenised anywhere below
+    (a form or pattern with its own resources) raises ``Doubt`` HERE, while the page can still be rasterised."""
+    import pikepdf as _pk
+    scratch = _pk.new()
+    try:
+        walker = Walker(scratch, frozenset(), {})
+        walker.dry = True
+        for key, payload in plan.resources:
+            if key == "/ProcSet":
+                continue
+            for obj in payload.values():
+                walker.clone(CATEGORIES[key], obj)
+    finally:
+        scratch.close()
+
+
+class KeptPages(dict):
+    """``{page objgen: index}`` of the kept pages, plus ``named`` = the source's named destinations by name."""
+    named = None
+
+
+_NAMED_LIMIT = 100_000
+
+
+def named_dests(src) -> dict:
+    """``{name: destination}`` of the source (``/Names /Dests`` name tree and the old ``/Dests`` dictionary)."""
+    out = {}
+
+    def walk(node, depth, seen):
+        if depth > 32 or not isinstance(node, Dictionary) or len(out) >= _NAMED_LIMIT:
+            return
+        if node.is_indirect:
+            if node.objgen in seen:
+                return
+            seen.add(node.objgen)
+        names = node.get("/Names")
+        if isinstance(names, Array):
+            for i in range(0, len(names) - 1, 2):
+                try:
+                    out.setdefault(str(names[i]), names[i + 1])
+                except Exception:
+                    continue
+        kids = node.get("/Kids")
+        for k in (kids if isinstance(kids, Array) else []):
+            walk(k, depth + 1, seen)
+
+    names = src.Root.get("/Names")
+    if isinstance(names, Dictionary):
+        walk(names.get("/Dests"), 0, set())
+    old = src.Root.get("/Dests")
+    if isinstance(old, Dictionary):
+        for k in old.keys():
+            out.setdefault(str(k)[1:], old[k])
+    return out
+
+
 def dest_spec(d, kept_pages):
-    """``(page objgen, [scalar rest])`` for an explicit destination on a KEPT page, else None."""
+    """``(page objgen, [scalar rest])`` for a destination on a KEPT page (explicit, or a name resolved through the
+    source's named destinations), else None."""
+    named = getattr(kept_pages, "named", None)
+    if named and isinstance(d, (pikepdf.String, Name)):
+        d = named.get(str(d)[1:] if isinstance(d, Name) else str(d))
+        if isinstance(d, Dictionary):
+            d = d.get("/D")
     if not isinstance(d, Array) or len(d) < 1:
         return None
     page = d[0]
@@ -541,6 +617,47 @@ def _reach(roots, stop=frozenset()) -> dict:
     return seen
 
 
+def _reach_used(roots, stop=frozenset()) -> dict:
+    """``_reach`` for the proof of what a KEPT page may share: the same maximal traversal, except that a form, tiling
+    pattern or Type3 font with its own ``/Resources`` is entered only through the entries ITS content looks up
+    (computed here with the tokeniser, independent of the copier). A shared resource dictionary therefore does not
+    make everything in it "shared by design"."""
+    seen, stack = {}, list(roots)
+    while stack:
+        o = stack.pop()
+        if isinstance(o, (Stream, Dictionary)):
+            if o.is_indirect:
+                k = o.objgen
+                if k in seen or k in stop or o.get("/Type") in _GUARD_NAMES:
+                    continue
+                seen[k] = o
+            own = o.get("/Resources") if isinstance(o.get("/Resources"), Dictionary) else None
+            reduce = own is not None and (isinstance(o, Stream) or o.get("/Subtype") == Name.Type3) \
+                and (isinstance(o, Dictionary) or o.get("/Subtype") == Name.Form or o.get("/PatternType") == 1)
+            for key in o.keys():
+                if key == "/Resources" and reduce:
+                    try:
+                        used = usage(own, content_of(o))
+                    except Doubt as e:
+                        raise RedactionError("Selbstprüfung: Inhalt eines Formulars nicht auswertbar.") from e
+                    if "/ProcSet" in own:
+                        stack.append(own["/ProcSet"])
+                    for cat in CATEGORIES:
+                        sub = own.get(cat)
+                        if isinstance(sub, Dictionary):
+                            stack.extend(sub[n] for n in sub.keys() if n in used.get(cat, ()))
+                    continue
+                stack.append(o[key])
+        elif isinstance(o, Array):
+            if o.is_indirect:
+                k = o.objgen
+                if k in seen or k in stop:
+                    continue
+                seen[k] = o
+            stack.extend(list(o))
+    return seen
+
+
 def compute_cut(src) -> frozenset:
     """Objects no typed traversal may follow into: every page, content stream, annotation, annotation
     back-reference target and field node of the source (page-private roles, kept AND burned), plus what only
@@ -634,6 +751,7 @@ class Walker:
         self.fixups = []        # (dst array, src page objgen): destinations on kept pages
         self.strip = set()      # src objgens of field nodes that lose their value keys (FormPlan.tainted)
         self._depth = 0
+        self.dry = False        # scratch run: streams are not copied, only the analysis runs
         self.burned_only_ocgs = frozenset()  # src objgens of OCGs no kept page uses itself but a burned page reaches
         self.stand_ins = {}     # src objgen of such a group -> nameless copy that keeps its place and state
 
@@ -689,7 +807,7 @@ class Walker:
                 return self.memo[key]
             if key in self.cut and not force:
                 return None
-            new = self.dst.make_stream(obj.read_raw_bytes()) if isinstance(obj, Stream) \
+            new = self.dst.make_stream(b"" if self.dry else obj.read_raw_bytes()) if isinstance(obj, Stream) \
                 else self.dst.make_indirect(Dictionary())
             self.memo[key] = new
         else:
@@ -702,10 +820,22 @@ class Walker:
             spec = schema.get(key, schema.get("*"))
             if spec is None:
                 continue
-            v = self.clone(spec, obj[key])
+            if spec == "resources":
+                v = self._depth_guard(self._k_resources, obj[key], obj)
+            else:
+                v = self.clone(spec, obj[key])
             if v is not None:
                 new[key] = v
         return new
+
+    def _depth_guard(self, fn, *args):
+        if self._depth > _MAX_CLONE_DEPTH:
+            raise RedactionError("Seitenanalyse fehlgeschlagen: Inhalt zu tief verschachtelt.")
+        self._depth += 1
+        try:
+            return fn(*args)
+        finally:
+            self._depth -= 1
 
     # -- special kinds ---------------------------------------------------------------------------
     def _k_cs(self, obj):
@@ -720,11 +850,46 @@ class Walker:
                         raise RedactionError("Seitenanalyse fehlgeschlagen.")
                     out.append(c)
                 elif isinstance(e, Dictionary):
-                    out.append(self._typed("func", e) if "/FunctionType" in e else self.plain(e))
+                    out.append(self._k_func(e) if "/FunctionType" in e else self._generic(e))
                 else:
                     out.append(self.plain(e))
             return out
         return self.plain(obj)
+
+    def _generic(self, obj, depth=0):
+        """A colour-space parameter dictionary (CalRGB/CalGray/Lab, DeviceN ``/Attributes`` ...): copied whole,
+        direct or indirect, every nested dictionary/array/stream with it. Never nulled; a page/pages/catalog object
+        or an object of the burned side refuses the redaction instead of being dropped."""
+        if depth > 24:
+            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+        if isinstance(obj, Stream):
+            kind = "func" if "/FunctionType" in obj else "icc" if "/N" in obj else "sdata"
+            v = self._typed(kind, obj)
+        elif isinstance(obj, Dictionary):
+            if obj.get("/Type") in _GUARD_NAMES:
+                raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            if "/FunctionType" in obj:
+                return self._k_func(obj)
+            if obj.is_indirect:
+                if obj.objgen in self.memo:
+                    return self.memo[obj.objgen]
+                if obj.objgen in self.cut:
+                    raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                v = self.memo[obj.objgen] = self.dst.make_indirect(Dictionary())
+            else:
+                v = Dictionary()
+            for k in obj.keys():
+                v[k] = self._generic(obj[k], depth + 1)
+            return v
+        elif isinstance(obj, Array):
+            return Array([self._generic(e, depth + 1) for e in obj])
+        elif isinstance(obj, pikepdf.Object):
+            return pikepdf.Object.parse(obj.unparse())
+        else:
+            return obj
+        if v is None:
+            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+        return v
 
     def _k_func(self, obj):
         if isinstance(obj, Array):
@@ -824,10 +989,14 @@ class Walker:
             return self._k_oc(obj)
         return self._typed("propd", obj)
 
-    def _k_resources(self, obj):
-        """A form's / pattern's / Type3 font's own resources: whole, but only through the category kinds."""
+    def _k_resources(self, obj, owner=None):
+        """A form's / pattern's / Type3 font's own resources, reduced to the entries ITS content looks up (the same
+        tokeniser as for pages). The dictionary may be shared with a burned page (one document-wide dictionary): an
+        entry nobody in this owner uses is not copied. Content that cannot be tokenised raises ``Doubt`` (the page is
+        rasterised instead, see ``plan_page``)."""
         if not isinstance(obj, Dictionary):
             return None
+        used = usage(obj, content_of(owner)) if owner is not None else None
         out = Dictionary()
         if "/ProcSet" in obj:
             out["/ProcSet"] = self.plain(obj["/ProcSet"])
@@ -836,6 +1005,8 @@ class Walker:
             if isinstance(sub, Dictionary):
                 d = Dictionary()
                 for name in sub.keys():
+                    if used is not None and name not in used.get(cat, ()):
+                        continue
                     v = self.clone(kind, sub[name])
                     if v is not None:
                         d[name] = v
@@ -1043,6 +1214,198 @@ def build_ocproperties(walker: Walker, dst, src) -> None:
     dst.Root.OCProperties = Dictionary(OCGs=Array(used), D=d)
 
 
+# --- document level (positive list) ---------------------------------------------------------------
+
+_VIEWER_PREFS = ("/HideToolbar", "/HideMenubar", "/HideWindowUI", "/FitWindow", "/CenterWindow", "/DisplayDocTitle",
+                 "/NonFullScreenPageMode", "/Direction", "/PrintScaling", "/Duplex", "/PickTrayByPDFSize",
+                 "/NumCopies", "/ViewArea", "/ViewClip", "/PrintArea", "/PrintClip")
+_OUTLINE_LIMIT = 20_000
+
+
+def _outline_specs(src_root, kept_pages) -> list:
+    """Pure specs of the outline entries that lead to a KEPT page, children cleaned the same way. An entry whose
+    destination is a burned page is dropped WITH its title (its kept descendants move up); an entry without any
+    destination is a group and stays only if something below it does."""
+    budget = [_OUTLINE_LIMIT]
+
+    def chain(parent, depth, seen):
+        out, node = [], parent.get("/First")
+        while isinstance(node, Dictionary) and depth < 32 and budget[0] > 0:
+            if node.is_indirect:
+                if node.objgen in seen:
+                    break
+                seen.add(node.objgen)
+            budget[0] -= 1
+            kids = chain(node, depth + 1, seen)
+            d = node.get("/Dest")
+            act = node.get("/A")
+            if d is None and isinstance(act, Dictionary) and act.get("/S") == Name.GoTo:
+                d = act.get("/D")
+            spec = dest_spec(d, kept_pages) if d is not None else None
+            if spec is not None or (d is None and not isinstance(act, Dictionary) and kids):
+                title = node.get("/Title")
+                item = {"title": pikepdf.Object.parse(title.unparse()) if isinstance(title, pikepdf.String) else None,
+                        "dest": spec, "kids": kids, "open": int(node.get("/Count", 0) or 0) > 0}
+                for k in ("/C", "/F"):
+                    if k in node:
+                        item[k] = node[k]
+                out.append(item)
+            else:
+                out.extend(kids)
+            node = node.get("/Next")
+        return out
+
+    return chain(src_root, 0, set())
+
+
+def _visible(item) -> int:
+    return 1 + (sum(_visible(k) for k in item["kids"]) if item["open"] else 0)
+
+
+def build_outline(walker, dst, src, kept_pages) -> None:
+    root = src.Root.get("/Outlines")
+    if not isinstance(root, Dictionary):
+        return
+    specs = _outline_specs(root, kept_pages)
+    if not specs:
+        return
+
+    def make(items, parent):
+        nodes = [dst.make_indirect(Dictionary()) for _ in items]
+        for i, (item, node) in enumerate(zip(items, nodes)):
+            node["/Parent"] = parent
+            if item["title"] is not None:
+                node["/Title"] = item["title"]
+            if i:
+                node["/Prev"] = nodes[i - 1]
+            if i < len(nodes) - 1:
+                node["/Next"] = nodes[i + 1]
+            if item["dest"] is not None:
+                node["/Dest"] = walker._dest(item["dest"])
+            for k in ("/C", "/F"):
+                if k in item:
+                    v = walker.plain(item[k])
+                    if v is not None:
+                        node[k] = v
+            if item["kids"]:
+                kids = make(item["kids"], node)
+                node["/First"], node["/Last"] = kids[0], kids[-1]
+                total = sum(_visible(k) for k in item["kids"])
+                node["/Count"] = total if item["open"] else -total
+        return nodes
+
+    top = dst.make_indirect(Dictionary(Type=Name.Outlines))
+    nodes = make(specs, top)
+    top["/First"], top["/Last"] = nodes[0], nodes[-1]
+    top["/Count"] = sum(_visible(k) for k in specs)
+    dst.Root.Outlines = top
+
+
+def prove_outline(dst, burned) -> None:
+    """Independent of the builder: no outline entry of the result points at a burned page."""
+    top = dst.Root.get("/Outlines")
+    if not isinstance(top, Dictionary):
+        return
+    burned_pages = {dst.pages[i].obj.objgen for i in burned}
+    seen, stack = set(), [top.get("/First")]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, Dictionary) or node.objgen in seen:
+            continue
+        seen.add(node.objgen)
+        d = node.get("/Dest")
+        if isinstance(d, Array) and len(d) and isinstance(d[0], Dictionary) and d[0].objgen in burned_pages:
+            raise RedactionError("Selbstprüfung: ein Lesezeichen verweist auf eine geschwärzte Seite.")
+        stack += [node.get("/First"), node.get("/Next")]
+
+
+def _number_tree(node, out, depth=0, seen=None):
+    seen = set() if seen is None else seen
+    if depth > 32 or not isinstance(node, Dictionary) or len(out) > 100_000:
+        return
+    if node.is_indirect:
+        if node.objgen in seen:
+            return
+        seen.add(node.objgen)
+    nums = node.get("/Nums")
+    if isinstance(nums, Array):
+        for i in range(0, len(nums) - 1, 2):
+            try:
+                out.append((int(nums[i]), nums[i + 1]))
+            except Exception:
+                continue
+    kids = node.get("/Kids")
+    for k in (kids if isinstance(kids, Array) else []):
+        _number_tree(k, out, depth + 1, seen)
+
+
+def build_page_labels(src, dst, burned) -> None:
+    """Page labels per page, as runs. Pages stay in place (a burned page is an image page at the same index), so the
+    numbering carries over; the PREFIX of a burned page is dropped (it may be its own text)."""
+    labels = src.Root.get("/PageLabels")
+    ranges = []
+    _number_tree(labels, ranges)
+    if not ranges:
+        return
+    ranges.sort(key=lambda r: r[0])
+    n, nums, prev, ri = len(dst.pages), Array(), None, -1
+    for i in range(n):
+        while ri + 1 < len(ranges) and ranges[ri + 1][0] <= i:
+            ri += 1
+        start, spec = ranges[ri] if ri >= 0 else (0, None)
+        spec = spec if isinstance(spec, Dictionary) else Dictionary()
+        style = spec.get("/S")
+        style = style if isinstance(style, Name) and str(style) in ("/D", "/R", "/r", "/A", "/a") else None
+        prefix = spec.get("/P")
+        prefix = pikepdf.Object.parse(prefix.unparse()) if isinstance(prefix, pikepdf.String) and i not in burned else None
+        try:
+            st = int(spec.get("/St", 1)) + (i - start)
+        except (TypeError, ValueError):
+            st = 1 + (i - start)
+        key = (str(style), str(prefix))
+        if prev is not None and prev[0] == key and prev[1] + 1 == st:
+            prev = (key, st)
+            continue
+        prev = (key, st)
+        e = Dictionary()
+        if style is not None:
+            e["/S"] = style
+        if prefix is not None:
+            e["/P"] = prefix
+        if st != 1:
+            e["/St"] = st
+        nums.append(i)
+        nums.append(e)
+    if len(nums):
+        if int(nums[0]) != 0:
+            nums.insert(0, Dictionary())
+            nums.insert(0, 0)
+        dst.Root.PageLabels = Dictionary(Nums=nums)
+
+
+def build_document_level(walker, dst, src, kept_pages, burned) -> None:
+    """The few document-level keys that are safe by construction (positive list); everything else (struct tree,
+    output intents, XMP, names, JavaScript ...) stays out."""
+    root = src.Root
+    lang = root.get("/Lang")
+    if isinstance(lang, pikepdf.String):
+        dst.Root.Lang = pikepdf.Object.parse(lang.unparse())
+    mi = root.get("/MarkInfo")
+    if isinstance(mi, Dictionary) and isinstance(mi.get("/Marked"), bool):
+        dst.Root.MarkInfo = Dictionary(Marked=mi["/Marked"])
+    vp = root.get("/ViewerPreferences")
+    if isinstance(vp, Dictionary):
+        out = Dictionary()
+        for k in _VIEWER_PREFS:
+            v = vp.get(k)
+            if isinstance(v, (bool, int, Name)) or (v is not None and isinstance(v, (float,)) ):
+                out[k] = v
+        if len(out):
+            dst.Root.ViewerPreferences = out
+    build_page_labels(src, dst, burned)
+    build_outline(walker, dst, src, kept_pages)
+
+
 # --- proof ----------------------------------------------------------------------------------------
 
 def _burned_field_tops(src, burned_pages) -> list:
@@ -1191,7 +1554,7 @@ def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()
     if nodes:
         _prove_fields(src, burned_pages, nodes)
     roots = [r for p in plans for r in _proof_roots(p)] + [e[2] for e in form.dr_entries]
-    allowed = _reach(roots, cut)
+    allowed = _reach_used(roots, cut)
     for p in plans:  # their own contents, annotations and field chain are theirs by definition
         for o in list(p.contents) + list(p.annots):
             allowed[o.objgen] = o

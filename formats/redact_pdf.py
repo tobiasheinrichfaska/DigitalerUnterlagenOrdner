@@ -15,6 +15,7 @@ raises ``RedactionError``; nothing is returned. What cannot be proven is listed 
 
 from __future__ import annotations
 
+import hashlib
 import io
 import math
 from collections import defaultdict
@@ -96,6 +97,27 @@ def _image_page(dst, img, w_pt, h_pt):
         Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=xobj))))
 
 
+def _plain_digest(stream) -> str:
+    """SHA-256 of the decoded bytes; an image codec we cannot decode (DCT) counts by its raw bytes."""
+    try:
+        data = stream.read_bytes()
+    except Exception:
+        data = stream.read_raw_bytes()
+    return hashlib.sha256(data).hexdigest()
+
+
+def _own_raster_digests(dst, burned) -> set:
+    """SHA-256 of the DECODED bytes of the content and image streams of the raster pages this run just built
+    (decoded: the saved file stores them compressed, the build below still holds them plain)."""
+    out = set()
+    for i in burned:
+        page = dst.pages[i].obj
+        out.add(_plain_digest(page.Contents))
+        for im in page.Resources.XObject.values():
+            out.add(_plain_digest(im))
+    return out
+
+
 class _Burned(tuple):
     """The burned page indices; ``forbidden`` carries the proof material to ``verify``."""
     forbidden = None
@@ -138,7 +160,8 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             except Exception as e:
                 raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
         kept_plans = [plans[i] for i in sorted(plans)]
-        kept_pages = {plans[i].page.objgen: i for i in plans if plans[i].page.is_indirect}
+        kept_pages = rc.KeptPages({plans[i].page.objgen: i for i in plans if plans[i].page.is_indirect})
+        kept_pages.named = rc.named_dests(src)
         rc.screen(kept_plans, kept_pages)
         form, owned = rc.plan_form(src, kept_plans)
         cut = rc.compute_cut(src)
@@ -153,8 +176,13 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
                 walker.fill_nodes()
                 rc.build_acroform(walker, dst, form)
                 rc.build_ocproperties(walker, dst, src)
+                rc.build_document_level(walker, dst, src, kept_pages, set(burned_idx))
                 walker.apply_fixups(dst.pages)
+                rc.prove_outline(dst, burned_idx)
                 forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut, walker.kept_nodes)
+                # the NEW raster pages are the result itself: a byte-equal stream (the wrapper of an earlier
+                # redaction of the same page, the same pixels) is not a leak of the original
+                forbidden.own = _own_raster_digests(dst, sorted(burned_idx))
             except RedactionError:
                 raise
             except Exception as e:
@@ -184,6 +212,15 @@ def _needles(marker: str) -> set:
     return out
 
 
+def _is_own_raster(stream, forbidden) -> bool:
+    """The stream is byte-equal (decoded) to one the NEW raster pages consist of: it is the result, not a leftover."""
+    own = getattr(forbidden, "own", None) or ()
+    try:
+        return _plain_digest(stream) in own
+    except Exception:
+        return False
+
+
 def verify(result: bytes, page_count: int, burned: Iterable[int], markers=(), forbidden=None) -> None:
     """Raise ``RedactionError`` unless ``result`` is provably free of what we can check."""
     from pypdf import PdfReader
@@ -208,7 +245,7 @@ def verify(result: bytes, page_count: int, burned: Iterable[int], markers=(), fo
                 for o in pdf.objects:
                     if isinstance(o, pikepdf.Stream):
                         hit = forbidden.digests.intersection(stream_digests(o))
-                        if hit and not hit & forbidden.kept():
+                        if hit and not hit & forbidden.kept() and not _is_own_raster(o, forbidden):
                             raise RedactionError("Selbstprüfung: ein Datenstrom, den nur eine geschwärzte Seite hatte, "
                                                  "ist noch in der Datei.")
             blobs = [result]

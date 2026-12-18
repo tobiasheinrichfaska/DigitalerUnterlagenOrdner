@@ -78,3 +78,21 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 1. Eine PDF-Datei mit beschädigtem Seitenbaum (dieselbe Seite doppelt eingetragen) öffnen und eine Seite schwärzen.
 
 **Erwartet:** Die Schwärzung wird mit der Meldung „Der Seitenbaum des PDFs ist fehlerhaft … Es wurde nichts geschwärzt.“ abgelehnt; es entsteht weder eine geschwärzte Fassung noch eine Änderung am Dokument.
+
+---
+
+## MT-S9: Mehrseitiges PDF direkt geöffnet, dann geschwärzt und gespeichert
+
+**Voraussetzungen:** Das 3-seitige Beispiel-PDF wird per **Öffnen mit** / Doppelklick direkt geöffnet (es erscheint als neues, noch nicht gespeichertes Dokument).
+
+**Schritte:**
+1. Auf Seite 1 einen Balken über den Text ziehen und im Original schwärzen.
+2. Die Hinweisliste lesen.
+3. **Speichern** wählen, als Namen die Originaldatei wählen und das Überschreiben bestätigen.
+4. Im Ordner der Datei nachsehen.
+
+**Erwartet:**
+- Schritt 2: *Nicht offensichtlich:* Obwohl das Dokument „neu“ ist, steht in den Hinweisen, dass beim Speichern über die Originaldatei eine Sicherungskopie `<Datei>.original.bak` mit der **ungeschwärzten** Fassung entsteht (mit vollem Pfad), und dass die Originaldatei bis dahin noch ungeschwärzt ist. Es gibt die Möglichkeit, die Sicherung wegzulassen.
+- Schritt 4: Ohne Verzicht liegt die `.original.bak` neben der Datei. Mit Verzicht (nur nach Bestätigung, die Originalfassung ist dann unwiederbringlich weg) gibt es keine.
+- Wurde die geöffnete Datei aus einer Teilansicht oder Reparatur-Kopie geschwärzt, steht dort der Hinweis auf die weiteren Fenster; die temporäre Datei der Ansicht wird nach dem Schwärzen gelöscht.
+- Ein zweites Schwärzen derselben Seite (weiterer Balken) funktioniert; der erste Balken bleibt.

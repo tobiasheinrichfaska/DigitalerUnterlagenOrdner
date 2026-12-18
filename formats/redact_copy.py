@@ -37,6 +37,7 @@ import functools
 import hashlib
 from collections import Counter
 import re
+import threading
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name, Stream
@@ -49,6 +50,31 @@ from formats import redact_content as rcont
 P = "plain"
 _MAX_CLONE_DEPTH = 120
 _GUARD_NAMES = (Name.Page, Name.Pages, Name.Catalog)
+
+# Global work budget: every visited node of every walk counts; a file that needs more is refused (never a hang).
+_WORK_LIMIT = 2_000_000
+_work = threading.local()
+
+
+def reset_work() -> None:
+    _work.n = 0
+
+
+def _tick(n: int = 1) -> None:
+    _work.n = getattr(_work, "n", 0) + n
+    if _work.n > _WORK_LIMIT:
+        raise RedactionError("Datei zu komplex: Die Struktur der PDF-Datei ist zu umfangreich oder zu stark "
+                             "verschachtelt, um sie sicher zu schwärzen. Es wurde nichts geschwärzt.")
+
+
+def _direct(obj):
+    """A direct copy of a scalar (name, string, number, ...), also when ``obj`` is an indirect object: ``unparse()``
+    alone would give the reference ``N 0 R``."""
+    return pikepdf.Object.parse(obj.unparse(resolved=True))
+
+
+def _scalars_only(arr) -> bool:
+    return not any(isinstance(e, (Array, Dictionary, Stream)) for e in arr)
 
 _PAGE_PLAIN = ("/MediaBox", "/CropBox", "/BleedBox", "/TrimBox", "/ArtBox", "/Rotate", "/UserUnit", "/Tabs", "/Dur")
 _PAGE_INHERIT = ("/MediaBox", "/CropBox", "/Rotate")
@@ -455,7 +481,7 @@ def dest_spec(d, kept_pages):
         if isinstance(el, (Dictionary, Array, Stream)):
             rest.append(None)
         elif isinstance(el, pikepdf.Object):
-            rest.append(pikepdf.Object.parse(el.unparse()))
+            rest.append(_direct(el))
         else:
             rest.append(el)
     return page.objgen, rest
@@ -470,7 +496,7 @@ def clean_action(act, kept_pages, depth=0):
         u = act.get("/URI")
         if not isinstance(u, pikepdf.String):
             return None
-        spec = ["URI", pikepdf.Object.parse(u.unparse()), []]
+        spec = ["URI", _direct(u), []]
     elif s == Name.GoTo:
         d = dest_spec(act.get("/D"), kept_pages)
         if d is None:
@@ -514,10 +540,16 @@ def _taint(node, owned, depth=0) -> set:
     ``/T``-less kids (widgets of the same field) below every such node, at any depth. A kid with its own ``/T`` is
     its own field and keeps its value (unless it sits above a burned kid itself)."""
     out = set()
+    up_memo, down_seen = {}, set()
 
     def up(n, d) -> bool:
         if d > 64 or not isinstance(n, Dictionary):
             return False
+        _tick()
+        if n.is_indirect:
+            if n.objgen in up_memo:
+                return up_memo[n.objgen]
+            up_memo[n.objgen] = False  # a cycle counts as "nothing burned below" on re-entry
         raw = n.get("/Kids")
         kids = [k for k in (raw if isinstance(raw, Array) else []) if isinstance(k, Dictionary)]
         hit = any(not k.is_indirect or k.objgen not in owned for k in kids)
@@ -526,11 +558,19 @@ def _taint(node, owned, depth=0) -> set:
                 hit = True
         if hit and n.is_indirect and n.objgen in owned:
             out.add(n.objgen)
+        if n.is_indirect:
+            up_memo[n.objgen] = hit
         return hit
 
     def down(n, d) -> None:
         if d > 64 or not isinstance(n, Dictionary):
             return
+        _tick()
+        if n.is_indirect:
+            key = (n.objgen, n.objgen in out)
+            if key in down_seen:
+                return
+            down_seen.add(key)
         raw = n.get("/Kids")
         for k in (raw if isinstance(raw, Array) else []):
             if isinstance(k, Dictionary) and k.is_indirect and k.objgen in owned:
@@ -553,6 +593,7 @@ class FormPlan:
 def _subtree(node, depth=0, seen=None):
     """Every node below ``node`` (Kids), ``node`` included; direct (non-indirect) kids yield ``None`` keys."""
     seen = set() if seen is None else seen
+    _tick()
     out = [node]
     kids = node.get("/Kids") if isinstance(node, Dictionary) else None
     if depth < 64 and isinstance(kids, Array):
@@ -624,6 +665,7 @@ def _reach(roots, stop=frozenset()) -> dict:
     seen, stack = {}, list(roots)
     while stack:
         o = stack.pop()
+        _tick()
         if isinstance(o, (Stream, Dictionary)):
             if o.is_indirect:
                 k = o.objgen
@@ -650,6 +692,7 @@ def _reach_used(roots, stop=frozenset()) -> dict:
     seen, stack = {}, list(roots)
     while stack:
         o = stack.pop()
+        _tick()
         if isinstance(o, (Stream, Dictionary)):
             if o.is_indirect:
                 k = o.objgen
@@ -779,14 +822,33 @@ class Walker:
         self.dry = False        # scratch run: streams are not copied, only the analysis runs
         self.burned_only_ocgs = frozenset()  # src objgens of OCGs no kept page uses itself but a burned page reaches
         self.stand_ins = {}     # src objgen of such a group -> nameless copy that keeps its place and state
+        self._amemo = {}        # (kind, src objgen of a shared array) -> its indirect copy
+        self.ap_dropped = False  # an /AP of a field shared with a burned page was left out
 
     # -- generic -------------------------------------------------------------------------------
+    def _arr(self, kind, obj, build):
+        """Copy of an array. An INDIRECT array with nested containers is copied once (memo) and written as an
+        indirect object, so a document that shares it many times stays linear in time AND output size."""
+        _tick(len(obj) + 1)
+        if not obj.is_indirect or _scalars_only(obj):
+            return Array([build(e) for e in obj])
+        key = (kind, obj.objgen)
+        hit = self._amemo.get(key)
+        if hit is not None:
+            return hit
+        new = self.dst.make_indirect(Array())
+        self._amemo[key] = new
+        for e in obj:
+            new.append(build(e))
+        return new
+
     def plain(self, obj, depth=0):
         """Data only: never an indirect dictionary or stream, never a page/pages/catalog object."""
         if isinstance(obj, Stream):
             return None
         if depth > 24:
             raise RedactionError("Seitenanalyse fehlgeschlagen.")
+        _tick()
         if isinstance(obj, Dictionary):
             if obj.is_indirect or obj.get("/Type") in _GUARD_NAMES:
                 return None
@@ -797,9 +859,9 @@ class Walker:
                     out[k] = v
             return out
         if isinstance(obj, Array):
-            return Array([self.plain(e, depth + 1) for e in obj])
+            return self._arr("plain", obj, lambda e: self.plain(e, depth + 1))
         if isinstance(obj, pikepdf.Object):
-            return pikepdf.Object.parse(obj.unparse())
+            return _direct(obj)
         return obj
 
     def clone(self, spec, obj):
@@ -824,6 +886,7 @@ class Walker:
             self._depth -= 1
 
     def _typed(self, kind, obj, force=False):
+        _tick()
         if not isinstance(obj, (Dictionary, Stream)) or obj.get("/Type") in _GUARD_NAMES:
             return None
         if obj.is_indirect:
@@ -865,20 +928,18 @@ class Walker:
     # -- special kinds ---------------------------------------------------------------------------
     def _k_cs(self, obj):
         if isinstance(obj, Array):
-            out = Array()
-            for e in obj:
+            def one(e):
                 if isinstance(e, Array):
-                    out.append(self._k_cs(e))
-                elif isinstance(e, Stream):
+                    return self._k_cs(e)
+                if isinstance(e, Stream):
                     c = self._typed("icc" if "/N" in e else "func", e)
                     if c is None:  # an [/ICCBased null] would be a silent loss of the colour space
                         raise RedactionError("Seitenanalyse fehlgeschlagen.")
-                    out.append(c)
-                elif isinstance(e, Dictionary):
-                    out.append(self._k_func(e) if "/FunctionType" in e else self._generic(e))
-                else:
-                    out.append(self.plain(e))
-            return out
+                    return c
+                if isinstance(e, Dictionary):
+                    return self._k_func(e) if "/FunctionType" in e else self._generic(e)
+                return self.plain(e)
+            return self._arr("cs", obj, one)
         return self.plain(obj)
 
     def _generic(self, obj, depth=0):
@@ -887,6 +948,7 @@ class Walker:
         or an object of the burned side refuses the redaction instead of being dropped."""
         if depth > 24:
             raise RedactionError("Seitenanalyse fehlgeschlagen.")
+        _tick()
         if isinstance(obj, Stream):
             kind = "func" if "/FunctionType" in obj else "icc" if "/N" in obj else "sdata"
             v = self._typed(kind, obj)
@@ -907,9 +969,9 @@ class Walker:
                 v[k] = self._generic(obj[k], depth + 1)
             return v
         elif isinstance(obj, Array):
-            return Array([self._generic(e, depth + 1) for e in obj])
+            return self._arr("generic", obj, lambda e: self._generic(e, depth + 1))
         elif isinstance(obj, pikepdf.Object):
-            return pikepdf.Object.parse(obj.unparse())
+            return _direct(obj)
         else:
             return obj
         if v is None:
@@ -918,7 +980,7 @@ class Walker:
 
     def _k_func(self, obj):
         if isinstance(obj, Array):
-            return Array([self._k_func(e) for e in obj])
+            return self._arr("func", obj, self._k_func)
         if isinstance(obj, (Dictionary, Stream)):
             return self._typed("func", obj)
         return self.plain(obj)
@@ -946,7 +1008,7 @@ class Walker:
 
     def _k_dp(self, obj):
         if isinstance(obj, Array):
-            return Array([self._k_dp(e) for e in obj])
+            return self._arr("dp", obj, self._k_dp)
         if isinstance(obj, Dictionary):
             return self._typed("dpd", obj)
         return None
@@ -983,18 +1045,33 @@ class Walker:
         dropping it would flip the visibility of the kept page."""
         if not isinstance(obj, Array) or depth > 16 or len(obj) < 1 or not isinstance(obj[0], Name):
             raise RedactionError("Seitenanalyse fehlgeschlagen.")
-        out = Array([self.plain(obj[0])])
-        for e in list(obj)[1:]:
+        items = list(obj)
+
+        def one(i, e):
+            if i == 0:
+                return self.plain(e)
             if isinstance(e, Array):
-                out.append(self._k_ve(e, depth + 1))
-            elif isinstance(e, Dictionary) and e.get("/Type") == Name.OCG:
+                return self._k_ve(e, depth + 1)
+            if isinstance(e, Dictionary) and e.get("/Type") == Name.OCG:
                 v = self._ocg(e, force=True)
                 if v is None:
                     raise RedactionError("Seitenanalyse fehlgeschlagen.")
-                out.append(v)
-            else:
-                raise RedactionError("Seitenanalyse fehlgeschlagen.")
-        return out
+                return v
+            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+
+        if not obj.is_indirect:
+            _tick(len(items))
+            return Array([one(i, e) for i, e in enumerate(items)])
+        key = ("ve", obj.objgen)
+        hit = self._amemo.get(key)
+        if hit is not None:
+            return hit
+        new = self.dst.make_indirect(Array())
+        self._amemo[key] = new
+        _tick(len(items))
+        for i, e in enumerate(items):
+            new.append(one(i, e))
+        return new
 
     def _k_oc(self, obj):
         if not isinstance(obj, Dictionary):
@@ -1115,6 +1192,9 @@ class Walker:
                     spec = KINDS["node"].get(key)
                     if spec is None or (key in VALUE_KEYS and src.objgen in self.strip):
                         continue
+                    if key == "/AP" and src.objgen in self.strip:  # the look of the field would carry its value
+                        self.ap_dropped = True
+                        continue
                     v = self.clone(spec, src[key])
                     if v is not None:
                         new[key] = v
@@ -1175,6 +1255,8 @@ def build_acroform(walker: Walker, dst, form: FormPlan):
         x = walker.plain(v)
         if x is not None:
             out[k] = x
+    if walker.ap_dropped:
+        out["/NeedAppearances"] = True
     if form.dr_entries:
         dr = Dictionary()
         for cat, name, obj in form.dr_entries:
@@ -1295,7 +1377,7 @@ def _outline_specs(src_root, kept_pages) -> list:
             tainted = tainted or kids_tainted or kind == "dead"
             if kind == "kept" or (kind == "none" and kids and not kids_tainted):
                 title = node.get("/Title")
-                item = {"title": pikepdf.Object.parse(title.unparse()) if isinstance(title, pikepdf.String) else None,
+                item = {"title": _direct(title) if isinstance(title, pikepdf.String) else None,
                         "dest": payload if kind == "kept" else None,
                         "kids": kids, "open": _is_open(node)}
                 for k in ("/C", "/F"):
@@ -1372,7 +1454,7 @@ def _outline_allowed_titles(src_root, kept_pages) -> Counter:
             kind = _outline_kind(node, kept_pages)[0]
             title = node.get("/Title")
             if isinstance(title, pikepdf.String) and (kind == "kept" or (kind == "none" and not below)):
-                allowed[title.unparse()] += 1
+                allowed[title.unparse(resolved=True)] += 1
             bad = bad or below or kind == "dead"
             node = node.get("/Next")
         return bad
@@ -1400,7 +1482,7 @@ def prove_outline(dst, burned, src=None, kept_pages=None) -> None:
         if "/A" in node:  # the builder writes /Dest only; any action (URI included) is refused on its own
             raise RedactionError("Selbstprüfung: ein Lesezeichen trägt eine Aktion.")
         if isinstance(node.get("/Title"), pikepdf.String):
-            titles[node.Title.unparse()] += 1
+            titles[node.Title.unparse(resolved=True)] += 1
         stack += [node.get("/First"), node.get("/Next")]
     src_root = src.Root.get("/Outlines") if src is not None else None
     if isinstance(src_root, Dictionary):
@@ -1448,7 +1530,7 @@ def build_page_labels(src, dst, burned) -> None:
         style = style if isinstance(style, Name) and str(style) in ("/D", "/R", "/r", "/A", "/a") else None
         prefix = spec.get("/P")
         # a prefix of a range that BEGINS on a burned page may be that page's own text: dropped for the whole range
-        prefix = (pikepdf.Object.parse(prefix.unparse())
+        prefix = (_direct(prefix)
                   if isinstance(prefix, pikepdf.String) and i not in burned and start not in burned else None)
         try:
             st = int(spec.get("/St", 1)) + (i - start)
@@ -1475,7 +1557,7 @@ def build_page_labels(src, dst, burned) -> None:
         dst.Root.PageLabels = Dictionary(Nums=nums)
 
 
-_LANG_TAG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}")
+_LANG_TAG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z]{4})?(-([A-Za-z]{2}|[0-9]{3}))?")
 
 
 def build_document_level(walker, dst, src, kept_pages, burned) -> None:
@@ -1524,6 +1606,10 @@ def _burned_field_tops(src, burned_pages) -> list:
 
 def field_refusal(kind: str) -> str:
     """Refusal text of the field proof: names the kind of object, never its value."""
+    if kind == "Formularfeld":
+        return ("Selbstprüfung: Dasselbe Formularfeld erscheint auf einer geschwärzten und einer behaltenen Seite "
+                "und hätte seinen Wert behalten. Es wurde nichts geschwärzt; „Alles als Bild“ "
+                "(rasterize_all) ist möglich.")
     return (f"Selbstprüfung: ein {kind}, das auch auf einer geschwärzten Seite steht, behielt seinen Wert oder Text. "
             "Es wurde nichts geschwärzt; die gesamte Datei zu rastern (alle Seiten) umgeht das.")
 
@@ -1559,7 +1645,7 @@ def _prove_fields(src, burned_pages, nodes) -> None:
     for og, (_s, new) in nodes.items():
         if og not in tainted and og not in burned_objs:
             continue
-        for k in VALUE_KEYS:
+        for k in VALUE_KEYS + (("/AP",) if og in tainted else ()):
             if k in new:
                 kind = "Formularfeld" if "/FT" in new or "/Parent" in new or "/T" in new else "Anmerkung"
                 raise RedactionError(field_refusal(kind))
@@ -1604,6 +1690,7 @@ def _direct_ocgs(roots) -> set:
     seen, found, stack = set(), set(), list(roots)
     while stack:
         o = stack.pop()
+        _tick()
         if isinstance(o, (Stream, Dictionary)):
             if o.is_indirect:
                 if o.objgen in seen:
@@ -1618,6 +1705,10 @@ def _direct_ocgs(roots) -> set:
                 continue
             stack.extend(o[k] for k in o.keys())
         elif isinstance(o, Array):
+            if o.is_indirect:
+                if o.objgen in seen:
+                    continue
+                seen.add(o.objgen)
             stack.extend(list(o))
     return found
 

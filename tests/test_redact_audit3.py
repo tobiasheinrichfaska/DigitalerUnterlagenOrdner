@@ -81,7 +81,7 @@ def test_field_with_widgets_on_burned_and_kept_page_loses_value_and_texts():
         assert str(f.T) == "name"  # structure survives: the kept widget is still a working field
         assert not any(k in f for k in VALUE_KEYS)
         w = pdf.pages[1].obj.Annots[0]
-        assert not any(k in w for k in VALUE_KEYS) and "/AP" in w
+        assert not any(k in w for k in VALUE_KEYS) and "/AP" not in w  # audit 10: the look would carry the value
 
 
 def test_field_only_on_kept_pages_is_unchanged():

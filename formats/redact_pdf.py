@@ -204,7 +204,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             except RedactionError:
                 raise
             except Exception as e:
-                raise RedactionError(f"Seiten konnten nicht übernommen werden: {e}") from e
+                raise RedactionError("Seiten konnten nicht übernommen werden (unerwarteter Fehler in der PDF-Struktur).") from None
             out = io.BytesIO()
             dst.save(out)
             marked = _Burned(sorted(burned_idx))
@@ -297,9 +297,16 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
         raise RedactionError("Keine PDF-Daten.")
     from formats import redact_copy as rc
     _notes.value = {"reduced_pages": []}
+    rc.reset_work()
     try:
         result, n, burned = _assemble(bytes(pdf_bytes), regions, bool(rasterize_all))
         verify(result, n, burned, tuple(markers or ()), getattr(burned, "forbidden", None))
         return result
+    except RedactionError:
+        raise
+    except Exception as e:  # never hand a library error (it may quote file content) to the caller
+        logging.getLogger(__name__).error("redaction failed unexpectedly: %s", type(e).__name__)
+        raise RedactionError("Die Datei konnte nicht geschwärzt werden (unerwarteter Fehler beim Verarbeiten der "
+                             "PDF-Struktur). Es wurde nichts geschwärzt.") from None
     finally:
         rc._tokenised_usage.cache_clear()  # decoded content of kept pages must not stay in RAM

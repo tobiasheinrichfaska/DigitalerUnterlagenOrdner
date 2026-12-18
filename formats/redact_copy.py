@@ -40,6 +40,7 @@ import pikepdf
 from pikepdf import Array, Dictionary, Name, Stream
 
 from core.redaction import RedactionError
+from formats import redact_content as rcont
 
 # --- vocabulary (data) ----------------------------------------------------------------------------
 
@@ -93,7 +94,7 @@ KINDS = {
                  "/Matrix": P, "/Coords": P, "/Extend": P, "/BitsPerCoordinate": P, "/BitsPerComponent": P,
                  "/BitsPerFlag": P, "/Decode": P, "/VerticesPerRow": P, "/ColorSpace": "cs", "/Function": "func"},
     "ocg": {"/Type": P, "/Name": P, "/Intent": P, "/Usage": P},
-    "ocmd": {"/Type": P, "/OCGs": "ocgs", "/P": P, "/VE": P},
+    "ocmd": {"/Type": P, "/OCGs": "ocgs", "/P": P, "/VE": "ve"},
     "propd": {"*": P},
     "bs": {"/Type": P, "/W": P, "/S": P, "/D": P},
     "be": {"/S": P, "/I": P},
@@ -112,8 +113,6 @@ ANNOT_SUBTYPES = frozenset({"/Link", "/Text", "/FreeText", "/Line", "/Square", "
                             "/Highlight", "/Underline", "/Squiggly", "/StrikeOut", "/Stamp", "/Caret", "/Ink",
                             "/Popup", "/Widget"})
 
-_NAME_RE = re.compile(rb"/([^\x00\t\n\x0c\r \[\]()<>{}/%]+)")
-_HEX_RE = re.compile(rb"#([0-9A-Fa-f]{2})")
 
 PAGE_TREE_MESSAGES = {
     "empty": "Der Seitenbaum des PDFs ist fehlerhaft: ein Eintrag ist leer oder keine Seite. Es wurde nichts geschwärzt.",
@@ -126,15 +125,6 @@ PAGE_TREE_MESSAGES = {
 
 class Doubt(Exception):
     """A kept page cannot be analysed: it is rasterised instead of copied."""
-
-
-def _names_in(data: bytes) -> set:
-    out = set()
-    for m in _NAME_RE.finditer(data):
-        raw = _HEX_RE.sub(lambda h: bytes([int(h.group(1), 16)]), m.group(1))
-        out.add("/" + raw.decode("utf-8", "replace"))
-        out.add("/" + raw.decode("latin-1"))
-    return out
 
 
 def _decoded(stream) -> bytes:
@@ -244,28 +234,42 @@ class PagePlan:
         return out
 
 
-def _inherit_names(cat, obj) -> set:
-    """Names a resource object looks up in the PAGE's resources (it has none of its own)."""
+def _content_usage(data: bytes) -> dict:
     try:
+        return rcont.used_resources(data)
+    except rcont.Unparseable as e:
+        raise Doubt(str(e)) from e
+
+
+def _inherit_usage(cat, obj) -> dict:
+    """What a resource object looks up in the PAGE's resources (it has none of its own), by category."""
+    out = {c: set() for c in rcont.CATS}
+    try:
+        blobs = []
         if cat in ("/XObject", "/Pattern") and isinstance(obj, Stream) and "/Resources" not in obj:
-            return _names_in(_decoded(obj))
-        if cat == "/Font" and isinstance(obj, Dictionary) and obj.get("/Subtype") == Name.Type3 \
+            blobs.append(_decoded(obj))
+        elif cat == "/Font" and isinstance(obj, Dictionary) and obj.get("/Subtype") == Name.Type3 \
                 and "/Resources" not in obj:
-            out = set()
             procs = obj.get("/CharProcs")
             for k in (procs.keys() if isinstance(procs, Dictionary) else []):
                 if isinstance(procs[k], Stream):
-                    out |= _names_in(_decoded(procs[k]))
-            return out
+                    blobs.append(_decoded(procs[k]))
+        for blob in blobs:
+            for c, names in _content_usage(blob).items():
+                out[c] |= names
     except Doubt:
         raise
     except Exception as e:
         raise Doubt(str(e)) from e
-    return set()
+    return out
 
 
-def _used_names(res, used: set) -> set:
-    used, seen, changed = set(used), set(), True
+def usage(res, data: bytes) -> dict:
+    """``{category: names}`` a page's content ``data`` looks up in ``res``, tokenised (never a name in a string
+    or comment, never a name of another category), plus - transitively - what its forms, patterns and Type3
+    fonts without own ``/Resources`` look up in the same dictionary."""
+    used = _content_usage(data)
+    seen, changed = set(), True
     while changed and isinstance(res, Dictionary):
         changed = False
         for cat in ("/XObject", "/Font", "/Pattern"):
@@ -273,13 +277,16 @@ def _used_names(res, used: set) -> set:
             if not isinstance(sub, Dictionary):
                 continue
             for k in list(sub.keys()):
-                if k in used and (cat, k) not in seen:
+                if k in used[cat] and (cat, k) not in seen:
                     seen.add((cat, k))
-                    extra = _inherit_names(cat, sub[k])
-                    if not extra <= used:
-                        used |= extra
-                        changed = True
+                    for c, names in _inherit_usage(cat, sub[k]).items():
+                        if not names <= used[c]:
+                            used[c] |= names
+                            changed = True
     return used
+
+
+_PLAN_USAGE = usage  # the planner's seam; ``prove`` always calls ``usage`` itself
 
 
 def plan_page(src, index) -> PagePlan:
@@ -303,14 +310,14 @@ def plan_page(src, index) -> PagePlan:
         raise Doubt("contents")
     data = b"\n".join(_decoded(s) for s in plan.contents)
     res = _inherited(page, "/Resources")
-    used = _used_names(res, _names_in(data))
+    used = _PLAN_USAGE(res, data)
     if isinstance(res, Dictionary):
         if "/ProcSet" in res:
             plan.resources.append(("/ProcSet", res["/ProcSet"]))
         for key in CATEGORIES:
             v = res.get(key)
             if isinstance(v, Dictionary):
-                entries = {k: v[k] for k in v.keys() if k in used}
+                entries = {k: v[k] for k in v.keys() if k in used.get(key, ())}
                 if entries:
                     plan.resources.append((key, entries))
     arr = page.get("/Annots")
@@ -391,23 +398,37 @@ VALUE_KEYS = ("/V", "/DV", "/TU", "/TM", "/Opt", "/Contents", "/RV", "/DS", "/I"
 
 
 def _taint(node, owned, depth=0) -> set:
-    """Kept field nodes that share their field with a burned widget: a node with a burned (not owned) node below
-    it, and the ``/T``-less kids (widgets of the same field) below such a node. A kid with its own ``/T`` is its
-    own field and keeps its value."""
-    if depth > 64 or not isinstance(node, Dictionary):
-        return set()
-    kids = [k for k in (node.get("/Kids") if isinstance(node.get("/Kids"), Array) else []) if isinstance(k, Dictionary)]
+    """Kept field nodes that share their field with a burned widget: every kept node ABOVE a node that has a burned
+    (not owned) kid - up to the top field, so a value inherited from the named field is covered too - and the
+    ``/T``-less kids (widgets of the same field) below every such node, at any depth. A kid with its own ``/T`` is
+    its own field and keeps its value (unless it sits above a burned kid itself)."""
     out = set()
-    shared = any(not k.is_indirect or k.objgen not in owned for k in kids)
-    for k in kids:
-        if k.is_indirect and k.objgen in owned:
-            out |= _taint(k, owned, depth + 1)
-    if shared and node.is_indirect and node.objgen in owned:
-        out.add(node.objgen)
-    # a tainted node passes the taint on to its own-field-less kids
-    for k in kids:
-        if node.is_indirect and node.objgen in out and k.is_indirect and k.objgen in owned and "/T" not in k:
-            out.add(k.objgen)
+
+    def up(n, d) -> bool:
+        if d > 64 or not isinstance(n, Dictionary):
+            return False
+        raw = n.get("/Kids")
+        kids = [k for k in (raw if isinstance(raw, Array) else []) if isinstance(k, Dictionary)]
+        hit = any(not k.is_indirect or k.objgen not in owned for k in kids)
+        for k in kids:
+            if k.is_indirect and k.objgen in owned and up(k, d + 1):
+                hit = True
+        if hit and n.is_indirect and n.objgen in owned:
+            out.add(n.objgen)
+        return hit
+
+    def down(n, d) -> None:
+        if d > 64 or not isinstance(n, Dictionary):
+            return
+        raw = n.get("/Kids")
+        for k in (raw if isinstance(raw, Array) else []):
+            if isinstance(k, Dictionary) and k.is_indirect and k.objgen in owned:
+                if "/T" not in k and n.is_indirect and n.objgen in out:
+                    out.add(k.objgen)
+                down(k, d + 1)
+
+    up(node, depth)
+    down(node, depth)
     return out
 
 
@@ -466,15 +487,17 @@ def plan_form(src, plans) -> tuple:
         da_names = set()
         for o in [srcform] + form.owned_objs:
             if "/DA" in o:
-                da_names |= _names_in(str(o["/DA"]).encode("latin-1", "replace"))
+                try:
+                    da_names |= rcont.used_resources(str(o["/DA"]).encode("latin-1", "replace"))["/Font"]
+                except rcont.Unparseable:
+                    pass  # no font from this string: the widget falls back to its own appearance
         dr = srcform.get("/DR")
         if isinstance(dr, Dictionary):
-            for cat in CATEGORIES:
-                sub = dr.get(cat)
-                if isinstance(sub, Dictionary):
-                    for name in sub.keys():
-                        if name in da_names:
-                            form.dr_entries.append((cat, name, sub[name]))
+            sub = dr.get("/Font")  # a default appearance string only ever names a font (Tf)
+            if isinstance(sub, Dictionary):
+                for name in sub.keys():
+                    if name in da_names:
+                        form.dr_entries.append(("/Font", name, sub[name]))
     return form, owned
 
 
@@ -713,6 +736,25 @@ class Walker:
 
     def _k_shading(self, obj):
         return self._typed("shadingk", obj) if isinstance(obj, (Dictionary, Stream)) else None
+
+    def _k_ve(self, obj, depth=0):
+        """A visibility expression ``[/And|/Or|/Not elem ...]``: operators stay, every group is mapped to its copy
+        (with its state in /OCProperties), sub-expressions recurse. An element that is neither is not guessed:
+        dropping it would flip the visibility of the kept page."""
+        if not isinstance(obj, Array) or depth > 16 or len(obj) < 1 or not isinstance(obj[0], Name):
+            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+        out = Array([self.plain(obj[0])])
+        for e in list(obj)[1:]:
+            if isinstance(e, Array):
+                out.append(self._k_ve(e, depth + 1))
+            elif isinstance(e, Dictionary) and e.get("/Type") == Name.OCG:
+                v = self._typed("ocg", e, force=True)
+                if v is None:
+                    raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                out.append(v)
+            else:
+                raise RedactionError("Seitenanalyse fehlgeschlagen.")
+        return out
 
     def _k_oc(self, obj):
         if not isinstance(obj, Dictionary):
@@ -1024,6 +1066,28 @@ def _prove_fields(src, burned_pages, nodes) -> None:
                                      "steht, behielt seinen Wert oder Text.")
 
 
+def _proof_roots(plan: PagePlan) -> list:
+    """What a kept page may share with a burned one, recomputed from the page's own content with ``usage`` (not
+    from the planner's resource selection): its typed keys, contents, annotation appearances, and only those
+    resource entries its tokenised content really looks up. A resource the planner took along without a
+    lookup is not in this list - if a burned page reaches it, ``prove`` refuses."""
+    out = list(plan.typed.values()) + list(plan.contents) + [a["/AP"] for a in plan.annots if "/AP" in a]
+    res = _inherited(plan.page, "/Resources")
+    if not isinstance(res, Dictionary):
+        return out
+    try:
+        used = usage(res, b"\n".join(_decoded(s) for s in plan.contents))
+    except Doubt as e:
+        raise RedactionError("Selbstprüfung: Seiteninhalt nicht auswertbar.") from e
+    if "/ProcSet" in res:
+        out.append(res["/ProcSet"])
+    for cat in CATEGORIES:
+        sub = res.get(cat)
+        if isinstance(sub, Dictionary):
+            out.extend(sub[k] for k in sub.keys() if k in used.get(cat, ()))
+    return out
+
+
 def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset(), nodes=None) -> Forbidden:
     """Raise unless nothing that only a burned page reaches was copied; return the stream digests
     of that burned-only material for the output-level check."""
@@ -1037,7 +1101,7 @@ def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()
     b_max = _reach(burned_roots)
     if nodes:
         _prove_fields(src, burned_pages, nodes)
-    roots = [r for p in plans for r in p.shared_roots()] + [e[2] for e in form.dr_entries]
+    roots = [r for p in plans for r in _proof_roots(p)] + [e[2] for e in form.dr_entries]
     allowed = _reach(roots, cut)
     for p in plans:  # their own contents, annotations and field chain are theirs by definition
         for o in list(p.contents) + list(p.annots):

@@ -95,7 +95,8 @@ _WARNINGS = (
      lambda v: []),
     ("other_window", "other_windows", lambda v: bool(v),
      "Dieselbe Quelle ist noch in einem weiteren Fenster geöffnet: Dort bleibt die ungeschwärzte "
-     "Fassung sichtbar, bis es geschlossen wird.", lambda v: [str(v)]),
+     "Fassung sichtbar, bis es geschlossen wird. Auch geöffnete Teilansichten (Tag-Ansicht, Reparatur) halten "
+     "eine ungeschwärzte Kopie in einem temporären Ordner, bis das Fenster geschlossen wird.", lambda v: [str(v)]),
     ("backup_on_save", "backup_on_save", bool,
      "Beim nächsten Speichern dieser Datei legt BelegTool eine Sicherungskopie der Originaldatei an – darin bleibt die "
      "ungeschwärzte Fassung erhalten. Vor dem Speichern kann die Sicherung für diese Datei ausdrücklich weggelassen werden.",

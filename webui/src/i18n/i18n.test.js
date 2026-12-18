@@ -90,7 +90,7 @@ describe('full-coverage languages', () => {
     'Sicherungskopien der Originaldatei enthalten noch die ungeschwärzte Fassung. Bitte selbst löschen.',
     'Das Dokument ist mit DATEV verbunden: Die Ablage dort enthält (und der Server behält möglicherweise) die ungeschwärzte Fassung.',
     'Lokale DATEV-Sicherungen (Ordner datev_backups, 30 Tage) können die ungeschwärzte Fassung enthalten.',
-    'Dieselbe Quelle ist noch in einem weiteren Fenster geöffnet: Dort bleibt die ungeschwärzte Fassung sichtbar, bis es geschlossen wird.',
+    'Dieselbe Quelle ist noch in einem weiteren Fenster geöffnet: Dort bleibt die ungeschwärzte Fassung sichtbar, bis es geschlossen wird. Auch geöffnete Teilansichten (Tag-Ansicht, Reparatur) halten eine ungeschwärzte Kopie in einem temporären Ordner, bis das Fenster geschlossen wird.',
     'Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.',
     'Name und Schlagwörter des Eintrags werden nicht geschwärzt – bitte prüfen, ob dort vertrauliche Angaben stehen.',
     'Beim nächsten Speichern dieser Datei legt BelegTool eine Sicherungskopie der Originaldatei an – darin bleibt die ungeschwärzte Fassung erhalten. Vor dem Speichern kann die Sicherung für diese Datei ausdrücklich weggelassen werden.',

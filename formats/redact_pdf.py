@@ -277,6 +277,10 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
     """Redacted copy of ``pdf_bytes`` (see module docstring). Raises ``RedactionError``."""
     if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
         raise RedactionError("Keine PDF-Daten.")
-    result, n, burned = _assemble(bytes(pdf_bytes), regions, bool(rasterize_all))
-    verify(result, n, burned, tuple(markers or ()), getattr(burned, "forbidden", None))
-    return result
+    from formats import redact_copy as rc
+    try:
+        result, n, burned = _assemble(bytes(pdf_bytes), regions, bool(rasterize_all))
+        verify(result, n, burned, tuple(markers or ()), getattr(burned, "forbidden", None))
+        return result
+    finally:
+        rc._tokenised_usage.cache_clear()  # decoded content of kept pages must not stay in RAM

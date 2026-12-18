@@ -1244,16 +1244,15 @@ _OUTLINE_LIMIT = 20_000
 
 
 def _outline_kind(node, kept_pages):
-    """``(kind, payload)`` of an outline entry: ``kept`` (spec of a kept page), ``uri`` (URI string, positive list),
-    ``none`` (a pure group) or ``dead`` (a burned/unresolvable target or any other action)."""
+    """``(kind, payload)`` of an outline entry: ``kept`` (spec of a kept page), ``none`` (a pure group) or ``dead``
+    (a burned/unresolvable target or any other action, URI included: its title may describe burned content with
+    no page involved, so it is dropped like a dead target)."""
     d, act = node.get("/Dest"), node.get("/A")
     if d is None and act is not None:
         if not isinstance(act, Dictionary):
             return "dead", None
         if act.get("/S") == Name.GoTo:
             d = act.get("/D")
-        elif act.get("/S") == Name.URI and isinstance(act.get("/URI"), pikepdf.String):
-            return "uri", pikepdf.Object.parse(act["/URI"].unparse())
         else:
             return "dead", None
     if d is None:
@@ -1290,10 +1289,10 @@ def _outline_specs(src_root, kept_pages) -> list:
             kids, kids_tainted = chain(node, depth + 1, seen)
             kind, payload = _outline_kind(node, kept_pages)
             tainted = tainted or kids_tainted or kind == "dead"
-            if kind in ("kept", "uri") or (kind == "none" and kids and not kids_tainted):
+            if kind == "kept" or (kind == "none" and kids and not kids_tainted):
                 title = node.get("/Title")
                 item = {"title": pikepdf.Object.parse(title.unparse()) if isinstance(title, pikepdf.String) else None,
-                        "dest": payload if kind == "kept" else None, "uri": payload if kind == "uri" else None,
+                        "dest": payload if kind == "kept" else None,
                         "kids": kids, "open": _is_open(node)}
                 for k in ("/C", "/F"):
                     if k in node:
@@ -1331,8 +1330,6 @@ def build_outline(walker, dst, src, kept_pages) -> None:
                 node["/Next"] = nodes[i + 1]
             if item["dest"] is not None:
                 node["/Dest"] = walker._dest(item["dest"])
-            elif item["uri"] is not None:
-                node["/A"] = Dictionary(S=Name.URI, URI=item["uri"])
             for k in ("/C", "/F"):
                 if k in item:
                     v = walker.plain(item[k])
@@ -1354,8 +1351,8 @@ def build_outline(walker, dst, src, kept_pages) -> None:
 
 def _outline_allowed_titles(src_root, kept_pages) -> Counter:
     """Titles (as written) the result MAY contain, counted from the source by a second, independent walk: an entry
-    with a kept target or a URI, and a group none of whose descendants is dead (burned target / other action /
-    cut off)."""
+    with a kept target, and a group none of whose descendants is dead (burned target / other action /
+    cut off); a URI entry is dead."""
     allowed, budget = Counter(), [_OUTLINE_LIMIT]
 
     def walk(node, depth, seen):
@@ -1370,7 +1367,7 @@ def _outline_allowed_titles(src_root, kept_pages) -> Counter:
             below = walk(node.get("/First"), depth + 1, seen)
             kind = _outline_kind(node, kept_pages)[0]
             title = node.get("/Title")
-            if isinstance(title, pikepdf.String) and (kind in ("kept", "uri") or (kind == "none" and not below)):
+            if isinstance(title, pikepdf.String) and (kind == "kept" or (kind == "none" and not below)):
                 allowed[title.unparse()] += 1
             bad = bad or below or kind == "dead"
             node = node.get("/Next")
@@ -1396,6 +1393,8 @@ def prove_outline(dst, burned, src=None, kept_pages=None) -> None:
         d = node.get("/Dest")
         if isinstance(d, Array) and len(d) and isinstance(d[0], Dictionary) and d[0].objgen in burned_pages:
             raise RedactionError("Selbstprüfung: ein Lesezeichen verweist auf eine geschwärzte Seite.")
+        if "/A" in node:  # the builder writes /Dest only; any action (URI included) is refused on its own
+            raise RedactionError("Selbstprüfung: ein Lesezeichen trägt eine Aktion.")
         if isinstance(node.get("/Title"), pikepdf.String):
             titles[node.Title.unparse()] += 1
         stack += [node.get("/First"), node.get("/Next")]

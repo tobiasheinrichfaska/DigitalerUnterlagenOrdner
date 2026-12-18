@@ -181,7 +181,7 @@ def test_label_range_after_a_burned_start_counts_from_st():
 
 # --- F3: URI entries, /Count ----------------------------------------------------------------
 
-def test_uri_outline_entry_keeps_its_title_and_action():
+def test_uri_outline_entry_is_dropped_since_round_8():
     pdf = _doc()
     P = [p.obj for p in pdf.pages]
     uri = _item(pdf, "web", A=Dictionary(S=Name.URI, URI=String("http://example.org/x"), Evil=String(SEC)))
@@ -189,11 +189,8 @@ def test_uri_outline_entry_keeps_its_title_and_action():
     launch = _item(pdf, "launch", A=Dictionary(S=Name.Launch, F=String("cmd.exe")))
     _outline(pdf, [uri, gt, launch, _item(pdf, "k", Array([P[2], Name.Fit]))])
     out = redact_pdf(_save(pdf), TOP)
-    assert _titles(out) == ["web", "k"]
-    doc = pikepdf.open(io.BytesIO(out))
-    first = doc.Root.Outlines.First
-    assert str(first.A.URI) == "http://example.org/x" and "/Evil" not in first.A
-    assert leaks(out, [SEC, "cmd.exe"]) == {}
+    assert _titles(out) == ["k"]
+    assert leaks(out, [SEC, "cmd.exe", "example.org"]) == {}
 
 
 @pytest.mark.parametrize("count", [String("abc"), Name.Foo, Array([1])])

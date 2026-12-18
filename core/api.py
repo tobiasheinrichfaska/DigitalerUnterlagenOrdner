@@ -1103,6 +1103,8 @@ class CoreApi:
         forget = getattr(self._engine, "forget", None)
         if forget is not None:
             forget(*old_sources)
+        from formats import redact_copy
+        redact_copy._tokenised_usage.cache_clear()
         if self._render_service is not None:
             self._render_service.invalidate(node_id)
 

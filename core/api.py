@@ -13,6 +13,7 @@ Every method returns a dict with ``ok: bool``; success carries ``session``,
 from __future__ import annotations
 
 import dataclasses
+import functools
 import hashlib
 import os
 import shutil
@@ -237,6 +238,19 @@ def _clamp_int(value, lo, hi, default):
 MAX_EXPORT_PARTS = 500  # sane cap on files produced by one split export
 
 
+def _epoch_scoped(fn):
+    """Capture the engine's forget epoch BEFORE ``fn`` reads any node bytes, so work that started
+    before an irreversible redaction can never memoise the old source afterwards (audit 2 F4)."""
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        scope = getattr(self._engine, "work_epoch", None)
+        if scope is None:
+            return fn(self, *args, **kwargs)
+        with scope():
+            return fn(self, *args, **kwargs)
+    return wrapper
+
+
 class CoreApi:
     def __init__(self, engine=None):
         # Lock order (never invert): CoreApi._lock → engine._dcache_lock → engine._mcache_lock.
@@ -257,6 +271,7 @@ class CoreApi:
         self._repairs = OrderedDict()  # token -> (file name, bytes, original path or None)
         self._repaired = {}  # repaired temp path -> original path, until it is opened
         self._protected = {}  # session -> damaged original a repaired copy must not overwrite
+        self._redact_tokens = {}  # confirmation token -> (operation key, expiry) of an irreversible redaction
         self._purge_epoch = 0  # bumped by every irreversible redaction (stale in-flight work is dropped)
         self._vcache = OrderedDict()  # id(bytes) -> (bytes, crc32), memoised versions (LRU)
         self._compress_active = 0  # >0 while a compression runs → background prefetch yields the CPU
@@ -948,16 +963,64 @@ class CoreApi:
     # ----------------------------------------------------------------------
     # Redaction (Schwärzung)
     # ----------------------------------------------------------------------
+    _REDACT_TOKEN_TTL = 300.0
+    _NEEDS_CONFIRMATION = "Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden."
+
     def redact(self, session: str, node_id: str, regions, mode: str = "replace",
-               rasterize_all: bool = False, markers=(), confirmed: bool = False) -> dict:
-        """See ``_redact_locked``. The whole operation (node-lock check + apply) holds the session
-        lock, and ``open_node_in_pdftool`` takes the same lock, so the PDF tool can never fetch the
-        old bytes while a redaction is running (and save them back afterwards)."""
-        if mode == "replace" and confirmed is not True:  # strictly the bool: "false"/1/"yes" are not consent
-            return {"ok": False, "code": "needs_confirmation",
-                    "error": "Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden."}
+               rasterize_all: bool = False, confirmation=None) -> dict:
+        """Burn black boxes into a leaf (JS bridge surface: no ``markers``, no caller-made consent).
+        ``mode="replace"`` is irreversible: the first call answers ``needs_confirmation`` with a
+        single-use ``confirmation`` token bound to exactly this session/entry/regions; the UI shows
+        its dialog and calls again with that token. The user's click itself is still UI-only (a
+        script on the page could replay the token). ``mode="copy"`` needs none."""
+        return self._redact_entry(session, node_id, regions, mode, rasterize_all, (), confirmation)
+
+    def _redact_key(self, session, node_id, regions, rasterize_all):
+        return (session, node_id, repr(regions), bool(rasterize_all))
+
+    def _confirm_token(self, key, confirmation) -> bool:
+        """True and the token is spent iff ``confirmation`` is a live token issued for ``key``."""
+        with self._lock:
+            now = time.monotonic()
+            for t in [t for t, (_k, exp) in self._redact_tokens.items() if exp < now]:
+                del self._redact_tokens[t]
+            if not isinstance(confirmation, str):
+                return False
+            ent = self._redact_tokens.pop(confirmation, None)
+            return ent is not None and ent[0] == key
+
+    def _redact_entry(self, session, node_id, regions, mode="replace", rasterize_all=False, markers=(),
+                      confirmation=None) -> dict:
+        """``redact`` plus the caller's own ``markers`` (tests, internal) — never reachable from the page.
+        The whole operation (node-lock check + apply) holds the session lock, and
+        ``open_node_in_pdftool`` takes the same lock, so the PDF tool can never fetch the old bytes
+        while a redaction is running (and save them back afterwards)."""
+        confirmed = False
+        if mode == "replace":
+            key = self._redact_key(session, node_id, regions, rasterize_all)
+            if not self._confirm_token(key, confirmation):
+                token = uuid.uuid4().hex
+                with self._lock:
+                    self._redact_tokens[token] = (key, time.monotonic() + self._REDACT_TOKEN_TTL)
+                return {"ok": False, "code": "needs_confirmation", "confirmation": token,
+                        "error": self._NEEDS_CONFIRMATION}
+            confirmed = True
         with self._slock(session):
             return self._redact_locked(session, node_id, regions, mode, rasterize_all, markers, confirmed)
+
+    def forgo_original_backup(self, session: str, confirmed: bool = False) -> dict:
+        """After an irreversible redaction of an opened plain PDF: do NOT keep the usual
+        ``<file>.original.bak`` at the next overwrite save (it would hold the unredacted version).
+        Needs ``confirmed=True`` (UI-only consent: the original file is then unrecoverable) and a
+        redaction applied in this session; the decision is forgotten when the file is reopened."""
+        if confirmed is not True:
+            return {"ok": False, "code": "needs_confirmation",
+                    "error": "Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen."}
+        with self._lock:
+            path = self._paths.get(session)
+        if not path or not self._overwrite.forgo(session, path):
+            return {"ok": False, "error": "Die Sicherungskopie kann nur nach einer Schwärzung dieser geöffneten Datei weggelassen werden."}
+        return {"ok": True, "session": session}
 
     def _redact_locked(self, session: str, node_id: str, regions, mode: str = "replace",
                        rasterize_all: bool = False, markers=(), confirmed: bool = False) -> dict:
@@ -970,8 +1033,7 @@ class CoreApi:
         if mode not in ("replace", "copy"):
             return {"ok": False, "error": f"Unbekannte Schwärzungsart: {mode!r}"}
         if mode == "replace" and not confirmed:
-            return {"ok": False, "code": "needs_confirmation",
-                    "error": "Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden."}
+            return {"ok": False, "code": "needs_confirmation", "error": self._NEEDS_CONFIRMATION}
         try:
             cmd = Redact(node_id, regions=regions, rasterize_all=rasterize_all, markers=markers,
                          in_place=(mode == "replace"))
@@ -1004,6 +1066,7 @@ class CoreApi:
             resp = self._mutate(session, lambda sess: sess.apply_irreversible(cmd))
             if resp.get("ok"):
                 self._purge_after_redaction(node_id, old)
+                self._overwrite.mark_redacted(session)
                 resp["node_id"] = node_id
         resp = self._after_mutate(session, resp)
         if resp.get("ok"):
@@ -1052,6 +1115,8 @@ class CoreApi:
             "datev_backups": bool(s.document.root.datev) and has_backups,
             "other_windows": others,
             "saved_file_stale": bool(path) and os.path.isfile(path),
+            "backup_on_save": [os.path.basename(save_policy.next_backup_path(path))]
+            if path and os.path.isfile(path) and self._overwrite.will_backup(session, path) else None,
             "name_tags": True,
         }
 
@@ -1190,6 +1255,7 @@ class CoreApi:
         ]
         return {"ok": True, "session": session, "node": node_id, "pages": pages}
 
+    @_epoch_scoped
     def render_compressed(self, session: str, node_id: str,
                           dpi: int = DEFAULT_COMPRESSION_DPI, method: str = None) -> dict:
         """Render a *transient* compressed preview of a leaf — compress its
@@ -1339,6 +1405,7 @@ class CoreApi:
                 for p in pages]
         return {"ok": True, "session": session, "node": node_id, "first": first, "pages": urls}
 
+    @_epoch_scoped
     def render_compressed_window(self, session: str, node_id: str,
                                  dpi: int = DEFAULT_COMPRESSION_DPI, method: str = None,
                                  first: int = 0, count: int = 10) -> dict:
@@ -1962,6 +2029,7 @@ class CoreApi:
     # ----------------------------------------------------------------------
     # Compression options + import (paths / base64 bytes)
     # ----------------------------------------------------------------------
+    @_epoch_scoped
     def compress_options(self, session: str, node_id: str, dpi: int = 150) -> dict:
         """Available compression methods for a leaf at ``dpi`` (smallest first)."""
         dpi = _clamp_int(dpi, MIN_DPI, MAX_DPI, 150)

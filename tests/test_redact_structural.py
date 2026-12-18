@@ -258,7 +258,9 @@ def test_document_level_carriers_are_not_copied():
 
 def test_object_proof_catches_a_copier_that_follows_a_back_reference(monkeypatch):
     from formats import redact_copy
-    monkeypatch.setattr(redact_copy.Walker, "_cond_ok", lambda self, val: True)
+    # a copier that clones every node it is pointed at, burned pages' annotations included
+    monkeypatch.setattr(redact_copy.Walker, "_node_ref", lambda self, val: self._typed("node", val, force=True)
+                        if isinstance(val, pikepdf.Dictionary) and val.is_indirect else None)
     with pytest.raises(RedactionError, match="Selbstprüfung"):
         ENGINE.redact(build_annots(), BOX, False, ())
 

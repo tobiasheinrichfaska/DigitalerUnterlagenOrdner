@@ -1,24 +1,35 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""Copy of the UNAFFECTED pages of a redaction, built by reachability from that page only.
+"""Copy of the UNAFFECTED pages of a redaction: a WHITELIST, not a blacklist (audit round 2, 2026-12-18).
 
-Nothing is copied wholesale: every kept page is rebuilt as a fresh dictionary in the new
-document with its *effective* (inherited, flattened) resources reduced to the names its content
-streams actually use; objects are cloned by our own walker, which never follows a back reference
-(``/P /Parent /IRT /Popup /Dest /SD /SE /Pg /Obj /StructParents …``) except to an annotation or
-field node that belongs to a KEPT page, and replaces any page/pages/catalog object it meets by
-nothing. Document-level carriers (names, outline, struct tree, optional-content properties,
-attachments, XMP, JavaScript, XFA) are never copied: the destination is a new document.
+Every kept page is rebuilt as a fresh dictionary in the new document. Nothing is copied by "everything
+except these keys": each object kind has a table of the keys that are copied (``KINDS``), every other key
+is dropped, and a value is followed only through the kind its key is declared with.
 
-Decisions (stated, not hidden): shared FONTS are copied when a kept page uses them even if the
-font program is a document-wide subset that also holds glyphs of the burned text (we do not
-re-subset; listed in CLAUDE.md Known Limitations); a shared form XObject keeps its own
-/Resources whole; a kept page whose content cannot be analysed (undecodable stream) is
-RASTERISED like a burned page instead of being copied unproven.
+* Page: geometry keys, ``/Group``, ``/Trans``, ``/Tabs``, ``/Dur``, contents, the effective resources reduced
+  to the names the content streams use, and annotations. Nothing else (no ``/AA``, ``/B``, ``/Thumb`` ...).
+* Annotations: only the subtypes in ``ANNOT_SUBTYPES`` with their listed keys. ``/A`` is rebuilt from
+  scratch out of exactly two action types (URI, GoTo a KEPT page, remapped to the new page object; ``/Next``
+  chains of those). JavaScript, ResetForm, Hide, SetOCGState, Rendition, Thread ... are not copied, so
+  ``/Fields``, ``/T``, ``/AN`` ... can never name an object of a burned page. ``/Popup /IRT /Parent /Kids``
+  are followed only to annotations/field nodes of KEPT pages.
+* ``plain`` data never crosses an indirect dictionary or stream (a dictionary-valued key points either to a
+  direct dictionary or to a typed kind with its own whitelist).
+* A reference into ``cut`` (every page, content stream, annotation and field node of the source, plus
+  whatever is reachable only from document-level carriers) is never followed except by the explicit
+  copy of a kept page's own annotation / field chain / contents.
 
-Proof (``prove``): the objects reachable from the burned pages by a maximal traversal but NOT by
-the strict traversal of the kept pages are recorded; none of them may have been copied, and no
-output stream may have the decoded bytes of such an object (checked in ``redact_pdf.verify``)."""
+Independent proof (``prove``): the objects reachable from the burned pages by a maximal traversal are
+computed on their own; if any of them ends up in the output, or any output stream has the decoded bytes
+of one, unless it is shared by design, the redaction fails closed. Shared by design = what a kept page
+uses through its resources (fonts and their descriptors/font files/ToUnicode, colour spaces/ICC/functions,
+ExtGState, patterns, shadings, images and forms it names in its content, optional-content groups it uses),
+its own contents and annotations incl. their appearance streams, and the AcroForm default resources the
+kept widgets name. A shared document-wide font subset is NOT re-subset (Known Limitations).
+
+Malformed page trees (the same page twice, a null/foreign kid, a wrong ``/Count``, a cycle, pikepdf and
+pdfium counting differently) are refused up front (``check_page_tree``): which page a user box means is
+not defined for them, so nothing is half-redacted."""
 
 from __future__ import annotations
 
@@ -30,19 +41,87 @@ from pikepdf import Array, Dictionary, Name, Stream
 
 from core.redaction import RedactionError
 
-_PAGE_KEEP = ("/MediaBox", "/CropBox", "/BleedBox", "/TrimBox", "/ArtBox", "/Rotate", "/UserUnit",
-              "/Group", "/Tabs", "/Trans", "/Dur")
-_PAGE_INHERIT = ("/MediaBox", "/CropBox", "/Rotate")
-_PRUNED = ("/XObject", "/Font", "/ExtGState", "/ColorSpace", "/Pattern", "/Shading", "/Properties")
-_DROP_KEYS = frozenset({"/P", "/Dest", "/SD", "/SE", "/StructParent", "/StructParents", "/Pg", "/Obj",
-                        "/Thumb", "/Metadata", "/PieceInfo"})
-_COND_KEYS = frozenset({"/Parent", "/Popup", "/IRT"})
-_STRICT_SKIP = _DROP_KEYS | _COND_KEYS | {"/Kids"}
+# --- vocabulary (data) ----------------------------------------------------------------------------
+
+P = "plain"
 _GUARD_NAMES = (Name.Page, Name.Pages, Name.Catalog)
-_DROP = object()
+
+_PAGE_PLAIN = ("/MediaBox", "/CropBox", "/BleedBox", "/TrimBox", "/ArtBox", "/Rotate", "/UserUnit", "/Tabs", "/Dur")
+_PAGE_INHERIT = ("/MediaBox", "/CropBox", "/Rotate")
+_PAGE_TYPED = {"/Group": "group", "/Trans": "trans"}
+
+CATEGORIES = {"/Font": "font", "/XObject": "xobject", "/ExtGState": "extgstate", "/ColorSpace": "cs",
+              "/Pattern": "pattern", "/Shading": "shading", "/Properties": "prop"}
+
+_SD = {"/Filter": P, "/DecodeParms": "dp", "/Length1": P, "/Length2": P, "/Length3": P, "/Subtype": P,
+       "/Type": P, "/DL": P}
+
+KINDS = {
+    "sdata": dict(_SD),
+    "icc": {**_SD, "/N": P, "/Alternate": "cs", "/Range": P},
+    "dpd": {"*": P, "/JBIG2Globals": "sdata"},
+    "func": {**_SD, "/FunctionType": P, "/Domain": P, "/Range": P, "/C0": P, "/C1": P, "/N": P, "/Bounds": P,
+             "/Encode": P, "/Decode": P, "/Size": P, "/BitsPerSample": P, "/Order": P, "/Functions": ["func"]},
+    "font": {"/Type": P, "/Subtype": P, "/BaseFont": P, "/FirstChar": P, "/LastChar": P, "/Widths": P, "/Name": P,
+             "/FontDescriptor": "fdesc", "/Encoding": "enc", "/ToUnicode": "sdata", "/DescendantFonts": ["font"],
+             "/CIDSystemInfo": "cidinfo", "/CIDToGIDMap": "cidmap", "/W": P, "/DW": P, "/W2": P, "/DW2": P,
+             "/FontBBox": P, "/FontMatrix": P, "/CharProcs": "charprocs", "/Resources": "resources"},
+    "fdesc": {"/Type": P, "/FontName": P, "/FontFamily": P, "/FontStretch": P, "/FontWeight": P, "/Flags": P,
+              "/FontBBox": P, "/ItalicAngle": P, "/Ascent": P, "/Descent": P, "/Leading": P, "/CapHeight": P,
+              "/XHeight": P, "/StemV": P, "/StemH": P, "/AvgWidth": P, "/MaxWidth": P, "/MissingWidth": P,
+              "/FontFile": "sdata", "/FontFile2": "sdata", "/FontFile3": "sdata", "/CharSet": P, "/Lang": P},
+    "cidinfo": {"/Registry": P, "/Ordering": P, "/Supplement": P},
+    "encd": {"/Type": P, "/BaseEncoding": P, "/Differences": P},
+    "cmap": {**_SD, "/CMapName": P, "/CIDSystemInfo": "cidinfo", "/WMode": P, "/UseCMap": "cmap"},
+    "charprocs": {"*": "sdata"},
+    "image": {**_SD, "/Width": P, "/Height": P, "/ColorSpace": "cs", "/BitsPerComponent": P, "/Intent": P,
+              "/ImageMask": P, "/Mask": "mask", "/Decode": P, "/Interpolate": P, "/SMask": "image",
+              "/SMaskInData": P, "/Matte": P, "/Name": P, "/OC": "oc"},
+    "form": {**_SD, "/FormType": P, "/BBox": P, "/Matrix": P, "/Resources": "resources", "/Group": "group",
+             "/OC": "oc", "/Name": P},
+    "group": {"/Type": P, "/S": P, "/CS": "cs", "/I": P, "/K": P},
+    "trans": {"*": P},
+    "extgstate": {"/Type": P, "/LW": P, "/LC": P, "/LJ": P, "/ML": P, "/D": P, "/RI": P, "/OP": P, "/op": P,
+                  "/OPM": P, "/FL": P, "/SM": P, "/SA": P, "/BM": P, "/CA": P, "/ca": P, "/AIS": P, "/TK": P,
+                  "/Font": "gsfont", "/SMask": "smask", "/BG": "func", "/BG2": "func", "/UCR": "func",
+                  "/UCR2": "func", "/TR": "func", "/TR2": "func"},
+    "smaskd": {"/Type": P, "/S": P, "/BC": P, "/TR": "func", "/G": "form"},
+    "tiling": {**_SD, "/PatternType": P, "/PaintType": P, "/TilingType": P, "/BBox": P, "/XStep": P, "/YStep": P,
+               "/Matrix": P, "/Resources": "resources"},
+    "shpattern": {"/Type": P, "/PatternType": P, "/Matrix": P, "/Shading": "shading", "/ExtGState": "extgstate"},
+    "shadingk": {**_SD, "/ShadingType": P, "/Background": P, "/BBox": P, "/AntiAlias": P, "/Domain": P,
+                 "/Matrix": P, "/Coords": P, "/Extend": P, "/BitsPerCoordinate": P, "/BitsPerComponent": P,
+                 "/BitsPerFlag": P, "/Decode": P, "/VerticesPerRow": P, "/ColorSpace": "cs", "/Function": "func"},
+    "ocg": {"/Type": P, "/Name": P, "/Intent": P, "/Usage": P},
+    "ocmd": {"/Type": P, "/OCGs": "ocgs", "/P": P, "/VE": P},
+    "propd": {"*": P},
+    "bs": {"/Type": P, "/W": P, "/S": P, "/D": P},
+    "be": {"/S": P, "/I": P},
+    "mk": {"/R": P, "/BC": P, "/BG": P, "/CA": P, "/RC": P, "/AC": P, "/TP": P},
+    # annotations / field nodes (Parent, Popup, IRT, Kids, A, Dest are handled by the walker itself)
+    "node": {"/Type": P, "/Subtype": P, "/Rect": P, "/Contents": P, "/NM": P, "/M": P, "/F": P, "/C": P,
+             "/Border": P, "/BS": "bs", "/BE": "be", "/CA": P, "/T": P, "/Subj": P, "/CreationDate": P, "/RC": P,
+             "/AS": P, "/H": P, "/QuadPoints": P, "/Name": P, "/Open": P, "/State": P, "/StateModel": P,
+             "/RT": P, "/IT": P, "/DA": P, "/Q": P, "/DS": P, "/CL": P, "/RD": P, "/L": P, "/LE": P, "/IC": P,
+             "/LL": P, "/LLE": P, "/Cap": P, "/LLO": P, "/CP": P, "/Vertices": P, "/InkList": P, "/Sy": P,
+             "/AP": "ap", "/FT": P, "/Ff": P, "/V": P, "/DV": P, "/Opt": P, "/TI": P, "/I": P, "/MaxLen": P,
+             "/TU": P, "/TM": P, "/MK": "mk"},
+}
+
+ANNOT_SUBTYPES = frozenset({"/Link", "/Text", "/FreeText", "/Line", "/Square", "/Circle", "/Polygon", "/PolyLine",
+                            "/Highlight", "/Underline", "/Squiggly", "/StrikeOut", "/Stamp", "/Caret", "/Ink",
+                            "/Popup", "/Widget"})
 
 _NAME_RE = re.compile(rb"/([^\x00\t\n\x0c\r \[\]()<>{}/%]+)")
 _HEX_RE = re.compile(rb"#([0-9A-Fa-f]{2})")
+
+PAGE_TREE_MESSAGES = {
+    "empty": "Der Seitenbaum des PDFs ist fehlerhaft: ein Eintrag ist leer oder keine Seite. Es wurde nichts geschwärzt.",
+    "dup": "Der Seitenbaum des PDFs ist fehlerhaft: dieselbe Seite oder derselbe Knoten kommt mehrfach vor. Es wurde nichts geschwärzt.",
+    "count": "Der Seitenbaum des PDFs ist fehlerhaft: die angegebene Seitenzahl stimmt nicht. Es wurde nichts geschwärzt.",
+    "viewers": "Der Seitenbaum des PDFs ist fehlerhaft: PDF-Programme zählen unterschiedlich viele Seiten. Es wurde nichts geschwärzt.",
+    "deep": "Der Seitenbaum des PDFs ist fehlerhaft: zu tief verschachtelt. Es wurde nichts geschwärzt.",
+}
 
 
 class Doubt(Exception):
@@ -91,7 +170,7 @@ def stream_digests(stream) -> tuple:
 
 
 class Forbidden:
-    """Digests of streams that only a burned page had; ``kept()`` = digests of the kept pages' streams."""
+    """Digests of streams that only a burned page had; ``kept()`` = digests of the streams a kept page may have."""
 
     def __init__(self, digests, kept):
         self.digests = set(digests)
@@ -104,19 +183,64 @@ class Forbidden:
         return self._kept
 
 
+# --- page tree ------------------------------------------------------------------------------------
+
+def check_page_tree(src, pdfium_count: int) -> int:
+    """Walk ``/Pages`` and refuse a tree whose pages are not unambiguous; returns the page count."""
+    root = src.Root.get("/Pages")
+    seen, leaves = set(), []
+
+    def fail(code):
+        raise RedactionError(PAGE_TREE_MESSAGES[code])
+
+    def walk(node, depth) -> int:
+        if depth > 64:
+            fail("deep")
+        if not isinstance(node, Dictionary):
+            fail("empty")
+        if node.is_indirect:
+            if node.objgen in seen:
+                fail("dup")
+            seen.add(node.objgen)
+        if "/Kids" not in node:
+            if node.get("/Type") == Name.Pages:
+                fail("empty")
+            leaves.append(node)
+            return 1
+        kids = node["/Kids"]
+        if not isinstance(kids, Array):
+            fail("empty")
+        n = sum(walk(k, depth + 1) for k in kids)
+        try:
+            count = int(node.get("/Count"))
+        except (TypeError, ValueError):
+            fail("count")
+        if count != n:
+            fail("count")
+        return n
+
+    total = walk(root, 0)
+    if total != len(src.pages) or total != pdfium_count:
+        fail("viewers")
+    return total
+
+
 # --- planning -------------------------------------------------------------------------------------
 
 class PagePlan:
     def __init__(self, index, page):
         self.index, self.page = index, page
-        self.keep, self.contents, self.contents_single = {}, [], True
-        self.resources = []   # (key, "sub", {name: obj}) | (key, "plain", obj)
-        self.annots, self.widgets = [], []
+        self.plain, self.typed = {}, {}
+        self.contents, self.contents_single = [], True
+        self.resources = []   # (key, {name: obj}) for the categories, ("/ProcSet", obj)
+        self.cand, self.annots, self.widgets = [], [], []
 
-    def roots(self):
-        out = list(self.keep.values()) + list(self.contents) + list(self.annots)
-        for _key, kind, payload in self.resources:
-            out.extend(payload.values() if kind == "sub" else [payload])
+    def shared_roots(self):
+        """What a kept page uses by design: geometry, contents, used resources, appearance streams."""
+        out = list(self.typed.values()) + list(self.contents)
+        for key, payload in self.resources:
+            out.extend(payload.values() if isinstance(payload, dict) else [payload])
+        out += [a["/AP"] for a in self.annots if "/AP" in a]
         return out
 
 
@@ -129,8 +253,9 @@ def _inherit_names(cat, obj) -> set:
                 and "/Resources" not in obj:
             out = set()
             procs = obj.get("/CharProcs")
-            for k in (procs.keys() if procs is not None else []):
-                out |= _names_in(_decoded(procs[k]))
+            for k in (procs.keys() if isinstance(procs, Dictionary) else []):
+                if isinstance(procs[k], Stream):
+                    out |= _names_in(_decoded(procs[k]))
             return out
     except Doubt:
         raise
@@ -160,10 +285,13 @@ def _used_names(res, used: set) -> set:
 def plan_page(src, index) -> PagePlan:
     page = src.pages[index].obj
     plan = PagePlan(index, page)
-    for k in _PAGE_KEEP:
+    for k in _PAGE_PLAIN:
         v = _inherited(page, k) if k in _PAGE_INHERIT else page.get(k)
         if v is not None:
-            plan.keep[k] = v
+            plan.plain[k] = v
+    for k in _PAGE_TYPED:
+        if k in page:
+            plan.typed[k] = page[k]
     c = page.get("/Contents")
     if isinstance(c, Stream):
         plan.contents = [c]
@@ -177,15 +305,14 @@ def plan_page(src, index) -> PagePlan:
     res = _inherited(page, "/Resources")
     used = _used_names(res, _names_in(data))
     if isinstance(res, Dictionary):
-        for key in res.keys():
-            v = res[key]
-            if key in _PRUNED:
-                if isinstance(v, Dictionary):
-                    entries = {k: v[k] for k in v.keys() if k in used}
-                    if entries:
-                        plan.resources.append((key, "sub", entries))
-            else:
-                plan.resources.append((key, "plain", v))
+        if "/ProcSet" in res:
+            plan.resources.append(("/ProcSet", res["/ProcSet"]))
+        for key in CATEGORIES:
+            v = res.get(key)
+            if isinstance(v, Dictionary):
+                entries = {k: v[k] for k in v.keys() if k in used}
+                if entries:
+                    plan.resources.append((key, entries))
     arr = page.get("/Annots")
     if isinstance(arr, Array):
         for i in range(len(arr)):
@@ -194,13 +321,68 @@ def plan_page(src, index) -> PagePlan:
                 continue
             if not a.is_indirect:
                 arr[i] = a = src.make_indirect(a)
-            act = a.get("/A")
-            if "/Dest" in a or (isinstance(act, Dictionary) and act.get("/S") == Name.GoTo):
-                continue  # dead after the copy (the target page is not in the new file the same way)
-            plan.annots.append(a)
-            if a.get("/Subtype") == Name.Widget:
-                plan.widgets.append(a)
+            plan.cand.append(a)
     return plan
+
+
+def dest_spec(d, kept_pages):
+    """``(page objgen, [scalar rest])`` for an explicit destination on a KEPT page, else None."""
+    if not isinstance(d, Array) or len(d) < 1:
+        return None
+    page = d[0]
+    if not isinstance(page, Dictionary) or not page.is_indirect or page.objgen not in kept_pages:
+        return None
+    rest = []
+    for el in list(d)[1:]:
+        if isinstance(el, (Dictionary, Array, Stream)):
+            rest.append(None)
+        elif isinstance(el, pikepdf.Object):
+            rest.append(pikepdf.Object.parse(el.unparse()))
+        else:
+            rest.append(el)
+    return page.objgen, rest
+
+
+def clean_action(act, kept_pages, depth=0):
+    """A pure spec of the only two actions we copy, or None. Nothing else of ``act`` survives."""
+    if not isinstance(act, Dictionary) or depth > 6:
+        return None
+    s = act.get("/S")
+    if s == Name.URI:
+        u = act.get("/URI")
+        if not isinstance(u, pikepdf.String):
+            return None
+        spec = ["URI", pikepdf.Object.parse(u.unparse()), []]
+    elif s == Name.GoTo:
+        d = dest_spec(act.get("/D"), kept_pages)
+        if d is None:
+            return None
+        spec = ["GoTo", d, []]
+    else:
+        return None
+    nxt = act.get("/Next")
+    items = list(nxt) if isinstance(nxt, Array) else [nxt] if isinstance(nxt, Dictionary) else []
+    for it in items[:4]:
+        sub = clean_action(it, kept_pages, depth + 1)
+        if sub is not None:
+            spec[2].append(sub)
+    return spec
+
+
+def annot_ok(a, kept_pages) -> bool:
+    sub = a.get("/Subtype")
+    if not isinstance(sub, Name) or str(sub) not in ANNOT_SUBTYPES:
+        return False
+    if sub == Name.Link:
+        return clean_action(a.get("/A"), kept_pages) is not None or dest_spec(a.get("/Dest"), kept_pages) is not None
+    return True
+
+
+def screen(plans, kept_pages) -> None:
+    """Decide which candidate annotations of the kept pages survive (needs the final kept page set)."""
+    for plan in plans:
+        plan.annots = [a for a in plan.cand if annot_ok(a, kept_pages)]
+        plan.widgets = [a for a in plan.annots if a.get("/Subtype") == Name.Widget]
 
 
 class FormPlan:
@@ -213,8 +395,9 @@ def plan_form(src, plans) -> tuple:
     form, owned, seen_tops = FormPlan(), set(), set()
     for plan in plans:
         for a in plan.annots:
-            owned.add(a.objgen)
-            form.owned_objs.append(a)
+            if a.objgen not in owned:
+                owned.add(a.objgen)
+                form.owned_objs.append(a)
         for w in plan.widgets:
             node, top = w, w
             for _ in range(64):
@@ -223,8 +406,9 @@ def plan_form(src, plans) -> tuple:
                     break
                 if not parent.is_indirect:
                     node["/Parent"] = parent = src.make_indirect(parent)
-                owned.add(parent.objgen)
-                form.owned_objs.append(parent)
+                if parent.objgen not in owned:
+                    owned.add(parent.objgen)
+                    form.owned_objs.append(parent)
                 node = top = parent
             if top.objgen not in seen_tops and ("/FT" in top or "/T" in top):
                 seen_tops.add(top.objgen)
@@ -240,125 +424,409 @@ def plan_form(src, plans) -> tuple:
                 da_names |= _names_in(str(o["/DA"]).encode("latin-1", "replace"))
         dr = srcform.get("/DR")
         if isinstance(dr, Dictionary):
-            for cat in dr.keys():
-                sub = dr[cat]
-                if cat in _PRUNED and isinstance(sub, Dictionary):
+            for cat in CATEGORIES:
+                sub = dr.get(cat)
+                if isinstance(sub, Dictionary):
                     for name in sub.keys():
                         if name in da_names:
                             form.dr_entries.append((cat, name, sub[name]))
     return form, owned
 
 
+# --- reachability, roles --------------------------------------------------------------------------
+
+def _reach(roots, stop=frozenset()) -> dict:
+    """Maximal traversal: every key, every reference; ``stop`` objects are neither entered nor recorded,
+    page / pages / catalog objects never."""
+    seen, stack = {}, list(roots)
+    while stack:
+        o = stack.pop()
+        if isinstance(o, (Stream, Dictionary)):
+            if o.is_indirect:
+                k = o.objgen
+                if k in seen or k in stop or o.get("/Type") in _GUARD_NAMES:
+                    continue
+                seen[k] = o
+            for key in o.keys():
+                stack.append(o[key])
+        elif isinstance(o, Array):
+            if o.is_indirect:
+                k = o.objgen
+                if k in seen or k in stop:
+                    continue
+                seen[k] = o
+            stack.extend(list(o))
+    return seen
+
+
+def compute_cut(src) -> frozenset:
+    """Objects no typed traversal may follow into: every page, content stream, annotation, annotation
+    back-reference target and field node of the source (page-private roles, kept AND burned), plus what only
+    document-level carriers (names, outline, struct tree, optional-content properties ...) reach."""
+    private = set()
+
+    def add(o):
+        if isinstance(o, (Dictionary, Stream)) and o.is_indirect:
+            private.add(o.objgen)
+
+    def field_tree(node, depth=0):
+        if not isinstance(node, Dictionary) or depth > 64:
+            return
+        if node.is_indirect:
+            if node.objgen in private:
+                return
+            add(node)
+        kids = node.get("/Kids")
+        if isinstance(kids, Array):
+            for k in kids:
+                field_tree(k, depth + 1)
+
+    for page in src.pages:
+        p = page.obj
+        add(p)
+        c = p.get("/Contents")
+        for s in ([c] if isinstance(c, Stream) else list(c) if isinstance(c, Array) else []):
+            add(s)
+        annots = p.get("/Annots")
+        for a in (list(annots) if isinstance(annots, Array) else []):
+            if not isinstance(a, Dictionary):
+                continue
+            add(a)
+            for key in ("/Popup", "/IRT", "/Parent"):
+                add(a.get(key))
+            node = a
+            for _ in range(64):
+                parent = node.get("/Parent")
+                if not isinstance(parent, Dictionary):
+                    break
+                add(parent)
+                node = parent
+    acro = src.Root.get("/AcroForm")
+    if isinstance(acro, Dictionary):
+        fields = acro.get("/Fields")
+        for f in (list(fields) if isinstance(fields, Array) else []):
+            field_tree(f)
+    doc_roots = []
+    for k in src.Root.keys():
+        if k == "/Pages":
+            continue
+        v = src.Root[k]
+        if k == "/AcroForm" and isinstance(v, Dictionary):
+            doc_roots += [v[kk] for kk in v.keys() if kk != "/Fields"]
+        else:
+            doc_roots.append(v)
+    res_roots = []
+    for page in src.pages:
+        r = _inherited(page.obj, "/Resources")
+        if r is not None:
+            res_roots.append(r)
+    if isinstance(acro, Dictionary) and isinstance(acro.get("/DR"), Dictionary):
+        res_roots.append(acro["/DR"])
+    doc_only = set(_reach(doc_roots, private)) - set(_reach(res_roots, private))
+    return frozenset(private | doc_only)
+
+
 # --- cloning --------------------------------------------------------------------------------------
 
 class Walker:
-    """Clones source objects into ``dst`` under the back-reference policy (see module docstring)."""
+    """Clones source objects into ``dst`` through the whitelist tables (see the module docstring)."""
 
-    def __init__(self, dst, owned):
-        self.dst, self.owned = dst, owned
-        self.memo, self._queue = {}, []
+    def __init__(self, dst, cut, kept_pages):
+        self.dst, self.cut, self.kept_pages = dst, cut, kept_pages
+        self.memo = {}          # src objgen -> dst object (only successful clones)
+        self.kept_nodes = {}    # src objgen -> (src, dst placeholder) of kept annotations and field nodes
+        self.fixups = []        # (dst array, src page objgen): destinations on kept pages
+        self._depth = 0
 
-    def _cond_ok(self, val) -> bool:
-        return isinstance(val, (Dictionary, Stream)) and val.is_indirect and val.objgen in self.owned
-
-    def value(self, obj):
-        if isinstance(obj, (Stream, Dictionary, Array)):
-            return self._ref(obj) if obj.is_indirect else self._direct(obj)
-        if isinstance(obj, pikepdf.Object):  # Name/String/...: a fresh object, never one owned by the source
+    # -- generic -------------------------------------------------------------------------------
+    def plain(self, obj, depth=0):
+        """Data only: never an indirect dictionary or stream, never a page/pages/catalog object."""
+        if depth > 24 or isinstance(obj, Stream):
+            return None
+        if isinstance(obj, Dictionary):
+            if obj.is_indirect or obj.get("/Type") in _GUARD_NAMES:
+                return None
+            out = Dictionary()
+            for k in obj.keys():
+                v = self.plain(obj[k], depth + 1)
+                if v is not None:
+                    out[k] = v
+            return out
+        if isinstance(obj, Array):
+            return Array([self.plain(e, depth + 1) for e in obj])
+        if isinstance(obj, pikepdf.Object):
             return pikepdf.Object.parse(obj.unparse())
         return obj
 
-    def _ref(self, obj):
-        key = obj.objgen
-        if key in self.memo:
-            return self.memo[key]
-        if isinstance(obj, (Stream, Dictionary)) and obj.get("/Type") in _GUARD_NAMES:
-            self.memo[key] = _DROP
-            return _DROP
-        if isinstance(obj, Stream):
-            new = self.dst.make_stream(obj.read_raw_bytes())
-        elif isinstance(obj, Dictionary):
-            new = self.dst.make_indirect(Dictionary())
+    def clone(self, spec, obj):
+        if obj is None or self._depth > 40:
+            return None
+        if spec == P:
+            return self.plain(obj)
+        self._depth += 1
+        try:
+            if isinstance(spec, list):
+                if not isinstance(obj, Array):
+                    return None
+                return Array([self.clone(spec[0], e) for e in obj])
+            handler = getattr(self, "_k_" + spec, None)
+            return handler(obj) if handler else self._typed(spec, obj)
+        finally:
+            self._depth -= 1
+
+    def _typed(self, kind, obj, force=False):
+        if not isinstance(obj, (Dictionary, Stream)) or obj.get("/Type") in _GUARD_NAMES:
+            return None
+        if obj.is_indirect:
+            key = obj.objgen
+            if key in self.memo:
+                return self.memo[key]
+            if key in self.cut and not force:
+                return None
+            new = self.dst.make_stream(obj.read_raw_bytes()) if isinstance(obj, Stream) \
+                else self.dst.make_indirect(Dictionary())
+            self.memo[key] = new
         else:
-            new = self.dst.make_indirect(Array())
-        self.memo[key] = new
-        self._queue.append((obj, new))
+            new = Dictionary()
+        schema = KINDS[kind]
+        stream = isinstance(obj, Stream)
+        for key in list(obj.keys()):
+            if stream and key == "/Length":
+                continue
+            spec = schema.get(key, schema.get("*"))
+            if spec is None:
+                continue
+            v = self.clone(spec, obj[key])
+            if v is not None:
+                new[key] = v
         return new
 
-    def _direct(self, obj):
+    # -- special kinds ---------------------------------------------------------------------------
+    def _k_cs(self, obj):
         if isinstance(obj, Array):
             out = Array()
-            self._fill_array(obj, out)
+            for e in obj:
+                if isinstance(e, Array):
+                    out.append(self._k_cs(e))
+                elif isinstance(e, Stream):
+                    out.append(self._typed("icc" if "/N" in e else "func", e))
+                elif isinstance(e, Dictionary):
+                    out.append(self._typed("func", e) if "/FunctionType" in e else self.plain(e))
+                else:
+                    out.append(self.plain(e))
             return out
+        return self.plain(obj)
+
+    def _k_func(self, obj):
+        if isinstance(obj, Array):
+            return Array([self._k_func(e) for e in obj])
+        if isinstance(obj, (Dictionary, Stream)):
+            return self._typed("func", obj)
+        return self.plain(obj)
+
+    def _k_xobject(self, obj):
+        if not isinstance(obj, Stream):
+            return None
+        sub = obj.get("/Subtype")
+        if sub == Name.Image:
+            return self._typed("image", obj)
+        return self._typed("form", obj) if sub == Name.Form else None
+
+    def _k_mask(self, obj):
+        return self._typed("image", obj) if isinstance(obj, Stream) else self.plain(obj)
+
+    def _k_enc(self, obj):
+        if isinstance(obj, Stream):
+            return self._typed("cmap", obj)
+        if isinstance(obj, Dictionary):
+            return self._typed("encd", obj)
+        return self.plain(obj)
+
+    def _k_cidmap(self, obj):
+        return self._typed("sdata", obj) if isinstance(obj, Stream) else self.plain(obj)
+
+    def _k_dp(self, obj):
+        if isinstance(obj, Array):
+            return Array([self._k_dp(e) for e in obj])
+        if isinstance(obj, Dictionary):
+            return self._typed("dpd", obj)
+        return None
+
+    def _k_gsfont(self, obj):
+        if not isinstance(obj, Array) or len(obj) < 2:
+            return None
+        return Array([self._typed("font", obj[0]), self.plain(obj[1])])
+
+    def _k_smask(self, obj):
+        return self._typed("smaskd", obj) if isinstance(obj, Dictionary) else self.plain(obj)
+
+    def _k_pattern(self, obj):
+        if isinstance(obj, Stream):
+            return self._typed("tiling", obj)
+        return self._typed("shpattern", obj) if isinstance(obj, Dictionary) else None
+
+    def _k_shading(self, obj):
+        return self._typed("shadingk", obj) if isinstance(obj, (Dictionary, Stream)) else None
+
+    def _k_oc(self, obj):
+        if not isinstance(obj, Dictionary):
+            return None
+        t = obj.get("/Type")
+        return self._typed("ocg", obj) if t == Name.OCG else self._typed("ocmd", obj) if t == Name.OCMD else None
+
+    def _k_ocgs(self, obj):
+        if isinstance(obj, Array):
+            return Array([self._k_oc(e) for e in obj])
+        return self._k_oc(obj)
+
+    def _k_prop(self, obj):
+        if not isinstance(obj, Dictionary):
+            return None
+        if obj.get("/Type") in (Name.OCG, Name.OCMD):
+            return self._k_oc(obj)
+        return self._typed("propd", obj)
+
+    def _k_resources(self, obj):
+        """A form's / pattern's / Type3 font's own resources: whole, but only through the category kinds."""
+        if not isinstance(obj, Dictionary):
+            return None
         out = Dictionary()
-        self._fill_dict(obj, out)
+        if "/ProcSet" in obj:
+            out["/ProcSet"] = self.plain(obj["/ProcSet"])
+        for cat, kind in CATEGORIES.items():
+            sub = obj.get(cat)
+            if isinstance(sub, Dictionary):
+                d = Dictionary()
+                for name in sub.keys():
+                    v = self.clone(kind, sub[name])
+                    if v is not None:
+                        d[name] = v
+                out[cat] = d
         return out
 
-    def _fill_array(self, src, target):
-        for el in src:
-            v = self.value(el)
-            target.append(None if v is _DROP else v)
-
-    def _fill_dict(self, src, target, stream=False):
-        for key in list(src.keys()):
-            if key in _DROP_KEYS or (stream and key == "/Length"):
-                continue
-            val = src[key]
-            if key == "/D" and src.get("/S") == Name.GoTo:
-                continue
-            if key == "/Kids":
-                if isinstance(val, Array):
-                    kids = Array()
-                    for el in val:
-                        if isinstance(el, Dictionary) and el.is_indirect and el.objgen in self.owned:
-                            v = self._ref(el)
-                            if v is not _DROP:
-                                kids.append(v)
-                    target[key] = kids
-                continue
-            if key in _COND_KEYS and not self._cond_ok(val):
-                continue
-            v = self.value(val)
-            if v is not _DROP:
-                target[key] = v
-
-    def drain(self):
-        while self._queue:
-            src, new = self._queue.pop()
-            if isinstance(src, Array):
-                self._fill_array(src, new)
+    def _k_ap(self, obj):
+        if not isinstance(obj, Dictionary):
+            return None
+        out = Dictionary()
+        for key in ("/N", "/R", "/D"):
+            v = obj.get(key)
+            if isinstance(v, Stream):
+                c = self._typed("form", v)
+            elif isinstance(v, Dictionary):
+                c = Dictionary()
+                for state in v.keys():
+                    s = v[state]
+                    if isinstance(s, Stream):
+                        f = self._typed("form", s)
+                        if f is not None:
+                            c[state] = f
             else:
-                self._fill_dict(src, new, stream=isinstance(src, Stream))
+                c = None
+            if c is not None:
+                out[key] = c
+        return out
+
+    # -- kept annotations and field nodes ------------------------------------------------------------
+    def register(self, owned_objs):
+        for o in owned_objs:
+            if o.objgen not in self.kept_nodes:
+                new = self.dst.make_indirect(Dictionary())
+                self.kept_nodes[o.objgen] = (o, new)
+                self.memo[o.objgen] = new
+
+    def _node_ref(self, val):
+        """The copy of a kept annotation / field node, else None (never a node of a burned page)."""
+        if isinstance(val, Dictionary) and val.is_indirect and val.objgen in self.kept_nodes:
+            return self.kept_nodes[val.objgen][1]
+        return None
+
+    def _action(self, spec):
+        kind, payload, nexts = spec
+        d = Dictionary(S=Name.URI if kind == "URI" else Name.GoTo)
+        if kind == "URI":
+            d["/URI"] = payload
+        else:
+            d["/D"] = self._dest(payload)
+        built = [self._action(n) for n in nexts]
+        if built:
+            d["/Next"] = built[0] if len(built) == 1 else Array(built)
+        return d
+
+    def _dest(self, payload):
+        og, rest = payload
+        arr = Array([None] + list(rest))
+        self.fixups.append((arr, og))
+        return arr
+
+    def fill_nodes(self):
+        for src, new in [v for v in self.kept_nodes.values()]:
+            for key in list(src.keys()):
+                if key == "/A":
+                    spec = clean_action(src["/A"], self.kept_pages)
+                    if spec is not None and src.get("/Subtype") == Name.Link:
+                        new["/A"] = self._action(spec)
+                elif key == "/Dest":
+                    d = dest_spec(src["/Dest"], self.kept_pages)
+                    if d is not None and src.get("/Subtype") == Name.Link:
+                        new["/Dest"] = self._dest(d)
+                elif key in ("/Popup", "/IRT", "/Parent"):
+                    ref = self._node_ref(src[key])
+                    if ref is not None:
+                        new[key] = ref
+                elif key == "/Kids":
+                    kids = src[key]
+                    if isinstance(kids, Array):
+                        new[key] = Array([r for r in (self._node_ref(k) for k in kids) if r is not None])
+                else:
+                    spec = KINDS["node"].get(key)
+                    if spec is None:
+                        continue
+                    v = self.clone(spec, src[key])
+                    if v is not None:
+                        new[key] = v
+
+    def apply_fixups(self, dst_pages) -> None:
+        for arr, og in self.fixups:
+            arr[0] = dst_pages[self.kept_pages[og]].obj
 
     @property
     def copied(self) -> set:
-        return {k for k, v in self.memo.items() if v is not _DROP}
+        return set(self.memo)
 
 
 def build_page(walker: Walker, plan: PagePlan):
     d = Dictionary(Type=Name.Page)
-    for k, v in plan.keep.items():
-        x = walker.value(v)
-        if x is not _DROP:
+    for k, v in plan.plain.items():
+        x = walker.plain(v)
+        if x is not None:
+            d[k] = x
+    for k, v in plan.typed.items():
+        x = walker.clone(_PAGE_TYPED[k], v)
+        if x is not None:
             d[k] = x
     if plan.contents:
-        cs = [walker.value(s) for s in plan.contents]
+        cs = []
+        for s in plan.contents:
+            x = walker._typed("sdata", s, force=True)
+            if x is None:
+                raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            cs.append(x)
         d["/Contents"] = cs[0] if plan.contents_single else Array(cs)
     res = Dictionary()
-    for key, kind, payload in plan.resources:
-        if kind == "sub":
-            sub = Dictionary()
-            for name, obj in payload.items():
-                v = walker.value(obj)
-                if v is not _DROP:
-                    sub[name] = v
-            res[key] = sub
-        else:
-            v = walker.value(payload)
-            if v is not _DROP:
+    for key, payload in plan.resources:
+        if key == "/ProcSet":
+            v = walker.plain(payload)
+            if v is not None:
                 res[key] = v
+            continue
+        sub = Dictionary()
+        for name, obj in payload.items():
+            v = walker.clone(CATEGORIES[key], obj)
+            if v is not None:
+                sub[name] = v
+        res[key] = sub
     d["/Resources"] = res
-    annots = [v for v in (walker.value(a) for a in plan.annots) if v is not _DROP]
+    annots = [walker.kept_nodes[a.objgen][1] for a in plan.annots]
     if annots:
         d["/Annots"] = Array(annots)
     return pikepdf.Page(d)
@@ -367,16 +835,19 @@ def build_page(walker: Walker, plan: PagePlan):
 def build_acroform(walker: Walker, dst, form: FormPlan):
     if not form.tops:
         return
-    out = Dictionary(Fields=Array([v for v in (walker.value(t) for t in form.tops) if v is not _DROP]))
+    tops = [walker.kept_nodes[t.objgen][1] for t in form.tops if t.objgen in walker.kept_nodes]
+    out = Dictionary(Fields=Array(tops))
     for k, v in form.scalars.items():
-        out[k] = walker.value(v)
+        x = walker.plain(v)
+        if x is not None:
+            out[k] = x
     if form.dr_entries:
         dr = Dictionary()
         for cat, name, obj in form.dr_entries:
-            if cat not in dr:
-                dr[cat] = Dictionary()
-            v = walker.value(obj)
-            if v is not _DROP:
+            v = walker.clone(CATEGORIES[cat], obj)
+            if v is not None:
+                if cat not in dr:
+                    dr[cat] = Dictionary()
                 dr[cat][name] = v
         out["/DR"] = dr
     dst.Root.AcroForm = dst.make_indirect(out)
@@ -384,31 +855,7 @@ def build_acroform(walker: Walker, dst, form: FormPlan):
 
 # --- proof ----------------------------------------------------------------------------------------
 
-def _reach(roots, skip) -> dict:
-    seen, stack = {}, list(roots)
-    while stack:
-        o = stack.pop()
-        if isinstance(o, (Stream, Dictionary)):
-            if o.is_indirect:
-                k = o.objgen
-                if k in seen or o.get("/Type") in _GUARD_NAMES:
-                    continue
-                seen[k] = o
-            for key in o.keys():
-                if key in skip or (skip and key == "/D" and o.get("/S") == Name.GoTo):
-                    continue
-                stack.append(o[key])
-        elif isinstance(o, Array):
-            if o.is_indirect:
-                k = o.objgen
-                if k in seen:
-                    continue
-                seen[k] = o
-            stack.extend(list(o))
-    return seen
-
-
-def prove(src, burned_pages, plans, form: FormPlan, copied: set) -> Forbidden:
+def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()) -> Forbidden:
     """Raise unless nothing that only a burned page reaches was copied; return the stream digests
     of that burned-only material for the output-level check."""
     burned_roots = []
@@ -418,20 +865,24 @@ def prove(src, burned_pages, plans, form: FormPlan, copied: set) -> Forbidden:
         res = _inherited(page, "/Resources")
         if res is not None:
             burned_roots.append(res)
-    b_max = _reach(burned_roots, frozenset())
-    kept_roots = [r for p in plans for r in p.roots()] + list(form.owned_objs) + [e[2] for e in form.dr_entries]
-    u_strict = _reach(kept_roots, _STRICT_SKIP)
-    only = {k: o for k, o in b_max.items() if k not in u_strict}
-    if copied & only.keys():
+    b_max = _reach(burned_roots)
+    roots = [r for p in plans for r in p.shared_roots()] + [e[2] for e in form.dr_entries]
+    allowed = _reach(roots, cut)
+    for p in plans:  # their own contents, annotations and field chain are theirs by definition
+        for o in list(p.contents) + list(p.annots):
+            allowed[o.objgen] = o
+    for o in form.owned_objs:
+        allowed[o.objgen] = o
+    leaked = [k for k in copied if k in b_max and k not in allowed]
+    if leaked:
         raise RedactionError("Selbstprüfung: ein Objekt, das nur eine geschwärzte Seite erreicht, wurde kopiert.")
     digests = set()
-    for o in only.values():
-        if isinstance(o, Stream):
+    for k, o in b_max.items():
+        if k not in allowed and isinstance(o, Stream):
             digests.update(stream_digests(o))
-
     kept = set()  # eager: the source is closed before verify runs
     if digests:
-        for o in u_strict.values():
+        for o in allowed.values():
             if isinstance(o, Stream):
                 kept.update(stream_digests(o))
     return Forbidden(digests, lambda: kept)

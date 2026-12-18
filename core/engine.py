@@ -14,6 +14,7 @@ import io
 import logging
 import re
 import threading
+from contextlib import contextmanager
 from collections import OrderedDict
 from typing import List, Optional, Protocol, runtime_checkable
 
@@ -254,6 +255,7 @@ class RealEngine:
         self._mcache_max = 16
         self._mcache_lock = threading.Lock()
         self._forget_epoch = 0  # bumped by forget(): work that started before it must not memoise afterwards
+        self._tls = threading.local()  # epoch captured by work_epoch() BEFORE a caller reads its bytes
         # in-flight compress_all_methods per key, so concurrent callers share one run (C-7)
         self._inflight: dict = {}
         # variants loaded from a .belegtool (persisted): NOT LRU-bounded, so every
@@ -288,6 +290,19 @@ class RealEngine:
         # than max(64 MiB, 2x the bytes that were still live after the last sweep).
         self._dlive_bytes = 0
         self._dlive_budget = 64 * 1024 * 1024
+
+    @contextmanager
+    def work_epoch(self):
+        """Capture the forget epoch now, before the caller reads the bytes it will evaluate; results
+        computed inside are memoised only if no ``forget`` ran meanwhile."""
+        with self._mcache_lock:
+            epoch = self._forget_epoch
+        prev = getattr(self._tls, "epoch", None)
+        self._tls.epoch = epoch
+        try:
+            yield
+        finally:
+            self._tls.epoch = prev
 
     def forget(self, *sources: bytes) -> None:
         """Drop every cached trace of the given source byte strings (variant memo, persisted
@@ -472,8 +487,10 @@ class RealEngine:
             if hit is not None:
                 return hit
             return self._all_methods(pdf_bytes, dpi, cancel)  # it was cancelled/failed: retry
-        with self._mcache_lock:
-            epoch = self._forget_epoch
+        epoch = getattr(self._tls, "epoch", None)
+        if epoch is None:
+            with self._mcache_lock:
+                epoch = self._forget_epoch
         try:
             from formats.compress_pdf_bytes import compress_all_methods, CompressionCancelled
             try:

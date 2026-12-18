@@ -111,7 +111,7 @@ class OverwriteGuard:
     def register(self, session, path) -> None:
         with self._lock:
             if self._entry(session, path) is None:
-                self._files.setdefault(session, {})[path] = {"confirmed": False, "backed_up": False}
+                self._files.setdefault(session, {})[path] = {"confirmed": False, "backed_up": False, "forgo": False, "redacted": False}
 
     def reopen(self, session, path=None) -> None:
         """The session opened something (again): no earlier consent or backup still counts,
@@ -135,12 +135,34 @@ class OverwriteGuard:
             state["confirmed"] = True
             return True
 
+    def will_backup(self, session, target) -> bool:
+        """The next ``secure`` for ``target`` would create a backup copy of the file as it is now."""
+        with self._lock:
+            state = self._entry(session, target)
+            return bool(state and not state["backed_up"] and not state["forgo"])
+
+    def mark_redacted(self, session) -> None:
+        """An irreversible redaction was applied in this session: ``forgo`` becomes possible."""
+        with self._lock:
+            for state in self._files.get(session, {}).values():
+                state["redacted"] = True
+
+    def forgo(self, session, target) -> bool:
+        """After an irreversible redaction: no backup of this file in this session (the backup would keep
+        the unredacted version). False when ``target`` is not a plain original of this session."""
+        with self._lock:
+            state = self._entry(session, target)
+            if state is None or not state["redacted"]:
+                return False
+            state["forgo"] = True
+            return True
+
     def secure(self, session, target) -> None:
         """Call right before writing ``target``: takes the backup once. Raises ``OSError`` when
         the write must not happen."""
         with self._lock:
             state = self._entry(session, target)
-            if state is None or state["backed_up"]:
+            if state is None or state["backed_up"] or state["forgo"]:
                 return
             if not state["confirmed"]:
                 raise PermissionError("nicht bestätigt")

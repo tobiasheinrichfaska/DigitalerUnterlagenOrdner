@@ -59,3 +59,22 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 1. Balken auf Seite 1 ziehen, den Schalter **Ganze Datei rastern** einschalten, schwärzen.
 
 **Erwartet:** Auch Seite 2 ist jetzt ein Bild (Text nicht mehr markierbar); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
+
+## MT-S6: Sicherungskopie der Originaldatei nach dem Schwärzen
+
+**Vorbedingung:** Eine einseitige PDF-Datei wurde direkt geöffnet (nicht als .belegtool) und im Original geschwärzt (MT-S1).
+
+**Schritte:**
+1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).
+2. **Speichern** wählen, die Frage „Originaldatei überschreiben?“ bestätigen.
+3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
+4. Datei erneut öffnen, schwärzen, vor dem Speichern **Sicherungskopie weglassen** wählen und die Warnung bestätigen, dann speichern.
+
+**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. Nach Schritt 4 entsteht keine neue Sicherungskopie; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
+
+## MT-S7: Beschädigter Seitenbaum
+
+**Schritte:**
+1. Eine PDF-Datei mit beschädigtem Seitenbaum (dieselbe Seite doppelt eingetragen) öffnen und eine Seite schwärzen.
+
+**Erwartet:** Die Schwärzung wird mit der Meldung „Der Seitenbaum des PDFs ist fehlerhaft … Es wurde nichts geschwärzt.“ abgelehnt; es entsteht weder eine geschwärzte Fassung noch eine Änderung am Dokument.

@@ -113,37 +113,45 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
     except Exception as e:
         raise RedactionError(f"Das PDF kann nicht gelesen werden: {e}") from e
     try:
-        regions = normalize_regions(list(regions), n)
-        burned_idx = set(range(n)) if rasterize_all else set(affected_pages(regions))
-        by_page = defaultdict(list)
-        for r in regions:
-            by_page[r.page].append(r)
-        plans = {}
-        for i in range(n):
-            if i not in burned_idx:
-                try:
-                    plans[i] = rc.plan_page(src, i)
-                except rc.Doubt:
-                    burned_idx.add(i)  # cannot be analysed: rendered like a burned page, never copied unproven
         try:
-            burned = {}
-            with raster.open_pdf(pdf_bytes) as doc:
-                for p in sorted(burned_idx):
-                    burned[p] = _burn_page(doc, p, by_page[p])
-        except RedactionError:
-            raise
+            doc_cm = raster.open_pdf(pdf_bytes)
         except Exception as e:
             raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
-        kept_plans = [plans[i] for i in sorted(plans)]
-        form, owned = rc.plan_form(src, kept_plans)
-        with pikepdf.new() as dst:
-            walker = rc.Walker(dst, owned)
+        with doc_cm as doc:
+            rc.check_page_tree(src, doc.page_count)  # refuses an ambiguous page tree before anything else
+            regions = normalize_regions(list(regions), n)
+            burned_idx = set(range(n)) if rasterize_all else set(affected_pages(regions))
+            by_page = defaultdict(list)
+            for r in regions:
+                by_page[r.page].append(r)
+            plans = {}
+            for i in range(n):
+                if i not in burned_idx:
+                    try:
+                        plans[i] = rc.plan_page(src, i)
+                    except rc.Doubt:
+                        burned_idx.add(i)  # cannot be analysed: rendered like a burned page, never copied unproven
             try:
+                burned = {p: _burn_page(doc, p, by_page[p]) for p in sorted(burned_idx)}
+            except RedactionError:
+                raise
+            except Exception as e:
+                raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
+        kept_plans = [plans[i] for i in sorted(plans)]
+        kept_pages = {plans[i].page.objgen: i for i in plans if plans[i].page.is_indirect}
+        rc.screen(kept_plans, kept_pages)
+        form, owned = rc.plan_form(src, kept_plans)
+        cut = rc.compute_cut(src)
+        with pikepdf.new() as dst:
+            walker = rc.Walker(dst, cut, kept_pages)
+            try:
+                walker.register(form.owned_objs)
                 for i in range(n):
                     dst.pages.append(_image_page(dst, *burned[i]) if i in burned else rc.build_page(walker, plans[i]))
+                walker.fill_nodes()
                 rc.build_acroform(walker, dst, form)
-                walker.drain()
-                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied)
+                walker.apply_fixups(dst.pages)
+                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut)
             except RedactionError:
                 raise
             except Exception as e:

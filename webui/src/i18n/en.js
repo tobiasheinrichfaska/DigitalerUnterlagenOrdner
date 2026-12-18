@@ -542,4 +542,13 @@ export const en = {
   'Dieselbe Quelle ist noch in einem weiteren Fenster geöffnet: Dort bleibt die ungeschwärzte Fassung sichtbar, bis es geschlossen wird.': 'The same source is still open in another window: the unredacted version stays visible there until it is closed.',
   'Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.': 'The saved file still contains the unredacted version until you save.',
   'Name und Schlagwörter des Eintrags werden nicht geschwärzt – bitte prüfen, ob dort vertrauliche Angaben stehen.': 'The entry\'s name and tags are not redacted – please check whether they contain confidential details.',
+  'Beim nächsten Speichern dieser Datei legt BelegTool eine Sicherungskopie der Originaldatei an – darin bleibt die ungeschwärzte Fassung erhalten. Vor dem Speichern kann die Sicherung für diese Datei ausdrücklich weggelassen werden.': 'The next time this file is saved, BelegTool creates a backup copy of the original file – it keeps the unredacted version. Before saving, the backup can be explicitly skipped for this file.',
+  'Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen.': 'Without a backup copy the unredacted version is irrecoverably lost after saving – please confirm.',
+  'Die Sicherungskopie kann nur nach einer Schwärzung dieser geöffneten Datei weggelassen werden.': 'The backup copy can only be skipped after a redaction of this opened file.',
+  'Der Seitenbaum des PDFs ist fehlerhaft: ein Eintrag ist leer oder keine Seite. Es wurde nichts geschwärzt.': 'The PDF\'s page tree is damaged: an entry is empty or not a page. Nothing was redacted.',
+  'Der Seitenbaum des PDFs ist fehlerhaft: dieselbe Seite oder derselbe Knoten kommt mehrfach vor. Es wurde nichts geschwärzt.': 'The PDF\'s page tree is damaged: the same page or node occurs more than once. Nothing was redacted.',
+  'Der Seitenbaum des PDFs ist fehlerhaft: die angegebene Seitenzahl stimmt nicht. Es wurde nichts geschwärzt.': 'The PDF\'s page tree is damaged: the stated page count is wrong. Nothing was redacted.',
+  'Der Seitenbaum des PDFs ist fehlerhaft: PDF-Programme zählen unterschiedlich viele Seiten. Es wurde nichts geschwärzt.': 'The PDF\'s page tree is damaged: PDF programs count a different number of pages. Nothing was redacted.',
+  'Der Seitenbaum des PDFs ist fehlerhaft: zu tief verschachtelt. Es wurde nichts geschwärzt.': 'The PDF\'s page tree is damaged: nested too deeply. Nothing was redacted.',
+  'Seitenanalyse fehlgeschlagen.': 'Page analysis failed.',
 }

@@ -235,3 +235,11 @@ def page_sizes(pdf_bytes: bytes):
     from belegtool_compress import raster
     with raster.open_pdf(pdf_bytes) as doc:
         return [doc.page_size(i) for i in range(doc.page_count)]
+
+
+def rd(api, session, node_id, regions, mode="replace", rasterize_all=False, markers=(), confirmed=False):
+    """Test helper: the two-step confirmation of the public API (``confirmed=True`` = the user clicked)."""
+    r = api._redact_entry(session, node_id, regions, mode, rasterize_all, markers)
+    if confirmed is True and r.get("code") == "needs_confirmation" and r.get("confirmation"):
+        r = api._redact_entry(session, node_id, regions, mode, rasterize_all, markers, r["confirmation"])
+    return r

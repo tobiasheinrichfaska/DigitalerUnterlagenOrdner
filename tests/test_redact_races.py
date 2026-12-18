@@ -11,7 +11,7 @@ import pytest
 
 from core.api import CoreApi
 from core.engine import RealEngine
-from redact_support import M, TEXT_BOX, leaks, make_marker_pdf
+from redact_support import rd, M, TEXT_BOX, leaks, make_marker_pdf
 
 BOX = [0, *TEXT_BOX]
 
@@ -43,7 +43,7 @@ def test_pdftool_open_waits_for_a_running_redaction(setup, monkeypatch):
 
     monkeypatch.setattr(RealEngine, "redact", slow)
     res, opened = {}, {}
-    t = threading.Thread(target=lambda: res.update(api.redact(sid, nid, [BOX], mode="replace", confirmed=True)))
+    t = threading.Thread(target=lambda: res.update(rd(api, sid, nid, [BOX], mode="replace", confirmed=True)))
     t.start()
     assert inside.wait(60)
     t2 = threading.Thread(target=lambda: opened.update(api.open_node_in_pdftool(sid, nid)))
@@ -65,7 +65,7 @@ def test_pdftool_open_waits_for_a_running_redaction(setup, monkeypatch):
 def test_redact_refuses_a_node_the_pdftool_already_holds(setup):
     api, sid, nid = setup
     assert api.open_node_in_pdftool(sid, nid)["ok"]
-    r = api.redact(sid, nid, [BOX], mode="replace", confirmed=True)
+    r = rd(api, sid, nid, [BOX], mode="replace", confirmed=True)
     assert r["ok"] is False and r["code"] == "node_locked"
 
 
@@ -87,7 +87,7 @@ def test_inflight_compression_does_not_refill_the_memo_after_the_purge(setup, mo
     t = threading.Thread(target=lambda: api.compress_options(sid, nid, 100))
     t.start()
     assert done.wait(60)
-    assert api.redact(sid, nid, [BOX], mode="replace", confirmed=True)["ok"]
+    assert rd(api, sid, nid, [BOX], mode="replace", confirmed=True)["ok"]
     go.set()
     t.join(60)
     e = api._engine
@@ -118,7 +118,7 @@ def test_inflight_render_does_not_refill_the_caches_nor_answer_with_old_pixels(s
     t = threading.Thread(target=lambda: got.update(api.render_window(sid, nid, 0, 1, 100)))
     t.start()
     assert inside.wait(60)
-    assert api.redact(sid, nid, [BOX], mode="replace", confirmed=True)["ok"]
+    assert rd(api, sid, nid, [BOX], mode="replace", confirmed=True)["ok"]
     go.set()
     t.join(60)
     rs._render_page = real
@@ -131,6 +131,6 @@ def test_inflight_render_does_not_refill_the_caches_nor_answer_with_old_pixels(s
 def test_confirmed_must_be_strictly_true(setup, confirmed):
     api, sid, nid = setup
     before = _node(api, sid, nid).original_data
-    r = api.redact(sid, nid, [BOX], mode="replace", confirmed=confirmed)
+    r = rd(api, sid, nid, [BOX], mode="replace", confirmed=confirmed)
     assert r["ok"] is False and r["code"] == "needs_confirmation"
     assert _node(api, sid, nid).original_data is before

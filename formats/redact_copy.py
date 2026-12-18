@@ -43,6 +43,7 @@ import pikepdf
 from pikepdf import Array, Dictionary, Name, Stream
 
 from core.redaction import RedactionError
+from formats import redact_budget as rb
 from formats import redact_content as rcont
 
 # --- vocabulary (data) ----------------------------------------------------------------------------
@@ -56,12 +57,38 @@ _WORK_LIMIT = 2_000_000
 _work = threading.local()
 
 
+_MAX_PAGES = 20_000       # more pages are refused up front
+_MAX_ANNOTS = 50_000      # candidate annotations of the kept pages in one operation
+_TOKENISE_LIMIT = 16 * 2 ** 20   # the (pure Python) tokeniser never sees a stream longer than this
+_TOKENISE_TOTAL = 64 * 2 ** 20   # ... nor more than this in one operation
+_REFUSALS = {
+    "struct": "Datei nicht unterstützt: Die Struktur der Seiten (Ressourcen, Anmerkungen oder Ebenen) ist ungültig "
+              "oder ungewöhnlich und kann nicht sicher übernommen werden. Es wurde nichts geschwärzt.",
+    "deep": "Datei zu komplex: Der Inhalt ist zu tief verschachtelt, um ihn sicher zu schwärzen. "
+            "Es wurde nichts geschwärzt.",
+    "ve": "Datei nicht unterstützt: Die Sichtbarkeitsbedingung einer Ebene (OCMD /VE) ist ungültig oder zu "
+          "komplex. Es wurde nichts geschwärzt.",
+    "pages": "Datei zu groß: Das PDF hat mehr als %d Seiten und kann nicht sicher geschwärzt werden. "
+             "Es wurde nichts geschwärzt." % _MAX_PAGES,
+    "annots": "Datei zu komplex: Das PDF hat mehr als %d Anmerkungen auf den unveränderten Seiten und kann nicht "
+              "sicher geschwärzt werden. Es wurde nichts geschwärzt." % _MAX_ANNOTS,
+}
+
+
+def _refuse(code: str) -> RedactionError:
+    return RedactionError(_REFUSALS[code])
+
+
 def reset_work() -> None:
     _work.n = 0
+    _work.annots = 0
+    _work.tokenised = 0
+    rb.start()
 
 
 def _tick(n: int = 1) -> None:
     _work.n = getattr(_work, "n", 0) + n
+    rb.check_time()
     if _work.n > _WORK_LIMIT:
         raise RedactionError("Datei zu komplex: Die Struktur der PDF-Datei ist zu umfangreich oder zu stark "
                              "verschachtelt, um sie sicher zu schwärzen. Es wurde nichts geschwärzt.")
@@ -152,15 +179,13 @@ PAGE_TREE_MESSAGES = {
 }
 
 
-class Doubt(Exception):
-    """A kept page cannot be analysed: it is rasterised instead of copied."""
+Doubt = rb.Doubt  # a kept page cannot be analysed: it is rasterised instead of copied
+TooLarge = rb.TooLarge
 
 
 def _decoded(stream) -> bytes:
-    try:
-        return stream.read_bytes()
-    except Exception as e:
-        raise Doubt(str(e)) from e
+    """Decoded bytes with a hard size limit (a Flate bomb is never inflated): ``Doubt`` -> the page is rasterised."""
+    return rb.decode_limited(stream)
 
 
 def _inherited(page, key):
@@ -179,13 +204,9 @@ def digests_of(*blobs) -> tuple:
 
 
 def stream_digests(stream) -> tuple:
-    blobs = []
-    for rd in (stream.read_raw_bytes, stream.read_bytes):
-        try:
-            blobs.append(rd())
-        except Exception:
-            pass
-    return digests_of(*blobs)
+    """SHA-256 of the raw bytes and of the decoded bytes (streamed, never held whole; a stream that cannot be bounded
+    counts by its raw bytes only)."""
+    return tuple(dict.fromkeys(d for d in (rb.raw_digest(stream), rb.decoded_digest(stream)) if d))
 
 
 class Forbidden:
@@ -264,21 +285,46 @@ class PagePlan:
         return out
 
 
-_USAGE_CACHE_MAX = 256 * 1024  # larger streams are not kept
+class _UsageCache:
+    """Result cache of the tokeniser keyed by the SHA-256 of the data (never the bytes themselves). The same resource
+    streams are analysed again by the planner, the dry run, the copy and the proof (measured: ~5x per stream)."""
+
+    def __init__(self, maxsize=4096):
+        self._d, self._max = {}, maxsize
+
+    def __call__(self, data: bytes) -> tuple:
+        key = hashlib.sha256(data).hexdigest()
+        hit = self._d.get(key)
+        if hit is not None:
+            return hit
+        _work.tokenised = getattr(_work, "tokenised", 0) + len(data)
+        if _work.tokenised > _TOKENISE_TOTAL:
+            raise TooLarge("tokeniser budget")
+        out = tuple((c, frozenset(n)) for c, n in rcont.used_resources(data).items())
+        if len(self._d) >= self._max:
+            self._d.pop(next(iter(self._d)))
+        self._d[key] = out
+        return out
+
+    def cache_clear(self):
+        self._d.clear()
+
+    def cache_info(self):
+        from collections import namedtuple
+        return namedtuple("CacheInfo", "hits misses maxsize currsize")(0, 0, self._max, len(self._d))
+
+    def keys(self):
+        return list(self._d)
 
 
-@functools.lru_cache(maxsize=4096)
-def _tokenised_usage(data: bytes) -> tuple:
-    """Pure in ``data``; the same resource streams are analysed again by the planner, the dry run, the copy and the
-    proof (measured: ~5x per stream on a 10-page document), so the result is kept (immutable form)."""
-    return tuple((c, frozenset(n)) for c, n in rcont.used_resources(data).items())
+_tokenised_usage = _UsageCache()
 
 
 def _content_usage(data: bytes) -> dict:
+    if len(data) > _TOKENISE_LIMIT:
+        raise Doubt("content stream too long to analyse")
     try:
-        if len(data) <= _USAGE_CACHE_MAX:
-            return {c: set(n) for c, n in _tokenised_usage(data)}
-        return rcont.used_resources(data)
+        return {c: set(n) for c, n in _tokenised_usage(data)}
     except rcont.Unparseable as e:
         raise Doubt(str(e)) from e
 
@@ -342,8 +388,8 @@ def usage(res, data: bytes) -> dict:
             sub = res.get(cat)
             if not isinstance(sub, Dictionary):
                 continue
-            for k in list(sub.keys()):
-                if k in used[cat] and (cat, k) not in seen:
+            for k in list(used[cat]):
+                if k in sub and (cat, k) not in seen:
                     seen.add((cat, k))
                     for c, names in _inherit_usage(cat, sub[k]).items():
                         if not names <= used[c]:
@@ -385,7 +431,7 @@ def plan_page(src, index, verified=None) -> PagePlan:
         for key in CATEGORIES:
             v = res.get(key)
             if isinstance(v, Dictionary):
-                entries = {k: v[k] for k in v.keys() if k in used.get(key, ())}
+                entries = {k: v[k] for k in used.get(key, ()) if k in v}
                 if entries:
                     plan.resources.append((key, entries))
     _dry_run(plan, verified)
@@ -398,6 +444,10 @@ def plan_page(src, index, verified=None) -> PagePlan:
             if not a.is_indirect:
                 arr[i] = a = src.make_indirect(a)
             plan.cand.append(a)
+            _work.annots = getattr(_work, "annots", 0) + 1
+            if _work.annots > _MAX_ANNOTS:
+                raise _refuse("annots")
+            _tick()
     return plan
 
 
@@ -531,7 +581,7 @@ def screen(plans, kept_pages) -> None:
 
 # Keys that carry a field's value or free text. A field that also has a widget on a burned page loses them
 # on every kept node of that field (fail closed: the shared node cannot be told apart from the burned widget).
-VALUE_KEYS = ("/V", "/DV", "/TU", "/TM", "/Opt", "/Contents", "/RV", "/DS", "/I")
+VALUE_KEYS = ("/V", "/DV", "/TU", "/TM", "/Opt", "/Contents", "/RV", "/DS", "/I", "/MK", "/RC", "/AS")
 
 
 def _taint(node, owned, depth=0) -> set:
@@ -607,19 +657,27 @@ def _subtree(node, depth=0, seen=None):
     return out
 
 
+def _is_field_node(node) -> bool:
+    """A /Parent counts only when it can be a field node: a dictionary with /T, /FT or /Kids (an unrelated
+    dictionary - a thread, a page - is never followed nor copied through the whitelist of field nodes)."""
+    return isinstance(node, Dictionary) and ("/T" in node or "/FT" in node or isinstance(node.get("/Kids"), Array))
+
+
 def plan_form(src, plans) -> tuple:
     """``(FormPlan, owned objgen set)``: annotations of kept pages + the field chains above their widgets."""
     form, owned, seen_tops = FormPlan(), set(), set()
+    top_of = {}  # objgen of a node on a parent chain -> the top of its chain (shared chains are walked once)
     for plan in plans:
         for a in plan.annots:
             if a.objgen not in owned:
                 owned.add(a.objgen)
                 form.owned_objs.append(a)
         for w in plan.widgets:
-            node, top = w, w
+            _tick()
+            node, top, path = w, w, [w]
             for _ in range(64):
                 parent = node.get("/Parent")
-                if not isinstance(parent, Dictionary):
+                if not _is_field_node(parent):
                     break
                 if not parent.is_indirect:
                     node["/Parent"] = parent = src.make_indirect(parent)
@@ -627,6 +685,13 @@ def plan_form(src, plans) -> tuple:
                     owned.add(parent.objgen)
                     form.owned_objs.append(parent)
                 node = top = parent
+                if parent.objgen in top_of:
+                    top = top_of[parent.objgen]
+                    break
+                path.append(parent)
+            for n in path:
+                if n.is_indirect:
+                    top_of[n.objgen] = top
             if top.objgen not in seen_tops and ("/FT" in top or "/T" in top):
                 seen_tops.add(top.objgen)
                 form.tops.append(top)
@@ -713,7 +778,7 @@ def _reach_used(roots, stop=frozenset()) -> dict:
                     for cat in CATEGORIES:
                         sub = own.get(cat)
                         if isinstance(sub, Dictionary):
-                            stack.extend(sub[n] for n in sub.keys() if n in used.get(cat, ()))
+                            stack.extend(sub[n] for n in used.get(cat, ()) if n in sub)
                     continue
                 stack.append(o[key])
         elif isinstance(o, Array):
@@ -731,6 +796,7 @@ def compute_cut(src) -> frozenset:
     back-reference target and field node of the source (page-private roles, kept AND burned), plus what only
     document-level carriers (names, outline, struct tree, optional-content properties ...) reach."""
     private = set()
+    chain_done = set()
 
     def add(o):
         if isinstance(o, (Dictionary, Stream)) and o.is_indirect:
@@ -759,6 +825,7 @@ def compute_cut(src) -> frozenset:
             if not isinstance(a, Dictionary):
                 continue
             add(a)
+            _tick()
             for key in ("/Popup", "/IRT", "/Parent"):
                 add(a.get(key))
             node = a
@@ -766,7 +833,11 @@ def compute_cut(src) -> frozenset:
                 parent = node.get("/Parent")
                 if not isinstance(parent, Dictionary):
                     break
+                if parent.is_indirect and parent.objgen in chain_done:
+                    break  # its own chain was walked already
                 add(parent)
+                if parent.is_indirect:
+                    chain_done.add(parent.objgen)
                 node = parent
     acro = src.Root.get("/AcroForm")
     if isinstance(acro, Dictionary):
@@ -782,7 +853,7 @@ def compute_cut(src) -> frozenset:
             doc_roots += [v[kk] for kk in v.keys() if kk != "/Fields"]
         else:
             doc_roots.append(v)
-    res_roots = []
+    res_roots, res_done = [], set()
     for page in src.pages:
         r = _inherited(page.obj, "/Resources")
         if r is not None:
@@ -794,9 +865,14 @@ def compute_cut(src) -> frozenset:
         annots = page.obj.get("/Annots")
         for a in (list(annots) if isinstance(annots, Array) else []):
             node = a
+            _tick()
             for _ in range(65):
                 if not isinstance(node, Dictionary):
                     break
+                if node.is_indirect:
+                    if node.objgen in res_done:
+                        break  # the chain above was collected already
+                    res_done.add(node.objgen)
                 for key in ("/AP", "/OC"):
                     if node.get(key) is not None:
                         res_roots.append(node[key])
@@ -824,18 +900,22 @@ class Walker:
         self.stand_ins = {}     # src objgen of such a group -> nameless copy that keeps its place and state
         self._amemo = {}        # (kind, src objgen of a shared array) -> its indirect copy
         self.ap_dropped = False  # an /AP of a field shared with a burned page was left out
+        self.record = None      # dry run: src objgens of the OCGs the copy reaches outside an OCMD
+        self._in_ocmd = 0
 
     # -- generic -------------------------------------------------------------------------------
     def _arr(self, kind, obj, build):
         """Copy of an array. An INDIRECT array with nested containers is copied once (memo) and written as an
         indirect object, so a document that shares it many times stays linear in time AND output size."""
+        if obj.is_indirect:
+            hit = self._amemo.get((kind, obj.objgen))
+            if hit is not None:
+                _tick()
+                return hit
         _tick(len(obj) + 1)
         if not obj.is_indirect or _scalars_only(obj):
             return Array([build(e) for e in obj])
         key = (kind, obj.objgen)
-        hit = self._amemo.get(key)
-        if hit is not None:
-            return hit
         new = self.dst.make_indirect(Array())
         self._amemo[key] = new
         for e in obj:
@@ -847,7 +927,7 @@ class Walker:
         if isinstance(obj, Stream):
             return None
         if depth > 24:
-            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            raise _refuse("struct")
         _tick()
         if isinstance(obj, Dictionary):
             if obj.is_indirect or obj.get("/Type") in _GUARD_NAMES:
@@ -868,7 +948,7 @@ class Walker:
         if obj is None:
             return None
         if self._depth > _MAX_CLONE_DEPTH:  # never drop silently: a lost resource would change the page
-            raise RedactionError("Seitenanalyse fehlgeschlagen: Inhalt zu tief verschachtelt.")
+            raise _refuse("deep")
         if spec == P:
             return self.plain(obj)
         self._depth += 1
@@ -878,7 +958,7 @@ class Walker:
                     return None
                 items = [self.clone(spec[0], e) for e in obj]
                 if any(i is None for i in items):
-                    raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                    raise _refuse("struct")
                 return Array(items)
             handler = getattr(self, "_k_" + spec, None)
             return handler(obj) if handler else self._typed(spec, obj)
@@ -918,7 +998,7 @@ class Walker:
 
     def _depth_guard(self, fn, *args):
         if self._depth > _MAX_CLONE_DEPTH:
-            raise RedactionError("Seitenanalyse fehlgeschlagen: Inhalt zu tief verschachtelt.")
+            raise _refuse("deep")
         self._depth += 1
         try:
             return fn(*args)
@@ -934,7 +1014,7 @@ class Walker:
                 if isinstance(e, Stream):
                     c = self._typed("icc" if "/N" in e else "func", e)
                     if c is None:  # an [/ICCBased null] would be a silent loss of the colour space
-                        raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                        raise _refuse("struct")
                     return c
                 if isinstance(e, Dictionary):
                     return self._k_func(e) if "/FunctionType" in e else self._generic(e)
@@ -947,21 +1027,21 @@ class Walker:
         direct or indirect, every nested dictionary/array/stream with it. Never nulled; a page/pages/catalog object
         or an object of the burned side refuses the redaction instead of being dropped."""
         if depth > 24:
-            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            raise _refuse("struct")
         _tick()
         if isinstance(obj, Stream):
             kind = "func" if "/FunctionType" in obj else "icc" if "/N" in obj else "sdata"
             v = self._typed(kind, obj)
         elif isinstance(obj, Dictionary):
             if obj.get("/Type") in _GUARD_NAMES:
-                raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                raise _refuse("struct")
             if "/FunctionType" in obj:
                 return self._k_func(obj)
             if obj.is_indirect:
                 if obj.objgen in self.memo:
                     return self.memo[obj.objgen]
                 if obj.objgen in self.cut:
-                    raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                    raise _refuse("struct")
                 v = self.memo[obj.objgen] = self.dst.make_indirect(Dictionary())
             else:
                 v = Dictionary()
@@ -975,7 +1055,7 @@ class Walker:
         else:
             return obj
         if v is None:
-            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            raise _refuse("struct")
         return v
 
     def _k_func(self, obj):
@@ -1032,6 +1112,8 @@ class Walker:
     def _ocg(self, obj, force=False):
         """A group of a kept page. One that only a burned page uses itself (a kept OCMD merely lists it) is
         replaced by a nameless stand-in: its /Name and /Usage are the burned page's, its state stays."""
+        if self.record is not None and not self._in_ocmd and isinstance(obj, Dictionary) and obj.is_indirect:
+            self.record.add(obj.objgen)
         if isinstance(obj, Dictionary) and obj.is_indirect and obj.objgen in self.burned_only_ocgs:
             if obj.objgen not in self.stand_ins:
                 self.stand_ins[obj.objgen] = self.dst.make_indirect(
@@ -1044,7 +1126,7 @@ class Walker:
         (with its state in /OCProperties), sub-expressions recurse. An element that is neither is not guessed:
         dropping it would flip the visibility of the kept page."""
         if not isinstance(obj, Array) or depth > 16 or len(obj) < 1 or not isinstance(obj[0], Name):
-            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            raise _refuse("ve")
         items = list(obj)
 
         def one(i, e):
@@ -1055,9 +1137,9 @@ class Walker:
             if isinstance(e, Dictionary) and e.get("/Type") == Name.OCG:
                 v = self._ocg(e, force=True)
                 if v is None:
-                    raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                    raise _refuse("ve")
                 return v
-            raise RedactionError("Seitenanalyse fehlgeschlagen.")
+            raise _refuse("ve")
 
         if not obj.is_indirect:
             _tick(len(items))
@@ -1077,11 +1159,19 @@ class Walker:
         if not isinstance(obj, Dictionary):
             return None
         t = obj.get("/Type")
-        return self._ocg(obj) if t == Name.OCG else self._typed("ocmd", obj) if t == Name.OCMD else None
+        if t == Name.OCG:
+            return self._ocg(obj)
+        if t == Name.OCMD:
+            self._in_ocmd += 1
+            try:
+                return self._typed("ocmd", obj)
+            finally:
+                self._in_ocmd -= 1
+        return None
 
     def _k_ocgs(self, obj):
         if isinstance(obj, Array):
-            return Array([self._k_oc(e) for e in obj])
+            return self._arr("ocgs", obj, self._k_oc)
         return self._k_oc(obj)
 
     def _k_prop(self, obj):
@@ -1106,9 +1196,7 @@ class Walker:
             sub = obj.get(cat)
             if isinstance(sub, Dictionary):
                 d = Dictionary()
-                for name in sub.keys():
-                    if used is not None and name not in used.get(cat, ()):
-                        continue
+                for name in (sub.keys() if used is None else [n for n in used.get(cat, ()) if n in sub]):
                     v = self.clone(kind, sub[name])
                     if v is not None:
                         d[name] = v
@@ -1223,7 +1311,7 @@ def build_page(walker: Walker, plan: PagePlan):
         for s in plan.contents:
             x = walker._typed("sdata", s, force=True)
             if x is None:
-                raise RedactionError("Seitenanalyse fehlgeschlagen.")
+                raise _refuse("struct")
             cs.append(x)
         d["/Contents"] = cs[0] if plan.contents_single else Array(cs)
     res = Dictionary()
@@ -1670,7 +1758,7 @@ def _proof_roots(plan: PagePlan) -> list:
     for cat in CATEGORIES:
         sub = res.get(cat)
         if isinstance(sub, Dictionary):
-            out.extend(sub[k] for k in sub.keys() if k in used.get(cat, ()))
+            out.extend(sub[k] for k in used.get(cat, ()) if k in sub)
     return out
 
 
@@ -1713,15 +1801,52 @@ def _direct_ocgs(roots) -> set:
     return found
 
 
-def burned_only_ocgs(src, burned_pages, plans) -> frozenset:
+def direct_ocgs_of_copy(plans, form, cut, kept_pages) -> set:
+    """Source objgens of the OCGs the COPY of the kept pages reaches itself (not through an OCMD's list): a dry run of
+    the real copier, so a key the whitelist does not follow can never count as a use."""
+    scratch = pikepdf.new()
+    try:
+        w = Walker(scratch, cut, kept_pages)
+        w.dry, w.record = True, set()
+        w.register(form.owned_objs)
+        w.strip = set(form.tainted)
+        for p in plans:
+            build_page(w, p)
+        w.fill_nodes()
+        return w.record
+    finally:
+        scratch.close()
+
+
+def burned_only_ocgs(src, burned_pages, plans, form=None, cut=frozenset(), kept_pages=None) -> frozenset:
     """OCGs a burned page reaches that no kept page uses by itself (a kept OCMD may only list them)."""
     reached = {k for k, o in _reach(_burned_roots(src, burned_pages)).items()
                if isinstance(o, Dictionary) and o.get("/Type") == Name.OCG}
-    direct = _direct_ocgs([r for p in plans for r in _proof_roots(p)])
+    if form is not None:
+        direct = direct_ocgs_of_copy(plans, form, cut, kept_pages if kept_pages is not None else KeptPages())
+    else:
+        direct = _direct_ocgs([r for p in plans for r in _proof_roots(p)])
     return frozenset(reached - direct)
 
 
-def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset(), nodes=None) -> Forbidden:
+def _named_layers_not_used(dst, memo, b_max) -> bool:
+    """True when a layer a burned page reaches stands in the RESULT with its own name although no kept page of the
+    result uses it itself (it is only listed by an OCMD or carried by OCProperties)."""
+    roots = []
+    for pg in dst.pages:
+        o = pg.obj
+        roots += [o[k] for k in o.keys() if k != "/Parent"]
+    direct = _direct_ocgs(roots)
+    for og, src_obj in b_max.items():
+        if isinstance(src_obj, Dictionary) and src_obj.get("/Type") == Name.OCG and og in memo:
+            new = memo[og]
+            if getattr(new, "is_indirect", False) and new.objgen not in direct:
+                return True
+    return False
+
+
+def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset(), nodes=None,
+          dst=None, memo=None) -> Forbidden:
     """Raise unless nothing that only a burned page reaches was copied; return the stream digests
     of that burned-only material for the output-level check."""
     b_max = _reach(_burned_roots(src, burned_pages))
@@ -1735,6 +1860,8 @@ def prove(src, burned_pages, plans, form: FormPlan, copied: set, cut=frozenset()
     for o in form.owned_objs:
         allowed[o.objgen] = o
     ocg_leak = copied & burned_only_ocgs(src, burned_pages, plans)
+    if not ocg_leak and dst is not None and memo is not None:  # independent: look at the result itself
+        ocg_leak = _named_layers_not_used(dst, memo, b_max)
     if ocg_leak:
         raise RedactionError("Selbstprüfung: eine Ebene (OCG), die nur eine geschwärzte Seite selbst nutzt, "
                              "wurde mit Namen kopiert.")

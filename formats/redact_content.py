@@ -20,6 +20,7 @@ _OPERAND_CAT = {b"Do": ("/XObject", -1), b"Tf": ("/Font", -2), b"gs": ("/ExtGSta
                 b"SCN": ("/Pattern", -1), b"sc": ("/Pattern", -1), b"SC": ("/Pattern", -1),
                 b"BDC": ("/Properties", -1), b"DP": ("/Properties", -1)}
 _NUM = re.compile(rb"^[+-]?(\d+\.?\d*|\.\d+)$")
+_WS_RUN = re.compile(rb"[\x00\t\n\x0c\r ]+")
 _HEXCH = re.compile(rb"^[0-9A-Fa-f\x00\t\n\x0c\r ]*$")
 _HEXESC = re.compile(rb"#([0-9A-Fa-f]{2})")
 _NAME_RE = re.compile(rb"/([^\x00\t\n\x0c\r \[\]()<>{}/%]+)")
@@ -84,7 +85,7 @@ def used_resources(data: bytes) -> dict:
     while i < n:
         c = data[i:i + 1]
         if c in (b"\x00", b"\t", b"\n", b"\x0c", b"\r", b" "):
-            i += 1
+            i = _WS_RUN.match(data, i).end()
         elif c == b"%":
             while i < n and data[i] not in (10, 13):
                 i += 1

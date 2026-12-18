@@ -116,12 +116,10 @@ def _image_page(dst, img, w_pt, h_pt):
 
 
 def _plain_digest(stream) -> str:
-    """SHA-256 of the decoded bytes; an image codec we cannot decode (DCT) counts by its raw bytes."""
-    try:
-        data = stream.read_bytes()
-    except Exception:
-        data = stream.read_raw_bytes()
-    return hashlib.sha256(data).hexdigest()
+    """SHA-256 of the decoded bytes (streamed); an image codec we cannot decode (DCT) or a stream too large to decode
+    counts by its raw bytes."""
+    from formats import redact_budget as rb
+    return rb.decoded_digest(stream) or hashlib.sha256(stream.read_raw_bytes()).hexdigest()
 
 
 def _own_raster_digests(dst, burned) -> set:
@@ -147,16 +145,23 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
     """``(result bytes, page count, burned page indices)``; the indices carry ``.forbidden``."""
     from belegtool_compress import raster
     from formats import redact_copy as rc
+    log = logging.getLogger(__name__)
     try:
         src = pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True)
         n = len(src.pages)
     except Exception as e:
-        raise RedactionError(f"Das PDF kann nicht gelesen werden: {e}") from e
+        log.warning("redaction: source not readable: %s", e)
+        raise RedactionError("Das PDF kann nicht gelesen werden (beschädigt, verschlüsselt oder fehlerhaft "
+                             "aufgebaut). Es wurde nichts geschwärzt.") from None
     try:
+        if n > rc._MAX_PAGES:
+            raise rc._refuse("pages")
         try:
             doc_cm = raster.open_pdf(pdf_bytes)
         except Exception as e:
-            raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
+            log.warning("redaction: rasteriser refused the file: %s", e)
+            raise RedactionError("Die Seiten des PDFs können nicht dargestellt werden. Es wurde nichts "
+                                 "geschwärzt.") from None
         with doc_cm as doc:
             rc.check_page_tree(src, doc.page_count)  # refuses an ambiguous page tree before anything else
             regions = normalize_regions(list(regions), n)
@@ -166,6 +171,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
                 by_page[r.page].append(r)
             plans, verified = {}, set()
             for i in range(n):
+                rc._tick()
                 if i not in burned_idx:
                     try:
                         plans[i] = rc.plan_page(src, i, verified)
@@ -176,7 +182,8 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             except RedactionError:
                 raise
             except Exception as e:
-                raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
+                log.warning("redaction: rendering failed: %s", e)
+                raise RedactionError("Eine Seite kann nicht dargestellt werden. Es wurde nichts geschwärzt.") from None
         kept_plans = [plans[i] for i in sorted(plans)]
         kept_pages = rc.KeptPages({plans[i].page.objgen: i for i in plans if plans[i].page.is_indirect})
         kept_pages.named = rc.named_dests(src)
@@ -185,7 +192,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
         cut = rc.compute_cut(src)
         with pikepdf.new() as dst:
             walker = rc.Walker(dst, cut, kept_pages)
-            walker.burned_only_ocgs = rc.burned_only_ocgs(src, sorted(burned_idx), kept_plans)
+            walker.burned_only_ocgs = rc.burned_only_ocgs(src, sorted(burned_idx), kept_plans, form, cut, kept_pages)
             try:
                 walker.register(form.owned_objs)
                 for i in range(n):
@@ -197,7 +204,8 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
                 rc.build_document_level(walker, dst, src, kept_pages, set(burned_idx))
                 walker.apply_fixups(dst.pages)
                 rc.prove_outline(dst, burned_idx, src, kept_pages)
-                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut, walker.kept_nodes)
+                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied, cut, walker.kept_nodes,
+                                     dst, walker.memo)
                 # the NEW raster pages are the result itself: a byte-equal stream (the wrapper of an earlier
                 # redaction of the same page, the same pixels) is not a leak of the original
                 forbidden.own = _own_raster_digests(dst, sorted(burned_idx))
@@ -268,6 +276,14 @@ def verify(result: bytes, page_count: int, burned: Iterable[int], markers=(), fo
                                                  "ist noch in der Datei.")
             blobs = [result]
             if markers:
+                from formats import redact_budget as rb
+                total = 0.0
+                for o in pdf.objects:
+                    if isinstance(o, pikepdf.Stream):
+                        total += rb.generalized_size(o)
+                        if total > 2 * rb.DIGEST_LIMIT:
+                            raise RedactionError("Datei zu komplex: Der Inhalt der Datei ist entpackt zu groß für "
+                                                 "die Selbstprüfung. Es wurde nichts geschwärzt.")
                 flat = io.BytesIO()
                 pdf.save(flat, object_stream_mode=pikepdf.ObjectStreamMode.disable,
                          stream_decode_level=pikepdf.StreamDecodeLevel.generalized,

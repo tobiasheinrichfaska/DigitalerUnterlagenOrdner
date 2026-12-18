@@ -28,7 +28,7 @@ from typing import List, Optional
 
 from dataclasses import replace
 
-from core.commands import Command, Rename, SetDatev, apply
+from core.commands import Command, CommandError, Redact, Rename, SetDatev, apply
 from core.model import Document
 
 
@@ -97,12 +97,32 @@ class DocumentSession:
     # --- editing -----------------------------------------------------------
     def dispatch(self, cmd: Command) -> Document:
         """Apply a command; record it for undo unless it changed nothing."""
+        if isinstance(cmd, Redact) and cmd.in_place:
+            # undo/redo snapshots would keep the ORIGINAL bytes reachable
+            raise CommandError("Das Schwärzen im Original ist unwiderruflich und nur über "
+                               "apply_irreversible möglich.")
         new = apply(self._doc, cmd, self._engine)
         if new == self._doc:
             return self._doc  # no-op (e.g. compress that didn't help) — no history
         self._undo.append((self._doc, cmd))
         self._doc = new
         self._redo.clear()
+        self._dirty = True
+        return new
+
+    def apply_irreversible(self, cmd: Redact) -> Document:
+        """Apply an in-place redaction and make the OLD bytes unreachable from this session:
+        undo/redo history, the replay baseline, the saved-state marker and the silent-successor
+        memo are all dropped. Nothing is changed when the redaction fails. The document is dirty
+        afterwards (nothing saved matches it)."""
+        if not (isinstance(cmd, Redact) and cmd.in_place):
+            raise CommandError("apply_irreversible nimmt nur Schwärzungen im Original an.")
+        new = apply(self._doc, cmd, self._engine)  # raises before anything is touched
+        self._doc = new
+        self._initial = new
+        self._undo, self._redo = [], []
+        self._silent_next = {}
+        self._saved_doc = None
         self._dirty = True
         return new
 

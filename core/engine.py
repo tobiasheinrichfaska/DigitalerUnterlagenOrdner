@@ -14,6 +14,7 @@ import io
 import logging
 import re
 import threading
+from contextlib import contextmanager
 from collections import OrderedDict
 from typing import List, Optional, Protocol, runtime_checkable
 
@@ -46,6 +47,10 @@ class Engine(Protocol):
 
     def merge(self, parts: List[bytes]) -> bytes:
         """Concatenate PDFs page-by-page (used in D3b)."""
+
+    def redact(self, pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+        """PDF with black boxes burned into the pixels of the affected pages (or of all pages with
+        ``rasterize_all``); fail-closed self-check, raises ``core.redaction.RedactionError``."""
 
 
 _log = logging.getLogger(__name__)
@@ -249,6 +254,8 @@ class RealEngine:
         self._mcache: "OrderedDict[tuple, dict]" = OrderedDict()
         self._mcache_max = 16
         self._mcache_lock = threading.Lock()
+        self._forget_epoch = 0  # bumped by forget(): work that started before it must not memoise afterwards
+        self._tls = threading.local()  # epoch captured by work_epoch() BEFORE a caller reads its bytes
         # in-flight compress_all_methods per key, so concurrent callers share one run (C-7)
         self._inflight: dict = {}
         # variants loaded from a .belegtool (persisted): NOT LRU-bounded, so every
@@ -283,6 +290,46 @@ class RealEngine:
         # than max(64 MiB, 2x the bytes that were still live after the last sweep).
         self._dlive_bytes = 0
         self._dlive_budget = 64 * 1024 * 1024
+
+    @contextmanager
+    def work_epoch(self):
+        """Capture the forget epoch now, before the caller reads the bytes it will evaluate; results
+        computed inside are memoised only if no ``forget`` ran meanwhile."""
+        with self._mcache_lock:
+            epoch = self._forget_epoch
+        prev = getattr(self._tls, "epoch", None)
+        self._tls.epoch = epoch
+        try:
+            yield
+        finally:
+            self._tls.epoch = prev
+
+    def forget(self, *sources: bytes) -> None:
+        """Drop every cached trace of the given source byte strings (variant memo, persisted
+        variants, digest memos) — used after an irreversible redaction so the old version is no
+        longer reachable from this engine. Hashes directly (never re-pins the source)."""
+        drop = {hashlib.sha1(b).digest() for b in sources if b}
+        if not drop:
+            return
+        with self._mcache_lock:
+            self._forget_epoch += 1
+            for key in [k for k in self._mcache if k[0] in drop]:
+                del self._mcache[key]
+            for key in [k for k in self._persisted if k[0] in drop]:
+                del self._persisted[key]
+            for dg in drop:
+                self._pidx.pop(dg, None)
+        with self._dcache_lock:
+            for key, (old, dg) in [(k, v) for k, v in self._dcache.items() if v[1] in drop]:
+                del self._dcache[key]
+                self._dcache_bytes -= len(old)
+            for key, (old, dg) in [(k, v) for k, v in self._dlive.items() if v[1] in drop]:
+                del self._dlive[key]
+                self._dlive_bytes -= len(old)
+
+    def redact(self, pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+        from formats.redact_pdf import redact_pdf
+        return redact_pdf(pdf_bytes, regions, rasterize_all, markers)
 
     def release_all(self) -> None:
         """SK-1: drop every cached byte string (variant memo, persisted variants, digest
@@ -440,6 +487,10 @@ class RealEngine:
             if hit is not None:
                 return hit
             return self._all_methods(pdf_bytes, dpi, cancel)  # it was cancelled/failed: retry
+        epoch = getattr(self._tls, "epoch", None)
+        if epoch is None:
+            with self._mcache_lock:
+                epoch = self._forget_epoch
         try:
             from formats.compress_pdf_bytes import compress_all_methods, CompressionCancelled
             try:
@@ -456,6 +507,8 @@ class RealEngine:
             except CompressionCancelled:
                 return {}  # node was removed mid-compress → don't memoise a partial/empty result
             with self._mcache_lock:
+                if epoch != self._forget_epoch:
+                    return result  # a redaction purged the sources meanwhile: answer, but never re-memoise
                 self._mcache[key] = result
                 if len(self._mcache) > self._mcache_max:
                     self._mcache.popitem(last=False)  # evict the least-recently-used

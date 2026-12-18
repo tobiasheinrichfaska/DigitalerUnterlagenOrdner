@@ -136,6 +136,7 @@ class RenderService:
         self.cpu_ceiling = cpu_ceiling
         self._hist: Dict[str, Deque[int]] = defaultdict(lambda: deque(maxlen=history_len))
         self._gen = 0
+        self._inv_epoch = 0  # bumped by invalidate(): a render that started before it is not cached
         self._lock = threading.RLock()
         self.ahead, self.behind, self.head = ahead, behind, head
         self.seed_steps = seed_steps    # pages to warm per background seed
@@ -215,11 +216,16 @@ class RenderService:
             return hit
         if self._known_bad(key, self.MAX_FG_RETRIES):
             return b""  # R-11: known-bad page, don't re-open pdfium on every request
+        with self._lock:
+            epoch = self._inv_epoch
         rendered = self._render_page(data, page, dpi)
         if not rendered:  # S-1: a failed render (b"") must never be cached as a blank page
             self._note_failure(key)
             return rendered
-        self.cache.put(key, rendered, evict=True)  # foreground may evict to fit
+        with self._lock:
+            fresh = epoch == self._inv_epoch
+        if fresh:
+            self.cache.put(key, rendered, evict=True)  # foreground may evict to fit
         return rendered
 
     MAX_FG_RETRIES = 2
@@ -252,6 +258,7 @@ class RenderService:
     def invalidate(self, node_id: str) -> None:
         with self._lock:
             self._gen += 1  # SV-6: abandon in-flight background fills
+            self._inv_epoch += 1
         self._forget_failures(node_id)
         self.cache.invalidate_node(node_id)
 

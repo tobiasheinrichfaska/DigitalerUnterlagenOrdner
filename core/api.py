@@ -257,6 +257,7 @@ class CoreApi:
         self._repairs = OrderedDict()  # token -> (file name, bytes, original path or None)
         self._repaired = {}  # repaired temp path -> original path, until it is opened
         self._protected = {}  # session -> damaged original a repaired copy must not overwrite
+        self._purge_epoch = 0  # bumped by every irreversible redaction (stale in-flight work is dropped)
         self._vcache = OrderedDict()  # id(bytes) -> (bytes, crc32), memoised versions (LRU)
         self._compress_active = 0  # >0 while a compression runs → background prefetch yields the CPU
         self._last_seed = None  # (session, focus_id, focus_page, dpi) of the last prefetch, to resume
@@ -949,6 +950,17 @@ class CoreApi:
     # ----------------------------------------------------------------------
     def redact(self, session: str, node_id: str, regions, mode: str = "replace",
                rasterize_all: bool = False, markers=(), confirmed: bool = False) -> dict:
+        """See ``_redact_locked``. The whole operation (node-lock check + apply) holds the session
+        lock, and ``open_node_in_pdftool`` takes the same lock, so the PDF tool can never fetch the
+        old bytes while a redaction is running (and save them back afterwards)."""
+        if mode == "replace" and confirmed is not True:  # strictly the bool: "false"/1/"yes" are not consent
+            return {"ok": False, "code": "needs_confirmation",
+                    "error": "Das Schwärzen im Original ist unwiderruflich und muss bestätigt werden."}
+        with self._slock(session):
+            return self._redact_locked(session, node_id, regions, mode, rasterize_all, markers, confirmed)
+
+    def _redact_locked(self, session: str, node_id: str, regions, mode: str = "replace",
+                       rasterize_all: bool = False, markers=(), confirmed: bool = False) -> dict:
         """Burn black boxes into a leaf. ``mode="replace"`` applies to the original and is
         IRREVERSIBLE (no undo; every cache that held the old bytes is purged) — the caller must
         pass ``confirmed=True`` after asking the user; ``mode="copy"`` inserts the redacted
@@ -1002,6 +1014,7 @@ class CoreApi:
     def _purge_after_redaction(self, node_id, old_sources) -> None:
         """Forget every cache that still pins the pre-redaction bytes of ``node_id``."""
         with self._lock:
+            self._purge_epoch += 1
             old_ids = {id(b) for b in old_sources}
             for key in [k for k, (b, _v) in self._vcache.items() if id(b) in old_ids]:
                 del self._vcache[key]
@@ -1282,6 +1295,21 @@ class CoreApi:
 
     def render_window(self, session: str, node_id: str, first: int = 0,
                       count: int = 10, dpi: int = 100) -> dict:
+        """``_render_window_once``, repeated if a redaction purged the caches while it rendered
+        (the answer then came from the old bytes: drop it, forget what it cached, ask again)."""
+        for _ in range(3):
+            epoch = self._purge_epoch
+            resp = self._render_window_once(session, node_id, first, count, dpi)
+            if epoch == self._purge_epoch:
+                return resp
+            with self._lock:
+                self._vcache.clear()
+            if self._render_service is not None:
+                self._render_service.invalidate(node_id)
+        return {"ok": False, "error": "Das Dokument wurde währenddessen geändert."}
+
+    def _render_window_once(self, session: str, node_id: str, first: int = 0,
+                            count: int = 10, dpi: int = 100) -> dict:
         """Render only pages ``[first, first+count)`` of a leaf, cache-first via the
         shared RenderService. The windowed replacement for ``render`` (all pages)."""
         first = _clamp_int(first, 0, 10**6, 0)
@@ -2080,7 +2108,7 @@ class CoreApi:
         Returns the new session id (its single-leaf doc carries the node's effective
         bytes; ``get_pdf_bytes`` serves them to PDF.js)."""
         from core.model import Document, Node
-        with self._lock:
+        with self._slock(session), self._lock:  # waits for a running redaction of this session
             owner = self._sessions.get(session)
             if owner is None:
                 return {"ok": False, "error": "unknown session"}

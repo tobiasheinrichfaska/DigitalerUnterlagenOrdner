@@ -253,6 +253,7 @@ class RealEngine:
         self._mcache: "OrderedDict[tuple, dict]" = OrderedDict()
         self._mcache_max = 16
         self._mcache_lock = threading.Lock()
+        self._forget_epoch = 0  # bumped by forget(): work that started before it must not memoise afterwards
         # in-flight compress_all_methods per key, so concurrent callers share one run (C-7)
         self._inflight: dict = {}
         # variants loaded from a .belegtool (persisted): NOT LRU-bounded, so every
@@ -296,6 +297,7 @@ class RealEngine:
         if not drop:
             return
         with self._mcache_lock:
+            self._forget_epoch += 1
             for key in [k for k in self._mcache if k[0] in drop]:
                 del self._mcache[key]
             for key in [k for k in self._persisted if k[0] in drop]:
@@ -470,6 +472,8 @@ class RealEngine:
             if hit is not None:
                 return hit
             return self._all_methods(pdf_bytes, dpi, cancel)  # it was cancelled/failed: retry
+        with self._mcache_lock:
+            epoch = self._forget_epoch
         try:
             from formats.compress_pdf_bytes import compress_all_methods, CompressionCancelled
             try:
@@ -486,6 +490,8 @@ class RealEngine:
             except CompressionCancelled:
                 return {}  # node was removed mid-compress → don't memoise a partial/empty result
             with self._mcache_lock:
+                if epoch != self._forget_epoch:
+                    return result  # a redaction purged the sources meanwhile: answer, but never re-memoise
                 self._mcache[key] = result
                 if len(self._mcache) > self._mcache_max:
                     self._mcache.popitem(last=False)  # evict the least-recently-used

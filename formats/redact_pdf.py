@@ -24,9 +24,7 @@ import pikepdf
 from PIL import Image, ImageDraw
 
 from core.redaction import REDACT_DPI, RedactionError, affected_pages, normalize_regions
-from formats.pdf_forms import concat_pages
 
-_PAGE_KEYS = ("/Metadata", "/PieceInfo", "/Thumb", "/B", "/AA")
 _JPEG_QUALITY = 88
 
 
@@ -98,45 +96,65 @@ def _image_page(dst, img, w_pt, h_pt):
         Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=xobj))))
 
 
+class _Burned(tuple):
+    """The burned page indices; ``forbidden`` carries the proof material to ``verify``."""
+    forbidden = None
+
+
 # --- assembly -------------------------------------------------------------------------------
 
 def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
-    """``(result bytes, page count, burned page indices)``."""
+    """``(result bytes, page count, burned page indices)``; the indices carry ``.forbidden``."""
     from belegtool_compress import raster
+    from formats import redact_copy as rc
     try:
-        with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as src:
-            n = len(src.pages)
+        src = pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True)
+        n = len(src.pages)
     except Exception as e:
         raise RedactionError(f"Das PDF kann nicht gelesen werden: {e}") from e
-    regions = normalize_regions(list(regions), n)
-    burned_idx = tuple(range(n)) if rasterize_all else affected_pages(regions)
-    by_page = defaultdict(list)
-    for r in regions:
-        by_page[r.page].append(r)
     try:
-        burned = {}
-        with raster.open_pdf(pdf_bytes) as doc:
-            for p in burned_idx:
-                burned[p] = _burn_page(doc, p, by_page[p])
-    except RedactionError:
-        raise
-    except Exception as e:
-        raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
-    kept = [i for i in range(n) if i not in burned]
-    base = concat_pages([(pdf_bytes, kept)]) if kept else b""
-    dst = pikepdf.open(io.BytesIO(base)) if base else pikepdf.new()
-    try:
-        for pg in dst.pages:
-            for k in _PAGE_KEYS:
-                if k in pg.obj:
-                    del pg.obj[k]
-        for p in sorted(burned):
-            dst.pages.insert(p, _image_page(dst, *burned[p]))
-        out = io.BytesIO()
-        dst.save(out)
-        return out.getvalue(), n, burned_idx
+        regions = normalize_regions(list(regions), n)
+        burned_idx = set(range(n)) if rasterize_all else set(affected_pages(regions))
+        by_page = defaultdict(list)
+        for r in regions:
+            by_page[r.page].append(r)
+        plans = {}
+        for i in range(n):
+            if i not in burned_idx:
+                try:
+                    plans[i] = rc.plan_page(src, i)
+                except rc.Doubt:
+                    burned_idx.add(i)  # cannot be analysed: rendered like a burned page, never copied unproven
+        try:
+            burned = {}
+            with raster.open_pdf(pdf_bytes) as doc:
+                for p in sorted(burned_idx):
+                    burned[p] = _burn_page(doc, p, by_page[p])
+        except RedactionError:
+            raise
+        except Exception as e:
+            raise RedactionError(f"Seite konnte nicht gerastert werden: {e}") from e
+        kept_plans = [plans[i] for i in sorted(plans)]
+        form, owned = rc.plan_form(src, kept_plans)
+        with pikepdf.new() as dst:
+            walker = rc.Walker(dst, owned)
+            try:
+                for i in range(n):
+                    dst.pages.append(_image_page(dst, *burned[i]) if i in burned else rc.build_page(walker, plans[i]))
+                rc.build_acroform(walker, dst, form)
+                walker.drain()
+                forbidden = rc.prove(src, sorted(burned_idx), kept_plans, form, walker.copied)
+            except RedactionError:
+                raise
+            except Exception as e:
+                raise RedactionError(f"Seiten konnten nicht übernommen werden: {e}") from e
+            out = io.BytesIO()
+            dst.save(out)
+            marked = _Burned(sorted(burned_idx))
+            marked.forbidden = forbidden
+            return out.getvalue(), n, marked
     finally:
-        dst.close()
+        src.close()
 
 
 # --- self-check -----------------------------------------------------------------------------
@@ -155,7 +173,7 @@ def _needles(marker: str) -> set:
     return out
 
 
-def verify(result: bytes, page_count: int, burned: Iterable[int], markers=()) -> None:
+def verify(result: bytes, page_count: int, burned: Iterable[int], markers=(), forbidden=None) -> None:
     """Raise ``RedactionError`` unless ``result`` is provably free of what we can check."""
     from pypdf import PdfReader
     try:
@@ -174,6 +192,14 @@ def verify(result: bytes, page_count: int, burned: Iterable[int], markers=()) ->
                     list(obj.Contents) if isinstance(obj.Contents, pikepdf.Array) else [obj.Contents]))
                 if b"BT" in data or b"TJ" in data or b"Tj" in data:
                     raise RedactionError(f"Selbstprüfung: Seite {p + 1} enthält Text.")
+            if forbidden is not None and forbidden.digests:
+                from formats.redact_copy import stream_digests
+                for o in pdf.objects:
+                    if isinstance(o, pikepdf.Stream):
+                        hit = forbidden.digests.intersection(stream_digests(o))
+                        if hit and not hit & forbidden.kept():
+                            raise RedactionError("Selbstprüfung: ein Datenstrom, den nur eine geschwärzte Seite hatte, "
+                                                 "ist noch in der Datei.")
             blobs = [result]
             if markers:
                 flat = io.BytesIO()
@@ -204,5 +230,5 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
     if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
         raise RedactionError("Keine PDF-Daten.")
     result, n, burned = _assemble(bytes(pdf_bytes), regions, bool(rasterize_all))
-    verify(result, n, burned, tuple(markers or ()))
+    verify(result, n, burned, tuple(markers or ()), getattr(burned, "forbidden", None))
     return result

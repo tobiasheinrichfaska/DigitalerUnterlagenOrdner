@@ -3,12 +3,13 @@
 """Resource budget of one redaction (audit round 11): bounded stream decoding, streaming digests, a time budget.
 
 A stream is never decoded into memory without knowing an upper bound of its decoded size first: the bound comes from
-the filter chain (a first Flate filter is measured by incremental inflation, every other filter has a worst-case
-expansion factor). Over the limit -> ``TooLarge`` (a ``Doubt``: the page is rasterised instead of copied). One
+the filter chain (worst-case expansion factors; where those exceed the limit the chain is measured stage by stage,
+each stage bounded by the limit, so a normal ``[ASCII85, Flate]`` stream is not refused). Over the limit -> ``TooLarge`` (a ``Doubt``: the page is rasterised instead of copied). One
 operation may decode ``TOTAL_LIMIT`` bytes in all and run ``TIME_LIMIT`` seconds; both refuse with a German reason."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import threading
 import time
@@ -44,6 +45,12 @@ class TooLarge(Doubt):
 def start() -> None:
     """Begin a new operation on this thread: clock and decode counter."""
     _state.deadline = time.monotonic() + TIME_LIMIT
+    _state.total = 0
+
+
+def reset() -> None:
+    """End of an operation: no clock or counter of it reaches the next caller on this thread."""
+    _state.deadline = None
     _state.total = 0
 
 
@@ -107,18 +114,139 @@ def _inflate(raw: bytes, cap: int, sink=None) -> int:
     return total
 
 
+def _ascii85(data: bytes, cap: int):
+    """The decoded bytes, or None when they cannot be bounded by ``cap``."""
+    data = data.translate(None, b" \t\r\n\x0c\x00\x0b")
+    if data.startswith(b"<~"):
+        data = data[2:]
+    end = data.find(b"~")
+    if end >= 0:
+        data = data[:end]
+    z = data.count(b"z")
+    if z * 4 + (len(data) - z) * 4 // 5 > cap + 4:
+        return None
+    check_time()
+    try:
+        return base64.a85decode(data)
+    except ValueError:
+        return None
+
+
+def _asciihex(data: bytes, cap: int):
+    end = data.find(b">")
+    data = (data if end < 0 else data[:end]).translate(None, b" \t\r\n\x0c\x00\x0b")
+    if len(data) % 2:
+        data += b"0"
+    try:
+        out = bytes.fromhex(data.decode("ascii"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return out if len(out) <= cap else None
+
+
+def _runlength_size(data: bytes, cap: int) -> int:
+    total = i = 0
+    while i < len(data) and total <= cap:
+        n = data[i]
+        if n == 128:
+            break
+        if n < 128:
+            total += n + 1
+            i += n + 2
+        else:
+            total += 257 - n
+            i += 2
+    return total
+
+
+def _lzw_size(data: bytes, cap: int, early: int) -> int:
+    """Decoded length of an LZW stream (only the lengths of the table entries are kept)."""
+    lengths = [1] * 256 + [0, 0]
+    total = acc = bits = 0
+    width, prev = 9, None
+    for n, byte in enumerate(data):
+        if not n % 65536:
+            check_time()
+        acc = ((acc << 8) | byte) & 0xFFFFFF
+        bits += 8
+        while bits >= width:
+            bits -= width
+            code = (acc >> bits) & ((1 << width) - 1)
+            if code == 256:
+                del lengths[258:]
+                width, prev = 9, None
+                continue
+            if code == 257:
+                return total
+            if code < len(lengths):
+                size = lengths[code]
+            elif prev is not None:
+                size = prev + 1
+            else:
+                return total
+            total += size
+            if total > cap:
+                return total
+            if prev is not None and len(lengths) < 4096:
+                lengths.append(prev + 1)
+                if len(lengths) + early >= (1 << width) and width < 12:
+                    width += 1
+            prev = size
+    return total
+
+
+def _early_change(stream, index: int) -> int:
+    parms = stream.get("/DecodeParms")
+    if parms is None:
+        return 1
+    try:
+        p = parms[index] if isinstance(parms, pikepdf.Array) else parms
+        return int(p.get("/EarlyChange", 1)) if p is not None else 1
+    except Exception:
+        return 1
+
+
+def _measure(stream, raw: bytes, cap: int, chain: list) -> float:
+    """An upper bound of the decoded size of ``raw`` under ``chain`` (all names known to ``_FACTOR``)."""
+    bound = float(len(raw))
+    for f in chain:
+        bound *= _FACTOR[f]
+    if bound <= cap:
+        return bound
+    data = raw
+    for i, f in enumerate(chain):
+        check_time()
+        last = i == len(chain) - 1
+        if f == "Flate":
+            if last:
+                return float(_inflate(data, cap + 1))
+            parts: list = []
+            size = _inflate(data, cap + 1, parts.append)
+            data = b"".join(parts) if size <= cap else None
+        elif f == "ASCII85":
+            data = _ascii85(data, cap)
+        elif f == "ASCIIHex":
+            data = _asciihex(data, cap)
+        elif last and f == "RunLength":
+            return float(_runlength_size(data, cap))
+        elif last and f == "LZW":
+            return float(_lzw_size(data, cap, _early_change(stream, i)))
+        else:  # a run-length / LZW stage in the middle: worst case for the rest
+            rest = float(len(data))
+            for g in chain[i:]:
+                rest *= _FACTOR[g]
+            return rest
+        if data is None:
+            return float(cap) + 1
+    return float(len(data))
+
+
 def _bound(stream, raw: bytes, cap: int):
     """An upper bound of the decoded size (``inf`` when the chain cannot be bounded)."""
     chain = _filters(stream)
-    b = float(len(raw))
-    for i, f in enumerate(chain):
-        if f == "Flate" and i == 0 and b * _FACTOR["Flate"] > cap:
-            b = float(_inflate(raw, cap + 1))
-        elif f in _FACTOR:
-            b *= _FACTOR[f]
-        else:
-            return _INF
-    return b
+    if any(f not in _FACTOR for f in chain):
+        return _INF
+    return _measure(stream, raw, cap, chain)
 
 
 def fits(stream, limit: int | None = None) -> bool:
@@ -201,12 +329,9 @@ def generalized_size(stream) -> float:
         raw = stream.read_raw_bytes()
     except Exception:
         return 0.0
-    b = float(len(raw))
-    for i, f in enumerate(_filters(stream)):
-        if f == "Flate" and i == 0 and b * _FACTOR["Flate"] > DIGEST_LIMIT:
-            b = float(_inflate(raw, DIGEST_LIMIT + 1))
-        elif f in _FACTOR:
-            b *= _FACTOR[f]
-        else:
+    chain = []
+    for f in _filters(stream):
+        if f not in _FACTOR:
             break
-    return b
+        chain.append(f)
+    return _measure(stream, raw, DIGEST_LIMIT, chain)

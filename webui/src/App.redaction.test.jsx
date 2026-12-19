@@ -68,6 +68,8 @@ async function startMode(overrides) {
   fireEvent.click(btn)
   await screen.findByTestId('redact-panel')
   await waitFor(() => expect(screen.getAllByTestId('redact-overlay')).toHaveLength(3))
+  // bars can only be drawn on a page whose image has arrived
+  if (!overrides?.render_window) await waitFor(() => expect(screen.getAllByAltText(/^Seite \d$/)).toHaveLength(3))
   return calls
 }
 const overlay = (page = 0) => screen.getAllByTestId('redact-overlay')[page]

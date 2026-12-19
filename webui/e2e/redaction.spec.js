@@ -14,6 +14,7 @@ async function startMode(page, pageCount = 3) {
   await page.getByText('alpha').click()
   await page.getByRole('button', { name: 'Schwärzen', exact: true }).click()
   await expect(page.getByTestId('redact-panel')).toBeVisible()
+  await expect(page.locator('.win-page img').first()).toBeVisible() // drawing needs a loaded page image
 }
 
 async function drag(page, overlay, from, to) {

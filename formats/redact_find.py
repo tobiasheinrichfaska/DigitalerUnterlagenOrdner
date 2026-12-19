@@ -421,7 +421,7 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
     import pypdfium2 as pdfium
     labels = patterns.labels()
     bg = _is_background()
-    pdf = None
+    pdf = flat = None
     try:
         try:
             with _lock(bg):
@@ -435,6 +435,9 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
         facts = _precheck(pdf_bytes, count, deadline)
         with _lock(bg):
             pdf.init_forms()  # only now: pdfium walks the field tree of a form
+            if any(f["present"] for f in facts):
+                flat = pdfium.PdfDocument(pdf_bytes)  # the copy that gets flattened; ``pdf`` stays untouched
+                flat.init_forms()
         matches: list = []
         without_text: list = []
         outside: list = []
@@ -448,7 +451,7 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
                             for f in p.forms)
         for i in range(count):
             _check_deadline(deadline)
-            hits, page_info = _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts[i])
+            hits, page_info = _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts[i])
             if not page_info["text"]:
                 without_text.append(i)
             if page_info["image"]:
@@ -486,12 +489,13 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
         _LOG.warning("pattern search failed: %s", e, exc_info=True)
         raise RedactionError("Die Seiten des PDFs können nicht auf Text untersucht werden.") from None
     finally:
-        if pdf is not None:
-            try:
-                with _lock(bg):
-                    pdf.close()
-            except Exception:  # pragma: no cover
-                pass
+        for doc in (flat, pdf):
+            if doc is not None:
+                try:
+                    with _lock(bg):
+                        doc.close()
+                except Exception:  # pragma: no cover
+                    pass
 
 
 def _large_image(page, bbox) -> bool:
@@ -516,61 +520,102 @@ def _large_image(page, bbox) -> bool:
     return False
 
 
-def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts):
-    """``(hits with rectangles, {"text", "image", "unsearched"})`` of one page."""
+def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
+    """``(hits with rectangles, {"text", "image", "unsearched"})`` of one page. The page text is ALWAYS read from
+    the untouched page; a page with annotations is additionally flattened in a SECOND in-memory copy (``flat``)
+    and what only shows there is added. Flattening can drop text of the page itself (resources inherited from
+    the page tree), so the flattened layer never replaces the original one."""
     import pypdfium2.raw as pdfium_c
-    page = tp = None
+    page = tp = flat_page = flat_tp = None
     unsearched = facts["unsearched"]
     try:
         with _lock(bg):
             page = pdf[i]
-            bbox, rotation = tuple(page.get_bbox()), page.get_rotation()
-            w_pt, h_pt = page.get_size()
-            image = _large_image(page, bbox)  # before flattening: appearances are not page pictures
-            if facts["present"]:
-                rc = pdfium_c.FPDFPage_Flatten(page, pdfium_c.FLAT_NORMALDISPLAY)  # only our in-memory copy
+            geometry = (tuple(page.get_bbox()), page.get_rotation(), *page.get_size())
+            image = _large_image(page, geometry[0])
+            tp = page.get_textpage()
+        has_text, out = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry)
+        if facts["present"]:
+            with _lock(bg):
+                flat_page = flat[i]
+                rc = pdfium_c.FPDFPage_Flatten(flat_page, pdfium_c.FLAT_NORMALDISPLAY)
                 if rc == pdfium_c.FLATTEN_FAIL:
                     unsearched = True
                 elif rc == pdfium_c.FLATTEN_SUCCESS:
-                    page.close()
-                    page = pdf[i]
-            tp = page.get_textpage()
-            n = tp.count_chars()
-            if n > MAX_CHARS_PER_PAGE:
-                raise RedactionError("Eine Seite enthält zu viel Text für die Mustersuche.")
-            text, idx_map = _read_text(tp, n)
-        found = patterns.find(text, wanted, year_max, deadline=deadline) if text.strip() else []
-        out = []
-        if found:
-            with _lock(bg):
-                for hit in found:
-                    boxes = []
-                    for k in range(hit.start, hit.end):
-                        if not (k - hit.start) % 1000:
-                            _check_deadline(deadline)
-                        if text[k] in "\r\n":
-                            continue
-                        l, b, r, t = tp.get_charbox(idx_map[k])
-                        if r > l and t > b:  # a generated or invisible character has no box
-                            boxes.append((l, b, r, t))
-                    # per line in user space, then to the visible page
-                    rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
-                                         for line in geo.group_lines(boxes)) if r is not None]
-                    out.append((hit, rects))
+                    flat_page.close()
+                    flat_page = flat[i]
+                    flat_tp = flat_page.get_textpage()
+            if flat_tp is not None:
+                flat_has_text, more = _text_hits(flat_tp, bg, patterns, wanted, year_max, deadline, geometry)
+                has_text = has_text or flat_has_text
+                _add_new(out, more)
         with _lock(bg):
             texts = [(_labels(tp, name, rect, field), value, rect)
                      for name, value, rect, field in facts["texts"]]
+        bbox, rotation, w_pt, h_pt = geometry
         _add_annotation_hits(out, texts, patterns, wanted, year_max, deadline,
                              lambda box: _on_page(box, bbox, rotation, w_pt, h_pt))
-        return out, {"text": bool(text.strip()), "image": image, "unsearched": unsearched}
+        return out, {"text": has_text, "image": image, "unsearched": unsearched}
     finally:
         with _lock(bg):
-            for obj in (tp, page):
+            for obj in (flat_tp, flat_page, tp, page):
                 if obj is not None:
                     try:
                         obj.close()
                     except Exception:  # pragma: no cover
                         pass
+
+
+def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
+    """``(has text, [(hit, rectangles)])`` of one text page."""
+    with _lock(bg):
+        n = tp.count_chars()
+        if n > MAX_CHARS_PER_PAGE:
+            raise RedactionError("Eine Seite enthält zu viel Text für die Mustersuche.")
+        text, idx_map = _read_text(tp, n)
+    if not text.strip():
+        return False, []
+    found = patterns.find(text, wanted, year_max, deadline=deadline)
+    bbox, rotation, w_pt, h_pt = geometry
+    out = []
+    if found:
+        with _lock(bg):
+            for hit in found:
+                boxes = []
+                for k in range(hit.start, hit.end):
+                    if not (k - hit.start) % 1000:
+                        _check_deadline(deadline)
+                    if text[k] in "\r\n":
+                        continue
+                    l, b, r, t = tp.get_charbox(idx_map[k])
+                    if r > l and t > b:  # a generated or invisible character has no box
+                        boxes.append((l, b, r, t))
+                # per line in user space, then to the visible page
+                rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
+                                     for line in geo.group_lines(boxes)) if r is not None]
+                out.append((hit, rects))
+    return True, out
+
+
+def _key(hit) -> tuple:
+    return hit.pattern, "".join(c for c in hit.text if c.isalnum())
+
+
+def _overlap(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _add_new(out: list, more: list) -> None:
+    """Append the hits of ``more`` that are not already in ``out`` (same value at an overlapping place)."""
+    shown: dict = {}
+    for hit, rects in out:
+        shown.setdefault(_key(hit), []).extend(rects)
+    for hit, rects in more:
+        known = shown.get(_key(hit))
+        if known is not None and all(any(_overlap(r, k) for k in known) for r in rects):
+            continue
+        shown.setdefault(_key(hit), []).extend(rects)
+        out.append((hit, rects))
 
 
 def _labels(tp, name: str, rect, field: bool) -> list:
@@ -598,12 +643,9 @@ def _on_page(box, bbox, rotation, w_pt, h_pt):
 def _add_annotation_hits(out: list, texts: list, patterns, wanted, year_max, deadline, on_page) -> None:
     """Hits in annotation strings that the flattened text layer did not show (no appearance, a sticky note, a
     hidden field): answered with the annotation's whole rectangle."""
-    def key(hit):
-        return hit.pattern, "".join(c for c in hit.text if c.isalnum())
-
     shown: dict = {}
     for hit, rects in out:
-        shown.setdefault(key(hit), []).extend(rects)
+        shown.setdefault(_key(hit), []).extend(rects)
     for labels, value, box in texts:
         _check_deadline(deadline)
         found = [hit for label in labels
@@ -611,9 +653,8 @@ def _add_annotation_hits(out: list, texts: list, patterns, wanted, year_max, dea
                  if hit.start >= len(label)]
         for hit in found:
             rect = on_page(box)
-            known = shown.get(key(hit))
-            if known is not None and (rect is None or any(
-                    r[0] < rect[2] and rect[0] < r[2] and r[1] < rect[3] and rect[1] < r[3] for r in known)):
+            known = shown.get(_key(hit))
+            if known is not None and (rect is None or any(_overlap(r, rect) for r in known)):
                 continue
-            shown.setdefault(key(hit), []).extend([rect] if rect is not None else [])
+            shown.setdefault(_key(hit), []).extend([rect] if rect is not None else [])
             out.append((hit, [rect] if rect is not None else []))

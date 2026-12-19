@@ -156,14 +156,33 @@ def _v_iban(raw, compact, tables, ymax, ymin):
         return None
     capitals = all(c.isupper() for c in [c for c in raw if c.isalpha()][:2])
     if len(compact) >= n:
-        if iban_checksum_ok(compact[:n]):
+        numeric = compact[:2] in tables["iban_numeric"]
+        if iban_checksum_ok(compact[:n]) and (not numeric or compact[4:n].isdigit()):
             return (n, True)
         # a shadow only for what really looks like a number: capitals and mostly digits (never plain prose)
         digits = sum(c.isdigit() for c in compact[4:n])
-        return (n, None) if capitals and digits >= (n - 4) * 0.6 else None
+        if not (capitals and digits >= (n - 4) * 0.6):
+            return None
+        return (_shadow_length(raw, n, compact[:2] in tables["iban_numeric"]), None)
     # too short: still a shadow if it is a long run of digits (a cut-off IBAN)
     run = re.match(r"[A-Z]{2}\d+", compact)
-    return (run.end(), None) if capitals and run and run.end() >= 15 else None
+    if not (capitals and run and run.end() >= 15):
+        return None
+    return (_shadow_length(raw, run.end(), compact[:2] in tables["iban_numeric"]), None)
+
+
+# where a number ends for certain: a line break or a free-standing slash; for a country whose IBAN is digits
+# only also the first letter behind the country code
+_SHADOW_END = re.compile(r"[\r\n]|\s/|/\s")
+_SHADOW_END_NUMERIC = re.compile(r"[A-Za-z\r\n]|\s/|/\s")
+_IBAN_LAYOUT = re.compile(r"[\s\-./]+")
+
+
+def _shadow_length(raw: str, length: int, numeric: bool) -> int:
+    """How much of a failed candidate (``length`` compact characters) still counts as one number."""
+    head = re.match(r"[^A-Za-z]*[A-Za-z][^A-Za-z]*[A-Za-z]", raw)
+    end = (_SHADOW_END_NUMERIC if numeric else _SHADOW_END).search(raw, head.end() if head else 0)
+    return length if end is None else min(length, len(_IBAN_LAYOUT.sub("", raw[:end.start()])))
 
 
 def _v_ustid(raw, compact, tables, ymax, ymin):
@@ -249,6 +268,7 @@ class Pattern:
     validator: str
     forms: Tuple[_Form, ...]
     shadow_blocks: Tuple[str, ...] = ()   # what a shadow of this pattern keeps from being offered
+    ends_at_hits: bool = False   # searched a second time with the other hits cut out, so it cannot vanish into one
 
 
 class PatternSet:
@@ -285,32 +305,58 @@ class PatternSet:
         ends: List[int] = []
         out: List[TextMatch] = []
         shaded = self._shaded(cands)
-        for _prio, _start, m, shadow in cands:
-            if shadow:
-                continue
-            i = bisect.bisect_right(starts, m.start)
-            if (i and ends[i - 1] > m.start) or (i < len(starts) and starts[i] < m.end):
-                continue
-            if _overlaps(shaded.get(m.pattern), m.start, m.end):
-                continue
-            starts.insert(i, m.start)
-            ends.insert(i, m.end)
-            if m.pattern in wanted:
-                start, end = m.start, m.end
-                if index is not None:
-                    start, end = index[start], index[end - 1] + 1
-                out.append(TextMatch(m.pattern, start, end, original[start:end], m.confidence,
-                                     _continues(m.pattern, text, m.start, m.end)))
+
+        def take(found) -> None:
+            for _prio, _start, m, shadow in found:
+                if shadow:
+                    continue
+                i = bisect.bisect_right(starts, m.start)
+                if (i and ends[i - 1] > m.start) or (i < len(starts) and starts[i] < m.end):
+                    continue
+                if _overlaps(shaded.get(m.pattern), m.start, m.end):
+                    continue
+                starts.insert(i, m.start)
+                ends.insert(i, m.end)
+                if m.pattern in wanted:
+                    start, end = m.start, m.end
+                    if index is not None:
+                        start, end = index[start], index[end - 1] + 1
+                    out.append(TextMatch(m.pattern, start, end, original[start:end], m.confidence,
+                                         _continues(m.pattern, text, m.start, m.end)))
+
+        take(cands)
+        if starts:  # a greedy candidate that ran into a taken hit is looked for again, ending in front of it
+            masked = list(text)
+            for start, end in zip(starts, ends):
+                masked[start:end] = "\0" * (end - start)
+            masked = "".join(masked)
+            again = [c for p in self.patterns if p.ends_at_hits for f in p.forms
+                     for c in self._candidates(masked, p, f, ymax, deadline)]
+            again.sort(key=lambda c: (c[0], c[3], -(c[2].end - c[2].start), c[2].start))
+            take(again)
         out.sort(key=lambda m: m.start)
         return out
 
     def _shaded(self, cands) -> dict:
-        """``{pattern id: (starts, ends)}``: the merged intervals the shadows keep from that pattern."""
+        """``{pattern id: (starts, ends)}``: the merged intervals the shadows keep from that pattern. A shadow
+        never lies over a CHECKED hit: one that begins with it is dropped, one that runs into it ends there."""
+        checked = sorted((m.start, m.end) for _p, _s, m, shadow in cands
+                         if not shadow and m.confidence == "validated")
+        starts_of = [s for s, _e in checked]
+        reach, far = [], 0   # reach[i]: the furthest end of checked[0..i]
+        for _s, e in checked:
+            far = max(far, e)
+            reach.append(far)
         spans: dict = {}
         for _prio, _start, m, shadow in cands:
-            if shadow:
-                for blocked in self._by_id[m.pattern].shadow_blocks:
-                    spans.setdefault(blocked, []).append((m.start, m.end))
+            if not shadow:
+                continue
+            i = bisect.bisect_right(starts_of, m.start)
+            if i and reach[i - 1] > m.start:
+                continue
+            end = min(m.end, starts_of[i]) if i < len(starts_of) else m.end
+            for blocked in self._by_id[m.pattern].shadow_blocks:
+                spans.setdefault(blocked, []).append((m.start, end))
         out = {}
         for pid, found in spans.items():
             starts, ends = [], []
@@ -415,7 +461,7 @@ def parse_patterns(data: dict) -> PatternSet:
                     int(ctx["window"]) if ctx else 0))
             patterns.append(Pattern(pid, raw["label"], int(raw["priority"]),
                                     _separator_class(raw["separators"], pid), raw["validator"], tuple(forms),
-                                    tuple(raw.get("shadow_blocks", ()))))
+                                    tuple(raw.get("shadow_blocks", ())), bool(raw.get("ends_at_hits"))))
         return PatternSet(tuple(patterns), data["tables"], int(data["year_min"]))
     except PatternError:
         raise

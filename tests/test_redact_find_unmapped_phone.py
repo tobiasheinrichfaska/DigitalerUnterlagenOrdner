@@ -4,6 +4,8 @@
 warning) and two phone numbers in one line (the second one stayed partly visible)."""
 
 import io
+import itertools
+import json
 
 import pikepdf
 import pytest
@@ -11,7 +13,7 @@ from pikepdf import Array, Dictionary, Name, String
 from reportlab.pdfgen.canvas import Canvas
 
 from core.api import CoreApi
-from core.redaction_patterns import load_patterns
+from core.redaction_patterns import DATA_FILE, load_patterns, parse_patterns
 from formats.redact_find import find_matches
 from redact_find_support import make_text_pdf
 
@@ -79,17 +81,61 @@ def _phones(text):
     return [m.text for m in load_patterns().find(text) if m.pattern == "telefon"]
 
 
+def _covered(patterns, text):
+    return {i for m in patterns.find(text) if m.pattern == "telefon" for i in range(m.start, m.end)}
+
+
 @pytest.mark.parametrize("text, numbers", [
-    ("Telefon (0721) 1234-0 / (0721) 1234-99", ["0721) 1234-0", "0721) 1234-99"]),
+    ("Telefon (0721) 1234-0 / (0721) 1234-99", ["(0721) 1234-0", "(0721) 1234-99"]),
     ("+49 (0)721 12 34 56 - 0721 123456", ["+49 (0)721 12 34 56", "0721 123456"]),
-    ("(0721) 98 76 54 / 0721 123456-0", ["0721) 98 76 54", "0721 123456-0"]),
+    ("(0721) 98 76 54 / 0721 123456-0", ["(0721) 98 76 54", "0721 123456-0"]),
     ("Tel 0721 123456 / +49 171 1234567", ["0721 123456", "+49 171 1234567"]),
     ("Tel 0721 / 123456", ["0721 / 123456"]),
     ("Tel 0721 - 123 456 78", ["0721 - 123 456 78"]),
     ("Tel.0721 123456", ["0721 123456"]),
+    ("0171 / 01234567", ["0171 / 01234567"]),
+    ("+49 171 / 0123 4567", ["+49 171 / 0123 4567"]),
+    ("+49 721 - 0123456789", ["+49 721 - 0123456789"]),
+    ("07 21 - 01 23 45 67", ["07 21 - 01 23 45 67"]),
+    ("0721 / 00123456", ["0721 / 00123456"]),
 ])
-def test_every_phone_number_of_a_line_is_found_completely(text, numbers):
-    assert _phones(text) == numbers
+def test_every_phone_number_of_a_line_is_covered_completely(text, numbers):
+    covered = _covered(load_patterns(), text)
+    for number in numbers:
+        start = text.index(number)
+        # an opening bracket in front of the area code carries no digit
+        missing = [text[i] for i in range(start, start + len(number)) if i not in covered and text[i] != "("]
+        assert missing == []
+
+
+# the telefon forms of the released search (origin/test 1336eae): the baseline no change may fall below
+_RELEASED_PHONE = [
+    r"(?<![\w+/\-])(?:\+|00)[1-9][\d \t\u00a0\u2007\u2009\u202f/().\-]{6,22}\d",
+    r"(?<![\w+/\-.,])(?=(?P<hit>0[1-9][\d \t\u00a0\u2007\u2009\u202f/()\-]{5,20}\d))",
+]
+
+
+def _released_patterns():
+    data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    phone = next(p for p in data["patterns"] if p["id"] == "telefon")
+    phone.pop("union_forms", None)
+    phone["forms"] = phone["forms"][:1] + [{"regex": r} for r in _RELEASED_PHONE]
+    return parse_patterns(data)
+
+
+def test_no_phone_spelling_is_covered_less_than_by_the_released_rules():
+    old, new = _released_patterns(), load_patterns()
+    leads = ["", "Tel ", "Tel. ", "Tel.", "Mobil: "]
+    firsts = ["0171", "0721", "07 21", "(0721)", "+49 171", "+49 721", "+49 (0)721", "0049 721", "0721 12 34 56", "(0721) 1234-0"]
+    joins = [" / ", " - ", "/", "-", " ", " /", "/ ", " | ", "  /  "]
+    seconds = ["01234567", "0123 4567", "0123456789", "01 23 45 67", "00123456", "123456", "1234-99",
+               "0721 123456", "(0721) 1234-99", "+49 171 1234567", "0721 1234-0 / 0721 1234-99"]
+    worse = []
+    for lead, first, join, second in itertools.product(leads, firsts, joins, seconds):
+        text = f"{lead}{first}{join}{second} Ende"
+        if _covered(old, text) - _covered(new, text):
+            worse.append(text)
+    assert worse == [], f"{len(worse)} spellings, e.g. {worse[:5]}"
 
 
 def test_steuer_id_directly_after_the_abbreviation():

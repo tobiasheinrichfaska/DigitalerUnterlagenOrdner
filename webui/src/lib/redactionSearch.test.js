@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   emptyState, hitsFromMatches, hitState, interpretSearch, rectsOfHit, redactionReducer,
 } from './redactionSearch'
+import { MAX_REGIONS } from './redaction'
 
 const region = (page, y0 = 0.1) => ({ page, x0: 0.1, y0, x1: 0.5, y1: y0 + 0.05 })
 const match = (n, page, extra = {}) => ({ match: n, pattern: 'iban', label: 'IBAN', text: `T${n}`, confidence: 'validated', partial: false, page, region: region(page, 0.1 * (n + 1)), ...extra })
@@ -39,9 +40,9 @@ describe('reducer', () => {
     const [wrapped, other] = s.search.hits
     s = run([{ type: 'remove', id: s.draft.regions[0].id }], s)
     expect(hitState(s.draft.regions, wrapped)).toBe('some')
-    s = run([{ type: 'setMatch', match: wrapped.key, rects: rectsOfHit(wrapped) }], s)
+    s = run([{ type: 'tickHits', hits: [wrapped] }], s)
     expect(hitState(s.draft.regions, wrapped)).toBe('all')
-    s = run([{ type: 'setMatch', match: wrapped.key, rects: [] }], s)
+    s = run([{ type: 'setMatches', items: [{ match: wrapped.key, rects: [] }] }], s)
     expect(hitState(s.draft.regions, wrapped)).toBe('none')
     expect(hitState(s.draft.regions, other)).toBe('all')
   })
@@ -65,5 +66,53 @@ describe('reducer', () => {
     expect(s.search).toMatchObject({ status: 'error', error: 'nein' })
     expect(s.search.hits).toHaveLength(1)
     expect(s.draft.regions).toHaveLength(1)
+  })
+})
+
+describe('searching again keeps the decisions', () => {
+  const again = (s, matches, id = 2, extra = {}) => run([{ type: 'searchStart', run: id },
+    { type: 'searchDone', run: id, found: { ...answer(matches, id), ...extra } }], s)
+  const untick = (s, hit) => run([{ type: 'setMatches', items: [{ match: hit.key, rects: [] }] }], s)
+
+  it('an unticked hit stays unticked, a new place is added ticked', () => {
+    let s = searched([match(0, 0), match(1, 1)])
+    s = untick(s, s.search.hits[0])
+    s = again(s, [match(0, 0), match(1, 1), match(2, 2)])
+    expect(s.search.hits.map((h) => hitState(s.draft.regions, h))).toEqual(['none', 'all', 'all'])
+    expect(s.draft.regions).toHaveLength(2)
+  })
+  it('bars of a pattern that is not searched this time stay, also after a second search', () => {
+    const phone = match(1, 1, { pattern: 'telefon', label: 'Telefonnummer' })
+    let s = searched([match(0, 0), phone])
+    s = untick(s, s.search.hits[0])
+    s = again(again(s, [phone]), [match(0, 0)], 3)
+    expect(s.search.hits.map((h) => [h.pattern, hitState(s.draft.regions, h)])).toEqual([['iban', 'none'], ['telefon', 'all']])
+  })
+  it('a moved or resized proposal is not put back, also not by "tick all"', () => {
+    let s = searched([match(0, 0)])
+    s = run([{ type: 'update', id: s.draft.regions[0].id, rect: { x0: 0.2, x1: 0.9 } }], s)
+    s = again(s, [match(0, 0)])
+    expect(s.draft.regions).toMatchObject([{ x0: 0.2, x1: 0.9 }])
+    s = run([{ type: 'tickHits', hits: s.search.hits }], s)
+    expect(s.draft.regions).toMatchObject([{ x0: 0.2, x1: 0.9 }])
+  })
+  it('the notes of an earlier search do not disappear, their pages unite', () => {
+    const note = (details) => ({ code: 'pages_without_text', text: 'x', details })
+    let s = again(emptyState(), [], 1, { warnings: [note(['10'])] })
+    s = again(s, [], 2, { warnings: [note(['2'])] })
+    s = again(s, [], 3)
+    expect(s.search.warnings).toEqual([note(['2', '10'])])
+  })
+  it('a full draft is reported instead of silently leaving hits unticked', () => {
+    const many = Array.from({ length: MAX_REGIONS + 1 }, (_, i) => match(i, 0, { region: { page: 0, x0: 0.1, y0: i / 5000, x1: 0.5, y1: i / 5000 + 0.0001 } }))
+    let s = searched(many)
+    expect(s.search.limited).toBe(true)
+    const left = s.search.hits.find((h) => hitState(s.draft.regions, h) === 'none')
+    s = run([{ type: 'tickHits', hits: [left] }], s)
+    expect(s.search.limited).toBe(true)
+    s = run([{ type: 'remove', id: s.draft.regions[0].id }], s)
+    expect(s.search.limited).toBe(false)
+    s = run([{ type: 'tickHits', hits: [left] }], s)
+    expect([hitState(s.draft.regions, left), s.search.limited]).toEqual(['all', false])
   })
 })

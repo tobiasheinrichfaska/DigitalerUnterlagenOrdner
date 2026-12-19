@@ -26,11 +26,11 @@ test('MT-S10: search, untick one hit, redact the rest after the confirmation', a
   await page.getByRole('button', { name: 'Treffer suchen' }).click()
 
   const hits = page.getByTestId('search-hit')
-  await expect(hits).toHaveCount(4)
-  await expect(page.getByTestId('redact-bar')).toHaveCount(4)
-  await expect(hits.nth(2)).toContainText('0721) 1234-99')
-  await hits.filter({ hasText: 'Geburtsdatum' }).getByRole('checkbox').uncheck()
+  await expect(hits).toHaveCount(3) // two phone numbers in one line are one hit over both
   await expect(page.getByTestId('redact-bar')).toHaveCount(3)
+  await expect(hits.nth(1)).toContainText('0721) 1234-99')
+  await hits.filter({ hasText: 'Geburtsdatum' }).getByRole('checkbox').uncheck()
+  await expect(page.getByTestId('redact-bar')).toHaveCount(2)
 
   await page.getByRole('button', { name: 'Auf Original anwenden…' }).click()
   await page.getByRole('button', { name: 'Unwiderruflich schwärzen' }).click()

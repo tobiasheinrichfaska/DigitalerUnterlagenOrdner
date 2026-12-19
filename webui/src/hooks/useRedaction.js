@@ -3,7 +3,7 @@
 // with a token + the warnings -> dialog -> confirm() repeats the call with the token.
 import { useReducer, useState, useCallback, useRef } from 'react'
 import { core } from '../lib/core'
-import { redactionReducer, emptyState, interpretSearch, rectsOfHit } from '../lib/redactionSearch'
+import { redactionReducer, emptyState, interpretSearch } from '../lib/redactionSearch'
 import { usePatternCatalog } from './usePatternCatalog'
 import {
   interpretResult, toWire, summarize, canUndo, canRedo,
@@ -106,11 +106,11 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
   }, [active, session, selected, working, searching, chosen])
 
   const toggleHit = useCallback((hit, on) => {
-    dispatchDraft({ type: 'setMatch', match: hit.key, rects: on ? rectsOfHit(hit) : [] })
+    dispatchDraft(on ? { type: 'tickHits', hits: [hit] } : { type: 'setMatches', items: [{ match: hit.key, rects: [] }] })
     setSelectedBar(null)
   }, [])
   const toggleAllHits = useCallback((on) => {
-    dispatchDraft({ type: 'replaceSource', source: 'pattern', rects: on ? search.hits.flatMap(rectsOfHit) : [] })
+    dispatchDraft(on ? { type: 'tickHits', hits: search.hits } : { type: 'replaceSource', source: 'pattern', rects: [] })
     setSelectedBar(null)
   }, [search.hits])
   const showBar = useCallback((id) => { setSelectedBar(id); setFocusBar(id) }, [])

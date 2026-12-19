@@ -3,7 +3,7 @@
 import { useT } from './i18n/LanguageProvider'
 import { localizeMessage } from './lib/messages'
 import { hitState } from './lib/redactionSearch'
-import { formatPages } from './lib/redaction'
+import { formatPages, MAX_REGIONS } from './lib/redaction'
 
 const CONFIDENCE = { validated: 'Prüfziffer bzw. Datum geprüft', format: 'nur an der Form erkannt' }
 const pageList = (details) => formatPages(details.map((d) => Number(d) - 1))
@@ -23,6 +23,22 @@ function Hit({ hit, rd }) {
       <button onClick={() => rd.showBar(bar.id)} disabled={!bar || rd.working}
         aria-label={t('Treffer auf Seite {page} anzeigen: {text}', { page: hit.page + 1, text: hit.text })}>{t('Anzeigen')}</button>
     </li>
+  )
+}
+
+// Every note of the core about what the search could not see; also shown in the confirmation dialog.
+export function SearchNotes({ warnings, testid }) {
+  const { t } = useT()
+  if (!warnings?.length) return null
+  return (
+    <ul className="redact-warnings" data-testid={testid}>
+      {warnings.map((w) => (
+        <li key={w.code} data-code={w.code}>
+          {t(w.text)}
+          {w.details?.length ? <span className="redact-details"> {t('Seiten: {list}', { list: pageList(w.details) })}</span> : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -68,17 +84,11 @@ export function PatternSearch({ rd }) {
         {search.status === 'done' && search.hits.some((h) => hitState(rd.draft.regions, h) !== 'all') && (
           <p className="redact-details">{t('Nicht angehakte Treffer werden nicht geschwärzt.')}</p>
         )}
+        {search.limited && (
+          <p className="error">⚠ {t('Mehr als {max} Balken sind nicht möglich – nicht alle Treffer sind angehakt. Bitte zuerst schwärzen oder Balken entfernen.', { max: MAX_REGIONS })}</p>
+        )}
       </div>
-      {shown && search.warnings.length > 0 && (
-        <ul className="redact-warnings" data-testid="search-warnings">
-          {search.warnings.map((w) => (
-            <li key={w.code} data-code={w.code}>
-              {t(w.text)}
-              {w.details?.length ? <span className="redact-details"> {t('Seiten: {list}', { list: pageList(w.details) })}</span> : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      {shown && <SearchNotes warnings={search.warnings} testid="search-warnings" />}
       {search.outside.length > 0 && (
         <>
           <p className="redact-help"><strong>{t('Nicht abdeckbare Treffer:')}</strong></p>

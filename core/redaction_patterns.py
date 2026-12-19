@@ -269,6 +269,7 @@ class Pattern:
     forms: Tuple[_Form, ...]
     shadow_blocks: Tuple[str, ...] = ()   # what a shadow of this pattern keeps from being offered
     ends_at_hits: bool = False   # searched a second time with the other hits cut out, so it cannot vanish into one
+    union_forms: Tuple[_Form, ...] = ()   # can only add: united with the overlapping hits of this pattern
 
 
 class PatternSet:
@@ -303,7 +304,7 @@ class PatternSet:
         cands.sort(key=lambda c: (c[0], c[3], -(c[2].end - c[2].start), c[2].start))
         starts: List[int] = []   # the taken intervals, disjoint and sorted
         ends: List[int] = []
-        out: List[TextMatch] = []
+        taken: dict = {}   # start of a taken interval -> (pattern id, confidence)
         shaded = self._shaded(cands)
 
         def take(found) -> None:
@@ -317,25 +318,53 @@ class PatternSet:
                     continue
                 starts.insert(i, m.start)
                 ends.insert(i, m.end)
-                if m.pattern in wanted:
-                    start, end = m.start, m.end
-                    if index is not None:
-                        start, end = index[start], index[end - 1] + 1
-                    out.append(TextMatch(m.pattern, start, end, original[start:end], m.confidence,
-                                         _continues(m.pattern, text, m.start, m.end)))
+                taken[m.start] = (m.pattern, m.confidence)
 
         take(cands)
         if starts:  # a greedy candidate that ran into a taken hit is looked for again, ending in front of it
-            masked = list(text)
-            for start, end in zip(starts, ends):
-                masked[start:end] = "\0" * (end - start)
-            masked = "".join(masked)
+            masked = _masked(text, zip(starts, ends))
             again = [c for p in self.patterns if p.ends_at_hits for f in p.forms
                      for c in self._candidates(masked, p, f, ymax, deadline)]
             again.sort(key=lambda c: (c[0], c[3], -(c[2].end - c[2].start), c[2].start))
             take(again)
-        out.sort(key=lambda m: m.start)
+        for p in self.patterns:
+            if p.union_forms:
+                self._unite(text, p, starts, ends, taken, shaded.get(p.id), ymax, deadline)
+        out: List[TextMatch] = []
+        for start, end in zip(starts, ends):
+            pid, confidence = taken[start]
+            if pid not in wanted:
+                continue
+            a, b = (start, end) if index is None else (index[start], index[end - 1] + 1)
+            out.append(TextMatch(pid, a, b, original[a:b], confidence, _continues(pid, text, start, end)))
         return out
+
+    def _unite(self, text, p: Pattern, starts: list, ends: list, taken: dict, shaded, ymax: int,
+               deadline: Optional[float]) -> None:
+        """Add what ``p.union_forms`` find to the taken intervals. An interval of ``p`` only ever GROWS (by
+        the union with what overlaps it), the other patterns' hits are cut out first: nothing is lost."""
+        masked = _masked(text, ((s, e) for s, e in zip(starts, ends) if taken[s][0] != p.id))
+        found = [c for f in p.union_forms for c in self._candidates(masked, p, f, ymax, deadline)]
+        found.sort(key=lambda c: (-(c[2].end - c[2].start), c[2].start))
+        extra_starts: List[int] = []   # disjoint among themselves: no chain of candidates inside each other
+        extra_ends: List[int] = []
+        for _prio, _start, m, shadow in found:
+            i = bisect.bisect_right(extra_starts, m.start)
+            if shadow or (i and extra_ends[i - 1] > m.start) or \
+                    (i < len(extra_starts) and extra_starts[i] < m.end) or _overlaps(shaded, m.start, m.end):
+                continue
+            extra_starts.insert(i, m.start)
+            extra_ends.insert(i, m.end)
+        for start, end in zip(extra_starts, extra_ends):
+            lo = bisect.bisect_right(ends, start)   # first taken interval that ends behind ``start``
+            hi = bisect.bisect_left(starts, end)    # first one that begins at or behind ``end``
+            if lo < hi:
+                start, end = min(start, starts[lo]), max(end, ends[hi - 1])
+                for s in starts[lo:hi]:
+                    del taken[s]
+            starts[lo:hi] = [start]
+            ends[lo:hi] = [end]
+            taken[start] = (p.id, "format")
 
     def _shaded(self, cands) -> dict:
         """``{pattern id: (starts, ends)}``: the merged intervals the shadows keep from that pattern. A shadow
@@ -414,6 +443,13 @@ class PatternSet:
                                                 "validated" if strong else "format"), strong is None)
 
 
+def _masked(text: str, spans) -> str:
+    masked = list(text)
+    for start, end in spans:
+        masked[start:end] = "\0" * (end - start)
+    return "".join(masked)
+
+
 def _overlaps(spans, start: int, end: int) -> bool:
     if not spans:
         return False
@@ -439,6 +475,12 @@ def _separator_class(body: str, what: str):
     return _compile(f"[{body}]" if body else "(?!)", what + "/separators")
 
 
+def _parse_form(f: dict, pid: str) -> _Form:
+    ctx = f.get("context")
+    return _Form(_compile(f["regex"], pid), _compile(ctx["regex"], pid + "/context") if ctx else None,
+                 int(ctx["window"]) if ctx else 0)
+
+
 def parse_patterns(data: dict) -> PatternSet:
     """Build a ``PatternSet`` from the JSON structure; every defect is a ``PatternError`` (fail loud)."""
     try:
@@ -452,16 +494,11 @@ def parse_patterns(data: dict) -> PatternSet:
             seen.add(pid)
             if raw["validator"] not in VALIDATORS:
                 raise PatternError(f"Unbekannter Prüfer in {pid}: {raw['validator']}")
-            forms = []
-            for f in raw["forms"]:
-                ctx = f.get("context")
-                forms.append(_Form(
-                    _compile(f["regex"], pid),
-                    _compile(ctx["regex"], pid + "/context") if ctx else None,
-                    int(ctx["window"]) if ctx else 0))
+            forms = [_parse_form(f, pid) for f in raw["forms"]]
+            union_forms = [_parse_form(f, pid) for f in raw.get("union_forms", [])]
             patterns.append(Pattern(pid, raw["label"], int(raw["priority"]),
                                     _separator_class(raw["separators"], pid), raw["validator"], tuple(forms),
-                                    tuple(raw.get("shadow_blocks", ())), bool(raw.get("ends_at_hits"))))
+                                    tuple(raw.get("shadow_blocks", ())), bool(raw.get("ends_at_hits")), tuple(union_forms)))
         return PatternSet(tuple(patterns), data["tables"], int(data["year_min"]))
     except PatternError:
         raise

@@ -2,7 +2,7 @@
 
 > **Oberfläche vorhanden (Entwurf, Branch `feat/redaction-ui`).** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei heißt absichtlich noch nicht `NN_…md`, damit sie nicht ins Testpaket (`testpakete/`) gebaut wird: **offen** – nach Freigabe in `12_schwaerzen.md` umbenennen, in `README.md` aufnehmen und das Testpaket auf Windows mit Edge neu erzeugen (`scripts\build_testkit.py`).
 >
-> **Mustersuche (MT-S10 bis MT-S22):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
+> **Mustersuche (MT-S10 bis MT-S23):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
 >
 > **Bereits automatisch abgedeckt (hier nicht wiederholen):** Balken-Geometrie bei Zoom/Scrollen, Verschieben/Löschen per Tastatur, Rückgängig/Wiederholen des Entwurfs, Bestätigungsdialog mit allen Hinweisen, Token-Ablauf, Fehlermeldungen (Vitest + Playwright). Von Hand nur: Aussehen, echtes PDF, gespeicherte Dateien.
 
@@ -162,7 +162,7 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 1. Den Eintrag anklicken, dann **Schwärzen**.
    - Im roten Streifen steht „Text suchen nach“ mit angehakten Mustern und der Satz „Treffer sind Vorschläge ohne Gewähr auf Vollständigkeit …“.
 2. **Treffer suchen** klicken.
-   - Liste mit IBAN, E-Mail, **beiden** Telefonnummern (vollständig, auch die „-99“) und Geburtsdatum, alle angehakt. Rechnungsnummer und Rechnungsdatum stehen **nicht** darin.
+   - Liste mit IBAN, E-Mail, Telefonnummer (**ein** Treffer über beide Nummern, vollständig bis „-99“) und Geburtsdatum, alle angehakt. Rechnungsnummer und Rechnungsdatum stehen **nicht** darin.
 3. Die Vorschau ansehen.
    - Jeder Treffer hat einen **gelblich durchscheinenden, gestrichelten** Balken (anders als die schwarzen, selbst gezogenen), genau über dem Text und nicht über der Nachbarzeile.
 4. Bei einem Treffer den Haken entfernen.
@@ -316,3 +316,19 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Schritte:**
 1. Mustersuche starten.
    - Ein Hinweis „Ein Teil der Schrift lässt sich nicht in Text übersetzen …“ mit der Seitenzahl, auch wenn „Keine Treffer gefunden.“ dasteht.
+
+## MT-S23: Noch einmal suchen behält die Auswahl
+
+**Voraussetzungen:** wie MT-S10, Treffer stehen in der Liste.
+
+**Schritte:**
+1. Beim IBAN-Treffer den Haken entfernen.
+   - Sein Balken verschwindet.
+2. Den Balken eines anderen Treffers mit der Maus verschieben.
+   - Er bleibt an der neuen Stelle.
+3. Bei den Mustern alles außer „IBAN“ abwählen, **Treffer suchen**.
+   - Die anderen Treffer und ihre Balken stehen noch da (der verschobene bleibt verschoben); die IBAN ist weiterhin **nicht** angehakt.
+4. **Auf Original anwenden…** klicken.
+   - Der Dialog zeigt unter „Hinweise der Mustersuche“ dieselben Hinweise wie die Leiste (bei einem Dokument mit Hinweisen).
+5. **Abbrechen** klicken.
+   - Nichts ist geschwärzt.

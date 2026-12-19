@@ -135,6 +135,9 @@ describe('result', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Balken aus der Mustersuche: 1.')
+    const notes = within(dialog).getByTestId('confirm-search-warnings') // what the search could not see
+    expect(notes).toHaveTextContent('keine Texterkennung (OCR)')
+    expect(notes).toHaveTextContent('Seiten: 2')
     expect(callsOf(calls, 'redact')[0].args[2]).toEqual([[0, 0.1, 0.1, 0.5, 0.14]])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     await screen.findByRole('dialog', { name: 'Geschwärzt' })

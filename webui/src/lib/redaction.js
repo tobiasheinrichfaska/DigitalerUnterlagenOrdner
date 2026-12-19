@@ -141,11 +141,13 @@ export function draftReducer(state, action) {
       const next = [...keep, ...added]
       return next.length === state.regions.length && added.length === 0 ? state : commit(state, next, id)
     }
-    case 'setMatch': { // tick / untick one search hit: its bars are exactly `rects` afterwards
-      const keep = state.regions.filter((r) => r.match !== action.match)
+    case 'setMatches': { // tick / untick search hits: the bars of each are exactly its `rects` afterwards
+      const items = action.items || []
+      const matches = new Set(items.map((i) => i.match))
+      const keep = state.regions.filter((r) => !matches.has(r.match))
       let id = state.nextId
       const added = []
-      for (const rect of action.rects || []) {
+      for (const rect of items.flatMap((i) => i.rects)) {
         if (keep.length + added.length >= MAX_REGIONS) break
         const reg = make({ nextId: id }, rect, 'pattern', rect.label)
         if (reg) { added.push(reg); id++ }

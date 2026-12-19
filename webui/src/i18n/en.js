@@ -667,4 +667,6 @@ export const en = {
   'Alle Treffer anhaken': 'Tick all hits',
   'Alle Treffer abwählen': 'Untick all hits',
   'Gefundene Treffer': 'Hits found',
+  'Mehr als {max} Balken sind nicht möglich – nicht alle Treffer sind angehakt. Bitte zuerst schwärzen oder Balken entfernen.': 'More than {max} bars are not possible – not every hit is ticked. Please redact first or remove bars.',
+  'Hinweise der Mustersuche': 'Notes of the pattern search',
 }

@@ -2,7 +2,7 @@
 
 > **Oberfläche vorhanden (Entwurf, Branch `feat/redaction-ui`).** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei heißt absichtlich noch nicht `NN_…md`, damit sie nicht ins Testpaket (`testpakete/`) gebaut wird: **offen** – nach Freigabe in `12_schwaerzen.md` umbenennen, in `README.md` aufnehmen und das Testpaket auf Windows mit Edge neu erzeugen (`scripts\build_testkit.py`).
 >
-> **Mustersuche (MT-S10 bis MT-S16):** nur das Backend, noch ohne Bedienung; diese Fälle sind für den Zeitpunkt gedacht, an dem die Oberfläche die Suche anbietet.
+> **Mustersuche (MT-S10 bis MT-S22):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
 >
 > **Bereits automatisch abgedeckt (hier nicht wiederholen):** Balken-Geometrie bei Zoom/Scrollen, Verschieben/Löschen per Tastatur, Rückgängig/Wiederholen des Entwurfs, Bestätigungsdialog mit allen Hinweisen, Token-Ablauf, Fehlermeldungen (Vitest + Playwright). Von Hand nur: Aussehen, echtes PDF, gespeicherte Dateien.
 
@@ -156,20 +156,27 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S10: Mustersuche findet IBAN, E-Mail, Telefon und Geburtsdatum
 
-**Voraussetzungen:** Ein Text-PDF (kein Scan) mit erfundenen Daten ist als Eintrag importiert, z. B. eine Zeile „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, eine Telefonnummer „0721 1234567“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
+**Voraussetzungen:** Ein Text-PDF (kein Scan) mit erfundenen Daten ist als Eintrag importiert: „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, „Telefon (0721) 1234-0 / (0721) 1234-99“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
 
 **Schritte:**
-1. Eintrag auswählen und die Mustersuche starten (alle Muster).
-2. Die Trefferliste ansehen.
-3. Mit einem Klick auf einen Treffer die Stelle in der Vorschau ansehen.
-4. Alle Treffer übernehmen und im Original schwärzen (wie MT-S1).
-5. Die Mustersuche noch einmal starten.
-
-**Erwartet:**
-- Schritt 2: IBAN, E-Mail, Telefonnummer und Geburtsdatum stehen in der Liste, jeweils mit dem gefundenen Text. *Nicht offensichtlich:* Die Rechnungsnummer und das Rechnungsdatum (ohne „geb.“ davor) stehen **nicht** darin; ein Treffer ist ein Vorschlag, die Auswahl entscheidet die Person.
-- Schritt 3: Der Balken liegt genau über dem Text, mit einem schmalen Rand, nicht über der Nachbarzeile.
-- Schritt 4: Danach ist an allen Stellen ein schwarzer Balken; die Seite ist ein Bild.
-- Schritt 5: *Nicht offensichtlich:* Die Suche findet nichts mehr, und die Seite wird als „ohne Textebene“ gemeldet (weil sie jetzt ein Bild ist). Das ist richtig und kein Fehler.
+1. Den Eintrag anklicken, dann **Schwärzen**.
+   - Im roten Streifen steht „Text suchen nach“ mit angehakten Mustern und der Satz „Treffer sind Vorschläge ohne Gewähr auf Vollständigkeit …“.
+2. **Treffer suchen** klicken.
+   - Liste mit IBAN, E-Mail, **beiden** Telefonnummern (vollständig, auch die „-99“) und Geburtsdatum, alle angehakt. Rechnungsnummer und Rechnungsdatum stehen **nicht** darin.
+3. Die Vorschau ansehen.
+   - Jeder Treffer hat einen **gelblich durchscheinenden, gestrichelten** Balken (anders als die schwarzen, selbst gezogenen), genau über dem Text und nicht über der Nachbarzeile.
+4. Bei einem Treffer den Haken entfernen.
+   - Sein Balken verschwindet; darunter steht „Nicht angehakte Treffer werden nicht geschwärzt.“.
+5. Den Haken wieder setzen.
+   - Der Balken ist wieder da.
+6. Bei einem Treffer weiter unten **Anzeigen** klicken.
+   - Die Vorschau springt zu seinem Balken.
+7. **Auf Original anwenden…** klicken.
+   - Der Dialog nennt „Balken aus der Mustersuche: … Die Suche kann Stellen übersehen haben.“. Noch ist nichts geschwärzt.
+8. **Unwiderruflich schwärzen** klicken.
+   - An allen angehakten Stellen ist ein schwarzer Balken; die Seite ist ein Bild.
+9. **Treffer suchen** erneut klicken.
+   - „Keine Treffer gefunden.“ und der Hinweis, dass die Seite keinen Text hat (keine Texterkennung). Das ist richtig.
 
 ## MT-S11: Gedrehte, beschnittene und umbrochene Seiten
 
@@ -279,3 +286,33 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Erwartet:**
 - Das Geburtsdatum im Feld wird als Treffer angeboten.
 - Zusätzlich nennt ein Hinweis die Seite, weil Geburtsdatum, BIC und Steuernummer in Feldern nur mit erkennbarer Beschriftung gefunden werden. Die Seite selbst prüfen.
+
+## MT-S20: Muster auswählen, nur mit der Tastatur
+
+**Voraussetzungen:** wie MT-S10, Schwärzen-Modus an, noch nicht gesucht.
+
+**Schritte:**
+1. Mit **Tab** zu den Mustern gehen und mit der **Leertaste** alle abwählen.
+   - „Treffer suchen“ ist grau, daneben „Kein Muster ausgewählt.“.
+2. Nur „IBAN“ mit der Leertaste anhaken, mit **Tab** zu **Treffer suchen**, **Enter**.
+   - Nur die IBAN wird gefunden.
+3. Mit **Tab** zum Haken des Treffers, **Leertaste**.
+   - Der Balken verschwindet und kommt beim nächsten Druck wieder.
+
+## MT-S21: Dokument ändert sich nach der Suche
+
+**Voraussetzungen:** wie MT-S10, Treffer stehen in der Liste.
+
+**Schritte:**
+1. In der Werkzeugleiste **↶ Rückgängig** oder **↷ Wiederholen** so verwenden, dass sich der Eintrag ändert (vorher z. B. den Eintrag drehen).
+   - Balken und Trefferliste sind weg; „Der Beleg wurde geändert – das Suchergebnis wurde verworfen. Bitte erneut suchen.“.
+2. Erneut **Treffer suchen**, dann sofort einen anderen Eintrag anklicken.
+   - Der Schwärzen-Modus endet; beim anderen Eintrag erscheinen keine fremden Balken.
+
+## MT-S22: Schrift ohne Zeichenzuordnung
+
+**Voraussetzungen:** Ein PDF, in dem sich sichtbarer Text nicht markieren und kopieren lässt, ohne dass Zeichensalat entsteht (Schrift ohne ToUnicode).
+
+**Schritte:**
+1. Mustersuche starten.
+   - Ein Hinweis „Ein Teil der Schrift lässt sich nicht in Text übersetzen …“ mit der Seitenzahl, auch wenn „Keine Treffer gefunden.“ dasteht.

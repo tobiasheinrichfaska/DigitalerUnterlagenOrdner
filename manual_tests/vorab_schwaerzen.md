@@ -267,3 +267,15 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Beim Scan nennt ein Hinweis die Seite wegen des großflächigen Bildes; sie gilt **nicht** als durchsucht.
 - Beim Stempel nennt ein Hinweis die Seite, weil die Anmerkung nicht durchsucht werden kann.
 
+
+## MT-S19: Beschriftung neben einem Formularfeld
+
+**Voraussetzungen:** Ein PDF-Formular, bei dem „Geburtsdatum:“ als normaler Text links neben einem ausgefüllten Feld steht (erfundenes Datum).
+
+**Schritte:**
+1. Das PDF importieren und die Mustersuche starten.
+2. Treffer und Hinweise lesen.
+
+**Erwartet:**
+- Das Geburtsdatum im Feld wird als Treffer angeboten.
+- Zusätzlich nennt ein Hinweis die Seite, weil Geburtsdatum, BIC und Steuernummer in Feldern nur mit erkennbarer Beschriftung gefunden werden. Die Seite selbst prüfen.

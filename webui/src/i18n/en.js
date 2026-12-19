@@ -576,6 +576,7 @@ export const en = {
   'Seiten mit großflächigem Bild (z. B. Scan): Text im Bild wird nicht durchsucht. Bitte diese Seiten selbst prüfen.': 'Pages with a large picture (e.g. a scan): text inside the picture is not searched. Please check these pages yourself.',
   'Mindestens eine Anmerkung oder ein Formularfeld (z. B. Stempel, Unterschrift, Zeichnung) kann nicht durchsucht werden. Bitte diese Seiten selbst prüfen.': 'At least one annotation or form field (e.g. stamp, signature, drawing) cannot be searched. Please check these pages yourself.',
   'Mindestens ein Treffer geht möglicherweise in der Zeile davor oder danach weiter. Bitte die Stelle prüfen.': 'At least one hit may continue on the line before or after it. Please check that place.',
+  'Ausgefüllte Formularfelder oder Anmerkungen: Geburtsdatum, BIC und Steuernummer werden dort nur mit erkennbarer Beschriftung gefunden. Bitte diese Seiten selbst prüfen.': 'Filled form fields or annotations: birth date, BIC and tax number are only found there with a recognisable label. Please check these pages yourself.',
   'Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche.': 'A page holds too much unpacked content for the pattern search.',
   'Das Dokument wurde währenddessen geändert.': 'The document was changed in the meantime.',
   'Steuer-ID': 'Tax ID',

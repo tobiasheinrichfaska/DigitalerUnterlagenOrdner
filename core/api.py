@@ -988,6 +988,9 @@ class CoreApi:
                       "Seiten selbst prüfen.")
     _ANNOTATION_WARNING = ("Mindestens eine Anmerkung oder ein Formularfeld (z. B. Stempel, Unterschrift, "
                            "Zeichnung) kann nicht durchsucht werden. Bitte diese Seiten selbst prüfen.")
+    _FIELD_CONTEXT_WARNING = ("Ausgefüllte Formularfelder oder Anmerkungen: Geburtsdatum, BIC und Steuernummer "
+                              "werden dort nur mit erkennbarer Beschriftung gefunden. Bitte diese Seiten selbst "
+                              "prüfen.")
     _PARTIAL_WARNING = ("Mindestens ein Treffer geht möglicherweise in der Zeile davor oder danach weiter. Bitte "
                         "die Stelle prüfen.")
 
@@ -1022,6 +1025,7 @@ class CoreApi:
             ("image_pages", self._IMAGE_WARNING,
              [p for p in found["image_pages"] if p not in found["pages_without_text"]]),
             ("unsearched_annotations", self._ANNOTATION_WARNING, found["unsearched_annotations"]),
+            ("field_context", self._FIELD_CONTEXT_WARNING, found["context_unsure_pages"]),
             ("outside_visible", self._OUTSIDE_VISIBLE_WARNING, hidden),
             ("outside_visible_truncated", self._OUTSIDE_TRUNCATED_WARNING,
              hidden if found["outside_visible_truncated"] else []),

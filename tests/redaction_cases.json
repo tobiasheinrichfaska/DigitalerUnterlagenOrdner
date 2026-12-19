@@ -12,7 +12,7 @@
     {"id": "iban-gb", "text": "GB82 WEST 1234 5698 7654 32", "expect": [["iban", "GB82 WEST 1234 5698 7654 32"]]},
     {"id": "iban-bad-checksum", "text": "DE89 3704 0044 0532 0130 01", "expect": []},
     {"id": "iban-too-short", "text": "DE89 3704 0044 0532 0130", "expect": []},
-    {"id": "iban-unknown-country", "text": "XX89 3704 0044 0532 0130 00", "expect": []},
+    {"id": "iban-unknown-country", "text": "XX89 3704 0044 0532 0130 00", "expect": [["telefon", "0044 0532 0130 00"]]},
     {"id": "iban-lowercase", "text": "de89 3704 0044 0532 0130 00", "expect": [["iban", "de89 3704 0044 0532 0130 00"]]},
 
     {"id": "stid-spaced", "text": "Steuer-ID 65 929 970 489", "expect": [["steuer_id", "65 929 970 489"]]},

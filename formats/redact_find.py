@@ -26,6 +26,8 @@ import time
 from collections import Counter
 from typing import Iterable, List, Optional
 
+import pikepdf
+
 from core import redaction_geometry as geo
 from core.redaction import MAX_REGIONS, RedactionError
 from core.redaction_patterns import PatternError, load_patterns
@@ -48,6 +50,8 @@ _BAD_FORM = ("Die Datei kann nicht geprüft werden (fehlerhaftes Formular) und w
              "durchsucht.")
 MAX_OUTSIDE = 200
 IMAGE_SHARE = 0.4                   # pictures covering this share of a page may hold unsearched text
+LABEL_LEFT_PT = 220.0               # how far left of a form field its label is looked for
+LABEL_ABOVE_PT = 18.0               # and how far above it
 _NAME = re.compile(rb"/([^\x00\t\n\x0c\r ()<>\[\]{}/%]+)")
 _UNREADABLE_KINDS = {"/Stamp", "/Ink", "/FileAttachment", "/RichMedia", "/Screen", "/Movie", "/Sound", "/3D"}
 _TOO_MUCH = "Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche."
@@ -106,7 +110,7 @@ def _resources(page_obj):
 def _decode_name(raw: bytes) -> str:
     if b"#" in raw:
         raw = re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m.group(1), 16)]), raw)
-    return raw.decode("utf-8", errors="replace")
+    return raw.decode("utf-8", errors="surrogateescape")  # as pikepdf decodes dictionary keys
 
 
 class _Cost:
@@ -117,6 +121,7 @@ class _Cost:
     def __init__(self, deadline: float):
         self.deadline = deadline
         self.scans: dict = {}
+        self.fonts: set = set()   # font streams are parsed once per document
         self.doc_bytes = self.doc_forms = 0
 
     def _scan(self, streams) -> tuple:
@@ -138,11 +143,14 @@ class _Cost:
     def page(self, page_res, contents: list, appearances: list) -> None:
         self.memo: dict = {}
         self.stack: set = set()
+        self.seen_fonts: set = set()
+        self.font_bytes = 0
         size, forms = self._expand(contents, page_res, "page", page_res, 0) if contents else (0, 0)
         for ap in appearances:
             b, f = self._form(ap, page_res, "page", page_res, 0)
             size, forms = size + b, forms + f
-        size += self._type3(page_res)
+        self._fonts(page_res, page_res, 0)
+        size += self.font_bytes
         self._limit(size, forms)
         self.doc_bytes += size
         self.doc_forms += forms
@@ -157,11 +165,15 @@ class _Cost:
     def _expand(self, streams, res, token, page_res, depth) -> tuple:
         size, names = self._scan(streams)
         forms = 0
+        tables = []
+        for d in (res, page_res):
+            xobjects = d.get("/XObject") if d is not None else None
+            # items(), not get(): a name that is not valid UTF-8 cannot be looked up
+            tables.append(dict(xobjects.items()) if xobjects is not None and names else {})
         for name, count in names:
             child = None
-            for d in (res, page_res):
-                xobjects = d.get("/XObject") if d is not None else None
-                child = xobjects.get("/" + name) if xobjects is not None else None
+            for table in tables:
+                child = table.get("/" + name)
                 if child is not None:
                     break
             if child is None:
@@ -186,20 +198,57 @@ class _Cost:
                                      "sind zu tief verschachtelt) und wird deshalb nicht durchsucht.")
             self.stack.add(og)
             res, token = (own, og) if own is not None else (caller_res, caller_token)
+            if own is not None:
+                self._fonts(own, page_res, depth)
             b, f = self._expand([form], res, token, page_res, depth)
             self.stack.discard(og)
             hit = self.memo[key] = (b + _DO_COST, f + 1)
         return hit
 
-    def _type3(self, res) -> int:
+    def _fonts(self, res, page_res, depth: int) -> None:
+        """What pdfium parses for the fonts of one resource dictionary (into ``font_bytes``)."""
         fonts = res.get("/Font") if res is not None else None
-        total = 0
         for font in (fonts.values() if fonts is not None else ()):
-            procs = font.get("/CharProcs") if font.get("/Subtype") == "/Type3" else None
-            for proc in (procs.values() if procs is not None else ()):
-                total += self._scan([proc])[0]
-                self._limit(total, 0)
-        return total
+            self._font(font, res, page_res, depth)
+
+    def _font(self, font, res, page_res, depth: int) -> None:
+        og = font.objgen
+        if og != (0, 0):
+            if og in self.seen_fonts:
+                return
+            self.seen_fonts.add(og)
+        _check_deadline(self.deadline)
+        for key in ("/ToUnicode", "/Encoding", "/CIDToGIDMap"):
+            stream = font.get(key)
+            if isinstance(stream, pikepdf.Stream):
+                self._font_stream(stream)
+        descriptor = font.get("/FontDescriptor")
+        for key in ("/FontFile", "/FontFile2", "/FontFile3"):
+            program = descriptor.get(key) if descriptor is not None else None
+            # a font program may be large (CJK): only bounded, not counted as page content
+            if program is not None and not redact_budget.fits(program):
+                raise redact_budget.TooLarge("font program")
+        kids = font.get("/DescendantFonts")
+        if kids is not None and font.get("/Subtype") == "/Type0":
+            for kid in kids:
+                if kid.get("/Subtype") != "/Type0":
+                    self._font(kid, res, page_res, depth)
+        procs = font.get("/CharProcs") if font.get("/Subtype") == "/Type3" else None
+        if procs is None:
+            return
+        own = font.get("/Resources")
+        for proc in procs.values():
+            size, _forms = self._expand([proc], own if own is not None else res, ("t3", og), page_res, depth + 1)
+            self.font_bytes += size
+            self._limit(self.font_bytes, 0)
+
+    def _font_stream(self, stream) -> None:
+        og = stream.objgen
+        if og in self.fonts:
+            return
+        self.fonts.add(og)
+        self.font_bytes += self._scan([stream])[0]
+        self._limit(self.font_bytes, 0)
 
 
 def _check_field_tree(acro) -> None:
@@ -239,7 +288,6 @@ def _check_field_tree(acro) -> None:
 
 
 def _strings(value) -> list:
-    import pikepdf
     if isinstance(value, pikepdf.String):
         return [str(value)]
     if isinstance(value, pikepdf.Array):
@@ -261,8 +309,7 @@ def _field(annot, key):
 
 
 def _annotations(page_obj) -> dict:
-    """``{"present", "texts": [(label, value, rect)], "appearances": [...], "unsearched"}`` of one page."""
-    import pikepdf
+    """``{"present", "texts": [(label, value, rect, is a field value)], "appearances", "unsearched"}``."""
     info = {"present": False, "texts": [], "appearances": [], "unsearched": False}
     annots = page_obj.get("/Annots")
     if annots is None:
@@ -273,7 +320,7 @@ def _annotations(page_obj) -> dict:
         if not isinstance(annot, pikepdf.Dictionary):
             continue
         kind = str(annot.get("/Subtype"))
-        if kind in ("/Popup", "/Link"):
+        if kind == "/Popup" or (kind == "/Link" and annot.get("/AP") is None):
             continue
         info["present"] = True
         ap = annot.get("/AP")
@@ -282,16 +329,16 @@ def _annotations(page_obj) -> dict:
             info["appearances"].append(normal)
         elif normal is not None:
             info["appearances"].extend(v for v in normal.values() if isinstance(v, pikepdf.Stream))
-        values = [("", t) for t in _strings(annot.get("/Contents")) + _strings(annot.get("/Subj"))]
+        values = [("", t, False) for t in _strings(annot.get("/Contents")) + _strings(annot.get("/Subj"))]
         rich = annot.get("/RC")
-        values += [("", re.sub(r"<[^<>]*>", " ", t)) for t in _strings(rich)]
+        values += [("", re.sub(r"<[^<>]*>", " ", t), False) for t in _strings(rich)]
         unreadable = kind in _UNREADABLE_KINDS or isinstance(rich, pikepdf.Stream)
         if kind == "/Widget":
             name = " ".join(_strings(_field(annot, "/T")))
             label = name + ": " if name else ""
             for key in ("/V", "/DV", "/TU"):
                 value = _field(annot, key)
-                values += [(label, t) for t in _strings(value)]
+                values += [(label, t, key != "/TU") for t in _strings(value)]
                 unreadable = unreadable or isinstance(value, pikepdf.Stream)
             unreadable = unreadable or (_field(annot, "/FT") == "/Sig" and normal is not None)
         info["unsearched"] = info["unsearched"] or unreadable
@@ -301,7 +348,7 @@ def _annotations(page_obj) -> dict:
             info["unsearched"] = True
             continue
         rect = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-        info["texts"].extend((label, value, rect) for label, value in values if value.strip())
+        info["texts"].extend((label, value, rect, field) for label, value, field in values if value.strip())
     return info
 
 
@@ -309,7 +356,6 @@ def _precheck(pdf_bytes: bytes, pdfium_count: int, deadline: float) -> list:
     """Refuse what pdfium must not be given (decompression bombs, repeated nested forms, a page tree that cannot be
     checked) BEFORE it parses a page - a parse would hold the process-wide pdfium lock and unbounded memory.
     Everything that goes wrong here refuses the file. Returns the annotation facts of every page."""
-    import pikepdf
     try:
         with pikepdf.open(io.BytesIO(pdf_bytes)) as pk:
             try:
@@ -326,7 +372,7 @@ def _precheck(pdf_bytes: bytes, pdfium_count: int, deadline: float) -> list:
                 _check_deadline(deadline)
                 info = _annotations(page.obj)
                 info["unsearched"] = info["unsearched"] or xfa
-                chars += sum(len(v) for _l, v, _r in info["texts"])
+                chars += sum(len(t[1]) for t in info["texts"])
                 if chars > MAX_ANNOT_CHARS:
                     raise RedactionError("Die Anmerkungen enthalten zu viel Text für die Mustersuche.")
                 contents = page.obj.get("/Contents")
@@ -394,9 +440,12 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
         outside: list = []
         outside_pages: set = set()
         image_pages: list = []
+        context_unsure: list = []
         unsearched: list = []
         truncated = False
         match_no = 0
+        needs_context = any(f.context is not None for p in patterns.patterns if p.id in wanted
+                            for f in p.forms)
         for i in range(count):
             _check_deadline(deadline)
             hits, page_info = _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts[i])
@@ -406,6 +455,8 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
                 image_pages.append(i)
             if page_info["unsearched"]:
                 unsearched.append(i)
+            if needs_context and facts[i]["texts"]:
+                context_unsure.append(i)
             for hit, rects in hits:
                 entry = {"page": i, "pattern": hit.pattern, "label": labels[hit.pattern],
                          "text": " ".join(hit.text.split()), "confidence": hit.confidence, "partial": hit.partial}
@@ -425,7 +476,8 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
                     truncated = True
         return {"matches": matches, "pages_without_text": without_text, "outside_visible": outside,
                 "outside_pages": sorted(outside_pages), "outside_visible_truncated": truncated,
-                "image_pages": image_pages, "unsearched_annotations": unsearched, "page_count": count}
+                "image_pages": image_pages, "unsearched_annotations": unsearched,
+                "context_unsure_pages": context_unsure, "page_count": count}
     except RedactionError:
         raise
     except PatternError as e:  # PatternTimeout / PatternLimit: nothing partial is ever answered
@@ -505,7 +557,10 @@ def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts):
                     rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
                                          for line in geo.group_lines(boxes)) if r is not None]
                     out.append((hit, rects))
-        _add_annotation_hits(out, facts["texts"], patterns, wanted, year_max, deadline,
+        with _lock(bg):
+            texts = [(_labels(tp, name, rect, field), value, rect)
+                     for name, value, rect, field in facts["texts"]]
+        _add_annotation_hits(out, texts, patterns, wanted, year_max, deadline,
                              lambda box: _on_page(box, bbox, rotation, w_pt, h_pt))
         return out, {"text": bool(text.strip()), "image": image, "unsearched": unsearched}
     finally:
@@ -516,6 +571,21 @@ def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts):
                         obj.close()
                     except Exception:  # pragma: no cover
                         pass
+
+
+def _labels(tp, name: str, rect, field: bool) -> list:
+    """The texts that may name a value: the field name and, for a field value, the page text left of and
+    above the field (user space; on a rotated page these are not the visible directions, which only costs
+    context, never a shape hit)."""
+    labels = [name]
+    if field:
+        x0, y0, x1, y1 = rect
+        for left, bottom, right, top in ((x0 - LABEL_LEFT_PT, y0, x0 - 0.5, y1),
+                                         (x0, y1 + 0.5, x1, y1 + LABEL_ABOVE_PT)):
+            near = tp.get_text_bounded(left=left, bottom=bottom, right=right, top=top).split()
+            if near:
+                labels.append(" ".join(near)[-80:] + " ")
+    return labels
 
 
 def _on_page(box, bbox, rotation, w_pt, h_pt):
@@ -534,11 +604,12 @@ def _add_annotation_hits(out: list, texts: list, patterns, wanted, year_max, dea
     shown: dict = {}
     for hit, rects in out:
         shown.setdefault(key(hit), []).extend(rects)
-    for label, value, box in texts:
+    for labels, value, box in texts:
         _check_deadline(deadline)
-        for hit in patterns.find(label + value, wanted, year_max, deadline=deadline):
-            if hit.start < len(label):
-                continue
+        found = [hit for label in labels
+                 for hit in patterns.find(label + value, wanted, year_max, deadline=deadline)
+                 if hit.start >= len(label)]
+        for hit in found:
             rect = on_page(box)
             known = shown.get(key(hit))
             if known is not None and (rect is None or any(

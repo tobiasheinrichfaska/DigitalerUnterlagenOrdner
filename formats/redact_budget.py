@@ -22,6 +22,7 @@ from core.redaction import RedactionError
 STREAM_LIMIT = 64 * 2 ** 20     # one content stream / resource stream decoded
 TOTAL_LIMIT = 512 * 2 ** 20     # everything decoded for analysis in one operation
 DIGEST_LIMIT = 1 * 2 ** 30      # largest stream still compared by its decoded digest (images can be big)
+MIDDLE_LIMIT = 32 * 2 ** 20     # most that a stage in front of another filter is decoded into memory
 TIME_LIMIT = 120.0              # seconds per redaction
 
 _CHUNK = 1 << 20
@@ -95,8 +96,11 @@ def _has_predictor(stream) -> bool:
     return False
 
 
-def _inflate(raw: bytes, cap: int, sink=None) -> int:
-    """Inflate ``raw`` in chunks; the decoded size (stops once it reaches ``cap``); ``sink`` gets every chunk."""
+def _inflate(raw: bytes, cap: int, sink=None, strict=False) -> float:
+    """Inflate ``raw`` in chunks; the decoded size (stops once it reaches ``cap``); ``sink`` gets every chunk.
+
+    A damaged stream: ``inf`` when ``strict``, else one chunk more than what came out (the failing call may
+    have held that much)."""
     d = zlib.decompressobj()
     total, buf = 0, raw
     try:
@@ -110,21 +114,29 @@ def _inflate(raw: bytes, cap: int, sink=None) -> int:
             buf = d.unconsumed_tail
             check_time()
     except zlib.error:
-        pass
+        return _INF if strict else total + _CHUNK
     return total
 
 
-def _ascii85(data: bytes, cap: int):
-    """The decoded bytes, or None when they cannot be bounded by ``cap``."""
+def _ascii85_body(data: bytes) -> bytes:
     data = data.translate(None, b" \t\r\n\x0c\x00\x0b")
     if data.startswith(b"<~"):
         data = data[2:]
     end = data.find(b"~")
-    if end >= 0:
-        data = data[:end]
+    return data if end < 0 else data[:end]
+
+
+def _ascii85_size(data: bytes) -> int:
+    data = _ascii85_body(data)
     z = data.count(b"z")
-    if z * 4 + (len(data) - z) * 4 // 5 > cap + 4:
+    return z * 4 + (len(data) - z) * 4 // 5
+
+
+def _ascii85(data: bytes, cap: int):
+    """The decoded bytes, or None when they cannot be bounded by ``cap``."""
+    if _ascii85_size(data) > cap + 4:
         return None
+    data = _ascii85_body(data)
     check_time()
     try:
         return base64.a85decode(data)
@@ -195,49 +207,78 @@ def _lzw_size(data: bytes, cap: int, early: int) -> int:
     return total
 
 
-def _early_change(stream, index: int) -> int:
+def _parms(stream, index: int):
+    """The decode parameters of filter ``index`` (a single dictionary counts for every filter)."""
     parms = stream.get("/DecodeParms")
     if parms is None:
-        return 1
+        return None
+    if isinstance(parms, pikepdf.Array):
+        return parms[index] if index < len(parms) else None
+    return parms
+
+
+def _predictor_row(stream, index: int) -> float:
+    """0 without a predictor, else the bytes of one row (a predictor pads its last row to the full length);
+    ``inf`` when the parameters cannot be read."""
     try:
-        p = parms[index] if isinstance(parms, pikepdf.Array) else parms
-        return int(p.get("/EarlyChange", 1)) if p is not None else 1
+        p = _parms(stream, index)
+        if p is None or int(p.get("/Predictor", 1)) <= 1:
+            return 0.0
+        columns, colors, bits = (int(p.get(k, d)) for k, d in
+                                 (("/Columns", 1), ("/Colors", 1), ("/BitsPerComponent", 8)))
+        if min(columns, colors, bits) < 1:
+            return _INF
+        return float((columns * colors * bits + 7) // 8)
     except Exception:
-        return 1
+        return _INF
+
+
+def _early_change(stream, index: int) -> int:
+    p = _parms(stream, index)
+    return int(p.get("/EarlyChange", 1)) if p is not None else 1
 
 
 def _measure(stream, raw: bytes, cap: int, chain: list) -> float:
-    """An upper bound of the decoded size of ``raw`` under ``chain`` (all names known to ``_FACTOR``)."""
+    """An upper bound of the decoded size of ``raw`` under ``chain`` (all names known to ``_FACTOR``).
+
+    Fails closed: ``inf`` when a stage in front of another one cannot be decoded exactly (damaged, too large to
+    hold, or with a predictor, whose output is not what the next stage gets here)."""
+    rows = [_predictor_row(stream, i) for i in range(len(chain))]
     bound = float(len(raw))
-    for f in chain:
-        bound *= _FACTOR[f]
+    for f, row in zip(chain, rows):
+        bound = bound * _FACTOR[f] + row
     if bound <= cap:
         return bound
     data = raw
+    middle = min(cap, MIDDLE_LIMIT)
     for i, f in enumerate(chain):
         check_time()
-        last = i == len(chain) - 1
+        if i == len(chain) - 1:
+            if f == "Flate":
+                size = _inflate(data, cap + 1)
+            elif f == "ASCII85":
+                size = _ascii85_size(data)
+            elif f == "ASCIIHex":
+                size = (len(data) + 1) // 2
+            elif f == "RunLength":
+                size = _runlength_size(data, cap)
+            else:
+                size = _lzw_size(data, cap, _early_change(stream, i))
+            return size + rows[i]
+        if rows[i]:
+            return _INF
         if f == "Flate":
-            if last:
-                return float(_inflate(data, cap + 1))
             parts: list = []
-            size = _inflate(data, cap + 1, parts.append)
-            data = b"".join(parts) if size <= cap else None
+            size = _inflate(data, middle + 1, parts.append, strict=True)
+            data = b"".join(parts) if size <= middle else None
         elif f == "ASCII85":
-            data = _ascii85(data, cap)
+            data = _ascii85(data, middle)
         elif f == "ASCIIHex":
-            data = _asciihex(data, cap)
-        elif last and f == "RunLength":
-            return float(_runlength_size(data, cap))
-        elif last and f == "LZW":
-            return float(_lzw_size(data, cap, _early_change(stream, i)))
-        else:  # a run-length / LZW stage in the middle: worst case for the rest
-            rest = float(len(data))
-            for g in chain[i:]:
-                rest *= _FACTOR[g]
-            return rest
+            data = _asciihex(data, middle)
+        else:  # no bounded decoder for a run-length / LZW stage in front of another one
+            return _INF
         if data is None:
-            return float(cap) + 1
+            return _INF
     return float(len(data))
 
 
@@ -246,7 +287,12 @@ def _bound(stream, raw: bytes, cap: int):
     chain = _filters(stream)
     if any(f not in _FACTOR for f in chain):
         return _INF
-    return _measure(stream, raw, cap, chain)
+    try:
+        return _measure(stream, raw, cap, chain)
+    except RedactionError:
+        raise
+    except Exception:
+        return _INF
 
 
 def fits(stream, limit: int | None = None) -> bool:

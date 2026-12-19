@@ -149,22 +149,21 @@ def _v_none(raw, compact, tables, ymax, ymin):
     return (len(compact), False)
 
 
-_LETTERS_DIGITS = re.compile(r"[A-Z]{2}\d+")
-
-
 def _v_iban(raw, compact, tables, ymax, ymin):
     compact = compact.upper()
     n = tables["iban_lengths"].get(compact[:2])
-    if n is not None and len(compact) >= n:
+    if n is None:  # not a country with IBANs ("Nr 2866..."): no IBAN and no shadow
+        return None
+    capitals = all(c.isupper() for c in [c for c in raw if c.isalpha()][:2])
+    if len(compact) >= n:
         if iban_checksum_ok(compact[:n]):
             return (n, True)
         # a shadow only for what really looks like a number: capitals and mostly digits (never plain prose)
-        letters = [c for c in raw if c.isalpha()][:2]
         digits = sum(c.isdigit() for c in compact[4:n])
-        return (n, None) if all(c.isupper() for c in letters) and digits >= (n - 4) * 0.6 else None
-    # unknown country or too short: still a shadow if it is a long run of digits after two letters
-    run = _LETTERS_DIGITS.match(compact)
-    return (run.end(), None) if run and run.end() >= 15 else None
+        return (n, None) if capitals and digits >= (n - 4) * 0.6 else None
+    # too short: still a shadow if it is a long run of digits (a cut-off IBAN)
+    run = re.match(r"[A-Z]{2}\d+", compact)
+    return (run.end(), None) if capitals and run and run.end() >= 15 else None
 
 
 def _v_ustid(raw, compact, tables, ymax, ymin):
@@ -249,6 +248,7 @@ class Pattern:
     separators: "re.Pattern"   # one character that is not part of the value itself (spaces, hyphens, ...)
     validator: str
     forms: Tuple[_Form, ...]
+    shadow_blocks: Tuple[str, ...] = ()   # what a shadow of this pattern keeps from being offered
 
 
 class PatternSet:
@@ -284,19 +284,43 @@ class PatternSet:
         starts: List[int] = []   # the taken intervals, disjoint and sorted
         ends: List[int] = []
         out: List[TextMatch] = []
+        shaded = self._shaded(cands)
         for _prio, _start, m, shadow in cands:
+            if shadow:
+                continue
             i = bisect.bisect_right(starts, m.start)
             if (i and ends[i - 1] > m.start) or (i < len(starts) and starts[i] < m.end):
                 continue
+            if _overlaps(shaded.get(m.pattern), m.start, m.end):
+                continue
             starts.insert(i, m.start)
             ends.insert(i, m.end)
-            if not shadow and m.pattern in wanted:
+            if m.pattern in wanted:
                 start, end = m.start, m.end
                 if index is not None:
                     start, end = index[start], index[end - 1] + 1
                 out.append(TextMatch(m.pattern, start, end, original[start:end], m.confidence,
                                      _continues(m.pattern, text, m.start, m.end)))
         out.sort(key=lambda m: m.start)
+        return out
+
+    def _shaded(self, cands) -> dict:
+        """``{pattern id: (starts, ends)}``: the merged intervals the shadows keep from that pattern."""
+        spans: dict = {}
+        for _prio, _start, m, shadow in cands:
+            if shadow:
+                for blocked in self._by_id[m.pattern].shadow_blocks:
+                    spans.setdefault(blocked, []).append((m.start, m.end))
+        out = {}
+        for pid, found in spans.items():
+            starts, ends = [], []
+            for start, end in sorted(found):
+                if ends and start <= ends[-1]:
+                    ends[-1] = max(ends[-1], end)
+                else:
+                    starts.append(start)
+                    ends.append(end)
+            out[pid] = (starts, ends)
         return out
 
     def select(self, pattern_ids) -> set:
@@ -344,6 +368,14 @@ class PatternSet:
                                                 "validated" if strong else "format"), strong is None)
 
 
+def _overlaps(spans, start: int, end: int) -> bool:
+    if not spans:
+        return False
+    starts, ends = spans
+    i = bisect.bisect_left(starts, end)
+    return bool(i and ends[i - 1] > start)
+
+
 def _check_clock(deadline: Optional[float]) -> None:
     if deadline is not None and time.monotonic() > deadline:
         raise PatternTimeout("Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.")
@@ -382,7 +414,8 @@ def parse_patterns(data: dict) -> PatternSet:
                     _compile(ctx["regex"], pid + "/context") if ctx else None,
                     int(ctx["window"]) if ctx else 0))
             patterns.append(Pattern(pid, raw["label"], int(raw["priority"]),
-                                    _separator_class(raw["separators"], pid), raw["validator"], tuple(forms)))
+                                    _separator_class(raw["separators"], pid), raw["validator"], tuple(forms),
+                                    tuple(raw.get("shadow_blocks", ()))))
         return PatternSet(tuple(patterns), data["tables"], int(data["year_min"]))
     except PatternError:
         raise

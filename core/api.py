@@ -982,13 +982,23 @@ class CoreApi:
     _OUTSIDE_VISIBLE_WARNING = ("Mindestens ein Treffer liegt außerhalb der sichtbaren Seitenfläche oder in "
                                 "unsichtbarem Text und kann nicht mit einer Fläche abgedeckt werden. Dieser Text "
                                 "bleibt in der Datei, solange die Seite nicht in ein Bild umgewandelt wird.")
+    _OUTSIDE_TRUNCATED_WARNING = ("Es liegen mehr Treffer außerhalb der sichtbaren Seitenfläche vor, als "
+                                  "aufgelistet werden. Aufgelistet sind nur die ersten 200.")
+    _IMAGE_WARNING = ("Seiten mit großflächigem Bild (z. B. Scan): Text im Bild wird nicht durchsucht. Bitte diese "
+                      "Seiten selbst prüfen.")
+    _ANNOTATION_WARNING = ("Mindestens eine Anmerkung oder ein Formularfeld (z. B. Stempel, Unterschrift, "
+                           "Zeichnung) kann nicht durchsucht werden. Bitte diese Seiten selbst prüfen.")
+    _PARTIAL_WARNING = ("Mindestens ein Treffer geht möglicherweise in der Zeile davor oder danach weiter. Bitte "
+                        "die Stelle prüfen.")
 
     def find_redaction_matches(self, session: str, node_id: str, pattern_ids=None) -> dict:
-        """Pattern search for the redaction: reads the TEXT LAYER of a leaf and answers every hit as a
+        """Pattern search for the redaction: reads the TEXT LAYER of a leaf (form values and annotation texts
+        included) and answers every hit as a
         rectangle that ``redact`` accepts. Read-only (changes nothing). ``matches`` entries:
         ``{match, page (0-based), pattern, label, text, confidence, region: {page, x0, y0, x1, y1}}``; a hit
         spanning several lines has several entries with the same ``match``. ``pages_without_text`` lists
-        pages with no text layer (scans) - they are NOT searched (no OCR); ``warnings`` says so.
+        pages with no text layer (scans) - they are NOT searched (no OCR); ``image_pages`` /
+        ``unsearched_annotations`` name pages that may hold unsearched content; ``warnings`` says so.
         Failure (unknown pattern, unreadable file, time limit, too many hits) = ``ok: False`` + reason."""
         node, data, err = self._leaf_data(session, node_id)
         if err:
@@ -1006,13 +1016,19 @@ class CoreApi:
         _n, again, _e = self._leaf_data(session, node_id)
         if again is not data or epoch != self._purge_epoch:
             return {"ok": False, "error": "Das Dokument wurde währenddessen geändert."}
-        pages = found["pages_without_text"]
-        warnings = ([{"code": "pages_without_text", "text": self._NO_TEXT_WARNING,
-                      "details": [str(p + 1) for p in pages]}] if pages else [])
-        hidden = sorted({o["page"] for o in found["outside_visible"]})
-        if hidden:
-            warnings.append({"code": "outside_visible", "text": self._OUTSIDE_VISIBLE_WARNING,
-                             "details": [str(p + 1) for p in hidden]})
+        hidden = found["outside_pages"]
+        by_code = (
+            ("pages_without_text", self._NO_TEXT_WARNING, found["pages_without_text"]),
+            ("image_pages", self._IMAGE_WARNING,
+             [p for p in found["image_pages"] if p not in found["pages_without_text"]]),
+            ("unsearched_annotations", self._ANNOTATION_WARNING, found["unsearched_annotations"]),
+            ("outside_visible", self._OUTSIDE_VISIBLE_WARNING, hidden),
+            ("outside_visible_truncated", self._OUTSIDE_TRUNCATED_WARNING,
+             hidden if found["outside_visible_truncated"] else []),
+            ("partial_hits", self._PARTIAL_WARNING, sorted({m["page"] for m in found["matches"] if m["partial"]})),
+        )
+        warnings = [{"code": code, "text": text, "details": [str(p + 1) for p in pages]}
+                    for code, text, pages in by_code if pages]
         return {"ok": True, "session": session, "node": node_id, "warnings": warnings, **found}
 
     def _redact_key(self, session, node_id, regions, rasterize_all):

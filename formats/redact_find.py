@@ -4,7 +4,15 @@
 runs the pure pattern search (``core.redaction_patterns``) and turns each hit into rectangles in
 fractions of the visible page (``core.redaction_geometry``), ready for ``CoreApi.redact``.
 
-There is no OCR: a page without a text layer (a scan) is reported in ``pages_without_text``.
+Form values and annotation texts are searched too: every page with annotations is flattened IN MEMORY (so the
+text layer holds what the renderer shows) and, for what has no appearance text, the annotation's strings are
+searched and answered with the annotation's rectangle.
+
+There is no OCR: a page without a text layer (a scan) is reported in ``pages_without_text``, a page with a large
+picture in ``image_pages``, one with annotations that cannot be read in ``unsearched_annotations``.
+
+Before pdfium parses any page, the pre-check computes what the page expands to (all content streams plus every
+repetition of nested forms). It fails closed: what cannot be checked is refused with a reason.
 Every pdfium call runs under the process-wide pdfium lock of ``belegtool_compress.raster``
 (pdfium is not thread safe); the lock is held per page step, never across the pure matching.
 Failures raise ``RedactionError`` (German reason); nothing is swallowed."""
@@ -13,19 +21,35 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import time
+from collections import Counter
 from typing import Iterable, List, Optional
 
 from core import redaction_geometry as geo
 from core.redaction import MAX_REGIONS, RedactionError
 from core.redaction_patterns import PatternError, load_patterns
 from formats import redact_budget
+from formats.redact_copy import check_page_tree
 
 TIME_BUDGET_S = 60.0
 MAX_PAGES = 20000
 MAX_CHARS_PER_PAGE = 400_000
 MAX_STREAM_DECODED = 32 * 2 ** 20   # one page content / form stream, decoded (a bomb must not hold the pdfium lock)
-MAX_FORM_DEPTH = 6
+MAX_FORM_DEPTH = 32
+MAX_DOC_EXPANDED = 256 * 2 ** 20    # all pages together, every repetition counted
+MAX_FORMS_PER_PAGE = 50_000         # form invocations (repetitions counted)
+MAX_FORMS_PER_DOC = 500_000
+_DO_COST = 256                      # one invocation costs pdfium something even when the form is empty
+MAX_ANNOTS_PER_PAGE = 10_000
+MAX_ANNOT_CHARS = 2_000_000
+MAX_OUTSIDE = 200
+IMAGE_SHARE = 0.4                   # pictures covering this share of a page may hold unsearched text
+_NAME = re.compile(rb"/([^\x00\t\n\x0c\r ()<>\[\]{}/%]+)")
+_UNREADABLE_KINDS = {"/Stamp", "/Ink", "/FileAttachment", "/RichMedia", "/Screen", "/Movie", "/Sound", "/3D"}
+_TOO_MUCH = "Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche."
+_UNCHECKABLE = "Die Datei kann nicht geprüft werden und wird deshalb nicht durchsucht."
+_TIMEOUT = "Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen."
 _LOG = logging.getLogger(__name__)
 
 
@@ -59,72 +83,238 @@ def _read_text(tp, n: int) -> tuple:
     return text, list(range(len(text)))
 
 
-def _page_streams(page, seen: set):
-    """The content streams of a page and of the form XObjects it reaches (each object once)."""
+def _check_deadline(deadline: float) -> None:
+    if time.monotonic() > deadline:
+        raise RedactionError(_TIMEOUT)
+
+
+def _resources(page_obj):
+    node = page_obj
+    for _ in range(64):
+        if node is None:
+            break
+        res = node.get("/Resources")
+        if res is not None:
+            return res
+        node = node.get("/Parent")
+    return None
+
+
+def _decode_name(raw: bytes) -> str:
+    if b"#" in raw:
+        raw = re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m.group(1), 16)]), raw)
+    return raw.decode("utf-8", errors="replace")
+
+
+class _Cost:
+    """What pdfium has to parse, computed without parsing: decoded sizes times repetitions. Streams are decoded and
+    scanned once; every name in a content stream that is a form of its resources counts as one invocation (an
+    over-estimate, never an under-estimate)."""
+
+    def __init__(self, deadline: float):
+        self.deadline = deadline
+        self.scans: dict = {}
+        self.doc_bytes = self.doc_forms = 0
+
+    def _scan(self, streams) -> tuple:
+        key = tuple(s.objgen for s in streams)
+        hit = self.scans.get(key)
+        if hit is None:
+            _check_deadline(self.deadline)
+            parts, size = [], 0
+            for st in streams:
+                parts.append(redact_budget.decode_limited(st, MAX_STREAM_DECODED))
+                size += len(parts[-1])
+                if size > MAX_STREAM_DECODED:
+                    raise redact_budget.TooLarge("content")
+            data = b"\n".join(parts)
+            names = Counter(_NAME.findall(data))
+            hit = self.scans[key] = (size, [(_decode_name(n), k) for n, k in names.items()])
+        return hit
+
+    def page(self, page_res, contents: list, appearances: list) -> None:
+        self.memo: dict = {}
+        self.stack: set = set()
+        size, forms = self._expand(contents, page_res, "page", page_res, 0) if contents else (0, 0)
+        for ap in appearances:
+            b, f = self._form(ap, page_res, "page", page_res, 0)
+            size, forms = size + b, forms + f
+        size += self._type3(page_res)
+        self._limit(size, forms)
+        self.doc_bytes += size
+        self.doc_forms += forms
+        if self.doc_bytes > MAX_DOC_EXPANDED or self.doc_forms > MAX_FORMS_PER_DOC:
+            raise RedactionError("Die Datei enthält zu viel entpackten Inhalt für die Mustersuche.")
+
+    @staticmethod
+    def _limit(size: int, forms: int) -> None:
+        if size > MAX_STREAM_DECODED or forms > MAX_FORMS_PER_PAGE:
+            raise RedactionError(_TOO_MUCH)
+
+    def _expand(self, streams, res, token, page_res, depth) -> tuple:
+        size, names = self._scan(streams)
+        forms = 0
+        for name, count in names:
+            child = None
+            for d in (res, page_res):
+                xobjects = d.get("/XObject") if d is not None else None
+                child = xobjects.get("/" + name) if xobjects is not None else None
+                if child is not None:
+                    break
+            if child is None:
+                continue
+            if child.get("/Subtype") == "/Form":
+                b, f = self._form(child, res, token, page_res, depth + 1)
+                size, forms = size + count * b, forms + count * f
+            else:
+                size += count * _DO_COST
+            self._limit(size, forms)
+        self._limit(size, forms)
+        return size, forms
+
+    def _form(self, form, caller_res, caller_token, page_res, depth) -> tuple:
+        og = form.objgen
+        own = form.get("/Resources")
+        key = (og, None if own is not None else caller_token)
+        hit = self.memo.get(key)
+        if hit is None:
+            if depth > MAX_FORM_DEPTH or og in self.stack:
+                raise RedactionError("Die Datei kann nicht geprüft werden (Formulare rufen sich selbst auf oder "
+                                     "sind zu tief verschachtelt) und wird deshalb nicht durchsucht.")
+            self.stack.add(og)
+            res, token = (own, og) if own is not None else (caller_res, caller_token)
+            b, f = self._expand([form], res, token, page_res, depth)
+            self.stack.discard(og)
+            hit = self.memo[key] = (b + _DO_COST, f + 1)
+        return hit
+
+    def _type3(self, res) -> int:
+        fonts = res.get("/Font") if res is not None else None
+        total = 0
+        for font in (fonts.values() if fonts is not None else ()):
+            procs = font.get("/CharProcs") if font.get("/Subtype") == "/Type3" else None
+            for proc in (procs.values() if procs is not None else ()):
+                total += self._scan([proc])[0]
+                self._limit(total, 0)
+        return total
+
+
+def _strings(value) -> list:
     import pikepdf
-    todo = []
-    contents = page.obj.get("/Contents")
-    if contents is not None:
-        todo.extend((c, 0) for c in (contents if isinstance(contents, pikepdf.Array) else [contents]))
-    res = page.obj.get("/Resources")
-    if res is not None:
-        todo.append((res, 0))
-    while todo:
-        obj, depth = todo.pop()
+    if isinstance(value, pikepdf.String):
+        return [str(value)]
+    if isinstance(value, pikepdf.Array):
+        return [str(v) for v in value if isinstance(v, pikepdf.String)]
+    return []
+
+
+def _field(annot, key):
+    """``key`` of a widget, inherited through its field parents."""
+    node = annot
+    for _ in range(64):
+        if node is None:
+            break
+        value = node.get(key)
+        if value is not None:
+            return value
+        node = node.get("/Parent")
+    return None
+
+
+def _annotations(page_obj) -> dict:
+    """``{"present", "texts": [(label, value, rect)], "appearances": [...], "unsearched"}`` of one page."""
+    import pikepdf
+    info = {"present": False, "texts": [], "appearances": [], "unsearched": False}
+    annots = page_obj.get("/Annots")
+    if annots is None:
+        return info
+    if len(annots) > MAX_ANNOTS_PER_PAGE:
+        raise RedactionError("Eine Seite hat zu viele Anmerkungen für die Mustersuche.")
+    for annot in annots:
+        if not isinstance(annot, pikepdf.Dictionary):
+            continue
+        kind = str(annot.get("/Subtype"))
+        if kind in ("/Popup", "/Link"):
+            continue
+        info["present"] = True
+        ap = annot.get("/AP")
+        normal = ap.get("/N") if ap is not None else None
+        if isinstance(normal, pikepdf.Stream):
+            info["appearances"].append(normal)
+        elif normal is not None:
+            info["appearances"].extend(v for v in normal.values() if isinstance(v, pikepdf.Stream))
+        values = [("", t) for t in _strings(annot.get("/Contents")) + _strings(annot.get("/Subj"))]
+        rich = annot.get("/RC")
+        values += [("", re.sub(r"<[^<>]*>", " ", t)) for t in _strings(rich)]
+        unreadable = kind in _UNREADABLE_KINDS or isinstance(rich, pikepdf.Stream)
+        if kind == "/Widget":
+            name = " ".join(_strings(_field(annot, "/T")))
+            label = name + ": " if name else ""
+            for key in ("/V", "/DV", "/TU"):
+                value = _field(annot, key)
+                values += [(label, t) for t in _strings(value)]
+                unreadable = unreadable or isinstance(value, pikepdf.Stream)
+            unreadable = unreadable or (_field(annot, "/FT") == "/Sig" and normal is not None)
+        info["unsearched"] = info["unsearched"] or unreadable
         try:
-            key = obj.objgen if obj.is_indirect else None
-        except Exception:
-            key = None
-        if key is not None:
-            if key in seen:
-                continue
-            seen.add(key)
-        if isinstance(obj, pikepdf.Stream):
-            if obj.get("/Subtype") != pikepdf.Name.Image:
-                yield obj
-            obj = obj.get("/Resources")
-            if obj is None or depth >= MAX_FORM_DEPTH:
-                continue
-            depth += 1
-        if isinstance(obj, pikepdf.Dictionary) and "/XObject" in obj:
-            xo = obj["/XObject"]
-            if isinstance(xo, pikepdf.Dictionary):
-                todo.extend((v, depth) for v in xo.values())
+            x0, y0, x1, y1 = (float(v) for v in annot.get("/Rect"))
+        except (TypeError, ValueError):
+            info["unsearched"] = True
+            continue
+        rect = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+        info["texts"].extend((label, value, rect) for label, value in values if value.strip())
+    return info
 
 
-def _precheck_budget(pdf_bytes: bytes, deadline: float) -> None:
-    """Refuse a page whose content decodes to far more than any real page (a decompression bomb) BEFORE pdfium
-    parses it - the parse would hold the process-wide pdfium lock for minutes. A file pikepdf cannot open is
-    left to pdfium (which then reports it)."""
+def _precheck(pdf_bytes: bytes, pdfium_count: int, deadline: float) -> list:
+    """Refuse what pdfium must not be given (decompression bombs, repeated nested forms, a page tree that cannot be
+    checked) BEFORE it parses a page - a parse would hold the process-wide pdfium lock and unbounded memory.
+    Everything that goes wrong here refuses the file. Returns the annotation facts of every page."""
     import pikepdf
     try:
-        pk = pikepdf.open(io.BytesIO(pdf_bytes))
-    except Exception:
-        return
-    try:
-        seen: set = set()
-        for page in pk.pages:
-            for st in _page_streams(page, seen):
-                if time.monotonic() > deadline:
-                    raise RedactionError("Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.")
-                if not redact_budget.fits(st, MAX_STREAM_DECODED):
-                    raise RedactionError("Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche.")
+        with pikepdf.open(io.BytesIO(pdf_bytes)) as pk:
+            try:
+                check_page_tree(pk, pdfium_count)
+            except RedactionError:
+                raise RedactionError("Die Datei kann nicht geprüft werden (fehlerhafter Seitenbaum) und wird "
+                                     "deshalb nicht durchsucht.") from None
+            acro = pk.Root.get("/AcroForm")
+            xfa = acro is not None and acro.get("/XFA") is not None
+            cost = _Cost(deadline)
+            facts, chars = [], 0
+            for page in pk.pages:
+                _check_deadline(deadline)
+                info = _annotations(page.obj)
+                info["unsearched"] = info["unsearched"] or xfa
+                chars += sum(len(v) for _l, v, _r in info["texts"])
+                if chars > MAX_ANNOT_CHARS:
+                    raise RedactionError("Die Anmerkungen enthalten zu viel Text für die Mustersuche.")
+                contents = page.obj.get("/Contents")
+                if contents is None:
+                    contents = []
+                elif not isinstance(contents, pikepdf.Array):
+                    contents = [contents]
+                cost.page(_resources(page.obj), [c for c in contents if isinstance(c, pikepdf.Stream)],
+                          info.pop("appearances"))
+                facts.append(info)
+            return facts
     except RedactionError:
         raise
-    except Exception:
-        _LOG.warning("pattern search: budget pre-check failed", exc_info=True)
-    finally:
-        pk.close()
+    except redact_budget.TooLarge:
+        raise RedactionError(_TOO_MUCH) from None
+    except Exception as e:
+        _LOG.warning("pattern search: pre-check failed: %s", e, exc_info=True)
+        raise RedactionError(_UNCHECKABLE) from None
 
 
 def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, *,
                  time_budget: float = TIME_BUDGET_S, year_max: Optional[int] = None) -> dict:
-    """``{"matches": [...], "pages_without_text": [page, ...], "outside_visible": [...], "page_count": n}``.
-    One entry of ``matches`` is one RECTANGLE: a hit that wraps over several lines yields several entries
-    with the same ``match`` number. ``page`` is 0-based (like the regions of ``redact``). A hit with no
-    rectangle on the visible page (outside the CropBox, or text without any glyph box) is NOT in ``matches``
-    (it could not be covered); it is named in ``outside_visible``."""
-    import pypdfium2 as pdfium
+    """``{"matches", "pages_without_text", "outside_visible", "outside_pages", "outside_visible_truncated",
+    "image_pages", "unsearched_annotations", "page_count"}``. One entry of ``matches`` is one RECTANGLE: a hit that
+    wraps over several lines yields several entries with the same ``match`` number. ``page`` is 0-based (like the
+    regions of ``redact``). A hit with no rectangle on the visible page (outside the CropBox, or text without any
+    glyph box) is NOT in ``matches`` (it could not be covered); it is named in ``outside_visible`` (at most
+    ``MAX_OUTSIDE``; ``outside_pages`` names every page)."""
     try:
         patterns = load_patterns()
     except PatternError:
@@ -134,9 +324,16 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
         wanted = patterns.select(pattern_ids)  # validates the ids before any work
     except PatternError as e:
         raise RedactionError(str(e)) from None
+    redact_budget.start()  # the clock and counters of THIS call (never those of an earlier redaction)
+    try:
+        return _search(pdf_bytes, patterns, wanted, time.monotonic() + time_budget, year_max)
+    finally:
+        redact_budget.reset()
+
+
+def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
+    import pypdfium2 as pdfium
     labels = patterns.labels()
-    deadline = time.monotonic() + time_budget
-    _precheck_budget(pdf_bytes, deadline)
     bg = _is_background()
     pdf = None
     try:
@@ -144,38 +341,50 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
             with _lock(bg):
                 pdf = pdfium.PdfDocument(pdf_bytes)
                 count = len(pdf)
+                pdf.init_forms()
         except Exception as e:
             _LOG.warning("pattern search: file not readable: %s", e)
             raise RedactionError("Das PDF kann nicht gelesen werden (beschädigt oder verschlüsselt).") from None
         if count > MAX_PAGES:
             raise RedactionError("Zu viele Seiten für die Mustersuche.")
+        facts = _precheck(pdf_bytes, count, deadline)
         matches: list = []
         without_text: list = []
         outside: list = []
+        outside_pages: set = set()
+        image_pages: list = []
+        unsearched: list = []
+        truncated = False
         match_no = 0
         for i in range(count):
-            if time.monotonic() > deadline:
-                raise RedactionError("Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.")
-            hits, page_info = _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline)
-            if page_info is None:
+            _check_deadline(deadline)
+            hits, page_info = _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts[i])
+            if not page_info["text"]:
                 without_text.append(i)
-                continue
+            if page_info["image"]:
+                image_pages.append(i)
+            if page_info["unsearched"]:
+                unsearched.append(i)
             for hit, rects in hits:
+                entry = {"page": i, "pattern": hit.pattern, "label": labels[hit.pattern],
+                         "text": " ".join(hit.text.split()), "confidence": hit.confidence, "partial": hit.partial}
                 for r in rects:
-                    matches.append({"match": match_no, "page": i, "pattern": hit.pattern,
-                                    "label": labels[hit.pattern], "text": " ".join(hit.text.split()),
-                                    "confidence": hit.confidence,
+                    matches.append({"match": match_no, **entry,
                                     "region": {"page": i, "x0": r[0], "y0": r[1], "x1": r[2], "y1": r[3]}})
-                    if len(matches) > MAX_REGIONS:
-                        raise RedactionError("Zu viele Treffer für eine Schwärzung – bitte die Suche auf "
-                                             "einzelne Muster einschränken.")
+                if len(matches) > MAX_REGIONS:
+                    raise RedactionError("Zu viele Treffer für eine Schwärzung – bitte die Suche auf "
+                                         "einzelne Muster einschränken.")
                 if rects:
                     match_no += 1
+                    continue
+                outside_pages.add(i)
+                if len(outside) < MAX_OUTSIDE:
+                    outside.append(entry)
                 else:
-                    outside.append({"page": i, "pattern": hit.pattern, "label": labels[hit.pattern],
-                                    "text": " ".join(hit.text.split()), "confidence": hit.confidence})
+                    truncated = True
         return {"matches": matches, "pages_without_text": without_text, "outside_visible": outside,
-                "page_count": count}
+                "outside_pages": sorted(outside_pages), "outside_visible_truncated": truncated,
+                "image_pages": image_pages, "unsearched_annotations": unsearched, "page_count": count}
     except RedactionError:
         raise
     except PatternError as e:  # PatternTimeout / PatternLimit: nothing partial is ever answered
@@ -192,41 +401,72 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
                 pass
 
 
-def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline):
-    """``(hits with rectangles, info)``; ``info`` is ``None`` for a page without any text."""
+def _large_image(page, bbox) -> bool:
+    """True when pictures cover a large share of the page (a scan with a stamp or page number as its only text)."""
+    import pypdfium2.raw as pdfium_c
+    left, bottom, right, top = bbox
+    area = max((right - left) * (top - bottom), 1.0)
+    covered = 0.0
+    for n, obj in enumerate(page.get_objects(max_depth=1)):
+        if n >= 5000:
+            break
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM:
+            if not any(o.type == pdfium_c.FPDF_PAGEOBJ_IMAGE
+                       for o in page.get_objects(form=obj, max_depth=4)):
+                continue
+        elif obj.type != pdfium_c.FPDF_PAGEOBJ_IMAGE:
+            continue
+        x0, y0, x1, y1 = obj.get_bounds()
+        covered += max(0.0, min(x1, right) - max(x0, left)) * max(0.0, min(y1, top) - max(y0, bottom))
+        if covered >= IMAGE_SHARE * area:
+            return True
+    return False
+
+
+def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline, facts):
+    """``(hits with rectangles, {"text", "image", "unsearched"})`` of one page."""
+    import pypdfium2.raw as pdfium_c
     page = tp = None
+    unsearched = facts["unsearched"]
     try:
         with _lock(bg):
             page = pdf[i]
+            bbox, rotation = tuple(page.get_bbox()), page.get_rotation()
+            w_pt, h_pt = page.get_size()
+            image = _large_image(page, bbox)  # before flattening: appearances are not page pictures
+            if facts["present"]:
+                rc = pdfium_c.FPDFPage_Flatten(page, pdfium_c.FLAT_NORMALDISPLAY)  # only our in-memory copy
+                if rc == pdfium_c.FLATTEN_FAIL:
+                    unsearched = True
+                elif rc == pdfium_c.FLATTEN_SUCCESS:
+                    page.close()
+                    page = pdf[i]
             tp = page.get_textpage()
             n = tp.count_chars()
             if n > MAX_CHARS_PER_PAGE:
                 raise RedactionError("Eine Seite enthält zu viel Text für die Mustersuche.")
             text, idx_map = _read_text(tp, n)
-            bbox, rotation = tuple(page.get_bbox()), page.get_rotation()
-            w_pt, h_pt = page.get_size()
-        if not text.strip():
-            return [], None
-        found = patterns.find(text, wanted, year_max, deadline=deadline)
+        found = patterns.find(text, wanted, year_max, deadline=deadline) if text.strip() else []
         out = []
         if found:
             with _lock(bg):
                 for hit in found:
                     boxes = []
                     for k in range(hit.start, hit.end):
+                        if not (k - hit.start) % 1000:
+                            _check_deadline(deadline)
                         if text[k] in "\r\n":
                             continue
                         l, b, r, t = tp.get_charbox(idx_map[k])
                         if r > l and t > b:  # a generated or invisible character has no box
                             boxes.append((l, b, r, t))
-                    rects = []
-                    for line in geo.group_lines(boxes):  # per line in user space, then to the visible page
-                        vis = geo.visible_fractions(line, bbox, rotation)
-                        vis = geo.clip(vis) if vis is not None else None  # outside the CropBox = not coverable
-                        if vis is not None:
-                            rects.append(geo.pad(vis, w_pt, h_pt))
+                    # per line in user space, then to the visible page
+                    rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
+                                         for line in geo.group_lines(boxes)) if r is not None]
                     out.append((hit, rects))
-        return out, (w_pt, h_pt)
+        _add_annotation_hits(out, facts["texts"], patterns, wanted, year_max, deadline,
+                             lambda box: _on_page(box, bbox, rotation, w_pt, h_pt))
+        return out, {"text": bool(text.strip()), "image": image, "unsearched": unsearched}
     finally:
         with _lock(bg):
             for obj in (tp, page):
@@ -235,3 +475,33 @@ def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline):
                         obj.close()
                     except Exception:  # pragma: no cover
                         pass
+
+
+def _on_page(box, bbox, rotation, w_pt, h_pt):
+    """A user-space box as a padded rectangle of the visible page; None outside the CropBox (not coverable)."""
+    vis = geo.visible_fractions(box, bbox, rotation)
+    vis = geo.clip(vis) if vis is not None else None
+    return None if vis is None else geo.pad(vis, w_pt, h_pt)
+
+
+def _add_annotation_hits(out: list, texts: list, patterns, wanted, year_max, deadline, on_page) -> None:
+    """Hits in annotation strings that the flattened text layer did not show (no appearance, a sticky note, a
+    hidden field): answered with the annotation's whole rectangle."""
+    def key(hit):
+        return hit.pattern, "".join(c for c in hit.text if c.isalnum())
+
+    shown: dict = {}
+    for hit, rects in out:
+        shown.setdefault(key(hit), []).extend(rects)
+    for label, value, box in texts:
+        _check_deadline(deadline)
+        for hit in patterns.find(label + value, wanted, year_max, deadline=deadline):
+            if hit.start < len(label):
+                continue
+            rect = on_page(box)
+            known = shown.get(key(hit))
+            if known is not None and (rect is None or any(
+                    r[0] < rect[2] and rect[0] < r[2] and r[1] < rect[3] and rect[1] < r[3] for r in known)):
+                continue
+            shown.setdefault(key(hit), []).extend([rect] if rect is not None else [])
+            out.append((hit, [rect] if rect is not None else []))

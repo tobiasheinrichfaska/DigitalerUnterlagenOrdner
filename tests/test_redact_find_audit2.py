@@ -238,6 +238,19 @@ def test_a_form_that_calls_itself_is_refused():
         find_matches(_save(pdf))
 
 
+@pytest.mark.usefixtures("no_page_parse")
+def test_a_form_field_tree_with_multiplied_kids_is_refused():
+    pdf = pikepdf.Pdf.new()
+    pg, _ = _page(pdf, _text("x"))
+    node = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, Rect=Array([0, 0, 9, 9])))
+    pg.obj.Annots = Array([node])
+    for _ in range(7):
+        node = pdf.make_indirect(Dictionary(T=String("n"), Kids=Array([node] * 10)))
+    pdf.Root.AcroForm = Dictionary(Fields=Array([node]))
+    with pytest.raises(RedactionError, match="Formular"):
+        find_matches(_save(pdf))
+
+
 # --- filter chains ---------------------------------------------------------------------------------
 
 def _a85_flate_pdf(rows=300):

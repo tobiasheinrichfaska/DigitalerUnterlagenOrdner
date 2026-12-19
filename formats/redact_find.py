@@ -43,6 +43,9 @@ MAX_FORMS_PER_DOC = 500_000
 _DO_COST = 256                      # one invocation costs pdfium something even when the form is empty
 MAX_ANNOTS_PER_PAGE = 10_000
 MAX_ANNOT_CHARS = 2_000_000
+MAX_FIELD_PATHS = 100_000
+_BAD_FORM = ("Die Datei kann nicht geprüft werden (fehlerhaftes Formular) und wird deshalb nicht "
+             "durchsucht.")
 MAX_OUTSIDE = 200
 IMAGE_SHARE = 0.4                   # pictures covering this share of a page may hold unsearched text
 _NAME = re.compile(rb"/([^\x00\t\n\x0c\r ()<>\[\]{}/%]+)")
@@ -199,6 +202,42 @@ class _Cost:
         return total
 
 
+def _check_field_tree(acro) -> None:
+    """pdfium walks the field tree of a form along EVERY path: refuse one whose shared or circular ``/Kids``
+    multiply to more paths than any real form has."""
+    fields = acro.get("/Fields") if acro is not None else None
+    if fields is None:
+        return
+    paths: dict = {}
+    open_nodes: set = set()
+
+    def walk(node, depth) -> int:
+        kids = node.get("/Kids") if hasattr(node, "get") else None
+        if kids is None:
+            return 1
+        key = node.objgen if node.is_indirect else None
+        if key in paths:
+            return paths[key]
+        if depth > 64 or (key is not None and key in open_nodes):
+            raise RedactionError(_BAD_FORM)
+        open_nodes.add(key)
+        total = 1
+        for kid in kids:
+            total += walk(kid, depth + 1)
+            if total > MAX_FIELD_PATHS:
+                raise RedactionError(_BAD_FORM)
+        open_nodes.discard(key)
+        if key is not None:
+            paths[key] = total
+        return total
+
+    total = 0
+    for field in fields:
+        total += walk(field, 0)
+        if total > MAX_FIELD_PATHS:
+            raise RedactionError(_BAD_FORM)
+
+
 def _strings(value) -> list:
     import pikepdf
     if isinstance(value, pikepdf.String):
@@ -279,6 +318,7 @@ def _precheck(pdf_bytes: bytes, pdfium_count: int, deadline: float) -> list:
                 raise RedactionError("Die Datei kann nicht geprüft werden (fehlerhafter Seitenbaum) und wird "
                                      "deshalb nicht durchsucht.") from None
             acro = pk.Root.get("/AcroForm")
+            _check_field_tree(acro)
             xfa = acro is not None and acro.get("/XFA") is not None
             cost = _Cost(deadline)
             facts, chars = [], 0
@@ -341,13 +381,14 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
             with _lock(bg):
                 pdf = pdfium.PdfDocument(pdf_bytes)
                 count = len(pdf)
-                pdf.init_forms()
         except Exception as e:
             _LOG.warning("pattern search: file not readable: %s", e)
             raise RedactionError("Das PDF kann nicht gelesen werden (beschädigt oder verschlüsselt).") from None
         if count > MAX_PAGES:
             raise RedactionError("Zu viele Seiten für die Mustersuche.")
         facts = _precheck(pdf_bytes, count, deadline)
+        with _lock(bg):
+            pdf.init_forms()  # only now: pdfium walks the field tree of a form
         matches: list = []
         without_text: list = []
         outside: list = []

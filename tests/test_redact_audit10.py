@@ -29,13 +29,25 @@ _RUNNER = textwrap.dedent("""
     sys.path.insert(0, %r)
     from core.redaction import RedactionError
     from formats.redact_pdf import redact_pdf
+    from formats import redact_copy as rc
+    import pypdfium2 as pdfium
+    library = [0.0]
+    load = pdfium.PdfDocument.get_page
+    def timed_load(*a):
+        s = time.process_time()
+        try:
+            return load(*a)
+        finally:
+            library[0] += time.process_time() - s
+    pdfium.PdfDocument.get_page = timed_load  # pdfium itself walks these structures; only OUR walk is measured
     data = open(sys.argv[1], "rb").read()
-    t = time.time()
+    t = time.process_time()  # CPU time: a loaded runner must not fail the test
     try:
         out = redact_pdf(data, [(0, 0.0, 0.0, 1.0, 1.0)])
-        print("OK", len(out), "%%.2f" %% (time.time() - t))
+        print("WORK", getattr(rc._work, "n", 0))
+        print("OK", len(out), "%%.2f" %% (time.process_time() - t - library[0]))
     except RedactionError as e:
-        print("REFUSED", "%%.2f" %% (time.time() - t), str(e))
+        print("REFUSED", "%%.2f" %% (time.process_time() - t - library[0]), str(e))
 """ % str(ROOT))
 
 

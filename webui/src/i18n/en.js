@@ -566,6 +566,7 @@ export const en = {
   'Die Mustersuche ist nicht verfügbar.': 'The pattern search is not available.',
   'Mindestens ein Treffer liegt außerhalb der sichtbaren Seitenfläche oder in unsichtbarem Text und kann nicht mit einer Fläche abgedeckt werden. Dieser Text bleibt in der Datei, solange die Seite nicht in ein Bild umgewandelt wird.': 'At least one hit lies outside the visible page area or in invisible text and cannot be covered with a box. That text stays in the file as long as the page is not converted to an image.',
   'Die Datei kann nicht geprüft werden und wird deshalb nicht durchsucht.': 'The file cannot be checked and is therefore not searched.',
+  'Die Datei kann nicht geprüft werden (fehlerhaftes Formular) und wird deshalb nicht durchsucht.': 'The file cannot be checked (broken form) and is therefore not searched.',
   'Die Datei kann nicht geprüft werden (fehlerhafter Seitenbaum) und wird deshalb nicht durchsucht.': 'The file cannot be checked (broken page tree) and is therefore not searched.',
   'Die Datei kann nicht geprüft werden (Formulare rufen sich selbst auf oder sind zu tief verschachtelt) und wird deshalb nicht durchsucht.': 'The file cannot be checked (forms call themselves or are nested too deeply) and is therefore not searched.',
   'Die Datei enthält zu viel entpackten Inhalt für die Mustersuche.': 'The file holds too much unpacked content for the pattern search.',

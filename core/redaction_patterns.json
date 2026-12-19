@@ -7,10 +7,10 @@
       "id": "iban",
       "label": "IBAN",
       "priority": 10,
-      "separators": "\\s\\-\\u00ad\\u200b-\\u200d\\u2010-\\u2015\\u2060\\ufeff",
+      "separators": "\\s\\-./",
       "validator": "iban",
       "forms": [
-        {"regex": "(?<![A-Za-z0-9])(?=(?P<hit>[A-Za-z]{2}\\d{2}(?:[\\s\\-\\u00ad\\u200b-\\u200d\\u2010-\\u2015\\u2060\\ufeff]{0,3}[A-Za-z0-9]){11,30}))"}
+        {"regex": "(?:(?<![A-Za-z0-9])|(?<=IBAN)|(?<=Iban)|(?<=iban))(?=(?P<hit>[A-Za-z][\\s\\-./]{0,8}[A-Za-z][\\s\\-./]{0,8}\\d[\\s\\-./]{0,8}\\d(?:[\\s\\-./]{0,8}[A-Za-z0-9]){11,30}))"}
       ]
     },
     {
@@ -53,10 +53,10 @@
       "id": "steuer_id",
       "label": "Steuer-ID",
       "priority": 20,
-      "separators": "\\s",
+      "separators": "\\s\\-",
       "validator": "steuer_id",
       "forms": [
-        {"regex": "(?<![\\d/.,\\-])(?:\\d{2}(?:\\s\\d{3}){3}|\\d{11})(?![\\d/]|[.,]\\d)"}
+        {"regex": "(?<![\\d/.,\\-])(?:\\d{2}(?:\\s\\d{3}){3}|\\d{2}(?:-\\d{3}){3}|\\d{11})(?![\\d/]|[.,\\-]\\d)"}
       ]
     },
     {
@@ -66,7 +66,8 @@
       "separators": "",
       "validator": "email",
       "forms": [
-        {"regex": "(?<![\\w.%+\\-])[\\w.%+\\-]+@[\\w\\-]+(?:\\.[\\w\\-]+)*\\.[^\\W\\d_]{2,}"}
+        {"regex": "(?<![\\w.%+\\-'’&#!$*~^`{|}])[\\w.%+\\-'’&#!$*~^`{|}]+@(?:\\r?\\n)?[\\w\\-]+(?:(?<=-)\\r?\\n[\\w\\-]+)?(?:(?:\\r?\\n)?\\.[\\w\\-]+)*\\.[^\\W\\d_]{2,}"},
+        {"regex": "(?<![\\w.%+\\-'’&#!$*~^`{|}])(?=(?P<hit>[\\w.%+\\-'’&#!$*~^`{|}]+\\r?\\n[\\w.%+\\-'’&#!$*~^`{|}]+@(?:\\r?\\n)?[\\w\\-]+(?:(?<=-)\\r?\\n[\\w\\-]+)?(?:(?:\\r?\\n)?\\.[\\w\\-]+)*\\.[^\\W\\d_]{2,}))"}
       ]
     },
     {
@@ -89,13 +90,13 @@
       "separators": "",
       "validator": "none",
       "forms": [
-        {"regex": "(?<![\\d/])\\d{2,3}/\\d{3}/\\d{4,5}(?![\\d/])"},
+        {"regex": "(?<![\\d/])(?:\\d{2,3}[ \\u00a0]?/[ \\u00a0]?\\d{3}[ \\u00a0]?/[ \\u00a0]?\\d{4,5}|\\d{3}[ \\u00a0]?/[ \\u00a0]?\\d{4}[ \\u00a0]?/[ \\u00a0]?\\d{4}|\\d{5}[ \\u00a0]?/[ \\u00a0]?\\d{5}|\\d{2}[ \\u00a0]?/[ \\u00a0]?\\d{3}[ \\u00a0]?/[ \\u00a0]?\\d{4}[ \\u00a0]?/[ \\u00a0]?\\d)(?![\\d/])"},
         {
           "regex": "(?<![\\d/.,\\-])\\d{10,13}(?!\\d)",
           "context": {"regex": "(?i)(?:steuer-?nr|steuernummer|st\\.?-?nr|stnr|tax\\s*number)[^A-Za-z0-9]{0,12}$", "window": 40}
         },
         {
-          "regex": "(?<![\\d/.,\\-])\\d{2,3}[ \\u00a0]\\d{3}[ \\u00a0]\\d{4,5}(?!\\d)",
+          "regex": "(?<![\\d/.,\\-])(?:\\d{2,3}[ \\u00a0]\\d{3}[ \\u00a0]\\d{4,5}|\\d{3}[ \\u00a0]\\d{4}[ \\u00a0]\\d{4}|\\d{5}[ \\u00a0]\\d{5}|\\d{2}[ \\u00a0]\\d{3}[ \\u00a0]\\d{4}[ \\u00a0]\\d)(?!\\d)",
           "context": {"regex": "(?i)(?:steuer-?nr|steuernummer|st\\.?-?nr|stnr|tax\\s*number)[^A-Za-z0-9]{0,12}$", "window": 40}
         }
       ]
@@ -116,7 +117,7 @@
           "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         },
         {
-          "regex": "(?i)(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.?[ \\u00a0]+(?:Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)[ \\u00a0]+(?:19|20)\\d{2}(?!\\d)",
+          "regex": "(?i)(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.?[ \\u00a0]+(?:(?:Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)|(?:Jan|Feb|Mär|Mrz|Apr|Jun|Jul|Aug|Sept|Sep|Okt|Nov|Dez)\\.?)[ \\u00a0]+(?:19|20)\\d{2}(?!\\d)",
           "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         }
       ]
@@ -128,6 +129,10 @@
       "separators": "\\s/().\\-",
       "validator": "phone",
       "forms": [
+        {
+          "regex": "(?<![\\w+/\\-.,])(?:\\+|00|0)[\\d \\t()/\\-]{1,14}\\r?\\n[\\d \\t()/\\-]{3,20}\\d",
+          "context": {"regex": "(?i)(?:\\btel(?:efon)?\\b|\\bfon\\b|\\bfax\\b|\\bmobil\\b|\\bhandy\\b|\\bphone\\b|\\bmobile\\b)\\.?[^\\d\\n]{0,12}$", "window": 25}
+        },
         {"regex": "(?<![\\w+/\\-])(?:\\+|00)[1-9][\\d \\t\\u00a0\\u2007\\u2009\\u202f/().\\-]{6,22}\\d"},
         {"regex": "(?<![\\w+/\\-.,])(?=(?P<hit>0[1-9][\\d \\t\\u00a0\\u2007\\u2009\\u202f/()\\-]{5,20}\\d))"}
       ]
@@ -160,7 +165,9 @@
     ],
     "month_names": {
       "januar": 1, "februar": 2, "märz": 3, "maerz": 3, "april": 4, "mai": 5, "juni": 6, "juli": 7,
-      "august": 8, "september": 9, "oktober": 10, "november": 11, "dezember": 12
+      "august": 8, "september": 9, "oktober": 10, "november": 11, "dezember": 12,
+      "jan": 1, "feb": 2, "mär": 3, "mrz": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "sept": 9,
+      "okt": 10, "nov": 11, "dez": 12
     },
     "phone_digits": {"min": 8, "max": 15}
   }

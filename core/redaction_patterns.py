@@ -15,6 +15,7 @@ import datetime
 import json
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -44,6 +45,49 @@ class TextMatch:
     end: int         # exclusive
     text: str
     confidence: str  # "validated" | "format"
+    partial: bool = False  # may be only a part: the value seems to go on over a line break
+
+
+# --------------------------------------------------------------------------- normalisation
+
+_EXTRA_INVISIBLE = {"\u034f"} | {chr(c) for c in range(0xFE00, 0xFE10)}
+
+
+def _plain(ch: str) -> str:
+    """What one character means for the search: "" for an invisible one, the ASCII form of hyphens and spaces."""
+    if ch in "\r\n\t ":
+        return ch
+    if ch == "\x02" or ch == "\ufffe" or "\u2010" <= ch <= "\u2015" or ch == "\u2212":
+        return "-"  # pdfium writes a hyphen at a line end as \x02
+    if ch == "\u00ad" or ch in _EXTRA_INVISIBLE or unicodedata.category(ch) == "Cf":
+        return ""
+    return " " if unicodedata.category(ch) == "Zs" else ch
+
+
+def normalize(text: str) -> Tuple[str, Optional[List[int]]]:
+    """``(plain text, index of every plain character in ``text``)``; the index is ``None`` when nothing moved."""
+    table = {c: _plain(c) for c in set(text)}
+    if all(v == k for k, v in table.items()):
+        return text, None
+    out, index = [], []
+    for i, c in enumerate(text):
+        v = table[c]
+        if v:
+            out.append(v)
+            index.append(i)
+    return "".join(out), index
+
+
+# a value that may go on over a line break: (text before the hit, text after the hit)
+_CONTINUES = {
+    "email": (re.compile(r"[\w.%+\-'\u2019]\r?\n$"), None),
+    "telefon": (re.compile(r"\d\r?\n$"), re.compile(r"\r?\n\d{2}")),
+}
+
+
+def _continues(pattern: str, text: str, start: int, end: int) -> bool:
+    before, after = _CONTINUES.get(pattern, (None, None))
+    return bool((before and before.search(text[max(0, start - 3):start])) or (after and after.match(text, end)))
 
 
 # --------------------------------------------------------------------------- check digits
@@ -112,7 +156,12 @@ def _v_iban(raw, compact, tables, ymax, ymin):
     compact = compact.upper()
     n = tables["iban_lengths"].get(compact[:2])
     if n is not None and len(compact) >= n:
-        return (n, True) if iban_checksum_ok(compact[:n]) else (n, None)
+        if iban_checksum_ok(compact[:n]):
+            return (n, True)
+        # a shadow only for what really looks like a number: capitals and mostly digits (never plain prose)
+        letters = [c for c in raw if c.isalpha()][:2]
+        digits = sum(c.isdigit() for c in compact[4:n])
+        return (n, None) if all(c.isupper() for c in letters) and digits >= (n - 4) * 0.6 else None
     # unknown country or too short: still a shadow if it is a long run of digits after two letters
     run = _LETTERS_DIGITS.match(compact)
     return (run.end(), None) if run and run.end() >= 15 else None
@@ -130,6 +179,12 @@ def _v_steuer_id(raw, compact, tables, ymax, ymin):
 
 def _v_email(raw, compact, tables, ymax, ymin):
     local = raw.split("@", 1)[0]
+    if "\n" in local:  # the first line belongs to the address only if it evidently goes on
+        first, _, local = local.partition("\n")
+        first = first.rstrip("\r")
+        if not (first.endswith("-") or "." in first or "_" in first):
+            return None
+        local = first + local
     if local.startswith(".") or local.endswith(".") or ".." in raw:
         return None
     return (len(compact), False)
@@ -216,6 +271,8 @@ class PatternSet:
         then length) BEFORE ``pattern_ids`` filters, so a number is classified the same way whichever
         patterns the user switched on. ``deadline`` (``time.monotonic()``) bounds the work: ``PatternTimeout``."""
         wanted = self.select(pattern_ids)
+        original = text
+        text, index = normalize(text)
         ymax = year_max if year_max is not None else datetime.date.today().year
         cands = []
         for p in self.patterns:
@@ -234,7 +291,11 @@ class PatternSet:
             starts.insert(i, m.start)
             ends.insert(i, m.end)
             if not shadow and m.pattern in wanted:
-                out.append(m)
+                start, end = m.start, m.end
+                if index is not None:
+                    start, end = index[start], index[end - 1] + 1
+                out.append(TextMatch(m.pattern, start, end, original[start:end], m.confidence,
+                                     _continues(m.pattern, text, m.start, m.end)))
         out.sort(key=lambda m: m.start)
         return out
 

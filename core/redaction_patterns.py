@@ -10,20 +10,31 @@ was checked: ``"validated"`` (check digits / calendar passed) or ``"format"`` (s
 
 from __future__ import annotations
 
+import bisect
 import datetime
 import json
 import re
+import time
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 DATA_FILE = Path(__file__).with_name("redaction_patterns.json")
-MAX_CANDIDATES_PER_FORM = 5000  # a page full of look-alikes must not blow up the answer
+MAX_HITS_PER_FORM = 5000  # ACCEPTED hits of one regex form; more is an error, never a silently shortened list
+_CLOCK_EVERY = 64         # candidates between two looks at the clock
 
 
 class PatternError(Exception):
-    """The pattern data is malformed, or an unknown pattern id was asked for."""
+    """The pattern data is malformed, or an unknown / malformed pattern selection was asked for."""
+
+
+class PatternTimeout(PatternError):
+    """The search ran past its deadline."""
+
+
+class PatternLimit(PatternError):
+    """One pattern has more hits than a redaction can take."""
 
 
 @dataclass(frozen=True)
@@ -85,17 +96,26 @@ def ustid_de_ok(compact: str) -> bool:
 
 # --------------------------------------------------------------------------- validators
 # ``validator(raw, compact, tables, year_max, year_min) -> None | (accepted compact length, strong)``.
-# Returning a length shorter than the candidate trims it (an IBAN glued to the next word).
+# Returning a length shorter than the candidate trims it (an IBAN glued to the next word). ``strong`` is True
+# (checked), False (shape only) or None (a SHADOW: looks like this pattern but failed its check - it is never
+# reported, it only keeps the pieces of the failed candidate from being offered as something else, e.g. the tail
+# of a mistyped IBAN as a phone number).
 
 def _v_none(raw, compact, tables, ymax, ymin):
     return (len(compact), False)
 
 
+_LETTERS_DIGITS = re.compile(r"[A-Z]{2}\d+")
+
+
 def _v_iban(raw, compact, tables, ymax, ymin):
+    compact = compact.upper()
     n = tables["iban_lengths"].get(compact[:2])
-    if n is None or len(compact) < n:
-        return None
-    return (n, True) if iban_checksum_ok(compact[:n]) else None
+    if n is not None and len(compact) >= n:
+        return (n, True) if iban_checksum_ok(compact[:n]) else (n, None)
+    # unknown country or too short: still a shadow if it is a long run of digits after two letters
+    run = _LETTERS_DIGITS.match(compact)
+    return (run.end(), None) if run and run.end() >= 15 else None
 
 
 def _v_ustid(raw, compact, tables, ymax, ymin):
@@ -120,6 +140,8 @@ def _v_bic(raw, compact, tables, ymax, ymin):
 
 
 _DATELIKE = re.compile(r"^\d{1,2}[./\- ]\d{1,2}[./\- ]\d{2,4}$")
+_ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+_TOKENS = re.compile(r"\d+|[^\W\d_]+")
 
 
 def _v_phone(raw, compact, tables, ymax, ymin):
@@ -134,14 +156,17 @@ def _v_phone(raw, compact, tables, ymax, ymin):
 def _v_date(raw, compact, tables, ymax, ymin):
     s = raw.strip()
     try:
-        if "-" in s:
-            y, m, d = (int(x) for x in s.split("-"))
+        iso = _ISO_DATE.fullmatch(s)
+        if iso:
+            y, m, d = (int(x) for x in iso.groups())
         else:
-            d, m, y = (int(x) for x in s.split("."))
+            d_s, m_s, y_s = _TOKENS.findall(s)
+            d, y = int(d_s), int(y_s)
+            m = int(m_s) if m_s.isdigit() else tables["month_names"][m_s.casefold()]
             if y < 100:
                 y += 2000 if y <= ymax % 100 else 1900
         datetime.date(y, m, d)
-    except ValueError:
+    except (ValueError, KeyError):
         return None
     return (len(compact), True) if ymin <= y <= ymax else None
 
@@ -159,8 +184,6 @@ class _Form:
     regex: "re.Pattern"
     context: Optional["re.Pattern"]
     window: int
-    reject: Optional["re.Pattern"] = None   # the text before looks like the start of something else (an IBAN head)
-    reject_window: int = 0
 
 
 @dataclass(frozen=True)
@@ -168,7 +191,7 @@ class Pattern:
     id: str
     label: str
     priority: int
-    separators: frozenset
+    separators: "re.Pattern"   # one character that is not part of the value itself (spaces, hyphens, ...)
     validator: str
     forms: Tuple[_Form, ...]
 
@@ -187,54 +210,58 @@ class PatternSet:
     def labels(self) -> Dict[str, str]:
         return {p.id: p.label for p in self.patterns}
 
-    def find(self, text: str, pattern_ids: Optional[Iterable[str]] = None, year_max: Optional[int] = None
-             ) -> List[TextMatch]:
+    def find(self, text: str, pattern_ids: Optional[Iterable[str]] = None, year_max: Optional[int] = None,
+             deadline: Optional[float] = None) -> List[TextMatch]:
         """All hits in ``text`` (sorted by position). Overlaps are resolved over ALL patterns (priority,
         then length) BEFORE ``pattern_ids`` filters, so a number is classified the same way whichever
-        patterns the user switched on."""
-        wanted = self._wanted(pattern_ids)
+        patterns the user switched on. ``deadline`` (``time.monotonic()``) bounds the work: ``PatternTimeout``."""
+        wanted = self.select(pattern_ids)
         ymax = year_max if year_max is not None else datetime.date.today().year
         cands = []
         for p in self.patterns:
             for f in p.forms:
-                cands.extend(self._candidates(text, p, f, ymax))
-        cands.sort(key=lambda c: (c[0], -(c[2].end - c[2].start), c[2].start))
-        taken: List[Tuple[int, int]] = []
+                _check_clock(deadline)
+                cands.extend(self._candidates(text, p, f, ymax, deadline))
+        # a checked hit beats a shadow of the same priority; then the longer, then the earlier one
+        cands.sort(key=lambda c: (c[0], c[3], -(c[2].end - c[2].start), c[2].start))
+        starts: List[int] = []   # the taken intervals, disjoint and sorted
+        ends: List[int] = []
         out: List[TextMatch] = []
-        for _prio, _i, m in cands:
-            if any(m.start < e and s < m.end for s, e in taken):
+        for _prio, _start, m, shadow in cands:
+            i = bisect.bisect_right(starts, m.start)
+            if (i and ends[i - 1] > m.start) or (i < len(starts) and starts[i] < m.end):
                 continue
-            taken.append((m.start, m.end))
-            if m.pattern in wanted:
+            starts.insert(i, m.start)
+            ends.insert(i, m.end)
+            if not shadow and m.pattern in wanted:
                 out.append(m)
         out.sort(key=lambda m: m.start)
         return out
 
-    def _wanted(self, pattern_ids) -> set:
+    def select(self, pattern_ids) -> set:
+        """The validated set of pattern ids (``None`` = all). Anything but a list/tuple/set of known ids is a ``PatternError``."""
         if pattern_ids is None:
             return set(self.ids)
-        if isinstance(pattern_ids, str) or not isinstance(pattern_ids, (list, tuple, set, frozenset)):
+        if not isinstance(pattern_ids, (list, tuple, set, frozenset)) or \
+                any(not isinstance(w, str) for w in pattern_ids):
             raise PatternError("Ungültige Musterliste.")
         wanted = set(pattern_ids)
-        unknown = sorted(str(w) for w in wanted if w not in self._by_id)
-        if unknown:
+        if any(w not in self._by_id for w in wanted):
             raise PatternError("Unbekanntes Suchmuster.")
         return wanted
 
-    def _candidates(self, text, p: Pattern, f: _Form, ymax: int):
+    def _candidates(self, text, p: Pattern, f: _Form, ymax: int, deadline: Optional[float]):
         validate = VALIDATORS[p.validator]
-        n = 0
-        for m in f.regex.finditer(text):
-            n += 1
-            if n > MAX_CANDIDATES_PER_FORM:
-                break
-            start, end = m.span()
+        grouped = "hit" in f.regex.groupindex   # a lookahead group: lets candidates start inside each other
+        hits = 0
+        for k, m in enumerate(f.regex.finditer(text)):
+            if k % _CLOCK_EVERY == 0:
+                _check_clock(deadline)
+            start, end = m.span("hit") if grouped else m.span()
             if f.context is not None and not f.context.search(text[max(0, start - f.window):start]):
                 continue
-            if f.reject is not None and f.reject.search(text[max(0, start - f.reject_window):start]):
-                continue
-            raw = m.group()
-            compact = "".join(c for c in raw if c not in p.separators)
+            raw = text[start:end]
+            compact = p.separators.sub("", raw)
             res = validate(raw, compact, self.tables, ymax, self.year_min)
             if res is None:
                 continue
@@ -242,13 +269,23 @@ class PatternSet:
             if length < len(compact):  # trim to the accepted prefix
                 seen = 0
                 for i, c in enumerate(raw):
-                    if c not in p.separators:
+                    if not p.separators.fullmatch(c):
                         seen += 1
                         if seen == length:
                             end = start + i + 1
                             break
+            if strong is not None:
+                hits += 1
+                if hits > MAX_HITS_PER_FORM:
+                    raise PatternLimit("Zu viele Treffer für eine Schwärzung – bitte die Suche auf einzelne "
+                                       "Muster einschränken.")
             yield (p.priority, start, TextMatch(p.id, start, end, text[start:end],
-                                                "validated" if strong else "format"))
+                                                "validated" if strong else "format"), strong is None)
+
+
+def _check_clock(deadline: Optional[float]) -> None:
+    if deadline is not None and time.monotonic() > deadline:
+        raise PatternTimeout("Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.")
 
 
 def _compile(rx: str, what: str):
@@ -256,6 +293,11 @@ def _compile(rx: str, what: str):
         return re.compile(rx)
     except re.error as e:
         raise PatternError(f"Ungültiger regulärer Ausdruck in {what}: {e}") from None
+
+
+def _separator_class(body: str, what: str):
+    """``body`` is the inside of a regex character class; empty = no separators."""
+    return _compile(f"[{body}]" if body else "(?!)", what + "/separators")
 
 
 def parse_patterns(data: dict) -> PatternSet:
@@ -273,15 +315,13 @@ def parse_patterns(data: dict) -> PatternSet:
                 raise PatternError(f"Unbekannter Prüfer in {pid}: {raw['validator']}")
             forms = []
             for f in raw["forms"]:
-                ctx, rej = f.get("context"), f.get("reject_before")
+                ctx = f.get("context")
                 forms.append(_Form(
                     _compile(f["regex"], pid),
                     _compile(ctx["regex"], pid + "/context") if ctx else None,
-                    int(ctx["window"]) if ctx else 0,
-                    _compile(rej["regex"], pid + "/reject_before") if rej else None,
-                    int(rej["window"]) if rej else 0))
-            patterns.append(Pattern(pid, raw["label"], int(raw["priority"]), frozenset(raw["separators"]),
-                                    raw["validator"], tuple(forms)))
+                    int(ctx["window"]) if ctx else 0))
+            patterns.append(Pattern(pid, raw["label"], int(raw["priority"]),
+                                    _separator_class(raw["separators"], pid), raw["validator"], tuple(forms)))
         return PatternSet(tuple(patterns), data["tables"], int(data["year_min"]))
     except PatternError:
         raise

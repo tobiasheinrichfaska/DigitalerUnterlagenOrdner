@@ -149,7 +149,10 @@ def test_malformed_data_is_refused(mutate, needle):
 ])
 def test_hostile_text_stays_fast(blob):
     t = time.monotonic()
-    PS.find(blob, year_max=2026)
+    try:
+        PS.find(blob, year_max=2026)
+    except rp.PatternLimit:  # a blob of thousands of real hits is refused loudly; the point here is the time
+        pass
     assert time.monotonic() - t < 5.0
 
 

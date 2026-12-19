@@ -979,6 +979,9 @@ class CoreApi:
 
     _NO_TEXT_WARNING = ("Auf Seiten ohne Textebene (Scan) wurde kein Text gefunden. Es gibt keine Texterkennung "
                         "(OCR): Diese Seiten müssen von Hand geschwärzt werden.")
+    _OUTSIDE_VISIBLE_WARNING = ("Mindestens ein Treffer liegt außerhalb der sichtbaren Seitenfläche oder in "
+                                "unsichtbarem Text und kann nicht mit einer Fläche abgedeckt werden. Dieser Text "
+                                "bleibt in der Datei, solange die Seite nicht in ein Bild umgewandelt wird.")
 
     def find_redaction_matches(self, session: str, node_id: str, pattern_ids=None) -> dict:
         """Pattern search for the redaction: reads the TEXT LAYER of a leaf and answers every hit as a
@@ -1006,6 +1009,10 @@ class CoreApi:
         pages = found["pages_without_text"]
         warnings = ([{"code": "pages_without_text", "text": self._NO_TEXT_WARNING,
                       "details": [str(p + 1) for p in pages]}] if pages else [])
+        hidden = sorted({o["page"] for o in found["outside_visible"]})
+        if hidden:
+            warnings.append({"code": "outside_visible", "text": self._OUTSIDE_VISIBLE_WARNING,
+                             "details": [str(p + 1) for p in hidden]})
         return {"ok": True, "session": session, "node": node_id, "warnings": warnings, **found}
 
     def _redact_key(self, session, node_id, regions, rasterize_all):

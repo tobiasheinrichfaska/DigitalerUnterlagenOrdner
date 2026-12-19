@@ -121,6 +121,18 @@ def _bound(stream, raw: bytes, cap: int):
     return b
 
 
+def fits(stream, limit: int | None = None) -> bool:
+    """True iff the decoded size of ``stream`` is within ``limit`` (default ``STREAM_LIMIT``), without decoding
+    it in full (at most ``limit + 1`` bytes are inflated to measure). A stream that cannot be read at all fits:
+    nothing can expand from it."""
+    limit = STREAM_LIMIT if limit is None else limit
+    try:
+        raw = stream.read_raw_bytes()
+    except Exception:
+        return True
+    return _bound(stream, raw, limit) <= limit
+
+
 def decode_limited(stream, limit: int | None = None) -> bytes:
     """Decoded bytes of ``stream``; ``TooLarge`` when over the stream limit, ``Doubt`` when it cannot be decoded."""
     limit = STREAM_LIMIT if limit is None else limit

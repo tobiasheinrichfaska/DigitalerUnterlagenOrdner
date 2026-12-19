@@ -274,6 +274,7 @@ def test_every_static_text_of_the_search_is_in_the_english_table():
              "Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.",
              "Die Seiten des PDFs können nicht auf Text untersucht werden.",
              "Eine Seite enthält zu viel Text für die Mustersuche.", "Die Mustersuche ist nicht verfügbar.",
+             CoreApi._OUTSIDE_VISIBLE_WARNING, "Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche.",
              "Das Dokument wurde währenddessen geändert."]
     same_in_english = {"IBAN", "BIC", "E-Mail"}  # labels that read the same need no entry
     texts += [lbl for lbl in load_patterns().labels().values() if lbl not in same_in_english]

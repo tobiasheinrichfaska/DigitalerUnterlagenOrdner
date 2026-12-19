@@ -11,6 +11,7 @@ Failures raise ``RedactionError`` (German reason); nothing is swallowed."""
 
 from __future__ import annotations
 
+import io
 import logging
 import time
 from typing import Iterable, List, Optional
@@ -18,10 +19,13 @@ from typing import Iterable, List, Optional
 from core import redaction_geometry as geo
 from core.redaction import MAX_REGIONS, RedactionError
 from core.redaction_patterns import PatternError, load_patterns
+from formats import redact_budget
 
 TIME_BUDGET_S = 60.0
 MAX_PAGES = 20000
 MAX_CHARS_PER_PAGE = 400_000
+MAX_STREAM_DECODED = 32 * 2 ** 20   # one page content / form stream, decoded (a bomb must not hold the pdfium lock)
+MAX_FORM_DEPTH = 6
 _LOG = logging.getLogger(__name__)
 
 
@@ -55,11 +59,71 @@ def _read_text(tp, n: int) -> tuple:
     return text, list(range(len(text)))
 
 
+def _page_streams(page, seen: set):
+    """The content streams of a page and of the form XObjects it reaches (each object once)."""
+    import pikepdf
+    todo = []
+    contents = page.obj.get("/Contents")
+    if contents is not None:
+        todo.extend((c, 0) for c in (contents if isinstance(contents, pikepdf.Array) else [contents]))
+    res = page.obj.get("/Resources")
+    if res is not None:
+        todo.append((res, 0))
+    while todo:
+        obj, depth = todo.pop()
+        try:
+            key = obj.objgen if obj.is_indirect else None
+        except Exception:
+            key = None
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        if isinstance(obj, pikepdf.Stream):
+            if obj.get("/Subtype") != pikepdf.Name.Image:
+                yield obj
+            obj = obj.get("/Resources")
+            if obj is None or depth >= MAX_FORM_DEPTH:
+                continue
+            depth += 1
+        if isinstance(obj, pikepdf.Dictionary) and "/XObject" in obj:
+            xo = obj["/XObject"]
+            if isinstance(xo, pikepdf.Dictionary):
+                todo.extend((v, depth) for v in xo.values())
+
+
+def _precheck_budget(pdf_bytes: bytes, deadline: float) -> None:
+    """Refuse a page whose content decodes to far more than any real page (a decompression bomb) BEFORE pdfium
+    parses it - the parse would hold the process-wide pdfium lock for minutes. A file pikepdf cannot open is
+    left to pdfium (which then reports it)."""
+    import pikepdf
+    try:
+        pk = pikepdf.open(io.BytesIO(pdf_bytes))
+    except Exception:
+        return
+    try:
+        seen: set = set()
+        for page in pk.pages:
+            for st in _page_streams(page, seen):
+                if time.monotonic() > deadline:
+                    raise RedactionError("Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.")
+                if not redact_budget.fits(st, MAX_STREAM_DECODED):
+                    raise RedactionError("Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche.")
+    except RedactionError:
+        raise
+    except Exception:
+        _LOG.warning("pattern search: budget pre-check failed", exc_info=True)
+    finally:
+        pk.close()
+
+
 def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, *,
                  time_budget: float = TIME_BUDGET_S, year_max: Optional[int] = None) -> dict:
-    """``{"matches": [...], "pages_without_text": [page, ...], "page_count": n}``.
+    """``{"matches": [...], "pages_without_text": [page, ...], "outside_visible": [...], "page_count": n}``.
     One entry of ``matches`` is one RECTANGLE: a hit that wraps over several lines yields several entries
-    with the same ``match`` number. ``page`` is 0-based (like the regions of ``redact``)."""
+    with the same ``match`` number. ``page`` is 0-based (like the regions of ``redact``). A hit with no
+    rectangle on the visible page (outside the CropBox, or text without any glyph box) is NOT in ``matches``
+    (it could not be covered); it is named in ``outside_visible``."""
     import pypdfium2 as pdfium
     try:
         patterns = load_patterns()
@@ -67,12 +131,12 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
         _LOG.error("pattern table is malformed", exc_info=True)
         raise RedactionError("Die Mustersuche ist nicht verfügbar.") from None
     try:
-        wanted = None if pattern_ids is None else list(pattern_ids)
-        patterns.find("", wanted)  # validates the ids before any work
+        wanted = patterns.select(pattern_ids)  # validates the ids before any work
     except PatternError as e:
         raise RedactionError(str(e)) from None
     labels = patterns.labels()
     deadline = time.monotonic() + time_budget
+    _precheck_budget(pdf_bytes, deadline)
     bg = _is_background()
     pdf = None
     try:
@@ -87,11 +151,12 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
             raise RedactionError("Zu viele Seiten für die Mustersuche.")
         matches: list = []
         without_text: list = []
+        outside: list = []
         match_no = 0
         for i in range(count):
             if time.monotonic() > deadline:
                 raise RedactionError("Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.")
-            hits, page_info = _scan_page(pdf, i, bg, patterns, wanted, year_max)
+            hits, page_info = _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline)
             if page_info is None:
                 without_text.append(i)
                 continue
@@ -106,9 +171,15 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
                                              "einzelne Muster einschränken.")
                 if rects:
                     match_no += 1
-        return {"matches": matches, "pages_without_text": without_text, "page_count": count}
+                else:
+                    outside.append({"page": i, "pattern": hit.pattern, "label": labels[hit.pattern],
+                                    "text": " ".join(hit.text.split()), "confidence": hit.confidence})
+        return {"matches": matches, "pages_without_text": without_text, "outside_visible": outside,
+                "page_count": count}
     except RedactionError:
         raise
+    except PatternError as e:  # PatternTimeout / PatternLimit: nothing partial is ever answered
+        raise RedactionError(str(e)) from None
     except Exception as e:
         _LOG.warning("pattern search failed: %s", e, exc_info=True)
         raise RedactionError("Die Seiten des PDFs können nicht auf Text untersucht werden.") from None
@@ -121,7 +192,7 @@ def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, 
                 pass
 
 
-def _scan_page(pdf, i, bg, patterns, wanted, year_max):
+def _scan_page(pdf, i, bg, patterns, wanted, year_max, deadline):
     """``(hits with rectangles, info)``; ``info`` is ``None`` for a page without any text."""
     page = tp = None
     try:
@@ -136,7 +207,7 @@ def _scan_page(pdf, i, bg, patterns, wanted, year_max):
             w_pt, h_pt = page.get_size()
         if not text.strip():
             return [], None
-        found = patterns.find(text, wanted, year_max)
+        found = patterns.find(text, wanted, year_max, deadline=deadline)
         out = []
         if found:
             with _lock(bg):
@@ -151,6 +222,7 @@ def _scan_page(pdf, i, bg, patterns, wanted, year_max):
                     rects = []
                     for line in geo.group_lines(boxes):  # per line in user space, then to the visible page
                         vis = geo.visible_fractions(line, bbox, rotation)
+                        vis = geo.clip(vis) if vis is not None else None  # outside the CropBox = not coverable
                         if vis is not None:
                             rects.append(geo.pad(vis, w_pt, h_pt))
                     out.append((hit, rects))

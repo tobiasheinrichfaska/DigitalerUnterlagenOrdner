@@ -10,6 +10,16 @@ PAGE = (0.0, 0.0, 600.0, 800.0)
 BOX = (60.0, 700.0, 180.0, 720.0)  # left, bottom, right, top: near the top-left of the page
 
 
+def test_clip_cuts_to_the_page_and_drops_what_is_entirely_outside():
+    """Audit: a hit outside the CropBox must not become a region."""
+    assert g.clip((0.2, 0.2, 0.4, 0.4)) == (0.2, 0.2, 0.4, 0.4)
+    assert g.clip((-0.5, 0.2, 0.3, 0.4)) == (0.0, 0.2, 0.3, 0.4)
+    assert g.clip((0.9, 0.9, 1.5, 1.5)) == (0.9, 0.9, 1.0, 1.0)
+    assert g.clip((1.2, 0.2, 1.5, 0.4)) is None       # right of the page
+    assert g.clip((0.2, -0.9, 0.4, -0.1)) is None     # above the page
+    assert g.clip((1.0, 0.2, 1.1, 0.4)) is None       # touching the edge only: no area
+
+
 def approx(t, rel=1e-9):
     return pytest.approx(t, rel=rel, abs=1e-9)
 

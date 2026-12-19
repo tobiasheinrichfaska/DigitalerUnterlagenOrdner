@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "comment": "Data for the pattern search of the redaction (core/redaction_patterns.py). Behaviour = data: a new pattern is a new entry (plus a validator name only if it needs a check).",
+  "comment": "Data for the pattern search of the redaction (core/redaction_patterns.py). Behaviour = data: a new pattern is a new entry (plus a validator name only if it needs a check). 'separators' is the inside of a regex character class (characters that belong to the layout, not to the value). A regex with a group named 'hit' is matched through a lookahead, so candidates may start inside each other. No regex may nest an unbounded repeat inside another one (test).",
   "year_min": 1900,
   "patterns": [
     {
       "id": "iban",
       "label": "IBAN",
       "priority": 10,
-      "separators": "  -\r\n\t",
+      "separators": "\\s\\-\\u00ad\\u200b-\\u200d\\u2010-\\u2015\\u2060\\ufeff",
       "validator": "iban",
       "forms": [
-        {"regex": "(?<![A-Za-z0-9])[A-Z]{2}\\d{2}(?:(?:[  \\-]|\\r\\n|\\n|\\r)?[A-Z0-9]){11,30}(?![A-Za-z0-9])"}
+        {"regex": "(?<![A-Za-z0-9])(?=(?P<hit>[A-Za-z]{2}\\d{2}(?:[\\s\\-\\u00ad\\u200b-\\u200d\\u2010-\\u2015\\u2060\\ufeff]{0,3}[A-Za-z0-9]){11,30}))"}
       ]
     },
     {
       "id": "ustid",
       "label": "USt-IdNr",
       "priority": 15,
-      "separators": "  ",
+      "separators": "\\s",
       "validator": "ustid",
       "forms": [
-        {"regex": "(?<![A-Za-z0-9])DE[  ]?\\d{3}[  ]?\\d{3}[  ]?\\d{3}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])DE[\\s]?\\d{3}[\\s]?\\d{3}[\\s]?\\d{3}(?!\\d)"},
         {"regex": "(?<![A-Za-z0-9])ATU\\d{8}(?!\\d)"},
         {"regex": "(?<![A-Za-z0-9])NL\\d{9}B\\d{2}(?!\\d)"},
         {"regex": "(?<![A-Za-z0-9])FR[A-HJ-NP-Z0-9]{2}\\d{9}(?!\\d)"},
@@ -28,17 +28,35 @@
         {"regex": "(?<![A-Za-z0-9])BE[01]\\d{9}(?!\\d)"},
         {"regex": "(?<![A-Za-z0-9])LU\\d{8}(?!\\d)"},
         {"regex": "(?<![A-Za-z0-9])PL\\d{10}(?!\\d)"},
-        {"regex": "(?<![A-Za-z0-9])ES[A-Z0-9]\\d{7}[A-Z0-9](?![A-Za-z0-9])"}
+        {"regex": "(?<![A-Za-z0-9])ES[A-Z0-9]\\d{7}[A-Z0-9](?![A-Za-z0-9])"},
+        {"regex": "(?<![A-Za-z0-9])BG\\d{9,10}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])CY\\d{8}[A-Z](?![A-Za-z0-9])"},
+        {"regex": "(?<![A-Za-z0-9])CZ\\d{8,10}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])DK\\d{8}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])EE\\d{9}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])EL\\d{9}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])FI\\d{8}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])HR\\d{11}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])HU\\d{8}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])LT(?:\\d{12}|\\d{9})(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])LV\\d{11}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])MT\\d{8}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])PT\\d{9}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])SE\\d{10}01(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])SI\\d{8}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])SK\\d{10}(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])GB\\d{9}(?:\\d{3})?(?!\\d)"},
+        {"regex": "(?<![A-Za-z0-9])CHE[\\-\\s]?\\d{3}\\.?\\d{3}\\.?\\d{3}(?!\\d)"}
       ]
     },
     {
       "id": "steuer_id",
       "label": "Steuer-ID",
       "priority": 20,
-      "separators": "  ",
+      "separators": "\\s",
       "validator": "steuer_id",
       "forms": [
-        {"regex": "(?<![\\d/.,\\-])(?:\\d{2}(?:[  ]\\d{3}){3}|\\d{11})(?![\\d/]|[.,]\\d)"}
+        {"regex": "(?<![\\d/.,\\-])(?:\\d{2}(?:\\s\\d{3}){3}|\\d{11})(?![\\d/]|[.,]\\d)"}
       ]
     },
     {
@@ -48,7 +66,7 @@
       "separators": "",
       "validator": "email",
       "forms": [
-        {"regex": "(?<![A-Za-z0-9._%+\\-])[A-Za-z0-9._%+\\-]+@[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)*\\.[A-Za-z]{2,}"}
+        {"regex": "(?<![\\w.%+\\-])[\\w.%+\\-]+@[\\w\\-]+(?:\\.[\\w\\-]+)*\\.[^\\W\\d_]{2,}"}
       ]
     },
     {
@@ -75,6 +93,10 @@
         {
           "regex": "(?<![\\d/.,\\-])\\d{10,13}(?!\\d)",
           "context": {"regex": "(?i)(?:steuer-?nr|steuernummer|st\\.?-?nr|stnr|tax\\s*number)[^A-Za-z0-9]{0,12}$", "window": 40}
+        },
+        {
+          "regex": "(?<![\\d/.,\\-])\\d{2,3}[ \\u00a0]\\d{3}[ \\u00a0]\\d{4,5}(?!\\d)",
+          "context": {"regex": "(?i)(?:steuer-?nr|steuernummer|st\\.?-?nr|stnr|tax\\s*number)[^A-Za-z0-9]{0,12}$", "window": 40}
         }
       ]
     },
@@ -86,12 +108,16 @@
       "validator": "date",
       "forms": [
         {
-          "regex": "(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.(?:0?[1-9]|1[0-2])\\.(?:(?:19|20)\\d{2}|\\d{2})(?!\\d)",
-          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|\\*)(?:\\s+am)?[\\s:.\\-]{0,6}$", "window": 30}
+          "regex": "(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.[ \\u00a0]?(?:0?[1-9]|1[0-2])\\.[ \\u00a0]?(?:(?:19|20)\\d{2}|\\d{2})(?!\\d)",
+          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         },
         {
           "regex": "(?<![\\d\\-])(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)",
-          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|\\*)(?:\\s+am)?[\\s:.\\-]{0,6}$", "window": 30}
+          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
+        },
+        {
+          "regex": "(?i)(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.?[ \\u00a0]+(?:Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)[ \\u00a0]+(?:19|20)\\d{2}(?!\\d)",
+          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?datum|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         }
       ]
     },
@@ -99,24 +125,25 @@
       "id": "telefon",
       "label": "Telefonnummer",
       "priority": 60,
-      "separators": "  /().-",
+      "separators": "\\s/().\\-",
       "validator": "phone",
       "forms": [
-        {"regex": "(?<![\\w+/\\-])(?:\\+|00)[1-9][\\d  /().\\-]{6,22}\\d", "reject_before": {"regex": "[A-Za-z]{2}\\d{2}(?:[  \\-]?[A-Za-z0-9]{2,4})*[  \\-]?$", "window": 40}},
-        {"regex": "(?<![\\w+/\\-.,])0[1-9][\\d  /()\\-]{5,20}\\d", "reject_before": {"regex": "[A-Za-z]{2}\\d{2}(?:[  \\-]?[A-Za-z0-9]{2,4})*[  \\-]?$", "window": 40}}
+        {"regex": "(?<![\\w+/\\-])(?:\\+|00)[1-9][\\d \\t\\u00a0\\u2007\\u2009\\u202f/().\\-]{6,22}\\d"},
+        {"regex": "(?<![\\w+/\\-.,])(?=(?P<hit>0[1-9][\\d \\t\\u00a0\\u2007\\u2009\\u202f/()\\-]{5,20}\\d))"}
       ]
     }
   ],
   "tables": {
     "iban_lengths": {
-      "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22, "BR": 29,
-      "BY": 28, "CH": 21, "CR": 22, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "DO": 28, "EE": 20, "EG": 29,
-      "ES": 24, "FI": 18, "FO": 18, "FR": 27, "GB": 22, "GE": 22, "GI": 23, "GL": 18, "GR": 27, "GT": 28,
-      "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IQ": 23, "IS": 26, "IT": 27, "JO": 30, "KW": 30, "KZ": 20,
-      "LB": 28, "LC": 32, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MD": 24, "ME": 22, "MK": 19,
-      "MR": 27, "MT": 31, "MU": 30, "NL": 18, "NO": 15, "PK": 24, "PL": 28, "PS": 29, "PT": 25, "QA": 29,
-      "RO": 24, "RS": 22, "SA": 24, "SC": 31, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "TN": 24, "TR": 26,
-      "UA": 29, "VA": 22, "VG": 24, "XK": 20
+      "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22, "BI": 27,
+      "BR": 29, "BY": 28, "CH": 21, "CR": 22, "CY": 28, "CZ": 24, "DE": 22, "DJ": 27, "DK": 18, "DO": 28,
+      "EE": 20, "EG": 29, "ES": 24, "FI": 18, "FK": 18, "FO": 18, "FR": 27, "GB": 22, "GE": 22, "GI": 23,
+      "GL": 18, "GR": 27, "GT": 28, "HN": 28, "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IQ": 23, "IS": 26,
+      "IT": 27, "JO": 30, "KW": 30, "KZ": 20, "LB": 28, "LC": 32, "LI": 21, "LT": 20, "LU": 20, "LV": 21,
+      "LY": 25, "MC": 27, "MD": 24, "ME": 22, "MK": 19, "MN": 20, "MR": 27, "MT": 31, "MU": 30, "NI": 28,
+      "NL": 18, "NO": 15, "OM": 23, "PK": 24, "PL": 28, "PS": 29, "PT": 25, "QA": 29, "RO": 24, "RS": 22,
+      "RU": 33, "SA": 24, "SC": 31, "SD": 18, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "SO": 23, "ST": 25,
+      "SV": 28, "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VA": 22, "VG": 24, "XK": 20, "YE": 30
     },
     "bic_countries": [
       "AD", "AE", "AL", "AM", "AO", "AR", "AT", "AU", "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ",
@@ -131,6 +158,10 @@
       "TM", "TN", "TR", "TT", "TW", "TZ", "UA", "UG", "US", "UY", "UZ", "VA", "VE", "VG", "VN", "XK", "YE", "ZA",
       "ZM", "ZW"
     ],
+    "month_names": {
+      "januar": 1, "februar": 2, "märz": 3, "maerz": 3, "april": 4, "mai": 5, "juni": 6, "juli": 7,
+      "august": 8, "september": 9, "oktober": 10, "november": 11, "dezember": 12
+    },
     "phone_digits": {"min": 8, "max": 15}
   }
 }

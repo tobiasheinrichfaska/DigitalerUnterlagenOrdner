@@ -13,7 +13,7 @@
     {"id": "iban-bad-checksum", "text": "DE89 3704 0044 0532 0130 01", "expect": []},
     {"id": "iban-too-short", "text": "DE89 3704 0044 0532 0130", "expect": []},
     {"id": "iban-unknown-country", "text": "XX89 3704 0044 0532 0130 00", "expect": []},
-    {"id": "iban-lowercase-not-matched", "text": "de89 3704 0044 0532 0130 00", "expect": []},
+    {"id": "iban-lowercase", "text": "de89 3704 0044 0532 0130 00", "expect": [["iban", "de89 3704 0044 0532 0130 00"]]},
 
     {"id": "stid-spaced", "text": "Steuer-ID 65 929 970 489", "expect": [["steuer_id", "65 929 970 489"]]},
     {"id": "stid-compact", "text": "IdNr 86095742719.", "expect": [["steuer_id", "86095742719"]]},

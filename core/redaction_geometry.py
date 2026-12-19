@@ -41,6 +41,12 @@ def visible_fractions(box: Tuple[float, float, float, float], bbox: Tuple[float,
     return (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 
 
+def clip(rect: Box) -> Optional[Box]:
+    """Cut ``rect`` (fractions) to the page 0..1; ``None`` if nothing of it is on the page."""
+    x0, y0, x1, y1 = max(0.0, rect[0]), max(0.0, rect[1]), min(1.0, rect[2]), min(1.0, rect[3])
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
 def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
     return min(a1, b1) - max(a0, b0)
 

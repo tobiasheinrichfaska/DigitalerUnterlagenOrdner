@@ -564,6 +564,8 @@ export const en = {
   'Die Seiten des PDFs können nicht auf Text untersucht werden.': 'The pages of the PDF cannot be searched for text.',
   'Eine Seite enthält zu viel Text für die Mustersuche.': 'A page holds too much text for the pattern search.',
   'Die Mustersuche ist nicht verfügbar.': 'The pattern search is not available.',
+  'Mindestens ein Treffer liegt außerhalb der sichtbaren Seitenfläche oder in unsichtbarem Text und kann nicht mit einer Fläche abgedeckt werden. Dieser Text bleibt in der Datei, solange die Seite nicht in ein Bild umgewandelt wird.': 'At least one hit lies outside the visible page area or in invisible text and cannot be covered with a box. That text stays in the file as long as the page is not converted to an image.',
+  'Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche.': 'A page holds too much unpacked content for the pattern search.',
   'Das Dokument wurde währenddessen geändert.': 'The document was changed in the meantime.',
   'Steuer-ID': 'Tax ID',
   'USt-IdNr': 'VAT ID',

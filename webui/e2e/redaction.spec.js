@@ -1,0 +1,115 @@
+// Real-Chromium test of the redaction drawing layer: pointer geometry, zoom and scroll — what jsdom
+// (no layout) cannot see. The bar must be stored as FRACTIONS of the visible page whatever the zoom.
+import { test, expect } from '@playwright/test'
+import { installBridge } from './bridge.js'
+
+test.use({ locale: 'de-DE' }) // assertions use the German UI text
+
+const redactCalls = (page) => page.evaluate(() => window.__beleg.calls.filter((c) => c.method === 'redact'))
+
+async function startMode(page, pageCount = 3) {
+  await page.setViewportSize({ width: 1400, height: 1500 }) // whole first page visible
+  await installBridge(page, { pageCount })
+  await page.goto('/')
+  await page.getByText('alpha').click()
+  await page.getByRole('button', { name: 'Schwärzen', exact: true }).click()
+  await expect(page.getByTestId('redact-panel')).toBeVisible()
+  await expect(page.locator('.win-page img').first()).toBeVisible() // drawing needs a loaded page image
+}
+
+async function drag(page, overlay, from, to) {
+  const b = await overlay.boundingBox()
+  await page.mouse.move(b.x + b.width * from[0], b.y + b.height * from[1])
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width * ((from[0] + to[0]) / 2), b.y + b.height * ((from[1] + to[1]) / 2), { steps: 3 })
+  await page.mouse.move(b.x + b.width * to[0], b.y + b.height * to[1], { steps: 3 })
+  await page.mouse.up()
+}
+
+test.describe('redaction bars', () => {
+  test('a mouse drag creates a bar that covers exactly the dragged area', async ({ page }) => {
+    await startMode(page)
+    const overlay = page.getByTestId('redact-overlay').first()
+    await drag(page, overlay, [0.2, 0.3], [0.6, 0.4])
+    const bar = page.getByTestId('redact-bar')
+    await expect(bar).toHaveCount(1)
+    const o = await overlay.boundingBox()
+    const b = await bar.boundingBox()
+    expect((b.x - o.x) / o.width).toBeCloseTo(0.2, 1)
+    expect((b.y - o.y) / o.height).toBeCloseTo(0.3, 1)
+    expect(b.width / o.width).toBeCloseTo(0.4, 1)
+    expect(b.height / o.height).toBeCloseTo(0.1, 1)
+  })
+
+  test('zoom does not move the bar relative to the page, and the stored fractions are zoom independent', async ({ page }) => {
+    await startMode(page)
+    await drag(page, page.getByTestId('redact-overlay').first(), [0.25, 0.5], [0.75, 0.6])
+    await page.getByRole('button', { name: 'größer', exact: true }).click()
+    await page.getByRole('button', { name: 'größer', exact: true }).click()
+    const overlay = page.getByTestId('redact-overlay').first()
+    const o = await overlay.boundingBox()
+    const b = await page.getByTestId('redact-bar').boundingBox()
+    expect((b.x - o.x) / o.width).toBeCloseTo(0.25, 1)
+    expect(b.width / o.width).toBeCloseTo(0.5, 1)
+    // a second bar drawn at the NEW zoom lands where the same fractions say
+    await drag(page, overlay, [0.1, 0.1], [0.3, 0.15])
+    await page.getByRole('button', { name: 'Als Kopie schwärzen' }).click()
+    const [call] = await redactCalls(page)
+    const regions = call.args[2]
+    expect(regions).toHaveLength(2)
+    expect(regions[0][1]).toBeCloseTo(0.25, 1)
+    expect(regions[0][3]).toBeCloseTo(0.75, 1)
+    expect(regions[1][1]).toBeCloseTo(0.1, 1)
+    expect(regions[1][3]).toBeCloseTo(0.3, 1)
+  })
+
+  test('a bar drawn on a later page, after scrolling, belongs to that page', async ({ page }) => {
+    await startMode(page, 3)
+    const scroller = page.locator('.win-preview')
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    const third = page.getByTestId('redact-overlay').nth(2)
+    await expect(third).toBeInViewport()
+    await drag(page, third, [0.2, 0.2], [0.8, 0.3])
+    await page.getByRole('button', { name: 'Als Kopie schwärzen' }).click()
+    const [call] = await redactCalls(page)
+    expect(call.args[2]).toHaveLength(1)
+    expect(call.args[2][0][0]).toBe(2)
+    expect(call.args[2][0][2]).toBeCloseTo(0.2, 1)
+  })
+
+  test('dragging a bar moves it, dragging empty page draws; the bar can be deleted with the keyboard', async ({ page }) => {
+    await startMode(page)
+    const overlay = page.getByTestId('redact-overlay').first()
+    await drag(page, overlay, [0.2, 0.3], [0.5, 0.4])
+    const bar = page.getByTestId('redact-bar')
+    const before = await bar.boundingBox()
+    const o = await overlay.boundingBox()
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(before.x + before.width / 2 + o.width * 0.2, before.y + before.height / 2, { steps: 4 })
+    await page.mouse.up()
+    await expect(bar).toHaveCount(1)
+    const after = await bar.boundingBox()
+    expect((after.x - before.x) / o.width).toBeCloseTo(0.2, 1)
+    expect(after.y).toBeCloseTo(before.y, 0)
+    await bar.focus()
+    await page.keyboard.press('Delete')
+    await expect(bar).toHaveCount(0)
+  })
+
+  test('the confirmation dialog lists the core warnings and the token round trip burns nothing before the click', async ({ page }) => {
+    await startMode(page)
+    await drag(page, page.getByTestId('redact-overlay').first(), [0.2, 0.3], [0.6, 0.4])
+    await page.getByRole('button', { name: 'Auf Original anwenden…' }).click()
+    const dlg = page.getByRole('alertdialog', { name: 'Im Original schwärzen?' })
+    await expect(dlg).toBeVisible()
+    await expect(dlg).toContainText('ungeschwärzte Fassung')
+    await expect(dlg.getByRole('button', { name: 'Abbrechen' })).toBeFocused()
+    expect(await redactCalls(page)).toHaveLength(1) // only the question so far
+    await dlg.getByRole('button', { name: 'Unwiderruflich schwärzen' }).click()
+    await expect(page.getByRole('dialog', { name: 'Geschwärzt' })).toBeVisible()
+    const calls = await redactCalls(page)
+    expect(calls).toHaveLength(2)
+    expect(calls[1].args[5]).toBe('tok-e2e')
+  })
+})

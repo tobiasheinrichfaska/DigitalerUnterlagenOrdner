@@ -97,6 +97,11 @@ export const core = {
     call('render_window', session, nodeId, first, count, dpi),
   renderCompressedWindow: (session, nodeId, dpi, method, first = 0, count = 10) =>
     call('render_compressed_window', session, nodeId, dpi, method, first, count),
+  // redaction: regions = [[page, x0, y0, x1, y1]] in fractions of the visible page; mode 'replace'
+  // (irreversible, needs the confirmation token of a first call) | 'copy'
+  redact: (session, nodeId, regions, mode = 'replace', rasterizeAll = false, confirmation = null) =>
+    call('redact', session, nodeId, regions, mode, rasterizeAll, confirmation),
+  forgoOriginalBackup: (session, confirmed = false) => call('forgo_original_backup', session, confirmed),
   exportPdf: (session, nodeIds = null, options = null) => call('export_dialog', session, nodeIds, options),
   openNodeInPdftool: (session, nodeId) => call('open_node_in_pdftool', session, nodeId),
   importDialog: (session, parentId = null) => call('import_dialog', session, parentId),

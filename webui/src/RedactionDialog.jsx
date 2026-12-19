@@ -6,6 +6,7 @@ import { useT } from './i18n/LanguageProvider'
 import { useModal } from './hooks/useModal'
 import { localizeMessage } from './lib/messages'
 import { hasWarning } from './lib/redaction'
+import { SearchNotes } from './PatternSearch'
 
 function Warnings({ warnings }) {
   const { t } = useT()
@@ -22,7 +23,7 @@ function Warnings({ warnings }) {
   )
 }
 
-export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, working, onConfirm, onCancel }) {
+export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, searchWarnings, working, onConfirm, onCancel }) {
   const { t } = useT()
   const titleId = useId()
   const dialogRef = useModal({ onClose: working ? () => {} : onCancel })
@@ -44,7 +45,12 @@ export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, 
             <li>{t('Ersetzen schwärzt die angezeigte komprimierte Fassung.')}</li>
           )}
           <li>{t('Es gibt keine Texterkennung: Text in Scans wird nur durch Ihre Balken entfernt.')}</li>
+          {summary.pattern > 0 && (
+            <li>{t('Balken aus der Mustersuche: {count}. Die Suche kann Stellen übersehen haben.', { count: summary.pattern })}</li>
+          )}
         </ul>
+        {searchWarnings?.length > 0 && <h3>{t('Hinweise der Mustersuche')}</h3>}
+        <SearchNotes warnings={searchWarnings} testid="confirm-search-warnings" />
         {warnings?.length > 0 && <h3>{t('Hier können noch ungeschwärzte Kopien liegen')}</h3>}
         <Warnings warnings={warnings} />
         <p className="muted">{t('Kopien außerhalb dieses Fensters (Papierkorb, E-Mails, Sicherungen anderer Programme, DATEV-Historie) kann BelegTool nicht erfassen.')}</p>

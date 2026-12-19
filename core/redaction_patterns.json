@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "Data for the pattern search of the redaction (core/redaction_patterns.py). Behaviour = data: a new pattern is a new entry (plus a validator name only if it needs a check). 'separators' is the inside of a regex character class (characters that belong to the layout, not to the value). A regex with a group named 'hit' is matched through a lookahead, so candidates may start inside each other. No regex may nest an unbounded repeat inside another one (test).",
+  "comment": "Data for the pattern search of the redaction (core/redaction_patterns.py). Behaviour = data: a new pattern is a new entry (plus a validator name only if it needs a check). 'separators' is the inside of a regex character class (characters that belong to the layout, not to the value). A regex with a group named 'hit' is matched through a lookahead, so candidates may start inside each other. No regex may nest an unbounded repeat inside another one (test). 'union_forms' can only ADD to what 'forms' find: their hits are united with the overlapping hits of the same pattern, so a new rule never covers less than before.",
   "year_min": 1900,
   "patterns": [
     {
@@ -57,7 +57,7 @@
       "separators": "\\s\\-",
       "validator": "steuer_id",
       "forms": [
-        {"regex": "(?<![\\d/.,\\-])(?:\\d{2}(?:\\s\\d{3}){3}|\\d{2}(?:-\\d{3}){3}|\\d{11})(?![\\d/]|[.,\\-]\\d)"}
+        {"regex": "(?:(?<![\\d/.,\\-])|(?<=Nr\\.)|(?<=ID\\.))(?:\\d{2}(?:\\s\\d{3}){3}|\\d{2}(?:-\\d{3}){3}|\\d{11})(?![\\d/]|[.,\\-]\\d)"}
       ]
     },
     {
@@ -137,6 +137,10 @@
         },
         {"regex": "(?<![\\w+/\\-])(?:\\+|00)[1-9][\\d \\t\\u00a0\\u2007\\u2009\\u202f/().\\-]{6,22}\\d"},
         {"regex": "(?<![\\w+/\\-.,])(?=(?P<hit>0[1-9][\\d \\t\\u00a0\\u2007\\u2009\\u202f/()\\-]{5,20}\\d))"}
+      ],
+      "union_forms": [
+        {"regex": "(?<![\\w+/\\-])(?:\\+|00)[1-9](?:(?!(?:[ \\t\\u00a0]{1,4}[/|\\-][ \\t\\u00a0]{0,4}|[ \\t\\u00a0]{0,4}[/|][ \\t\\u00a0]{1,4})(?=\\(?(?:\\+|00|0[1-9])(?:[ \\t()\\-]{0,3}\\d){6}))[\\d \\t\\u00a0\\u2007\\u2009\\u202f/().\\-]){6,22}\\d"},
+        {"regex": "(?:(?<![\\w+/\\-.,])|(?<=Tel\\.)|(?<=tel\\.)|(?<=TEL\\.)|(?<=Fon\\.)|(?<=Fax\\.))(?=(?P<hit>0[1-9](?:(?!(?:[ \\t\\u00a0]{1,4}[/|\\-][ \\t\\u00a0]{0,4}|[ \\t\\u00a0]{0,4}[/|][ \\t\\u00a0]{1,4})(?=\\(?(?:\\+|00|0[1-9])(?:[ \\t()\\-]{0,3}\\d){6}))[\\d \\t\\u00a0\\u2007\\u2009\\u202f/()\\-]){5,20}\\d))"}
       ]
     }
   ],

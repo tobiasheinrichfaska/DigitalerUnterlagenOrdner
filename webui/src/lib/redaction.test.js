@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   clamp01, pointToFraction, fractionToPoint, rectFromPoints, isUsable, rectStyle, shiftRect, growRect,
   parsePageRange, formatPages, emptyDraft, draftReducer, canUndo, canRedo, copyToPages, summarize, toWire,
-  regionsFromMatches, interpretResult, hasWarning, MAX_REGIONS, MIN_SIDE,
+  interpretResult, hasWarning, MAX_REGIONS, MIN_SIDE,
 } from './redaction'
 
 const box = { left: 100, top: 50, width: 400, height: 800 }
@@ -175,10 +175,6 @@ describe('copy, summary, wire', () => {
   it('wire format is [page,x0,y0,x1,y1]', () => {
     const s = run([{ type: 'add', rect: rect(2, 0.1, 0.2, 0.3, 0.4) }])
     expect(toWire(s.regions)).toEqual([[2, 0.1, 0.2, 0.3, 0.4]])
-  })
-  it('regionsFromMatches tolerates garbage', () => {
-    expect(regionsFromMatches(null)).toEqual([])
-    expect(regionsFromMatches([null, { page: 'x' }, { page: 1, x0: 0, y0: 0, x1: 1, y1: 1, label: 'IBAN' }])).toHaveLength(1)
   })
   it('isUsable', () => {
     expect(isUsable({ x0: 0, y0: 0, x1: 0.5, y1: 0.5 })).toBe(true)

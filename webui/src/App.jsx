@@ -988,7 +988,7 @@ export default function App() {
 
       {redaction.ask && (
         <RedactionConfirmDialog name={selected?.name || ''} summary={redaction.summary} rasterizeAll={redaction.rasterizeAll}
-          warnings={redaction.ask.warnings} working={redaction.working}
+          warnings={redaction.ask.warnings} searchWarnings={redaction.search.warnings} working={redaction.working}
           onConfirm={redaction.confirm} onCancel={redaction.cancelAsk} />
       )}
       {redaction.result && (

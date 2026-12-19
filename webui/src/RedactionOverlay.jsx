@@ -44,8 +44,10 @@ function Bar({ region, index, rect, selected, focus, onFocused, ops }) {
       aria-pressed={selected}
       data-testid="redact-bar"
       data-region-id={region.id}
-      aria-label={t('Schwärzbalken {n} auf Seite {page}', { n: index + 1, page: region.page + 1 })}
-      title={region.label || undefined}
+      aria-label={region.source === 'pattern'
+        ? t('Vorschlagsbalken {n} auf Seite {page}', { n: index + 1, page: region.page + 1 })
+        : t('Schwärzbalken {n} auf Seite {page}', { n: index + 1, page: region.page + 1 })}
+      title={region.label ? t(region.label) : undefined}
       className={`redact-bar${selected ? ' selected' : ''}${region.source === 'pattern' ? ' pattern' : ''}`}
       style={rectStyle(rect)}
       onKeyDown={onKeyDown}

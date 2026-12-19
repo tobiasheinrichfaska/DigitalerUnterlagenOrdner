@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 53 redaction UI strings (P3: panel, dialogs, bar names, range errors, compressed_source warning) = 496.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 53 redaction UI strings (P3: panel, dialogs, bar names, range errors, compressed_source warning) = 496, PLUS the singular-page form of the confirmation sentence (audit of PR #64) = 497.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(496)
+    expect(Object.keys(en).length).toBe(497)
   })
 })
 
@@ -128,6 +128,7 @@ describe('full-coverage languages', () => {
     'Grenzen: Es gibt keine Texterkennung – Text in Scans wird nur durch Ihre Balken entfernt, nicht gefunden. Andere Kopien (Sicherungen, DATEV-Historie, Papierkorb, E-Mails) werden nicht verändert.',
     'Im Original schwärzen?',
     '{count} Balken auf den Seiten {list} von „{name}“ werden unwiderruflich eingebrannt.',
+    '{count} Balken auf Seite {list} von „{name}“ werden unwiderruflich eingebrannt.',
     'Das lässt sich nicht rückgängig machen',
     'auch nicht mit „Rückgängig“, und frühere Schritte dieses Dokuments ebenfalls nicht.',
     'Die ganze Datei wird in Bilder umgewandelt: Text, Suche und Formularfelder gehen auf allen Seiten verloren.',

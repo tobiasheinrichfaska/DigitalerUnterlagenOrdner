@@ -20,13 +20,14 @@ const WARN = [
 ]
 
 let dims
+let ver
 function installApi(overrides = {}) {
   const calls = []
   const base = {
     config: () => ({ ok: true, dev: false, default_dpi: 150 }),
     open: () => ({ ok: true, session: 's', tree: TREE, can_undo: false, can_redo: false }),
     page_count: (s, id) => ({ ok: true, count: id === 'A' ? 3 : 1 }),
-    page_dims: (s, id) => ({ ok: true, dims: dims(id) }),
+    page_dims: (s, id) => ({ ok: true, dims: dims(id), version: ver }),
     render_window: (s, id, first, count) => ({ ok: true, pages: Array.from({ length: count }, () => PX) }),
     compress_options: () => ({ ok: true, options: [], original_size: 1 }),
     datev_status: () => ({ ok: true, datev_mode: false }),
@@ -51,6 +52,7 @@ let restoreRect
 beforeEach(() => {
   try { localStorage.clear() } catch { /* ignore */ }
   dims = () => [[595, 842], [595, 842], [595, 842]]
+  ver = 1
   const orig = Element.prototype.getBoundingClientRect
   Element.prototype.getBoundingClientRect = function box() { return this.dataset?.testid === 'redact-overlay' ? BOX : orig.call(this) }
   restoreRect = () => { Element.prototype.getBoundingClientRect = orig }
@@ -233,9 +235,11 @@ describe('applying to the original', () => {
     for (const w of WARN) expect(dlg.textContent).toContain(w.text)
     expect(dlg.textContent).toContain('Ersetzen schwärzt die angezeigte komprimierte Fassung.')
     expect(dlg.textContent).toContain('x.pdf.original.bak')
+    expect(dlg.textContent).toContain('1 Balken auf Seite 1 von')
+    expect(dlg.textContent).not.toContain('auf den Seiten')
     expect(dlg.textContent).toContain('keine Texterkennung')
     expect(dlg.textContent).toContain('nicht rückgängig')
-    expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveFocus() // Enter never destroys
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveFocus()) // Enter never destroys
   })
 
   it('Abbrechen sends nothing more and keeps the bars', async () => {
@@ -363,6 +367,40 @@ describe('geometry changes', () => {
     fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
     window.dispatchEvent(new Event('focus'))
     await waitFor(() => expect(summary()).toContain('Seitenform hat sich geändert'))
+    expect(summary()).toContain('Noch kein Balken gezogen.')
+  })
+
+  it('a 180° turn keeps every page size but still drops the bars (the content version changed)', async () => {
+    const fresh = { current: null }
+    await startMode({ get_state: () => fresh.current })
+    draw(overlay(0), [40, 80], [200, 160])
+    expect(summary()).toContain('1 Balken')
+    ver = 2 // same dims, other bytes
+    const next = { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }
+    fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(summary()).toContain('Seitenform hat sich geändert'))
+    expect(summary()).toContain('Noch kein Balken gezogen.')
+  })
+})
+
+describe('missing warnings', () => {
+  it('when the core cannot determine the warnings there is no consent prompt, only the reason', async () => {
+    const reason = 'Die Hinweise zu verbleibenden Kopien konnten nicht ermittelt werden – es wurde nichts geschwärzt.'
+    const calls = await startMode({ redact: () => ({ ok: false, code: 'warnings_unavailable', error: reason }) })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    const dlg = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    expect(dlg.textContent).toContain('nichts geschwärzt')
+    expect(screen.queryByRole('button', { name: 'Unwiderruflich schwärzen' })).toBeNull()
+    expect(callsOf(calls, 'redact')).toHaveLength(1)
+  })
+})
+
+describe('pages that are still loading', () => {
+  it('a drag on a page whose image has not arrived creates no bar', async () => {
+    await startMode({ render_window: () => new Promise(() => {}) })
+    draw(overlay(0), [40, 80], [200, 160])
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })
 })

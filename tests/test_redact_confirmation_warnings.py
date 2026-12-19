@@ -43,3 +43,19 @@ def test_preview_warnings_never_raise_for_a_vanished_entry(tmp_path):
     api, sid, _nid = _open(tmp_path)
     assert api._preview_redaction_warnings(sid, "nope") == []
     assert api._preview_redaction_warnings("no-such-session", "nope") == []
+
+
+def test_unknown_facts_never_become_a_consent_prompt(tmp_path, monkeypatch):
+    # regression: an exception while collecting the notes used to be swallowed into [] and the
+    # dialog then asked for consent without a single warning
+    api, sid, nid = _open(tmp_path)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("facts unavailable")
+
+    monkeypatch.setattr(api, "_redaction_facts", boom)
+    assert api._preview_redaction_warnings(sid, nid) is None
+    first = api.redact(sid, nid, BOX, mode="replace")
+    assert first["ok"] is False and first["code"] == "warnings_unavailable"
+    assert not first.get("confirmation")
+    assert not api._redact_tokens  # no token was issued

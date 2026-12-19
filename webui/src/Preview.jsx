@@ -38,7 +38,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   // Page geometry, tagged with its node: right after a switch the state still holds the
   // previous node's pages, and no position may be restored or remembered against those.
   const [geom, setGeom] = useState({ id: undefined, count: 0, dims: [] })
-  const { count, dims } = geom
+  const { count, dims, version } = geom
   const ready = geom.id === nodeId
   const [pages, setPages] = useState({}) // pageIndex -> data-URL
   // N-5 (QS 2026-11-04): a failed render/geometry call used to vanish in empty
@@ -77,8 +77,9 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
         if (c?.ok === false || d?.ok === false) setLoadError(true) // geometry failed → say so
         const cnt = c?.ok ? c.count : 0
         const dms = d?.ok ? d.dims : []
-        setGeom({ id: nodeId, count: cnt, dims: dms })
-        geomCache.set(nodeId, { count: cnt, dims: dms })
+        const ver = d?.ok ? d.version : undefined // page sizes alone miss a 180° turn
+        setGeom({ id: nodeId, count: cnt, dims: dms, version: ver })
+        geomCache.set(nodeId, { count: cnt, dims: dms, version: ver })
         if (geomCache.size > 64) geomCache.delete(geomCache.keys().next().value)
       })
       .catch(() => { if (alive) setLoadError(true) })
@@ -86,7 +87,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   }, [session, nodeId, node])
 
   // redaction mode: tell the draft which page geometry the bars were drawn on
-  const geomKey = ready ? JSON.stringify([count, dims]) : null
+  const geomKey = ready ? JSON.stringify([count, dims, version]) : null
   const reportGeometry = redaction?.onGeometry
   useEffect(() => {
     if (reportGeometry && geomKey && nodeId) reportGeometry(nodeId, geomKey)
@@ -276,7 +277,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
               : <div className="win-skeleton">{t('Seite {n}', { n: i + 1 })}</div>}
             {redaction?.active && (
               <RedactionOverlay page={i} regions={redaction.regions.filter((r) => r.page === i)} allRegions={redaction.regions}
-                selectedId={redaction.selectedId} focusId={redaction.focusId} ops={redaction.ops} />
+                selectedId={redaction.selectedId} focusId={redaction.focusId} ops={redaction.ops} drawable={!!url} />
             )}
           </div>
         )

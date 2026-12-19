@@ -31,7 +31,9 @@ export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, 
       <div ref={dialogRef} className="modal redact-modal" role="alertdialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Im Original schwärzen?')}</h2>
         <p>
-          {t('{count} Balken auf den Seiten {list} von „{name}“ werden unwiderruflich eingebrannt.', { count: summary.count, list: summary.pageLabel, name })}
+          {t(summary.pages.length === 1
+            ? '{count} Balken auf Seite {list} von „{name}“ werden unwiderruflich eingebrannt.'
+            : '{count} Balken auf den Seiten {list} von „{name}“ werden unwiderruflich eingebrannt.', { count: summary.count, list: summary.pageLabel, name })}
         </p>
         <ul className="redact-facts">
           <li><strong>{t('Das lässt sich nicht rückgängig machen')}</strong> – {t('auch nicht mit „Rückgängig“, und frühere Schritte dieses Dokuments ebenfalls nicht.')}</li>

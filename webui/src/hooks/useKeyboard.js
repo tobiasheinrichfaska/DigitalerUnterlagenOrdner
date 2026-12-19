@@ -7,7 +7,7 @@ import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop
 // Ignored while typing in INPUT/TEXTAREA/SELECT. Re-binds each render to close over
 // current state/handlers.
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'])
-const OWN_KEYS_REGION = '[role="region"], [role="dialog"], [role="menu"], [role="listbox"], [role="textbox"], [contenteditable="true"]'
+const OWN_KEYS_REGION = '[role="region"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="textbox"], [contenteditable="true"]'
 
 export function useKeyboard({
   enabled, reorderEnabled = true, tree, selected, selectedIds, grab, setGrab, select, dispatch,

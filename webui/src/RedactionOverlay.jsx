@@ -55,7 +55,9 @@ function Bar({ region, index, rect, selected, focus, onFocused, ops }) {
   )
 }
 
-export function RedactionOverlay({ page, regions, allRegions, selectedId, focusId, ops }) {
+// `drawable`: false while the page image is still a skeleton — the user cannot see what a bar would
+// cover there, so drawing is refused (existing bars stay visible and editable).
+export function RedactionOverlay({ page, regions, allRegions, selectedId, focusId, ops, drawable = true }) {
   const { t } = useT()
   const rootRef = useRef(null)
   const [gesture, setGesture] = useState(null) // {kind:'draw'|'move', a, b, id?, box, start?}
@@ -71,6 +73,7 @@ export function RedactionOverlay({ page, regions, allRegions, selectedId, focusI
   const onPointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     if (e.target !== rootRef.current) return // bars start their own gesture
+    if (!drawable) return
     e.preventDefault()
     ops.select(null)
     setGesture(begin(e, { kind: 'draw' }))

@@ -577,6 +577,7 @@ export const en = {
   'Grenzen: Es gibt keine Texterkennung – Text in Scans wird nur durch Ihre Balken entfernt, nicht gefunden. Andere Kopien (Sicherungen, DATEV-Historie, Papierkorb, E-Mails) werden nicht verändert.': 'Limits: there is no text recognition – text in scans is only removed by your bars, not found. Other copies (backups, DATEV history, recycle bin, e-mails) are not changed.',
   'Im Original schwärzen?': 'Redact the original?',
   '{count} Balken auf den Seiten {list} von „{name}“ werden unwiderruflich eingebrannt.': '{count} bars on pages {list} of “{name}” will be burned in irreversibly.',
+  '{count} Balken auf Seite {list} von „{name}“ werden unwiderruflich eingebrannt.': '{count} bars on page {list} of “{name}” will be burned in irreversibly.',
   'Das lässt sich nicht rückgängig machen': 'This cannot be undone',
   'auch nicht mit „Rückgängig“, und frühere Schritte dieses Dokuments ebenfalls nicht.': 'not even with “Undo”, and earlier steps of this document cannot be undone either.',
   'Die ganze Datei wird in Bilder umgewandelt: Text, Suche und Formularfelder gehen auf allen Seiten verloren.': 'The whole file is converted to images: text, search and form fields are lost on all pages.',

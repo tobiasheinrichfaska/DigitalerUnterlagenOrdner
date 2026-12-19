@@ -64,8 +64,10 @@ export function parsePageRange(text, pageCount) {
   const src = String(text ?? '').trim()
   if (!src) return { ok: false, error: 'empty' }
   const pages = new Set()
-  for (const part of src.split(/[,;]\s*|\s+/).filter(Boolean)) {
-    const m = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part)
+  // blanks around a hyphen belong to the range ("1 - 3", "1 -3", "1- 3"), not between two parts
+  const tight = src.replace(/\s*([-–])\s*/g, '$1')
+  for (const part of tight.split(/[,;]\s*|\s+/).filter(Boolean)) {
+    const m = /^(\d+)(?:[-–](\d+))?$/.exec(part)
     if (!m) return { ok: false, error: 'syntax', part }
     const a = Number(m[1])
     const b = m[2] === undefined ? a : Number(m[2])

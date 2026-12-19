@@ -59,6 +59,14 @@ describe('page ranges', () => {
     expect(parsePageRange('3, 1-2 ; 2', 5)).toEqual({ ok: true, pages: [0, 1, 2] })
     expect(parsePageRange('2–3', 5).pages).toEqual([1, 2])
   })
+  it('blanks around the hyphen are part of the range', () => {
+    for (const t of ['1 - 3', '1 -3', '1- 3', '1 – 3', ' 1 -  3 ']) {
+      expect(parsePageRange(t, 5)).toEqual({ ok: true, pages: [0, 1, 2] })
+    }
+    expect(parsePageRange('1 - 2, 4', 5).pages).toEqual([0, 1, 3])
+    expect(parsePageRange('1 2', 5).pages).toEqual([0, 1])
+    expect(parsePageRange('- 3', 5).ok).toBe(false)
+  })
   it('reports the reason as a code', () => {
     expect(parsePageRange('', 5).error).toBe('empty')
     expect(parsePageRange('a', 5)).toMatchObject({ error: 'syntax', part: 'a' })

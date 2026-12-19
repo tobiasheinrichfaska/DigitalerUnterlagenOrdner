@@ -991,8 +991,21 @@ class CoreApi:
     _FIELD_CONTEXT_WARNING = ("Ausgefüllte Formularfelder oder Anmerkungen: Geburtsdatum, BIC und Steuernummer "
                               "werden dort nur mit erkennbarer Beschriftung gefunden. Bitte diese Seiten selbst "
                               "prüfen.")
+    _UNMAPPED_WARNING = ("Ein Teil der Schrift lässt sich nicht in Text übersetzen (Schrift ohne "
+                         "Zeichenzuordnung). Sichtbarer Text kann dort unbemerkt nicht gefunden werden. Bitte "
+                         "diese Seiten selbst prüfen.")
     _PARTIAL_WARNING = ("Mindestens ein Treffer geht möglicherweise in der Zeile davor oder danach weiter. Bitte "
                         "die Stelle prüfen.")
+
+    def redaction_patterns(self) -> dict:
+        """The patterns the search offers, from the pattern table: ``{ok, patterns: [{id, label}]}``."""
+        from core.redaction_patterns import PatternError, load_patterns
+        try:
+            labels = load_patterns().labels()
+        except (PatternError, OSError, ValueError):
+            logger.error("pattern table cannot be loaded", exc_info=True)
+            return {"ok": False, "error": "Die Mustersuche ist nicht verfügbar."}
+        return {"ok": True, "patterns": [{"id": k, "label": v} for k, v in labels.items()]}
 
     def find_redaction_matches(self, session: str, node_id: str, pattern_ids=None) -> dict:
         """Pattern search for the redaction: reads the TEXT LAYER of a leaf (form values and annotation texts
@@ -1025,6 +1038,7 @@ class CoreApi:
             ("image_pages", self._IMAGE_WARNING,
              [p for p in found["image_pages"] if p not in found["pages_without_text"]]),
             ("unsearched_annotations", self._ANNOTATION_WARNING, found["unsearched_annotations"]),
+            ("unreadable_text", self._UNMAPPED_WARNING, found["unmapped_pages"]),
             ("field_context", self._FIELD_CONTEXT_WARNING, found["context_unsure_pages"]),
             ("outside_visible", self._OUTSIDE_VISIBLE_WARNING, hidden),
             ("outside_visible_truncated", self._OUTSIDE_TRUNCATED_WARNING,

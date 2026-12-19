@@ -95,6 +95,18 @@ def _check_deadline(deadline: float) -> None:
         raise RedactionError(_TIMEOUT)
 
 
+def _unmapped(tp, n: int, deadline: float) -> bool:
+    """True when a character of the text page has no Unicode mapping (font without ToUnicode or unknown glyph
+    names): what the page SHOWS is then not what the search reads. Caller holds the pdfium lock."""
+    import pypdfium2.raw as pdfium_c
+    for k in range(n):
+        if not k % 1000:
+            _check_deadline(deadline)
+        if pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, k) == 1:
+            return True
+    return False
+
+
 def _resources(page_obj):
     node = page_obj
     for _ in range(64):
@@ -396,7 +408,7 @@ def _precheck(pdf_bytes: bytes, pdfium_count: int, deadline: float) -> list:
 def find_matches(pdf_bytes: bytes, pattern_ids: Optional[Iterable[str]] = None, *,
                  time_budget: float = TIME_BUDGET_S, year_max: Optional[int] = None) -> dict:
     """``{"matches", "pages_without_text", "outside_visible", "outside_pages", "outside_visible_truncated",
-    "image_pages", "unsearched_annotations", "page_count"}``. One entry of ``matches`` is one RECTANGLE: a hit that
+    "image_pages", "unsearched_annotations", "unmapped_pages", "page_count"}``. One entry of ``matches`` is one RECTANGLE: a hit that
     wraps over several lines yields several entries with the same ``match`` number. ``page`` is 0-based (like the
     regions of ``redact``). A hit with no rectangle on the visible page (outside the CropBox, or text without any
     glyph box) is NOT in ``matches`` (it could not be covered); it is named in ``outside_visible`` (at most
@@ -445,6 +457,7 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
         image_pages: list = []
         context_unsure: list = []
         unsearched: list = []
+        unmapped: list = []
         truncated = False
         match_no = 0
         needs_context = any(f.context is not None for p in patterns.patterns if p.id in wanted
@@ -458,6 +471,8 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
                 image_pages.append(i)
             if page_info["unsearched"]:
                 unsearched.append(i)
+            if page_info["unmapped"]:
+                unmapped.append(i)
             if needs_context and facts[i]["texts"]:
                 context_unsure.append(i)
             for hit, rects in hits:
@@ -479,7 +494,7 @@ def _search(pdf_bytes, patterns, wanted, deadline, year_max) -> dict:
                     truncated = True
         return {"matches": matches, "pages_without_text": without_text, "outside_visible": outside,
                 "outside_pages": sorted(outside_pages), "outside_visible_truncated": truncated,
-                "image_pages": image_pages, "unsearched_annotations": unsearched,
+                "image_pages": image_pages, "unsearched_annotations": unsearched, "unmapped_pages": unmapped,
                 "context_unsure_pages": context_unsure, "page_count": count}
     except RedactionError:
         raise
@@ -521,7 +536,7 @@ def _large_image(page, bbox) -> bool:
 
 
 def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
-    """``(hits with rectangles, {"text", "image", "unsearched"})`` of one page. The page text is ALWAYS read from
+    """``(hits with rectangles, {"text", "image", "unsearched", "unmapped"})`` of one page. The page text is ALWAYS read from
     the untouched page; a page with annotations is additionally flattened in a SECOND in-memory copy (``flat``)
     and what only shows there is added. Flattening can drop text of the page itself (resources inherited from
     the page tree), so the flattened layer never replaces the original one."""
@@ -534,7 +549,7 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
             geometry = (tuple(page.get_bbox()), page.get_rotation(), *page.get_size())
             image = _large_image(page, geometry[0])
             tp = page.get_textpage()
-        has_text, out = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry)
+        has_text, out, unmapped = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry)
         if facts["present"]:
             with _lock(bg):
                 flat_page = flat[i]
@@ -546,8 +561,10 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
                     flat_page = flat[i]
                     flat_tp = flat_page.get_textpage()
             if flat_tp is not None:
-                flat_has_text, more = _text_hits(flat_tp, bg, patterns, wanted, year_max, deadline, geometry)
+                flat_has_text, more, flat_unmapped = _text_hits(flat_tp, bg, patterns, wanted, year_max, deadline,
+                                                                geometry)
                 has_text = has_text or flat_has_text
+                unmapped = unmapped or flat_unmapped
                 _add_new(out, more)
         with _lock(bg):
             texts = [(_labels(tp, name, rect, field), value, rect)
@@ -555,7 +572,7 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
         bbox, rotation, w_pt, h_pt = geometry
         _add_annotation_hits(out, texts, patterns, wanted, year_max, deadline,
                              lambda box: _on_page(box, bbox, rotation, w_pt, h_pt))
-        return out, {"text": has_text, "image": image, "unsearched": unsearched}
+        return out, {"text": has_text, "image": image, "unsearched": unsearched, "unmapped": unmapped}
     finally:
         with _lock(bg):
             for obj in (flat_tp, flat_page, tp, page):
@@ -567,14 +584,15 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
 
 
 def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
-    """``(has text, [(hit, rectangles)])`` of one text page."""
+    """``(has text, [(hit, rectangles)], has unmapped characters)`` of one text page."""
     with _lock(bg):
         n = tp.count_chars()
         if n > MAX_CHARS_PER_PAGE:
             raise RedactionError("Eine Seite enthält zu viel Text für die Mustersuche.")
         text, idx_map = _read_text(tp, n)
+        unmapped = _unmapped(tp, n, deadline)
     if not text.strip():
-        return False, []
+        return False, [], unmapped
     found = patterns.find(text, wanted, year_max, deadline=deadline)
     bbox, rotation, w_pt, h_pt = geometry
     out = []
@@ -594,7 +612,7 @@ def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
                 rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
                                      for line in geo.group_lines(boxes)) if r is not None]
                 out.append((hit, rects))
-    return True, out
+    return True, out, unmapped
 
 
 def _key(hit) -> tuple:

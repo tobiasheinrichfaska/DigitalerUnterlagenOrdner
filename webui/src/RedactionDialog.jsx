@@ -44,6 +44,9 @@ export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, 
             <li>{t('Ersetzen schwärzt die angezeigte komprimierte Fassung.')}</li>
           )}
           <li>{t('Es gibt keine Texterkennung: Text in Scans wird nur durch Ihre Balken entfernt.')}</li>
+          {summary.pattern > 0 && (
+            <li>{t('Balken aus der Mustersuche: {count}. Die Suche kann Stellen übersehen haben.', { count: summary.pattern })}</li>
+          )}
         </ul>
         {warnings?.length > 0 && <h3>{t('Hier können noch ungeschwärzte Kopien liegen')}</h3>}
         <Warnings warnings={warnings} />

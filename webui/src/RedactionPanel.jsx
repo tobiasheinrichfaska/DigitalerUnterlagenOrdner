@@ -2,6 +2,7 @@
 // and the actions come from useRedaction.
 import { useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
+import { PatternSearch } from './PatternSearch'
 
 const RANGE_ERRORS = {
   empty: 'Bitte Seiten angeben, z. B. 1-3, 5.',
@@ -29,6 +30,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
       <p className="redact-help">
         {t('Mit gedrückter Maustaste Balken über die Vorschau ziehen. Ein Balken lässt sich verschieben (ziehen oder Pfeiltasten), mit Umschalt+Pfeiltasten vergrößern und mit Entf löschen. Nichts wird verändert, bis Sie unten bestätigen.')}
       </p>
+      <PatternSearch rd={rd} />
       <div className="redact-row">
         <button onClick={() => rd.addDefaultBar(Math.max(0, (currentPage || 1) - 1))} disabled={working}>{t('Balken hinzufügen')}</button>
         <button onClick={rd.undo} disabled={!rd.canUndo || working}>{t('Balken rückgängig')}</button>
@@ -58,9 +60,9 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
         {rangeMsg ? ` ${rangeMsg}` : ''}
       </p>
       <div className="redact-row redact-actions">
-        <button className="primary danger" onClick={() => rd.start('replace')} disabled={none || working}
+        <button className="primary danger" onClick={() => rd.start('replace')} disabled={none || working || rd.searching}
           title={t('Unwiderruflich im Original schwärzen (mit Rückfrage)')}>{t('Auf Original anwenden…')}</button>
-        <button onClick={() => rd.start('copy')} disabled={none || working}
+        <button onClick={() => rd.start('copy')} disabled={none || working || rd.searching}
           title={t('Eine geschwärzte Kopie unter dem Original anlegen')}>{t('Als Kopie schwärzen')}</button>
         <button onClick={onClose} disabled={working}>{t('Schwärzen beenden')}</button>
         {working && <span className="spinner" title={t('Arbeite…')} />}

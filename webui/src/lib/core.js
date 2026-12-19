@@ -102,6 +102,9 @@ export const core = {
   redact: (session, nodeId, regions, mode = 'replace', rasterizeAll = false, confirmation = null) =>
     call('redact', session, nodeId, regions, mode, rasterizeAll, confirmation),
   forgoOriginalBackup: (session, confirmed = false) => call('forgo_original_backup', session, confirmed),
+  // pattern search of the redaction (read-only); null = all patterns
+  redactionPatterns: () => call('redaction_patterns'),
+  findRedactionMatches: (session, nodeId, patternIds = null) => call('find_redaction_matches', session, nodeId, patternIds),
   exportPdf: (session, nodeIds = null, options = null) => call('export_dialog', session, nodeIds, options),
   openNodeInPdftool: (session, nodeId) => call('open_node_in_pdftool', session, nodeId),
   importDialog: (session, parentId = null) => call('import_dialog', session, parentId),

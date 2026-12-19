@@ -1,16 +1,20 @@
 // Redaction mode of the organizer: the draft (bars) lives ONLY here, nothing reaches the core until
 // the user confirms. Flow: start(mode) -> core.redact; 'replace' first answers needs_confirmation
 // with a token + the warnings -> dialog -> confirm() repeats the call with the token.
-import { useReducer, useState, useCallback } from 'react'
+import { useReducer, useState, useCallback, useRef } from 'react'
 import { core } from '../lib/core'
+import { redactionReducer, emptyState, interpretSearch, rectsOfHit } from '../lib/redactionSearch'
+import { usePatternCatalog } from './usePatternCatalog'
 import {
-  draftReducer, emptyDraft, interpretResult, toWire, summarize, canUndo, canRedo,
+  interpretResult, toWire, summarize, canUndo, canRedo,
   parsePageRange, copyToPages, DEFAULT_BAR,
 } from '../lib/redaction'
 
 export function useRedaction({ session, selected, run, afterChange, onCopyDone }) {
   const [mode, setMode] = useState(null) // { nodeId } while the mode is on
-  const [draft, dispatchDraft] = useReducer(draftReducer, undefined, emptyDraft)
+  const [{ draft, search }, dispatchDraft] = useReducer(redactionReducer, undefined, emptyState)
+  const catalog = usePatternCatalog()
+  const runRef = useRef(0) // numbers the searches; only the latest one may answer
   const [selectedBar, setSelectedBar] = useState(null)
   const [focusBar, setFocusBar] = useState(null)
   const [rasterizeAll, setRasterizeAll] = useState(false)
@@ -31,11 +35,13 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
 
   const active = !!mode && !!selected && selected.id === mode.nodeId && !selected.is_folder
 
+  const loadPatterns = catalog.load
   const enter = useCallback((node) => {
     if (!node || node.is_folder) return
     dispatchDraft({ type: 'reset' })
     setMode({ nodeId: node.id, geom: null }); setSelectedBar(null); setFocusBar(null); setHint(''); setResult(null)
-  }, [])
+    loadPatterns()
+  }, [loadPatterns])
 
   // The preview reports the page geometry of the node; a change (rotate, undo of a rotate, another
   // page count) makes the drawn bars wrong, so they are dropped — and the user is told.
@@ -44,7 +50,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
     if (mode.geom === key) return
     setMode({ ...mode, geom: key })
     if (mode.geom !== null) {
-      dispatchDraft({ type: 'reset' }); setSelectedBar(null)
+      dispatchDraft({ type: 'geometry' }); setSelectedBar(null)
       setHint('geometry')
     }
   }, [mode])
@@ -81,9 +87,33 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
     const parsed = parsePageRange(text, pageCount)
     if (!parsed.ok) return parsed
     const rects = copyToPages(bar, parsed.pages)
-    dispatchDraft({ type: 'addMany', rects, source: bar.source })
+    dispatchDraft({ type: 'addMany', rects, source: 'manual' }) // the user's decision: a new search keeps them
     return { ok: true, count: rects.length }
   }, [draft, selectedBar])
+
+  // The answer enters the draft only if neither the mode nor the pages changed meanwhile (reducer).
+  const chosen = catalog.chosen
+  const searching = search.status === 'running'
+  const startSearch = useCallback(async () => {
+    if (!active || !session || working || searching || !chosen.length) return
+    const run = ++runRef.current
+    dispatchDraft({ type: 'searchStart', run })
+    setSelectedBar(null); setHint('')
+    const resp = await core.findRedactionMatches(session, selected.id, chosen)
+      .catch((e) => ({ ok: false, error: String(e?.message || e) }))
+    const found = interpretSearch(resp, run)
+    dispatchDraft(found.ok ? { type: 'searchDone', run, found } : { type: 'searchFailed', run, message: found.message })
+  }, [active, session, selected, working, searching, chosen])
+
+  const toggleHit = useCallback((hit, on) => {
+    dispatchDraft({ type: 'setMatch', match: hit.key, rects: on ? rectsOfHit(hit) : [] })
+    setSelectedBar(null)
+  }, [])
+  const toggleAllHits = useCallback((on) => {
+    dispatchDraft({ type: 'replaceSource', source: 'pattern', rects: on ? search.hits.flatMap(rectsOfHit) : [] })
+    setSelectedBar(null)
+  }, [search.hits])
+  const showBar = useCallback((id) => { setSelectedBar(id); setFocusBar(id) }, [])
 
   const finish = useCallback((resp, how) => {
     if (how.kind === 'done') {
@@ -121,6 +151,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
 
   return {
     active, mode, enter, leave, draft, summary: summarize(draft.regions),
+    search, searching, catalog, startSearch, toggleHit, toggleAllHits, showBar,
     canUndo: canUndo(draft), canRedo: canRedo(draft),
     selectedBar, setSelectedBar, focusBar, clearFocus: () => setFocusBar(null),
     rasterizeAll, setRasterizeAll, ask, cancelAsk: () => setAsk(null),

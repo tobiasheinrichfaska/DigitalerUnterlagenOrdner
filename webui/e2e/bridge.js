@@ -26,6 +26,10 @@ export async function installBridge(page, { pageCount = 30, pageCounts = {} } = 
         ? { ok: true, session: 's', tree: TREE, mode, node_id: id, warnings: [], can_undo: true, can_redo: false }
         : { ok: false, code: 'needs_confirmation', confirmation: 'tok-e2e', error: 'x',
           warnings: [{ code: 'saved_file', text: 'Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.', details: [] }] }),
+      redaction_patterns: () => ({ ok: true, patterns: [{ id: 'iban', label: 'IBAN' }] }),
+      find_redaction_matches: (s, id) => ({ ok: true, session: 's', node: id, warnings: [], outside_visible: [],
+        matches: [{ match: 0, page: 2, pattern: 'iban', label: 'IBAN', text: 'DE89 3704', confidence: 'validated', partial: false,
+          region: { page: 2, x0: 0.2, y0: 0.3, x1: 0.7, y1: 0.34 } }] }),
       render_stats: () => ({ ok: true, cache_used: 0, cache_budget: 200 * 1024 * 1024, cache_free: 200 * 1024 * 1024, cache_pages: 0, prefetch_active: false }),
     }
     const api = new Proxy({}, {

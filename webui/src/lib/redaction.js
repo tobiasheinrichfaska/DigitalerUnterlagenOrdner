@@ -2,7 +2,7 @@
 // A region is a bar in FRACTIONS (0..1) of the VISIBLE page, origin top-left — exactly the wire
 // format of CoreApi.redact ([page, x0, y0, x1, y1]). The draft lives only in the UI; nothing is
 // stored until the user confirms. `source` says where a bar came from ('manual' = drawn by the
-// user, 'pattern' = proposed by the later pattern search, CoreApi.find_redaction_matches).
+// user, 'pattern' = proposed by the pattern search, see lib/redactionSearch.js).
 
 export const SOURCES = ['manual', 'pattern']
 export const MAX_REGIONS = 2000 // same limit as core/redaction.py
@@ -32,6 +32,9 @@ export function rectFromPoints(a, b, box) {
 }
 
 export const isUsable = (r) => !!r && r.x1 - r.x0 >= MIN_SIDE && r.y1 - r.y0 >= MIN_SIDE
+// MIN_SIDE tells a drag from a click; a search hit in tiny print on a large page may be smaller and
+// must not vanish silently.
+const keeps = (r, source) => (source === 'pattern' ? r.x1 > r.x0 && r.y1 > r.y0 : isUsable(r))
 
 // Percent strings so the bar follows any zoom without recomputing pixels.
 export function rectStyle(r) {
@@ -101,11 +104,12 @@ const commit = (state, regions, nextId = state.nextId) => ({
 })
 
 function make(state, rect, source, label) {
+  const src = SOURCES.includes(source) ? source : 'manual'
   if (!rect || !Number.isInteger(rect.page) || rect.page < 0) return null
   const r = { x0: clamp01(Math.min(rect.x0, rect.x1)), y0: clamp01(Math.min(rect.y0, rect.y1)),
     x1: clamp01(Math.max(rect.x0, rect.x1)), y1: clamp01(Math.max(rect.y0, rect.y1)) }
-  if (!isUsable(r)) return null
-  return { id: `r${state.nextId}`, page: rect.page, ...r, source: SOURCES.includes(source) ? source : 'manual', ...(label ? { label } : {}) }
+  if (!keeps(r, src)) return null
+  return { id: `r${state.nextId}`, page: rect.page, ...r, source: src, ...(label ? { label } : {}), ...(rect.match ? { match: rect.match } : {}) }
 }
 
 export function draftReducer(state, action) {
@@ -137,11 +141,23 @@ export function draftReducer(state, action) {
       const next = [...keep, ...added]
       return next.length === state.regions.length && added.length === 0 ? state : commit(state, next, id)
     }
+    case 'setMatch': { // tick / untick one search hit: its bars are exactly `rects` afterwards
+      const keep = state.regions.filter((r) => r.match !== action.match)
+      let id = state.nextId
+      const added = []
+      for (const rect of action.rects || []) {
+        if (keep.length + added.length >= MAX_REGIONS) break
+        const reg = make({ nextId: id }, rect, 'pattern', rect.label)
+        if (reg) { added.push(reg); id++ }
+      }
+      if (!added.length && keep.length === state.regions.length) return state
+      return commit(state, [...keep, ...added], id)
+    }
     case 'update': { // move / resize committed by the UI (rect in fractions)
       const old = state.regions.find((r) => r.id === action.id)
       if (!old) return state
       const merged = { ...old, ...action.rect }
-      if (!isUsable(merged)) return state
+      if (!keeps(merged, old.source)) return state
       if (['x0', 'y0', 'x1', 'y1'].every((k) => merged[k] === old[k])) return state
       return commit(state, state.regions.map((r) => (r.id === action.id ? merged : r)))
     }
@@ -190,12 +206,6 @@ export function summarize(regions) {
 }
 
 export const toWire = (regions) => regions.map((r) => [r.page, r.x0, r.y0, r.x1, r.y1])
-
-// Placeholder interface for the later pattern search: the host answers a list of matches
-// {page, x0, y0, x1, y1, label?} in the same fractions; they enter the draft as source 'pattern'.
-export const regionsFromMatches = (matches) => (Array.isArray(matches) ? matches : [])
-  .filter((m) => m && Number.isInteger(m.page))
-  .map((m) => ({ page: m.page, x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, label: m.label }))
 
 // --- answers of CoreApi.redact ----------------------------------------------------------------
 

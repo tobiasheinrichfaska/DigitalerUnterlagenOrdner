@@ -68,10 +68,15 @@ describe('save in-flight guard (aa4 HA-1c)', () => {
 
 describe('new window failure (aa4 HA-5)', () => {
   it('shows the error when new_window returns ok:false', async () => {
-    installApi({ new_window: () => ({ ok: false, error: 'Fenster-Fehler XYZ' }) })
+    const calls = installApi({ new_window: () => ({ ok: false, error: 'Fenster-Fehler XYZ' }) })
     render(<App />)
     await screen.findByText(/beta/)
-    fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+    // the key listener is (re)attached in an effect after the tree shows: on a loaded runner a single
+    // keydown can fall before it, so press until the bridge call was made
+    await waitFor(() => {
+      if (!n(calls, 'new_window')) fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+      expect(n(calls, 'new_window')).toBeGreaterThan(0)
+    })
     expect(await screen.findByText(/Fenster-Fehler XYZ/)).toBeInTheDocument()
   })
 })

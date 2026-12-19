@@ -2,6 +2,8 @@
 
 > **Oberfläche vorhanden (Entwurf, Branch `feat/redaction-ui`).** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei heißt absichtlich noch nicht `NN_…md`, damit sie nicht ins Testpaket (`testpakete/`) gebaut wird: **offen** – nach Freigabe in `12_schwaerzen.md` umbenennen, in `README.md` aufnehmen und das Testpaket auf Windows mit Edge neu erzeugen (`scripts\build_testkit.py`).
 >
+> **Mustersuche (MT-S10 bis MT-S16):** nur das Backend, noch ohne Bedienung; diese Fälle sind für den Zeitpunkt gedacht, an dem die Oberfläche die Suche anbietet.
+>
 > **Bereits automatisch abgedeckt (hier nicht wiederholen):** Balken-Geometrie bei Zoom/Scrollen, Verschieben/Löschen per Tastatur, Rückgängig/Wiederholen des Entwurfs, Bestätigungsdialog mit allen Hinweisen, Token-Ablauf, Fehlermeldungen (Vitest + Playwright). Von Hand nur: Aussehen, echtes PDF, gespeicherte Dateien.
 
 ## MT-S0: Balken ziehen und bearbeiten (Entwurf)
@@ -148,3 +150,132 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Schritt 4: Ohne Verzicht liegt die `.original.bak` neben der Datei. Mit Verzicht (nur nach Bestätigung, die Originalfassung ist dann unwiederbringlich weg) gibt es keine.
 - Wurde die geöffnete Datei aus einer Teilansicht oder Reparatur-Kopie geschwärzt, steht dort der Hinweis auf die weiteren Fenster; die temporäre Datei der Ansicht wird nach dem Schwärzen gelöscht.
 - Ein zweites Schwärzen derselben Seite (weiterer Balken) funktioniert; der erste Balken bleibt.
+
+
+---
+
+## MT-S10: Mustersuche findet IBAN, E-Mail, Telefon und Geburtsdatum
+
+**Voraussetzungen:** Ein Text-PDF (kein Scan) mit erfundenen Daten ist als Eintrag importiert, z. B. eine Zeile „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, eine Telefonnummer „0721 1234567“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
+
+**Schritte:**
+1. Eintrag auswählen und die Mustersuche starten (alle Muster).
+2. Die Trefferliste ansehen.
+3. Mit einem Klick auf einen Treffer die Stelle in der Vorschau ansehen.
+4. Alle Treffer übernehmen und im Original schwärzen (wie MT-S1).
+5. Die Mustersuche noch einmal starten.
+
+**Erwartet:**
+- Schritt 2: IBAN, E-Mail, Telefonnummer und Geburtsdatum stehen in der Liste, jeweils mit dem gefundenen Text. *Nicht offensichtlich:* Die Rechnungsnummer und das Rechnungsdatum (ohne „geb.“ davor) stehen **nicht** darin; ein Treffer ist ein Vorschlag, die Auswahl entscheidet die Person.
+- Schritt 3: Der Balken liegt genau über dem Text, mit einem schmalen Rand, nicht über der Nachbarzeile.
+- Schritt 4: Danach ist an allen Stellen ein schwarzer Balken; die Seite ist ein Bild.
+- Schritt 5: *Nicht offensichtlich:* Die Suche findet nichts mehr, und die Seite wird als „ohne Textebene“ gemeldet (weil sie jetzt ein Bild ist). Das ist richtig und kein Fehler.
+
+## MT-S11: Gedrehte, beschnittene und umbrochene Seiten
+
+**Voraussetzungen:** Drei PDFs mit derselben IBAN: Seite um 90° gedreht, Seite mit kleinerem Ausschnitt (CropBox), IBAN über einen Zeilenumbruch auf zwei Zeilen verteilt.
+
+**Schritte:**
+1. Jedes PDF importieren und die Mustersuche starten.
+2. Je Treffer die Stelle in der Vorschau ansehen.
+
+**Erwartet:**
+- Der Balken sitzt auf der **angezeigten** Seite genau über der IBAN (gedreht und beschnitten wie angezeigt).
+- Die umbrochene IBAN ist **ein** Treffer mit **zwei** Balken (je Zeile einer); beim Schwärzen werden beide schwarz.
+
+## MT-S12: Gescannte Seiten (keine Texterkennung)
+
+**Voraussetzungen:** Ein PDF mit 2 Seiten: Seite 1 mit Text und einer IBAN, Seite 2 ein Scan (nur ein Bild) mit einer IBAN darauf.
+
+**Schritte:**
+1. Eintrag auswählen und die Mustersuche starten.
+2. Den Hinweis lesen.
+
+**Erwartet:**
+- Nur die IBAN auf Seite 1 wird gefunden.
+- Ein Hinweis nennt **Seite 2** als „ohne Textebene“: dort wurde kein Text gefunden, und es gibt **keine Texterkennung (OCR)**; diese Seite muss von Hand geschwärzt werden. *Nicht offensichtlich:* Der Hinweis erscheint auch dann, wenn auf der Seite für das Auge eine IBAN zu sehen ist.
+
+## MT-S13: Suche bei unlesbarer oder riesiger Datei
+
+**Voraussetzungen:** Ein beschädigtes PDF (nach Reparatur-Angebot geöffnet) oder ein sehr langes PDF (mehrere hundert Seiten).
+
+**Schritte:**
+1. Mustersuche starten.
+
+**Erwartet:**
+- Entweder die Treffer kommen, oder es erscheint eine **sichtbare Fehlermeldung mit Grund** (nicht lesbar, Zeitlimit, zu viele Treffer). *Nicht offensichtlich:* Bei Zeitlimit oder zu vielen Treffern gibt es bewusst **keine** Teilergebnisse, damit niemand eine unvollständige Liste für vollständig hält; die Suche lässt sich auf einzelne Muster einschränken.
+- Nichts im Dokument ändert sich durch die Suche (kein Rückgängig-Schritt, nicht „geändert“ markiert).
+
+## MT-S14: IBAN mit ungewöhnlichen Trennzeichen, Kleinschreibung und Tippfehler
+
+**Voraussetzungen:** Ein Text-PDF mit erfundenen Daten, auf getrennten Zeilen: (a) die IBAN „DE89 3704 0044 0532 0130 00“ mit schmalen Leerzeichen (aus Word kopiert) oder Bindestrichen zwischen den Gruppen, (b) dieselbe IBAN in Kleinbuchstaben „de89 …“, (c) eine IBAN mit absichtlich falscher letzter Ziffer „DE89 3704 0044 0532 0130 01“, danach „Tel 0721 1234567“, (d) „IBAN DE89 3704 0044 0532 0130 00 Tel 0721 1234567“.
+
+**Schritte:**
+1. Eintrag auswählen und die Mustersuche starten (alle Muster).
+2. Die Trefferliste ansehen.
+
+**Erwartet:**
+- (a), (b) und (d): Die IBAN steht in der Liste, jeweils als **ein** Treffer über die ganze Zeichenfolge. In (d) steht die Telefonnummer **zusätzlich** als eigener Treffer.
+- (c): *Nicht offensichtlich:* Die IBAN mit falscher Prüfziffer wird **nicht** vorgeschlagen (sie ist keine gültige IBAN) und ihre Ziffern erscheinen auch **nicht** als „Telefonnummer“; die Telefonnummer dahinter steht aber in der Liste. Ein Tippfehler in einer IBAN muss deshalb von Hand gefunden werden.
+- Auch Punkte oder Schrägstriche als Trennzeichen und „DE 89 …“ werden erkannt. Nicht erkannt werden (bekannte Grenzen): IBAN in Vollbreiten-Schrift, auf Tabellenspalten mit anderem Text dazwischen verteilt, Länder, die nicht in der IBAN-Tabelle stehen.
+
+## MT-S15: Treffer außerhalb der sichtbaren Seitenfläche
+
+**Voraussetzungen:** Ein PDF, dessen Seite so beschnitten ist (CropBox), dass die IBAN-Zeile außerhalb des angezeigten Ausschnitts liegt (in der Vorschau nicht zu sehen), und ein zweites PDF, bei dem nur die halbe IBAN-Zeile sichtbar ist.
+
+**Schritte:**
+1. Erstes PDF: Mustersuche starten.
+2. Zweites PDF: Mustersuche starten und den Treffer ansehen.
+
+**Erwartet:**
+- Erstes PDF: Es gibt **keinen** Treffer zum Schwärzen; stattdessen erscheint ein Hinweis, dass ein Treffer außerhalb der sichtbaren Seitenfläche liegt und nicht abgedeckt werden kann (mit der Seitenzahl). *Nicht offensichtlich:* Der Text steckt weiter in der Datei und gilt **nicht** als geschwärzt, solange die Seite nicht in ein Bild umgewandelt wird.
+- Zweites PDF: Der Balken deckt den sichtbaren Teil ab und ragt nicht über den Seitenrand hinaus.
+
+## MT-S16: Grenzen der Suche (viele Treffer, riesige Seite)
+
+**Voraussetzungen:** (a) Ein PDF mit mehr als 2000 Telefonnummern oder E-Mail-Adressen auf einer Seite, (b) ein PDF mit mehreren tausend elfstelligen Rechnungsnummern und einer gültigen Steuer-ID ganz am Ende, (c) ein PDF mit einer extrem aufgeblähten Seite (sehr großer Seiteninhalt, z. B. eine Testdatei „Dekompressionsbombe“).
+
+**Schritte:**
+1. Jede Datei auswählen und die Mustersuche starten.
+
+**Erwartet:**
+- (a): Sichtbare Fehlermeldung „Zu viele Treffer …“ (keine Teilliste); die Suche mit nur einem Muster funktioniert, wenn dessen Treffer unter dem Limit liegen.
+- (b): Die Steuer-ID am Ende wird **gefunden**; die Rechnungsnummern verstopfen die Suche nicht (frühere Fassung hat nach 5000 Kandidaten stillschweigend aufgehört).
+- (c): Die Suche meldet **schnell** (wenige Sekunden) „Eine Seite enthält zu viel entpackten Inhalt …“; die Anwendung bleibt bedienbar (die Vorschau anderer Einträge hängt nicht).
+
+## MT-S17: Ausgefülltes Formular und Textanmerkung
+
+**Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde.
+
+**Schritte:**
+1. Jedes PDF importieren und die Mustersuche starten.
+2. Die Treffer übernehmen und im Original schwärzen.
+
+**Erwartet:**
+- Die IBAN wird in beiden Fällen gefunden, der Balken liegt über dem Feld bzw. dem Text.
+- Nach dem Schwärzen ist der Wert weg (Seite ist ein Bild, das Feld lässt sich nicht mehr anklicken).
+
+## MT-S18: Scan mit Seitenzahl, Stempel
+
+**Voraussetzungen:** Ein Scan-PDF, bei dem nur eine Seitenzahl als echter Text darauf liegt, und ein PDF mit einer Stempel-Anmerkung.
+
+**Schritte:**
+1. Jedes PDF importieren und die Mustersuche starten.
+2. Die Hinweise lesen.
+
+**Erwartet:**
+- Beim Scan nennt ein Hinweis die Seite wegen des großflächigen Bildes; sie gilt **nicht** als durchsucht.
+- Beim Stempel nennt ein Hinweis die Seite, weil die Anmerkung nicht durchsucht werden kann.
+
+
+## MT-S19: Beschriftung neben einem Formularfeld
+
+**Voraussetzungen:** Ein PDF-Formular, bei dem „Geburtsdatum:“ als normaler Text links neben einem ausgefüllten Feld steht (erfundenes Datum).
+
+**Schritte:**
+1. Das PDF importieren und die Mustersuche starten.
+2. Treffer und Hinweise lesen.
+
+**Erwartet:**
+- Das Geburtsdatum im Feld wird als Treffer angeboten.
+- Zusätzlich nennt ein Hinweis die Seite, weil Geburtsdatum, BIC und Steuernummer in Feldern nur mit erkennbarer Beschriftung gefunden werden. Die Seite selbst prüfen.

@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 53 redaction UI strings (P3: panel, dialogs, bar names, range errors, compressed_source warning) = 496, PLUS the singular-page form of the confirmation sentence (audit of PR #64) = 497.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 53 redaction UI strings (P3: panel, dialogs, bar names, range errors, compressed_source warning) = 496, PLUS the singular-page form of the confirmation sentence (audit of PR #64) = 497, PLUS the pattern search strings = 527, PLUS the filled-field context warning = 528.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(497)
+    expect(Object.keys(en).length).toBe(528)
   })
 })
 
@@ -103,6 +103,38 @@ describe('full-coverage languages', () => {
     'Der Seitenbaum des PDFs ist fehlerhaft: PDF-Programme zählen unterschiedlich viele Seiten. Es wurde nichts geschwärzt.',
     'Der Seitenbaum des PDFs ist fehlerhaft: zu tief verschachtelt. Es wurde nichts geschwärzt.',
     'Seitenanalyse fehlgeschlagen.',
+    // pattern search of the redaction — de + en only, batch-translated later
+    'Auf Seiten ohne Textebene (Scan) wurde kein Text gefunden. Es gibt keine Texterkennung (OCR): Diese Seiten müssen von Hand geschwärzt werden.',
+    'Nur ein Beleg kann durchsucht werden.',
+    'Unbekanntes Suchmuster.',
+    'Ungültige Musterliste.',
+    'Das PDF kann nicht gelesen werden (beschädigt oder verschlüsselt).',
+    'Zu viele Seiten für die Mustersuche.',
+    'Zu viele Treffer für eine Schwärzung – bitte die Suche auf einzelne Muster einschränken.',
+    'Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.',
+    'Die Seiten des PDFs können nicht auf Text untersucht werden.',
+    'Eine Seite enthält zu viel Text für die Mustersuche.',
+    'Die Mustersuche ist nicht verfügbar.',
+    'Mindestens ein Treffer liegt außerhalb der sichtbaren Seitenfläche oder in unsichtbarem Text und kann nicht mit einer Fläche abgedeckt werden. Dieser Text bleibt in der Datei, solange die Seite nicht in ein Bild umgewandelt wird.',
+    'Die Datei kann nicht geprüft werden und wird deshalb nicht durchsucht.',
+    'Die Datei kann nicht geprüft werden (fehlerhaftes Formular) und wird deshalb nicht durchsucht.',
+    'Die Datei kann nicht geprüft werden (fehlerhafter Seitenbaum) und wird deshalb nicht durchsucht.',
+    'Die Datei kann nicht geprüft werden (Formulare rufen sich selbst auf oder sind zu tief verschachtelt) und wird deshalb nicht durchsucht.',
+    'Die Datei enthält zu viel entpackten Inhalt für die Mustersuche.',
+    'Eine Seite hat zu viele Anmerkungen für die Mustersuche.',
+    'Die Anmerkungen enthalten zu viel Text für die Mustersuche.',
+    'Es liegen mehr Treffer außerhalb der sichtbaren Seitenfläche vor, als aufgelistet werden. Aufgelistet sind nur die ersten 200.',
+    'Seiten mit großflächigem Bild (z. B. Scan): Text im Bild wird nicht durchsucht. Bitte diese Seiten selbst prüfen.',
+    'Mindestens eine Anmerkung oder ein Formularfeld (z. B. Stempel, Unterschrift, Zeichnung) kann nicht durchsucht werden. Bitte diese Seiten selbst prüfen.',
+    'Mindestens ein Treffer geht möglicherweise in der Zeile davor oder danach weiter. Bitte die Stelle prüfen.',
+    'Ausgefüllte Formularfelder oder Anmerkungen: Geburtsdatum, BIC und Steuernummer werden dort nur mit erkennbarer Beschriftung gefunden. Bitte diese Seiten selbst prüfen.',
+    'Eine Seite enthält zu viel entpackten Inhalt für die Mustersuche.',
+    'Das Dokument wurde währenddessen geändert.',
+    'Steuer-ID',
+    'USt-IdNr',
+    'Steuernummer',
+    'Geburtsdatum',
+    'Telefonnummer',
     // redaction UI (P3) — de + en only, batch-translated later
     '{count} Balken auf weiteren Seiten angelegt.',
     'Schwärzen',

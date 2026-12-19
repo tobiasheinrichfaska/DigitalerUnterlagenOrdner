@@ -1,0 +1,72 @@
+{
+  "comment": "Shared cases of the pattern search (core/redaction_patterns.py). year_max is fixed so the cases do not age. expect = the hits in order as [pattern, exact matched text]; a case with an empty expect is a false-positive guard.",
+  "year_max": 2026,
+  "cases": [
+    {"id": "iban-spaced", "text": "IBAN: DE89 3704 0044 0532 0130 00 Betrag", "expect": [["iban", "DE89 3704 0044 0532 0130 00"]]},
+    {"id": "iban-compact", "text": "DE89370400440532013000", "expect": [["iban", "DE89370400440532013000"]]},
+    {"id": "iban-hyphens", "text": "Konto DE89-3704-0044-0532-0130-00.", "expect": [["iban", "DE89-3704-0044-0532-0130-00"]]},
+    {"id": "iban-nbsp", "text": "DE89 3704 0044 0532 0130 00", "expect": [["iban", "DE89 3704 0044 0532 0130 00"]]},
+    {"id": "iban-line-break", "text": "DE89 3704 0044\r\n0532 0130 00", "expect": [["iban", "DE89 3704 0044\r\n0532 0130 00"]]},
+    {"id": "iban-glued-word", "text": "DE89 3704 0044 0532 0130 00 EUR 25,00", "expect": [["iban", "DE89 3704 0044 0532 0130 00"]]},
+    {"id": "iban-at", "text": "AT61 1904 3002 3457 3201", "expect": [["iban", "AT61 1904 3002 3457 3201"]]},
+    {"id": "iban-gb", "text": "GB82 WEST 1234 5698 7654 32", "expect": [["iban", "GB82 WEST 1234 5698 7654 32"]]},
+    {"id": "iban-bad-checksum", "text": "DE89 3704 0044 0532 0130 01", "expect": []},
+    {"id": "iban-too-short", "text": "DE89 3704 0044 0532 0130", "expect": []},
+    {"id": "iban-unknown-country", "text": "XX89 3704 0044 0532 0130 00", "expect": []},
+    {"id": "iban-lowercase-not-matched", "text": "de89 3704 0044 0532 0130 00", "expect": []},
+
+    {"id": "stid-spaced", "text": "Steuer-ID 65 929 970 489", "expect": [["steuer_id", "65 929 970 489"]]},
+    {"id": "stid-compact", "text": "IdNr 86095742719.", "expect": [["steuer_id", "86095742719"]]},
+    {"id": "stid-bad-check-digit", "text": "65929970480", "expect": []},
+    {"id": "stid-leading-zero-is-phone-shaped", "text": "05929970489", "expect": [["telefon", "05929970489"]]},
+    {"id": "stid-all-distinct-digits", "text": "12345678901", "expect": []},
+    {"id": "stid-twelve-digits", "text": "659299704891", "expect": []},
+
+    {"id": "stnr-slash", "text": "St.-Nr. 21/815/08150", "expect": [["steuernummer", "21/815/08150"]]},
+    {"id": "stnr-slash-3", "text": "Steuernummer: 143/123/12345", "expect": [["steuernummer", "143/123/12345"]]},
+    {"id": "stnr-13-digits-with-context", "text": "Steuernummer 2893081508152", "expect": [["steuernummer", "2893081508152"]]},
+    {"id": "stnr-13-digits-no-context", "text": "Rechnung 2893081508152", "expect": []},
+    {"id": "stnr-date-not-a-number", "text": "am 12/03/2020", "expect": []},
+
+    {"id": "ustid-de", "text": "USt-IdNr. DE136695976", "expect": [["ustid", "DE136695976"]]},
+    {"id": "ustid-de-spaced", "text": "USt-IdNr. DE 136 695 976", "expect": [["ustid", "DE 136 695 976"]]},
+    {"id": "ustid-de-bad-check", "text": "DE136695977", "expect": []},
+    {"id": "ustid-at", "text": "ATU12345678", "expect": [["ustid", "ATU12345678"]]},
+    {"id": "ustid-nl", "text": "NL123456789B01", "expect": [["ustid", "NL123456789B01"]]},
+
+    {"id": "bic-with-context", "text": "BIC: COBADEFFXXX", "expect": [["bic", "COBADEFFXXX"]]},
+    {"id": "bic-8-chars", "text": "SWIFT-Code GENODEF1", "expect": [["bic", "GENODEF1"]]},
+    {"id": "bic-without-context", "text": "ABSENDER BEZAHLUNG COBADEFFXXX", "expect": []},
+    {"id": "bic-unknown-country", "text": "BIC: ABCDQQ12", "expect": []},
+
+    {"id": "email", "text": "Mail an max.mustermann+rechnung@example-firma.de bitte", "expect": [["email", "max.mustermann+rechnung@example-firma.de"]]},
+    {"id": "email-subdomain", "text": "a@b.c.example.org.", "expect": [["email", "a@b.c.example.org"]]},
+    {"id": "email-no-tld", "text": "name@localhost", "expect": []},
+    {"id": "email-double-dot", "text": "a..b@example.de", "expect": []},
+
+    {"id": "phone-national", "text": "Tel. 0721 1234567", "expect": [["telefon", "0721 1234567"]]},
+    {"id": "phone-slash", "text": "0721/1234567", "expect": [["telefon", "0721/1234567"]]},
+    {"id": "phone-international", "text": "+49 721 1234567", "expect": [["telefon", "+49 721 1234567"]]},
+    {"id": "phone-00", "text": "0049 721 1234567", "expect": [["telefon", "0049 721 1234567"]]},
+    {"id": "phone-zero-in-brackets", "text": "+49 (0) 721 1234567", "expect": [["telefon", "+49 (0) 721 1234567"]]},
+    {"id": "phone-too-short", "text": "Zimmer 0721 12", "expect": []},
+    {"id": "phone-date-is-no-phone", "text": "Frist 01-02-2020", "expect": []},
+    {"id": "phone-not-inside-iban", "text": "DE89 3704 0044 0532 0130 00", "expect": [["iban", "DE89 3704 0044 0532 0130 00"]]},
+    {"id": "phone-not-inside-steuer-id", "text": "65 929 970 489", "expect": [["steuer_id", "65 929 970 489"]]},
+
+    {"id": "dob-geb", "text": "geb. 12.03.1980", "expect": [["geburtsdatum", "12.03.1980"]]},
+    {"id": "dob-geboren-am", "text": "geboren am 1.2.1975", "expect": [["geburtsdatum", "1.2.1975"]]},
+    {"id": "dob-geburtsdatum-colon", "text": "Geburtsdatum: 31.12.1999", "expect": [["geburtsdatum", "31.12.1999"]]},
+    {"id": "dob-star", "text": "* 07.07.1990", "expect": [["geburtsdatum", "07.07.1990"]]},
+    {"id": "dob-iso", "text": "Geburtsdatum 1985-06-30", "expect": [["geburtsdatum", "1985-06-30"]]},
+    {"id": "dob-no-context", "text": "Rechnungsdatum 12.03.2020", "expect": []},
+    {"id": "dob-impossible-date", "text": "geb. 31.02.1980", "expect": []},
+    {"id": "dob-future", "text": "geb. 01.01.2040", "expect": []},
+    {"id": "dob-too-old", "text": "geb. 01.01.1850", "expect": []},
+    {"id": "dob-two-digit-year", "text": "geb. 05.04.85", "expect": [["geburtsdatum", "05.04.85"]]},
+
+    {"id": "mixed-line", "text": "Max Mustermann, geb. 12.03.1980, Tel. 0721 1234567, max@example.de, IBAN DE89 3704 0044 0532 0130 00, BIC COBADEFFXXX",
+     "expect": [["geburtsdatum", "12.03.1980"], ["telefon", "0721 1234567"], ["email", "max@example.de"], ["iban", "DE89 3704 0044 0532 0130 00"], ["bic", "COBADEFFXXX"]]},
+    {"id": "plain-words", "text": "Rechnung Nr. 2024-0815 vom 12.03.2020 über 1.234,56 EUR, Seite 3 von 12", "expect": []}
+  ]
+}

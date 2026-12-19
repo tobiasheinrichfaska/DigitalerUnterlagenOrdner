@@ -977,6 +977,37 @@ class CoreApi:
         script on the page could replay the token). ``mode="copy"`` needs none."""
         return self._redact_entry(session, node_id, regions, mode, rasterize_all, (), confirmation)
 
+    _NO_TEXT_WARNING = ("Auf Seiten ohne Textebene (Scan) wurde kein Text gefunden. Es gibt keine Texterkennung "
+                        "(OCR): Diese Seiten müssen von Hand geschwärzt werden.")
+
+    def find_redaction_matches(self, session: str, node_id: str, pattern_ids=None) -> dict:
+        """Pattern search for the redaction: reads the TEXT LAYER of a leaf and answers every hit as a
+        rectangle that ``redact`` accepts. Read-only (changes nothing). ``matches`` entries:
+        ``{match, page (0-based), pattern, label, text, confidence, region: {page, x0, y0, x1, y1}}``; a hit
+        spanning several lines has several entries with the same ``match``. ``pages_without_text`` lists
+        pages with no text layer (scans) - they are NOT searched (no OCR); ``warnings`` says so.
+        Failure (unknown pattern, unreadable file, time limit, too many hits) = ``ok: False`` + reason."""
+        node, data, err = self._leaf_data(session, node_id)
+        if err:
+            return err
+        if node.is_folder:
+            return {"ok": False, "error": "Nur ein Beleg kann durchsucht werden."}
+        if not data:
+            return {"ok": False, "error": "Eintrag hat keine Daten zum Schwärzen."}
+        from formats.redact_find import find_matches
+        epoch = self._purge_epoch
+        try:
+            found = find_matches(data, pattern_ids)
+        except RedactionError as e:
+            return {"ok": False, "error": str(e)}
+        _n, again, _e = self._leaf_data(session, node_id)
+        if again is not data or epoch != self._purge_epoch:
+            return {"ok": False, "error": "Das Dokument wurde währenddessen geändert."}
+        pages = found["pages_without_text"]
+        warnings = ([{"code": "pages_without_text", "text": self._NO_TEXT_WARNING,
+                      "details": [str(p + 1) for p in pages]}] if pages else [])
+        return {"ok": True, "session": session, "node": node_id, "warnings": warnings, **found}
+
     def _redact_key(self, session, node_id, regions, rasterize_all):
         """Operation key; the regions enter as a digest (a huge list is not kept in memory for 300 s)."""
         digest = hashlib.sha256(repr(regions).encode("utf-8", "replace")).hexdigest()

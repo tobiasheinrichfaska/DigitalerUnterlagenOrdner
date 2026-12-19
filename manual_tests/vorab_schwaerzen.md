@@ -1,6 +1,6 @@
 # Vorab: Schwärzen (noch nicht verfügbar)
 
-> **Noch nicht testbar.** Das Backend (Befehl `Redact`, `CoreApi.redact`) ist fertig und automatisch getestet; die Bedienung (Balken ziehen, Bestätigungsdialog, Schaltflächen „Schwärzen“ und „Als Kopie schwärzen“) gibt es **noch nicht**. Diese Fälle sind für die spätere Oberfläche vorbereitet. Die Datei heißt absichtlich nicht `NN_…md`, damit sie noch nicht ins Testpaket (`testpakete/`) gebaut wird; beim Einbau der Oberfläche in `12_schwaerzen.md` umbenennen und das Testpaket neu erzeugen.
+> **Noch nicht testbar.** Das Backend (Befehl `Redact`, `CoreApi.redact`, Mustersuche `find_redaction_matches`) ist fertig und automatisch getestet; die Bedienung (Balken ziehen, Bestätigungsdialog, Schaltflächen „Schwärzen“ und „Als Kopie schwärzen“) gibt es **noch nicht**. Diese Fälle sind für die spätere Oberfläche vorbereitet. Die Datei heißt absichtlich nicht `NN_…md`, damit sie noch nicht ins Testpaket (`testpakete/`) gebaut wird; beim Einbau der Oberfläche in `12_schwaerzen.md` umbenennen und das Testpaket neu erzeugen.
 
 Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulicher Text, ein Bild und ein Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll.
 
@@ -96,3 +96,58 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Schritt 4: Ohne Verzicht liegt die `.original.bak` neben der Datei. Mit Verzicht (nur nach Bestätigung, die Originalfassung ist dann unwiederbringlich weg) gibt es keine.
 - Wurde die geöffnete Datei aus einer Teilansicht oder Reparatur-Kopie geschwärzt, steht dort der Hinweis auf die weiteren Fenster; die temporäre Datei der Ansicht wird nach dem Schwärzen gelöscht.
 - Ein zweites Schwärzen derselben Seite (weiterer Balken) funktioniert; der erste Balken bleibt.
+
+
+---
+
+## MT-S10: Mustersuche findet IBAN, E-Mail, Telefon und Geburtsdatum
+
+**Voraussetzungen:** Ein Text-PDF (kein Scan) mit erfundenen Daten ist als Eintrag importiert, z. B. eine Zeile „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, eine Telefonnummer „0721 1234567“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
+
+**Schritte:**
+1. Eintrag auswählen und die Mustersuche starten (alle Muster).
+2. Die Trefferliste ansehen.
+3. Mit einem Klick auf einen Treffer die Stelle in der Vorschau ansehen.
+4. Alle Treffer übernehmen und im Original schwärzen (wie MT-S1).
+5. Die Mustersuche noch einmal starten.
+
+**Erwartet:**
+- Schritt 2: IBAN, E-Mail, Telefonnummer und Geburtsdatum stehen in der Liste, jeweils mit dem gefundenen Text. *Nicht offensichtlich:* Die Rechnungsnummer und das Rechnungsdatum (ohne „geb.“ davor) stehen **nicht** darin; ein Treffer ist ein Vorschlag, die Auswahl entscheidet die Person.
+- Schritt 3: Der Balken liegt genau über dem Text, mit einem schmalen Rand, nicht über der Nachbarzeile.
+- Schritt 4: Danach ist an allen Stellen ein schwarzer Balken; die Seite ist ein Bild.
+- Schritt 5: *Nicht offensichtlich:* Die Suche findet nichts mehr, und die Seite wird als „ohne Textebene“ gemeldet (weil sie jetzt ein Bild ist). Das ist richtig und kein Fehler.
+
+## MT-S11: Gedrehte, beschnittene und umbrochene Seiten
+
+**Voraussetzungen:** Drei PDFs mit derselben IBAN: Seite um 90° gedreht, Seite mit kleinerem Ausschnitt (CropBox), IBAN über einen Zeilenumbruch auf zwei Zeilen verteilt.
+
+**Schritte:**
+1. Jedes PDF importieren und die Mustersuche starten.
+2. Je Treffer die Stelle in der Vorschau ansehen.
+
+**Erwartet:**
+- Der Balken sitzt auf der **angezeigten** Seite genau über der IBAN (gedreht und beschnitten wie angezeigt).
+- Die umbrochene IBAN ist **ein** Treffer mit **zwei** Balken (je Zeile einer); beim Schwärzen werden beide schwarz.
+
+## MT-S12: Gescannte Seiten (keine Texterkennung)
+
+**Voraussetzungen:** Ein PDF mit 2 Seiten: Seite 1 mit Text und einer IBAN, Seite 2 ein Scan (nur ein Bild) mit einer IBAN darauf.
+
+**Schritte:**
+1. Eintrag auswählen und die Mustersuche starten.
+2. Den Hinweis lesen.
+
+**Erwartet:**
+- Nur die IBAN auf Seite 1 wird gefunden.
+- Ein Hinweis nennt **Seite 2** als „ohne Textebene“: dort wurde kein Text gefunden, und es gibt **keine Texterkennung (OCR)**; diese Seite muss von Hand geschwärzt werden. *Nicht offensichtlich:* Der Hinweis erscheint auch dann, wenn auf der Seite für das Auge eine IBAN zu sehen ist.
+
+## MT-S13: Suche bei unlesbarer oder riesiger Datei
+
+**Voraussetzungen:** Ein beschädigtes PDF (nach Reparatur-Angebot geöffnet) oder ein sehr langes PDF (mehrere hundert Seiten).
+
+**Schritte:**
+1. Mustersuche starten.
+
+**Erwartet:**
+- Entweder die Treffer kommen, oder es erscheint eine **sichtbare Fehlermeldung mit Grund** (nicht lesbar, Zeitlimit, zu viele Treffer). *Nicht offensichtlich:* Bei Zeitlimit oder zu vielen Treffern gibt es bewusst **keine** Teilergebnisse, damit niemand eine unvollständige Liste für vollständig hält; die Suche lässt sich auf einzelne Muster einschränken.
+- Nichts im Dokument ändert sich durch die Suche (kein Rückgängig-Schritt, nicht „geändert“ markiert).

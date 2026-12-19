@@ -61,9 +61,9 @@ describe('translate (source-string keys)', () => {
     // write-back verdict "checked-out file could not be saved (locked)" (organizer #2 fix) = 206,
     // PLUS the 12 load/export integrity warnings (QS 2026-11-04: degraded .belegtool open/import,
     // skipped/truncated/invalid-length nodes, missing structure, repaired page tree, extra pages,
-    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443.
+    // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 17 pattern-search strings (feat/redaction-patterns: 12 messages, 5 pattern labels) = 460.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
-    expect(Object.keys(en).length).toBe(443)
+    expect(Object.keys(en).length).toBe(460)
   })
 })
 
@@ -103,6 +103,24 @@ describe('full-coverage languages', () => {
     'Der Seitenbaum des PDFs ist fehlerhaft: PDF-Programme zählen unterschiedlich viele Seiten. Es wurde nichts geschwärzt.',
     'Der Seitenbaum des PDFs ist fehlerhaft: zu tief verschachtelt. Es wurde nichts geschwärzt.',
     'Seitenanalyse fehlgeschlagen.',
+    // pattern search of the redaction — de + en only, batch-translated later
+    'Auf Seiten ohne Textebene (Scan) wurde kein Text gefunden. Es gibt keine Texterkennung (OCR): Diese Seiten müssen von Hand geschwärzt werden.',
+    'Nur ein Beleg kann durchsucht werden.',
+    'Unbekanntes Suchmuster.',
+    'Ungültige Musterliste.',
+    'Das PDF kann nicht gelesen werden (beschädigt oder verschlüsselt).',
+    'Zu viele Seiten für die Mustersuche.',
+    'Zu viele Treffer für eine Schwärzung – bitte die Suche auf einzelne Muster einschränken.',
+    'Zeitlimit der Mustersuche überschritten. Es wurde nichts übernommen.',
+    'Die Seiten des PDFs können nicht auf Text untersucht werden.',
+    'Eine Seite enthält zu viel Text für die Mustersuche.',
+    'Die Mustersuche ist nicht verfügbar.',
+    'Das Dokument wurde währenddessen geändert.',
+    'Steuer-ID',
+    'USt-IdNr',
+    'Steuernummer',
+    'Geburtsdatum',
+    'Telefonnummer',
     // another document opened during a write-back / import — de + en only, batch-translated later
     'Das Dokument wurde währenddessen gewechselt – nichts nach DATEV übertragen.',
     'Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert.',

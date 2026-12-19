@@ -51,6 +51,8 @@ a = Analysis(
         (os.path.join(PROJECT_DIR, 'LICENSE'), '.'),
         (os.path.join(PROJECT_DIR, 'THIRD_PARTY_NOTICES.md'), '.'),
         (LICENSES_DIR, 'licenses'),
+        # Data of the redaction pattern search; core/redaction_patterns.py reads it next to itself (frozen: _internal/core/).
+        (os.path.join(PROJECT_DIR, 'core', 'redaction_patterns.json'), 'core'),
     ] + webview_datas + pynet_datas + clrloader_datas + pdfium_datas,
     hiddenimports=[
         'PIL',

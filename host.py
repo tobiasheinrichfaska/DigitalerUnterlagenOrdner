@@ -645,6 +645,10 @@ class HostApi:
     def compress_options(self, session, node_id, dpi=150):
         return self._core.compress_options(session, node_id, dpi)
 
+    def find_redaction_matches(self, session, node_id, pattern_ids=None):
+        """Pattern search for the redaction (read-only): rectangles for IBAN, Steuer-ID, ... in the text layer."""
+        return self._core.find_redaction_matches(session, node_id, pattern_ids)
+
     # windowed render cache
     def render_stats(self):
         return self._core.render_stats()

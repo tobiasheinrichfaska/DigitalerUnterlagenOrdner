@@ -664,6 +664,14 @@ class HostApi:
     def render_compressed_window(self, session, node_id, dpi=150, method=None, first=0, count=10):
         return self._core.render_compressed_window(session, node_id, dpi, method, first, count)
 
+    # redaction ("Schwärzen"): the click itself is the UI's consent; the replace mode additionally
+    # needs the single-use token CoreApi issues on the first call (no ``markers``, no caller-made bool)
+    def redact(self, session, node_id, regions, mode="replace", rasterize_all=False, confirmation=None):
+        return self._core.redact(session, node_id, regions, mode, rasterize_all, confirmation)
+
+    def forgo_original_backup(self, session, confirmed=False):
+        return self._core.forgo_original_backup(session, confirmed)
+
     # import (drop path uses bytes; the button uses the native dialog → real paths)
     def import_bytes(self, session, name, data, parent_id=None, index=None):
         return self._core.import_bytes(session, name, data, parent_id, index)

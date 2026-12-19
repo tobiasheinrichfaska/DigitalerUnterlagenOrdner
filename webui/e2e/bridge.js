@@ -21,6 +21,11 @@ export async function installBridge(page, { pageCount = 30, pageCounts = {} } = 
       page_count: (s, id) => ({ ok: true, count: pagesOf(id) }),
       page_dims: (s, id) => ({ ok: true, dims: Array.from({ length: pagesOf(id) }, () => [595, 842]) }),
       render_window: (s, id, first, count) => ({ ok: true, pages: Array.from({ length: count }, () => PX) }),
+      // redaction: the first replace call asks for a confirmation (token + warnings), the repeat succeeds
+      redact: (s, id, regions, mode, all, token) => (mode === 'copy' || token
+        ? { ok: true, session: 's', tree: TREE, mode, node_id: id, warnings: [], can_undo: true, can_redo: false }
+        : { ok: false, code: 'needs_confirmation', confirmation: 'tok-e2e', error: 'x',
+          warnings: [{ code: 'saved_file', text: 'Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.', details: [] }] }),
       render_stats: () => ({ ok: true, cache_used: 0, cache_budget: 200 * 1024 * 1024, cache_free: 200 * 1024 * 1024, cache_pages: 0, prefetch_active: false }),
     }
     const api = new Proxy({}, {

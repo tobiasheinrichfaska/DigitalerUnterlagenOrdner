@@ -1020,10 +1020,25 @@ class CoreApi:
                         del self._redact_tokens[t]
                     self._redact_tokens[token] = (key, time.monotonic() + self._REDACT_TOKEN_TTL)
                 return {"ok": False, "code": "needs_confirmation", "confirmation": token,
-                        "error": self._NEEDS_CONFIRMATION}
+                        "error": self._NEEDS_CONFIRMATION,
+                        "warnings": self._preview_redaction_warnings(session, node_id)}
             confirmed = True
         with self._slock(session):
             return self._redact_locked(session, node_id, regions, mode, rasterize_all, markers, confirmed)
+
+    def _preview_redaction_warnings(self, session, node_id) -> list:
+        """The copies a redaction of ``node_id`` could not reach, as observed now — shown in the
+        confirmation dialog BEFORE the user agrees. A hint only: never raises, [] if the entry is gone."""
+        try:
+            with self._lock:
+                s = self._sessions.get(session)
+                node = s.document.find(node_id) if s is not None else None
+                if node is None or node.is_folder:
+                    return []
+                return redaction_warnings(self._redaction_facts(session, s, node))
+        except Exception:
+            logger.warning("could not preview the redaction warnings", exc_info=True)
+            return []
 
     def forgo_original_backup(self, session: str, confirmed: bool = False) -> dict:
         """After an irreversible redaction of an opened plain PDF: do NOT keep the usual

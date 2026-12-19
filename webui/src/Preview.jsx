@@ -18,6 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { core } from './lib/core'
 import { pageFraction, scrollForAnchor } from './lib/zoomAnchor'
 import { useT } from './i18n/LanguageProvider'
+import { RedactionOverlay } from './RedactionOverlay'
 
 const scrollMemory = new Map() // nodeId -> scrollTop (survives remounts)
 
@@ -28,7 +29,8 @@ const scrollMemory = new Map() // nodeId -> scrollTop (survives remounts)
 // geometry (page count/dims) so a switch-back doesn't wait on a page_dims round-trip.
 const geomCache = new Map() // nodeId -> { count, dims }  (metadata only; LRU-bounded)
 
-export function Preview({ session, node, zoom = 1, previewReq = null, onPage = null }) {
+// `redaction` (optional): redaction mode on → a drawing layer over every page (see RedactionOverlay)
+export function Preview({ session, node, zoom = 1, previewReq = null, onPage = null, redaction = null }) {
   const { t } = useT()
   const nodeId = node?.id
   const reqKey = previewReq ? `${previewReq.dpi}:${previewReq.method}` : 'orig'
@@ -82,6 +84,13 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
       .catch(() => { if (alive) setLoadError(true) })
     return () => { alive = false }
   }, [session, nodeId, node])
+
+  // redaction mode: tell the draft which page geometry the bars were drawn on
+  const geomKey = ready ? JSON.stringify([count, dims]) : null
+  const reportGeometry = redaction?.onGeometry
+  useEffect(() => {
+    if (reportGeometry && geomKey && nodeId) reportGeometry(nodeId, geomKey)
+  }, [reportGeometry, geomKey, nodeId])
 
   // drop rendered images when the node OR variant changes (keyed by the node OBJECT
   // so an edit — new object — also refetches). The warm middleware cache makes the
@@ -265,6 +274,10 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
             {url
               ? <img src={url} alt={t('Seite {n}', { n: i + 1 })} />
               : <div className="win-skeleton">{t('Seite {n}', { n: i + 1 })}</div>}
+            {redaction?.active && (
+              <RedactionOverlay page={i} regions={redaction.regions.filter((r) => r.page === i)} allRegions={redaction.regions}
+                selectedId={redaction.selectedId} focusId={redaction.focusId} ops={redaction.ops} />
+            )}
           </div>
         )
       })}

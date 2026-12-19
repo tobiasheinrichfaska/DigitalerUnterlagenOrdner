@@ -1,0 +1,132 @@
+// Redaction mode of the organizer: the draft (bars) lives ONLY here, nothing reaches the core until
+// the user confirms. Flow: start(mode) -> core.redact; 'replace' first answers needs_confirmation
+// with a token + the warnings -> dialog -> confirm() repeats the call with the token.
+import { useReducer, useState, useCallback } from 'react'
+import { core } from '../lib/core'
+import {
+  draftReducer, emptyDraft, interpretResult, toWire, summarize, canUndo, canRedo,
+  parsePageRange, copyToPages, DEFAULT_BAR,
+} from '../lib/redaction'
+
+export function useRedaction({ session, selected, run, afterChange, onCopyDone }) {
+  const [mode, setMode] = useState(null) // { nodeId } while the mode is on
+  const [draft, dispatchDraft] = useReducer(draftReducer, undefined, emptyDraft)
+  const [selectedBar, setSelectedBar] = useState(null)
+  const [focusBar, setFocusBar] = useState(null)
+  const [rasterizeAll, setRasterizeAll] = useState(false)
+  const [ask, setAsk] = useState(null) // { mode, token, warnings } confirmation dialog
+  const [result, setResult] = useState(null) // { ok, mode, warnings, message, code }
+  const [hint, setHint] = useState('') // short status line in the panel (polite live region)
+  const [working, setWorking] = useState(false)
+
+  const leave = useCallback(() => {
+    setMode(null); setAsk(null); setSelectedBar(null); setFocusBar(null); setHint('')
+    setRasterizeAll(false)
+    dispatchDraft({ type: 'reset' })
+  }, [])
+
+  // Selecting another entry (or none) ends the mode and drops the draft — adjusting state during
+  // render is the supported pattern for "derive from props".
+  if (mode && selected?.id !== mode.nodeId) leave()
+
+  const active = !!mode && !!selected && selected.id === mode.nodeId && !selected.is_folder
+
+  const enter = useCallback((node) => {
+    if (!node || node.is_folder) return
+    dispatchDraft({ type: 'reset' })
+    setMode({ nodeId: node.id, geom: null }); setSelectedBar(null); setFocusBar(null); setHint(''); setResult(null)
+  }, [])
+
+  // The preview reports the page geometry of the node; a change (rotate, undo of a rotate, another
+  // page count) makes the drawn bars wrong, so they are dropped — and the user is told.
+  const onGeometry = useCallback((nodeId, key) => {
+    if (!mode || mode.nodeId !== nodeId) return
+    if (mode.geom === key) return
+    setMode({ ...mode, geom: key })
+    if (mode.geom !== null) {
+      dispatchDraft({ type: 'reset' }); setSelectedBar(null)
+      setHint('geometry')
+    }
+  }, [mode])
+
+  const add = useCallback((page, rect) => {
+    dispatchDraft({ type: 'add', rect: { page, ...rect } })
+    setHint('')
+  }, [])
+
+  const addDefaultBar = useCallback((page) => {
+    const onPage = draft.regions.filter((r) => r.page === page).length
+    const y0 = Math.min(0.9, 0.1 + 0.07 * (onPage % 12))
+    const x0 = (1 - DEFAULT_BAR.w) / 2
+    dispatchDraft({ type: 'add', rect: { page, x0, y0, x1: x0 + DEFAULT_BAR.w, y1: y0 + DEFAULT_BAR.h } })
+    setFocusBar(`r${draft.nextId}`)
+    setSelectedBar(`r${draft.nextId}`)
+    setHint('')
+  }, [draft])
+
+  const tooSmall = useCallback(() => setHint('small'), [])
+  const update = useCallback((id, rect) => dispatchDraft({ type: 'update', id, rect }), [])
+  const remove = useCallback((id) => {
+    dispatchDraft({ type: 'remove', id })
+    setSelectedBar((cur) => (cur === id ? null : cur))
+  }, [])
+  const undo = useCallback(() => dispatchDraft({ type: 'undo' }), [])
+  const redo = useCallback(() => dispatchDraft({ type: 'redo' }), [])
+  const clear = useCallback(() => { dispatchDraft({ type: 'clear' }); setSelectedBar(null) }, [])
+
+  // the selected bar is copied onto the pages of `text` ("1-3, 5"); the answer is a hint code
+  const copyToRange = useCallback((text, pageCount) => {
+    const bar = draft.regions.find((r) => r.id === selectedBar)
+    if (!bar) return { ok: false, error: 'nobar' }
+    const parsed = parsePageRange(text, pageCount)
+    if (!parsed.ok) return parsed
+    const rects = copyToPages(bar, parsed.pages)
+    dispatchDraft({ type: 'addMany', rects, source: bar.source })
+    return { ok: true, count: rects.length }
+  }, [draft, selectedBar])
+
+  const finish = useCallback((resp, how) => {
+    if (how.kind === 'done') {
+      afterChange(resp)
+      setResult({ ok: true, mode: how.mode, warnings: how.warnings })
+      if (how.mode === 'copy' && how.nodeId) onCopyDone?.(resp, how.nodeId)
+      setAsk(null)
+      dispatchDraft({ type: 'reset' }); setSelectedBar(null)
+      if (how.mode === 'copy') setMode(null)
+    } else {
+      setAsk(null)
+      setResult({ ok: false, mode: how.mode, code: how.code, message: how.message })
+    }
+  }, [afterChange, onCopyDone])
+
+  const call = useCallback(async (m, token) => {
+    if (!active || !session || !selected || working) return
+    const regions = toWire(draft.regions)
+    if (!regions.length) return
+    setWorking(true)
+    try {
+      const resp = await run(core.redact(session, selected.id, regions, m, rasterizeAll, token)
+        .catch((e) => ({ ok: false, error: String(e?.message || e) })))
+      if (!resp) return
+      const how = interpretResult(resp, { sentToken: !!token })
+      if (how.kind === 'confirm') setAsk({ mode: m, token: how.token, warnings: how.warnings })
+      else finish(resp, { ...how, mode: how.mode ?? m })
+    } finally {
+      setWorking(false)
+    }
+  }, [active, session, selected, working, draft.regions, rasterizeAll, run, finish])
+
+  const start = useCallback((m) => call(m, null), [call])
+  const confirm = useCallback(() => (ask ? call(ask.mode, ask.token) : undefined), [ask, call])
+
+  return {
+    active, mode, enter, leave, draft, summary: summarize(draft.regions),
+    canUndo: canUndo(draft), canRedo: canRedo(draft),
+    selectedBar, setSelectedBar, focusBar, clearFocus: () => setFocusBar(null),
+    rasterizeAll, setRasterizeAll, ask, cancelAsk: () => setAsk(null),
+    result, closeResult: () => setResult(null), setResult,
+    hint, setHint, working,
+    onGeometry, add, tooSmall, addDefaultBar, update, remove, undo, redo, clear, copyToRange,
+    start, confirm,
+  }
+}

@@ -11,6 +11,8 @@ import { TagViewBar } from './TagViewBar'
 import { StatusBar } from './StatusBar'
 import { DatevBar } from './DatevBar'
 import { DatevFileDialog } from './DatevFileDialog'
+import { RedactionConfirmDialog, RedactionResultDialog } from './RedactionDialog'
+import { useRedaction } from './hooks/useRedaction'
 import { displayName } from './lib/displayName'
 import { isDatevConnected, datevVerdictKey, datevSavedNotice } from './lib/datev'
 import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds } from './lib/tags'
@@ -473,6 +475,26 @@ export default function App() {
     setPreviewReq(null) // PreviewControls re-sets it on mount for a leaf
   }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId])
 
+  // --- redaction ("Schwärzen"): draft bars live only in the UI until the user confirms ---
+  const redaction = useRedaction({
+    session, selected, run, afterChange,
+    onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n) },
+  })
+  const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
+  const startRedaction = (node) => {
+    if (!node || node.is_folder || viewActive) return
+    if (selected?.id !== node.id || selectedIds.length !== 1) select(node)
+    setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
+    redaction.enter(node)
+  }
+  const toggleRedaction = () => { if (redaction.active) redaction.leave(); else if (redactable) startRedaction(selected) }
+  const forgoBackup = async () => {
+    if (!window.confirm(t('Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen.'))) return
+    const resp = await run(core.forgoOriginalBackup(session, true))
+    if (resp?.ok) { setNotice(t('Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.')); redaction.closeResult() }
+    else if (resp?.error) redaction.setResult({ ok: false, mode: 'replace', message: resp.error })
+  }
+
   // --- folder collapse/expand (persisted: SetCollapsed / SetAllCollapsed) ---
   const setCollapsedFor = useCallback((id, val) => dispatch({ type: 'SetCollapsed', node_id: id, collapsed: val }), [dispatch])
   const toggleCollapse = useCallback((id) => {
@@ -841,6 +863,7 @@ export default function App() {
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
     datevFileOpen: !!datevFileDialog?.open, overwriteAskOpen: !!overwriteAsk,
+    redactDialogOpen: !!(redaction.ask || redaction.result),
   })
 
   if (!state && !error) {
@@ -870,6 +893,7 @@ export default function App() {
           dirty={dirty} selectedCount={selectedIds.length}
           canUndo={state?.can_undo} canRedo={state?.can_redo}
           tagsOn={tagsOn} busy={busy} editLocked={viewActive}
+          onRedact={toggleRedaction} redactEnabled={redactable || redaction.active} redactActive={redaction.active}
         />
         <DatevBar
           datevMode={datevMode} connected={datevConnected}
@@ -928,11 +952,11 @@ export default function App() {
           onCompressionResolved={setUndecided}
           windowed={windowed} pages={pages} pageInfo={pageInfo}
           zoom={zoom} setZoom={setZoom} previewReq={previewReq}
-          onPageInfo={onPageInfo} busy={busy}
+          onPageInfo={onPageInfo} busy={busy} redaction={redaction}
         />
       </div>
 
-      <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} selectedIds={selectedIds}
+      <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
         onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} />
 
       {saveAsk && (
@@ -960,6 +984,16 @@ export default function App() {
           loading={datevFileDialog.loading} error={datevFileDialog.error}
           currentYear={new Date().getFullYear()} defaultName={baseTree?.name || ''}
           onSubmit={submitDatevFile} onCancel={() => { fileDlgTok.current += 1; setDatevFileDialog(null) }} />
+      )}
+
+      {redaction.ask && (
+        <RedactionConfirmDialog name={selected?.name || ''} summary={redaction.summary} rasterizeAll={redaction.rasterizeAll}
+          warnings={redaction.ask.warnings} working={redaction.working}
+          onConfirm={redaction.confirm} onCancel={redaction.cancelAsk} />
+      )}
+      {redaction.result && (
+        <RedactionResultDialog result={redaction.result} name={selected?.name || ''} canForgoBackup
+          onForgoBackup={forgoBackup} onClose={redaction.closeResult} />
       )}
 
       {helpOpen && (

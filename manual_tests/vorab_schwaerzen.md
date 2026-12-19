@@ -1,6 +1,60 @@
-# Vorab: Schwärzen (noch nicht verfügbar)
+# Vorab: Schwärzen
 
-> **Noch nicht testbar.** Das Backend (Befehl `Redact`, `CoreApi.redact`, Mustersuche `find_redaction_matches`) ist fertig und automatisch getestet; die Bedienung (Balken ziehen, Bestätigungsdialog, Schaltflächen „Schwärzen“ und „Als Kopie schwärzen“) gibt es **noch nicht**. Diese Fälle sind für die spätere Oberfläche vorbereitet. Die Datei heißt absichtlich nicht `NN_…md`, damit sie noch nicht ins Testpaket (`testpakete/`) gebaut wird; beim Einbau der Oberfläche in `12_schwaerzen.md` umbenennen und das Testpaket neu erzeugen.
+> **Oberfläche vorhanden (Entwurf, Branch `feat/redaction-ui`).** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei heißt absichtlich noch nicht `NN_…md`, damit sie nicht ins Testpaket (`testpakete/`) gebaut wird: **offen** – nach Freigabe in `12_schwaerzen.md` umbenennen, in `README.md` aufnehmen und das Testpaket auf Windows mit Edge neu erzeugen (`scripts\build_testkit.py`).
+>
+> **Mustersuche (MT-S10 bis MT-S16):** nur das Backend, noch ohne Bedienung; diese Fälle sind für den Zeitpunkt gedacht, an dem die Oberfläche die Suche anbietet.
+>
+> **Bereits automatisch abgedeckt (hier nicht wiederholen):** Balken-Geometrie bei Zoom/Scrollen, Verschieben/Löschen per Tastatur, Rückgängig/Wiederholen des Entwurfs, Bestätigungsdialog mit allen Hinweisen, Token-Ablauf, Fehlermeldungen (Vitest + Playwright). Von Hand nur: Aussehen, echtes PDF, gespeicherte Dateien.
+
+## MT-S0: Balken ziehen und bearbeiten (Entwurf)
+
+**Voraussetzungen:** Das Beispiel-PDF ist als Eintrag importiert und angeklickt (Vorschau zeigt Seite 1).
+
+**Schritte:**
+1. In der Werkzeugleiste **Schwärzen** klicken.
+   - Unter der Vorschau erscheint ein roter Streifen „Schwärzen“; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
+2. Auf Seite 1 mit der Maus ein Rechteck über den Text ziehen.
+   - Ein schwarzer Balken liegt genau auf dem gezogenen Bereich; die Zusammenfassung nennt 1 Balken; beide Schaltflächen sind jetzt aktiv.
+3. Den Balken an eine andere Stelle ziehen.
+   - Er folgt der Maus und bleibt beim Loslassen dort.
+4. Den Balken anklicken, **Entf** drücken.
+   - Der Balken verschwindet.
+5. Wieder einen Balken ziehen, dann **Balken hinzufügen** klicken.
+   - Ein zweiter Balken erscheint in Standardgröße.
+6. Ein winziges Rechteck ziehen (kaum eine Mausbewegung).
+   - Hinweis „Der Balken war zu klein und wurde nicht angelegt.“; kein neuer Balken.
+7. Einen anderen Eintrag im Baum anklicken.
+   - Der Schwärzen-Modus endet; die Balken sind verworfen (ohne Rückfrage, nichts wurde verändert).
+
+**Erwartet:** *Nicht offensichtlich:* Solange nicht bestätigt wurde, ändert sich am Dokument nichts (kein „ungespeichert“-Punkt).
+
+## MT-S0b: Seitenbereich
+
+**Voraussetzungen:** wie MT-S0, Schwärzen-Modus an, ein Balken auf Seite 1.
+
+**Schritte:**
+1. Im Feld für den Seitenbereich `2-3` eintragen und **Übertragen** klicken.
+   - Auf Seite 2 und 3 liegt derselbe Balken an gleicher Stelle; die Zusammenfassung nennt 3 Balken.
+2. Im Feld `9` eintragen und **Übertragen** klicken.
+   - Eine verständliche Fehlermeldung (Seite außerhalb des Dokuments); keine Balken kommen hinzu.
+
+## MT-S0c: Bestätigungsdialog und Fehleranzeige
+
+**Voraussetzungen:** wie MT-S0, ein Balken gezogen.
+
+**Schritte:**
+1. **Auf Original anwenden…** klicken.
+   - Dialog „Im Original schwärzen?“ mit Liste der Hinweise (z. B. Sicherungskopie, DATEV, weitere Fenster, Name/Schlagwörter) und dem Satz, dass keine Texterkennung stattfindet. Fokus liegt auf **Abbrechen**.
+2. **Abbrechen** klicken.
+   - Dialog zu; nichts geschwärzt, Balken bleiben im Entwurf.
+3. Erneut **Auf Original anwenden…**, dann **Unwiderruflich schwärzen**.
+   - Ergebnisdialog; die Seite zeigt den schwarzen Balken, der Entwurf ist leer. Bei einer zuvor komprimierten Fassung nennt der Dialog „Ersetzen schwärzt die angezeigte komprimierte Fassung“.
+4. Falls der Ergebnisdialog **Sicherungskopie beim Speichern weglassen…** anbietet: anklicken.
+   - Eine Rückfrage mit dem Warntext erscheint; nach **OK** gilt die Auswahl nur für dieses geöffnete Dokument.
+
+**Erwartet:** Schlägt die Selbstprüfung fehl, erscheint „Schwärzen fehlgeschlagen“ mit Grund – nie stilles Scheitern.
+
+---
 
 Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulicher Text, ein Bild und ein Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll.
 
@@ -42,8 +96,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 2. Einen Balken so klein ziehen, dass er kaum sichtbar ist.
 
 **Erwartet:**
-- Schritt 1: Eine verständliche Meldung („Keine Schwärzungsfläche angegeben“); nichts wird verändert.
-- Schritt 2: Ein Balken, der kleiner ist als ein Bildpunkt, zählt nicht als Fläche; es erscheint dieselbe Meldung.
+- Schritt 1: Die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau (ohne Balken nicht anklickbar); nichts wird verändert.
+- Schritt 2: Der zu kleine Balken wird nicht angelegt; Hinweis „Der Balken war zu klein und wurde nicht angelegt.“ (siehe MT-S0).
 
 ## MT-S4: Eintrag wird gerade im PDF-Tool bearbeitet
 

@@ -1050,6 +1050,10 @@ class CoreApi:
                 return {"ok": False, "error": str(e)}
             key = self._redact_key(session, node_id, regions, rasterize_all)
             if not self._confirm_token(key, confirmation):
+                warnings = self._preview_redaction_warnings(session, node_id)
+                if warnings is None:  # never ask for consent without the notes the user must see
+                    return {"ok": False, "code": "warnings_unavailable",
+                            "error": "Die Hinweise zu verbleibenden Kopien konnten nicht ermittelt werden – es wurde nichts geschwärzt."}
                 token = uuid.uuid4().hex
                 with self._lock:
                     self._sweep_redact_tokens_locked()
@@ -1058,10 +1062,26 @@ class CoreApi:
                         del self._redact_tokens[t]
                     self._redact_tokens[token] = (key, time.monotonic() + self._REDACT_TOKEN_TTL)
                 return {"ok": False, "code": "needs_confirmation", "confirmation": token,
-                        "error": self._NEEDS_CONFIRMATION}
+                        "error": self._NEEDS_CONFIRMATION,
+                        "warnings": warnings}
             confirmed = True
         with self._slock(session):
             return self._redact_locked(session, node_id, regions, mode, rasterize_all, markers, confirmed)
+
+    def _preview_redaction_warnings(self, session, node_id) -> list:
+        """The copies a redaction of ``node_id`` could not reach, as observed now — shown in the
+        confirmation dialog BEFORE the user agrees. [] if the entry is gone (the work refuses it anyway),
+        ``None`` if the facts could not be determined (the caller must not ask for consent then)."""
+        try:
+            with self._lock:
+                s = self._sessions.get(session)
+                node = s.document.find(node_id) if s is not None else None
+                if node is None or node.is_folder:
+                    return []
+                return redaction_warnings(self._redaction_facts(session, s, node))
+        except Exception:
+            logger.warning("could not preview the redaction warnings", exc_info=True)
+            return None
 
     def forgo_original_backup(self, session: str, confirmed: bool = False) -> dict:
         """After an irreversible redaction of an opened plain PDF: do NOT keep the usual
@@ -1429,7 +1449,10 @@ class CoreApi:
             return err
         from services.render import page_dims
         return {"ok": True, "session": session, "node": node_id,
-                "dims": [[w, h] for (w, h) in page_dims(data)]}
+                "dims": [[w, h] for (w, h) in page_dims(data)],
+                # content version: a 180-degree rotation keeps every width/height, the UI still
+                # needs to notice it (redaction bars drawn before no longer sit on the text)
+                "version": self._version_of(data)}
 
     _MAX_WINDOW = 32  # pages per render_window call (bridge input is untrusted — R1-06)
 

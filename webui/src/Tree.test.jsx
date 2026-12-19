@@ -155,6 +155,20 @@ describe('Tree', () => {
     input.remove()
   })
 
+  // regression: the confirmation dialog of the redaction is role="alertdialog"; the focus effect only
+  // knew "dialog"/"menu", so it ran after the dialog took focus and pulled it back onto the row.
+  it.each(['dialog', 'alertdialog', 'menu'])('does not steal focus from an open %s', (role) => {
+    const box = document.createElement('div')
+    box.setAttribute('role', role)
+    const btn = document.createElement('button')
+    box.appendChild(btn)
+    document.body.appendChild(box)
+    btn.focus()
+    renderTree({ selectedIds: ['L2'], primaryId: 'L2' })
+    expect(document.activeElement).toBe(btn)
+    box.remove()
+  })
+
   it('context-menu key with no pointer coords still opens the menu for the row', () => {
     const { onContext, container } = renderTree({ primaryId: 'L2' })
     const primary = container.querySelector('.row.primary')

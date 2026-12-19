@@ -85,3 +85,18 @@ def test_render_compressed_window_caches_on_repeat():
     n = len(api._renderer().cache)
     api.render_compressed_window("s", nid, 150, "jpg", 0, 3)  # same variant → cache hit
     assert len(api._renderer().cache) == n
+
+
+def test_page_dims_version_changes_when_a_180_degree_rotation_keeps_the_sizes():
+    # regression: the UI used the sizes alone to notice a changed page and missed this rotation
+    api, nid = _session_with_pdf(pages=2)
+    before = api.page_dims("s", nid)
+    node = api._sessions["s"].document.find(nid)
+    api._sessions["s"] = DocumentSession(
+        Document(Node(name="root", is_folder=True, children=(
+            Node(id=nid, name="doc", is_folder=False,
+                 original_data=api._engine.rotate(node.original_data, 180), pdf_length=2),))),
+        engine=api._engine)
+    after = api.page_dims("s", nid)
+    assert after["dims"] == before["dims"]
+    assert after["version"] != before["version"]

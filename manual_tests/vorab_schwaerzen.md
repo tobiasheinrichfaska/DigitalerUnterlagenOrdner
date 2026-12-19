@@ -217,7 +217,7 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Erwartet:**
 - (a), (b) und (d): Die IBAN steht in der Liste, jeweils als **ein** Treffer über die ganze Zeichenfolge. In (d) steht die Telefonnummer **zusätzlich** als eigener Treffer.
 - (c): *Nicht offensichtlich:* Die IBAN mit falscher Prüfziffer wird **nicht** vorgeschlagen (sie ist keine gültige IBAN) und ihre Ziffern erscheinen auch **nicht** als „Telefonnummer“; die Telefonnummer dahinter steht aber in der Liste. Ein Tippfehler in einer IBAN muss deshalb von Hand gefunden werden.
-- Nicht erkannt werden (bekannte Grenzen): IBAN in Vollbreiten-Schrift, Punkte oder Schrägstriche als Trennzeichen, Länder, die nicht in der IBAN-Tabelle stehen.
+- Auch Punkte oder Schrägstriche als Trennzeichen und „DE 89 …“ werden erkannt. Nicht erkannt werden (bekannte Grenzen): IBAN in Vollbreiten-Schrift, auf Tabellenspalten mit anderem Text dazwischen verteilt, Länder, die nicht in der IBAN-Tabelle stehen.
 
 ## MT-S15: Treffer außerhalb der sichtbaren Seitenfläche
 
@@ -242,3 +242,28 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - (a): Sichtbare Fehlermeldung „Zu viele Treffer …“ (keine Teilliste); die Suche mit nur einem Muster funktioniert, wenn dessen Treffer unter dem Limit liegen.
 - (b): Die Steuer-ID am Ende wird **gefunden**; die Rechnungsnummern verstopfen die Suche nicht (frühere Fassung hat nach 5000 Kandidaten stillschweigend aufgehört).
 - (c): Die Suche meldet **schnell** (wenige Sekunden) „Eine Seite enthält zu viel entpackten Inhalt …“; die Anwendung bleibt bedienbar (die Vorschau anderer Einträge hängt nicht).
+
+## MT-S17: Ausgefülltes Formular und Textanmerkung
+
+**Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde.
+
+**Schritte:**
+1. Jedes PDF importieren und die Mustersuche starten.
+2. Die Treffer übernehmen und im Original schwärzen.
+
+**Erwartet:**
+- Die IBAN wird in beiden Fällen gefunden, der Balken liegt über dem Feld bzw. dem Text.
+- Nach dem Schwärzen ist der Wert weg (Seite ist ein Bild, das Feld lässt sich nicht mehr anklicken).
+
+## MT-S18: Scan mit Seitenzahl, Stempel
+
+**Voraussetzungen:** Ein Scan-PDF, bei dem nur eine Seitenzahl als echter Text darauf liegt, und ein PDF mit einer Stempel-Anmerkung.
+
+**Schritte:**
+1. Jedes PDF importieren und die Mustersuche starten.
+2. Die Hinweise lesen.
+
+**Erwartet:**
+- Beim Scan nennt ein Hinweis die Seite wegen des großflächigen Bildes; sie gilt **nicht** als durchsucht.
+- Beim Stempel nennt ein Hinweis die Seite, weil die Anmerkung nicht durchsucht werden kann.
+

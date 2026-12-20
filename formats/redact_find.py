@@ -371,7 +371,7 @@ def _precheck(pdf_bytes: bytes, pdfium_count: int, deadline: float) -> list:
     try:
         with pikepdf.open(io.BytesIO(pdf_bytes)) as pk:
             try:
-                check_page_tree(pk, pdfium_count)
+                check_page_tree(pk, pdfium_count, pdf_bytes)
             except RedactionError:
                 raise RedactionError("Die Datei kann nicht geprüft werden (fehlerhafter Seitenbaum) und wird "
                                      "deshalb nicht durchsucht.") from None

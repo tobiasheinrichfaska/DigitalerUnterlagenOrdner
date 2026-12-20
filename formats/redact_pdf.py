@@ -200,7 +200,7 @@ def _assemble(pdf_bytes: bytes, regions, rasterize_all: bool):
             raise RedactionError("Die Seiten des PDFs können nicht dargestellt werden. Es wurde nichts "
                                  "geschwärzt.") from None
         doc = stack.enter_context(doc_cm)  # stays open: burned pages are rendered one by one while the result is built
-        rc.check_page_tree(src, doc.page_count)  # refuses an ambiguous page tree before anything else
+        rc.check_page_tree(src, doc.page_count, pdf_bytes)  # refuses an ambiguous page tree before anything else
         regions = normalize_regions(list(regions), n)
         burned_idx = set(range(n)) if rasterize_all else set(affected_pages(regions))
         by_page = defaultdict(list)

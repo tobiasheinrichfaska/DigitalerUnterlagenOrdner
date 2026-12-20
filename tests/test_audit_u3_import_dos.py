@@ -53,9 +53,16 @@ def test_im3_nul_text_fast():
 def test_im3_huge_text_truncated_with_note_fast():
     import io
     import pypdf
-    t = time.time()
-    conv = converters.txt_to_pdf(b"x" * 3_000_000)
-    assert time.time() - t < 6
+    def cpu(chars):  # CPU time of this thread: waiting for a busy machine does not count
+        start = time.thread_time()
+        conv = converters.txt_to_pdf(b"x" * chars)
+        return time.thread_time() - start, conv
+
+    # Measured against a small input on the same machine instead of fixed seconds: cut at
+    # 1M characters, 3M cost about 10x of 100k; without the cut they would cost about 30x.
+    small, _ = cpu(100_000)
+    big, conv = cpu(3_000_000)
+    assert big < 18 * max(small, 0.1)
     txt = "".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(conv.data.getvalue())).pages[-1:])
     assert "gekürzt" in txt
 

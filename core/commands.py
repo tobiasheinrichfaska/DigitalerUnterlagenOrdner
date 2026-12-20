@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
 from core.model import Document, Node, STATUSES, STATUS_NONE, normalize_tag
+from core.redaction import RedactionError, normalize_regions
 from infra.log_config import logger
 
 # Fixed core defaults (the model/logic layer owns these — not the UI).
@@ -228,6 +229,29 @@ class Rotate:
     direction: str = "right"  # "right" | "left" | "180"
 
 
+@dataclass(frozen=True)
+class Redact:
+    """Burn black boxes into a leaf (redaction). ``regions`` = ``(page, x0, y0, x1, y1)`` in
+    fractions of the visible page (see core.redaction); ``markers`` = strings that must NOT
+    survive anywhere in the result (engine self-check). ``in_place=False`` inserts the redacted
+    version next to the original (undoable); ``in_place=True`` replaces the bytes and may only be
+    applied through ``DocumentSession.apply_irreversible`` (undo history would keep the secret)."""
+    node_id: str
+    regions: Tuple = ()
+    rasterize_all: bool = False
+    markers: Tuple[str, ...] = ()
+    in_place: bool = False
+
+    def __post_init__(self):
+        if isinstance(self.regions, (list, tuple)):
+            object.__setattr__(self, "regions", tuple(
+                tuple(r) if isinstance(r, (list, tuple)) else r for r in self.regions))
+        ms = self.markers if isinstance(self.markers, (list, tuple)) else ()
+        object.__setattr__(self, "markers", tuple(m for m in ms if isinstance(m, str) and m))
+        object.__setattr__(self, "rasterize_all", bool(self.rasterize_all))
+        object.__setattr__(self, "in_place", bool(self.in_place))
+
+
 # --- engine-backed multi-node commands (D3b) -------------------------------
 
 @dataclass(frozen=True)
@@ -256,13 +280,13 @@ class Merge:
 
 Command = Union[AddFolder, Rename, SetStatus, SetStatusMany, SetCollapsed, SetAllCollapsed, SetPeriod, SetTags,
                 TagMany, SetNoGain, SetDatev, Delete, DeleteMany, Move, MoveMany, GroupIntoFolder, InsertNodes,
-                SetNodeBytes, Compress, Commit, Reset, Rotate, Split, SplitInto, Merge]
+                SetNodeBytes, Compress, Commit, Reset, Rotate, Redact, Split, SplitInto, Merge]
 
 # Wire/JSON-serialisable commands (command_from_dict). InsertNodes is deliberately
 # excluded — it carries Node objects with bytes and is only dispatched in-process.
 _COMMAND_TYPES = {c.__name__: c for c in (
     AddFolder, Rename, SetStatus, SetStatusMany, SetCollapsed, SetAllCollapsed, SetPeriod, SetTags, TagMany, SetNoGain,
-    Delete, DeleteMany, Move, MoveMany, GroupIntoFolder, Compress, Commit, Reset, Rotate, Split, SplitInto, Merge,
+    Delete, DeleteMany, Move, MoveMany, GroupIntoFolder, Compress, Commit, Reset, Rotate, Redact, Split, SplitInto, Merge,
 )}
 
 _ROTATE_ANGLES = {"right": 90, "left": -90, "180": 180}
@@ -756,6 +780,35 @@ def _compress(doc: Document, cmd: Compress, engine=None) -> Document:
     return doc.update_node(cmd.node_id, current_data=result,
                            is_compressed=True, dpi_current=cmd.dpi,
                            compression_method=cmd.method)
+
+
+@_handler(Redact)
+def _redact(doc: Document, cmd: Redact, engine=None) -> Document:
+    node = _require_leaf(doc, cmd.node_id)
+    _require_engine(engine)
+    data = node.current_data or node.original_data  # what the user sees is what gets redacted
+    if not data:
+        raise CommandError("Eintrag hat keine Daten zum Schwärzen.")
+    try:
+        pages = engine.page_count(data)
+        regions = normalize_regions(cmd.regions, pages)
+        result = engine.redact(data, regions, cmd.rasterize_all, cmd.markers)
+    except RedactionError as e:
+        raise CommandError(str(e)) from e
+    if not result or engine.page_count(result) != pages:
+        raise CommandError("Die geschwärzte Fassung hat eine andere Seitenzahl und wird verworfen.")
+    if not cmd.in_place:
+        parent = doc.parent_of(cmd.node_id)
+        copy = Node(name=f"{node.name} (geschwärzt)", status=node.status, tags=node.tags,
+                    vz_start=node.vz_start, vz_end=node.vz_end, pdf_length=pages,
+                    original_data=result)
+        at = [c.id for c in parent.children].index(cmd.node_id) + 1
+        return doc.insert_child(parent.id, copy, at)
+    if node.original_data is None:  # committed node: no source exists, keep it that way
+        return doc.update_node(cmd.node_id, current_data=result, pdf_length=pages)
+    return doc.update_node(cmd.node_id, original_data=result, current_data=None, pdf_length=pages,
+                           is_compressed=False, dpi_current=None, compression_method=None,
+                           compression_no_gain=False)
 
 
 @_handler(Commit)

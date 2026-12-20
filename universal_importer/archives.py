@@ -25,6 +25,8 @@ from belegtool_archives.archives import (  # noqa: F401  (re-exports)
     _split_member_path,
 )
 
+from core import sniff
+
 from .importer import UniversalImporter
 
 
@@ -40,6 +42,26 @@ def collect_notices(sink: list):
         yield sink
     finally:
         _notice_sink.reset(tok)
+
+
+# Same pattern for members that lost content (failed HTML conversion): a warning, not a hint.
+_warning_sink: contextvars.ContextVar = contextvars.ContextVar("archive_warning_sink", default=None)
+
+
+@contextlib.contextmanager
+def collect_warnings(sink: list):
+    tok = _warning_sink.set(sink)
+    try:
+        yield sink
+    finally:
+        _warning_sink.reset(tok)
+
+
+def _warn(name: str, what) -> None:
+    sink = _warning_sink.get()
+    msg = f"{name}: {what}"
+    if sink is not None and msg not in sink:
+        sink.append(msg)
 
 
 def _note_encrypted(data: bytes, name: str) -> None:
@@ -59,10 +81,37 @@ def _note_encrypted(data: bytes, name: str) -> None:
             sink.append(msg)
 
 
+_PDF_MEMBER_EXTENSIONS = sniff.PDF_EXTENSIONS + tuple(UniversalImporter.CUSTOM_EXTENSIONS)
+
+
+def _check_pdf_member(content: bytes) -> bytes:
+    """The content check of a single-file import, for a PDF inside a container: a damaged or
+    ambiguous one is refused (the package shows the reason on the member). Harmless blank
+    lines or a BOM before the header are cut, as the converter wants "%PDF" first."""
+    found = sniff.sniff_bytes(content, ".pdf")
+    if found.kind not in (sniff.PDF, sniff.BELEGTOOL):
+        return content  # not a PDF at all: the importer's own signature check words that
+    if found.defects:
+        raise ValueError(sniff.DEFECT_TEXT[found.defects[0]])
+    return content[content.find(b"%PDF-"):]
+
+
 def _convert_member(content: bytes, name: str):
     """The injected converter: image / Office / HTML / ... -> PDF (BytesIO)."""
-    out = UniversalImporter.convert(content, name=name).data
-    if os.path.splitext(str(name))[1].lower() == ".pdf":
+    ext = os.path.splitext(str(name))[1].lower()
+    is_pdf = ext in _PDF_MEMBER_EXTENSIONS
+    if is_pdf:
+        content = _check_pdf_member(content)
+    try:
+        result = UniversalImporter.convert(content, name=name)
+    except Exception as e:
+        if ext in UniversalImporter.HTML_EXTENSIONS:  # the package drops the reason of a mail body
+            _warn(str(name), e)
+        raise
+    if result.warning:
+        _warn(str(name), result.warning)
+    out = result.data
+    if is_pdf:
         _note_encrypted(content, name)
     return out
 

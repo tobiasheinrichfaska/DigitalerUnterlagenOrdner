@@ -1134,7 +1134,7 @@ class TestPersistence:
         w.save(p)
         assert _pages(open(p, "rb").read()) == 5
 
-    def test_unreadable_file_reports_an_error_and_a_damaged_one_opens_unbound_with_a_warning(self, tmp_path):
+    def test_unreadable_file_reports_an_error_and_a_damaged_one_is_repaired_into_an_unbound_copy(self, tmp_path):
         w = Win()
         w.leaf(tmp_path, "a", 2)
         w.leaf(tmp_path, "b", 3, parent_id=w.folder("F"))
@@ -1146,8 +1146,13 @@ class TestPersistence:
         assert garbage["ok"] is False and garbage["error"]
         assert api.open(path=_put(tmp_path, "leer.belegtool", b""))["ok"] is False
         assert api.open(path=str(tmp_path / "fehlt.belegtool"))["ok"] is False
-        cut = api.open(path=_put(tmp_path, "cut.belegtool", good[: len(good) // 2]))
-        assert cut["ok"] and cut["warning"]                                       # degraded -> loud
+        refused = api.open(path=_put(tmp_path, "cut.belegtool", good[: len(good) // 2]))
+        assert refused["ok"] is False and refused["repair"]                       # never opened silently
+        cut = api.open(path=api.repair(refused["repair"][0]["token"])["path"])
+        assert cut["ok"] and cut["warning"] and cut["dirty"]                      # rescued, losses told
+        node = cut["tree"]["children"][0]
+        assert node["name"] == "cut" and api.page_count(cut["session"], node["id"])["count"] > 0
+        assert (tmp_path / "cut.belegtool").read_bytes() == good[: len(good) // 2]  # original untouched
         assert api.document_path(cut["session"]) is None                          # never bound: Ctrl+S can't overwrite
         assert api.session_degraded(cut["session"]) is True
         rescue = str(tmp_path / "gerettet.belegtool")
@@ -1698,6 +1703,7 @@ class TestPdfTool:
         p = _put(tmp_path, "beleg.pdf", _pdf(1))
         api = CoreApi()
         sid = api.open(path=p)["session"]
+        assert api.confirm_overwrite(sid, p)  # a plain PDF is only replaced after the user's consent
         r = api.save_pdf_bytes(sid, base64.b64encode(_pdf(3, "neu")).decode())
         assert r["ok"] and r["local_kind"] == "pdf" and _pages(open(p, "rb").read()) == 3
         assert api.save_node_back(sid, base64.b64encode(_pdf(1)).decode())["ok"] is False

@@ -47,6 +47,8 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 - Der Dokumenttitel bleibt „Beispielmappe“; die Datei `Zweite_Mappe.belegtool` selbst wird nicht verändert.
 - Schritt 3 nimmt den gesamten Import in **einem** Schritt zurück.
 
+**Hinweis (nach 3.11.4):** Liegt ein `.belegtool` **in einem ZIP-Archiv oder als E-Mail-Anhang**, bleiben Ordner, Namen, Status und Tags ebenfalls erhalten. Ist das nicht möglich (Datei beschädigt oder zu groß), wird es als ein einzelner Beleg übernommen und eine Meldung nennt den Grund.
+
 ---
 
 ## MT-02: Bild importieren (JPG / PNG / WEBP / HEIC / BMP / TIFF)
@@ -107,6 +109,8 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 - Bei der HTML-Datei ist die Überschrift „Bestellbestätigung“ als Überschrift gesetzt.
 - *Nicht offensichtlich:* Zeichen außerhalb des Windows-Zeichensatzes (z. B. kyrillische Buchstaben, Emoji, „→“) erscheinen als **?**; Tabulatoren werden zu vier Leerzeichen.
 - *Nicht offensichtlich:* Eine Markdown-Datei wird als **reiner Text** übernommen – die Zeichen `#`, `*` und `-` bleiben sichtbar und werden nicht als Formatierung umgesetzt.
+
+**Hinweis (nach 3.11.4):** Manche HTML-Seiten (auch Mailtexte) lassen sich nicht darstellen. Dann wird **nur der Text** ohne Formatierung und Bilder übernommen, und eine Meldung nennt Datei und Grund. Enthält die Seite gar keinen Text, wird sie mit Meldung abgelehnt.
 
 ---
 
@@ -177,7 +181,28 @@ Geprüft wird der **Inhalt** einer Datei, nicht nur ihre Endung.
 - Schritt 2: Im Mail-Ordner steht der Anhang als `rechnung.pdf – nicht importierbar ('rechnung.pdf' sieht aus wie Windows-Programm (EXE/DLL), nicht wie .pdf – abgelehnt.)`. Der zweite Anhang `echte_Rechnung.pdf` wird normal importiert.
 - *Nicht offensichtlich:* Das ist das gewollte Sicherheitsverhalten. Eine umbenannte EXE oder ein Skript wird sichtbar abgelehnt und nicht stillschweigend „irgendwie“ übernommen. Dieselbe Prüfung lehnt Word-/Excel-/PowerPoint-Dateien ab, die auf eine externe Vorlage im Netz verweisen.
 
-**Hinweis:** **Bekannte Abweichung in Version 3.11.4 – bitte nicht erneut melden.** Schritt 1 schlägt derzeit fehl: Statt der Ablehnung entsteht ein leerer Eintrag `getarnte_EXE_rechnung` mit 0 Seiten und ohne Meldung. Schritt 2 (Anhang in der E-Mail) verhält sich wie beschrieben. Ausgeführt wird die Datei in keinem Fall.
+---
+
+## MT-05c: Beschädigte Datei – Ablehnung mit Angebot zur Reparatur
+
+**Beispieldateien:** `Rechnung_mit_Vorspann.pdf`, `Archiv_als_PDF_benannt.pdf`
+
+**Voraussetzungen:** BelegTool ist gestartet, das Dokument ist leer und noch nicht gespeichert. `Rechnung_mit_Vorspann.pdf` hat fremde Daten vor dem eigentlichen PDF (wie bei einem missglückten Download).
+
+**Schritte:**
+1. **📂 Öffnen** → `Rechnung_mit_Vorspann.pdf` auswählen und die Rückfrage mit **Abbrechen** beantworten.
+2. **📂 Öffnen** → dieselbe Datei noch einmal und die Rückfrage mit **OK** beantworten.
+3. **💾 Speichern** anklicken.
+4. **📥 Importieren** → `Archiv_als_PDF_benannt.pdf` auswählen.
+
+**Erwartet:**
+- Schritt 1: Die Datei wird **nicht** geöffnet. Die Rückfrage nennt den Grund („zusätzliche Daten vor dem PDF-Anfang“) und bietet die Reparatur an. Nach **Abbrechen** bleibt alles wie zuvor, die rote Meldung mit **⚠** steht da.
+- Schritt 2: Die reparierte Kopie erscheint, gilt als **ungespeichert** („•“ am Speichern-Knopf) und meldet, dass die Originaldatei nicht verändert wurde.
+- Schritt 3: Es öffnet sich **Speichern unter** mit dem Vorschlag „Rechnung_mit_Vorspann (repariert)“. Die Originaldatei bleibt, wie sie war.
+- Schritt 4: Die Datei ist in Wahrheit ein ZIP-Archiv. Sie wird als Archiv importiert und eine Meldung sagt, dass die Endung nicht zum Inhalt passt.
+- *Nicht offensichtlich:* Ist im Fenster schon etwas enthalten, öffnet sich die reparierte Kopie in einem **neuen Fenster**.
+
+**Hinweis (nach 3.11.4):** Dieselbe Prüfung gilt für PDFs **in einem ZIP-/TAR-Archiv oder als E-Mail-Anhang** und für `.dbeleg`-Dateien. Ein beschädigtes PDF im Archiv erscheint als `beleg.pdf – nicht importierbar (…Grund…)`; eine Reparatur wird dort nicht angeboten (die Datei dazu einzeln entpacken und importieren).
 
 ---
 
@@ -220,3 +245,22 @@ Ein Archiv oder eine E-Mail **innerhalb** eines anderen Containers wird geöffne
 - *Nicht offensichtlich:* Die Verschachtelung ist auf **10 Ebenen** begrenzt (bis Version 3.11.2: 3 Ebenen). Das noch tiefer liegende Archiv wird nicht geöffnet, sondern erscheint als `ebene_12.zip – nicht importierbar (zu tief verschachtelt)`. Das ist ein Schutz vor Endlos-Archiven und kein Fehler.
 
 **Hinweis:** Die Größen- und Mengenbegrenzung gilt **gemeinsam für alle Ebenen**. Ist sie mitten im Import ausgeschöpft, erscheinen der betroffene innere Container **und alle weiteren Einträge** als „… – nicht importierbar (Limit überschritten)“ – der Import bricht nicht ab, und jeder übersprungene Eintrag ist mit Grund sichtbar.
+
+---
+
+## MT-06b: Während eines Imports ein anderes Dokument öffnen
+
+**Ab Version:** 3.11.5
+
+**Beispieldateien:** `Text.odt`, `Rechnung_5_Seiten.pdf`, `Beispielmappe.belegtool`
+
+**Voraussetzungen:** BelegTool ist gestartet mit einem leeren, neuen Dokument; **Microsoft Office** ist installiert (der erste Office-Import dauert einige Sekunden – das ist das Zeitfenster für Schritt 2).
+
+**Schritte:**
+1. Beide Dateien `Text.odt` und `Rechnung_5_Seiten.pdf` zusammen aus dem Explorer auf das Fenster ziehen.
+2. Sofort, solange die Platzhalter im Baum stehen, **Strg+O** drücken und `Beispielmappe.belegtool` öffnen.
+
+**Erwartet:**
+- Die geöffnete Beispielmappe bleibt **unverändert**: keine der beiden Dateien steht darin, kein **„•“**.
+- Eine rote Meldung mit **⚠** lautet „Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: …“ und nennt die Dateien.
+- Die Platzhalter im Baum sind verschwunden.

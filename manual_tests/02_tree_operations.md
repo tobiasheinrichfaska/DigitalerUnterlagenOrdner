@@ -69,7 +69,7 @@ Aufteilen, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der
 - Wird der Namensdialog abgebrochen (Esc oder leerer Name), entsteht nichts.
 - **Ordner anlegen** im Kontextmenü legt ohne Rückfrage einen „Neuer Ordner“ **im** angeklickten Ordner an.
 - Der umbenannte Eintrag zeigt den neuen Namen.
-- Nach dem Löschen ist der Eintrag weg und die **Markierung springt** auf einen Nachbarn (den vorherigen Eintrag, sonst den übergeordneten Ordner), sodass Sie direkt weiterarbeiten können.
+- Nach dem Löschen ist der Eintrag weg und die **Markierung springt** auf einen Nachbarn (den nächsten verbleibenden Eintrag, sonst den vorherigen), sodass Sie direkt weiterarbeiten können.
 - **Löschen (N)** entfernt die ganze Markierung in **einem** Rückgängig-Schritt.
 - *Nicht offensichtlich:* Enthält die Markierung einen Ordner **und** Einträge daraus, fragt BelegTool vorher nach (siehe Bereich 07, MT-52).
 

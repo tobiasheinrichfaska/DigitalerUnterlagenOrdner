@@ -70,7 +70,6 @@ In der Fußzeile jeder Anleitung steht die Version, für die sie geschrieben wur
 ## Bitte nicht als Fehler melden
 
 - **Komprimierung ist nach dem Speichern nicht umkehrbar.** Ein übernommenes Dokument („Lesbarkeit geprüft“) verliert beim Speichern seine Quelle und zeigt danach „bereits komprimiert (keine Quelle)“. Das ist gewollt.
-- **Getarnte Datei direkt importiert** (Bereich 01, MT-05, Schritt 1): In Version 3.11.4 entsteht ein leerer Eintrag statt einer Ablehnung. Die Abweichung ist bekannt.
 - **Mehrseitige TIFF-Bilder:** Es wird nur die erste Seite übernommen. Bekannte Einschränkung.
 
 ## Abweichungen melden
@@ -118,6 +117,33 @@ Der PDF-Druck läuft über Microsoft Edge (headless). Der Ordner `testpakete/` g
 
 Wenn sich ein sichtbarer Ablauf im Programm ändert, gehört die Anpassung des Testfalls und das Neuerzeugen des Testpakets in dieselbe Sitzung.
 
+### Automatisch abgedeckt: Oberfläche gegen die echte Python-API
+
+`npm run test:host` (in `webui/`) fährt diese Fälle mit Playwright gegen `HostApi`/`CoreApi` und prüft die **Dateien, die Python geschrieben hat** (Test-Hülle `tests/e2e_host/`, Specs `webui/e2e-host/`). Ersetzt sind dabei nur das pywebview-Fenster und seine nativen Dialoge, gedruckt wird in Chromium statt WebView2.
+
+| Fall | Automatisch geprüft | Bleibt von Hand |
+|---|---|---|
+| 02 · MT-08 | Ort des neuen Ordners je nach Markierung, Abbruch, Kontextmenü, F2, Markierung nach dem Löschen, gespeicherte Datei | Aussehen der Dialoge |
+| 02 · MT-09 | ziehen „hinein“, „davor“, „dahinter“, Ebene wählen mit Geist, je ein Rückgängig-Schritt, gespeicherte Struktur | echtes Ziehen mit der Maus, Aussehen von Linie und Geist |
+| 02 · MT-09b | Block mit „2 Einträge“, ein Rückgängig-Schritt, beide Rückfragen bei Ordner plus Inhalt | echtes Ziehen mit der Maus |
+| 03 · MT-11 | über 5 Seiten nichts berechnet, „Komprimierung läuft …“, angebotene Verfahren und Größen, „beste“, DPI-Regler, Ausprobieren ändert nichts | Lesbarkeit und Aussehen; sofortiges Erscheinen beim Zurückwechseln |
+| 04 · MT-14 | Vorgaben des Dialogs, Verzeichnisse, Sprungziele, Lesezeichen, Auswahl-Export, Aufteilen in 3/4/3 Dateien mit Verweisblöcken | nativer Speichern-Dialog, PDF-Betrachter, Seitenzahlen der Verweise (Stichprobe) |
+| 04 · MT-15 | an Ort und Stelle speichern, „•“ nach Rückgängig, Speichern unter, gleicher Baum nach Neustart | echtes Fenster und Programmstart, Tags |
+| 05 · MT-30 | öffnen, umbenennen, „•“, Strg+S, Inhalt der gespeicherten Datei | Programmstart, Titelleiste, echter Öffnen-Dialog |
+| 05 · MT-31 | mehrere Dateien auf einmal, Ablegen auf Fenster, Ordner, zwischen Zeilen und auf wählbarer Ebene, gespeicherte Struktur | echtes Ziehen aus dem Explorer |
+| 05 · MT-35 | Rückfrage bei 📂 Öffnen und beim Schließen, Datei bleibt unverändert, Schließen ohne Rückfrage nach dem Speichern | echtes **✕** und der Windows-Dialog |
+| 05 · MT-39 | erste Seiten bald da, nur sichtbare Seiten gezeichnet, Platzhalter in Seitengröße, Position nach Rückkehr von einem kürzeren Dokument | „fühlt sich flüssig an“, Aussehen der Platzhalter |
+| 05 · MT-41 (C) | gefilterte Ansicht: Ziehen, Einfg, Entf, Ablegen, Importieren, ＋ Ordner und Kontextmenü gesperrt, Umbenennen möglich | Teile A, B, B2, B3 und D |
+| 06 · MT-43 | kleinste Fassung vorausgewählt und gemerkt, über 5 Seiten nichts berechnet, Text-PDF ohne Alternative, gespeicherte Varianten | Lesbarkeit und Aussehen |
+| 06 · MT-46 | berechnete Fassungen in der Datei, nach Neustart ohne Neuberechnung | Datei in einem fremden PDF-Betrachter |
+| 06 · MT-47 | rote Punkte verschwinden, bleiben nach Verschieben und Neustart weg, die zwei Scans behalten ihren | Aussehen der Punkte |
+| 07 · MT-51 | drei Einträge in einem Schritt löschen und zurückholen, Markierung rückt nach | – |
+| 09 · MT-51 | Text hinzufügen, „•“ im Hauptfenster, FreeText in der gespeicherten Datei | Aussehen des Textes, Bedienung in WebView2 |
+| 09 · MT-52 | hinzugefügter Text bleibt nach dem erneuten Öffnen änderbar, die Änderung steht in der gespeicherten Datei | Aussehen des Textes |
+| 09 · MT-53 | Feld und Kästchen ausfüllen, erneut öffnen, Werte in der gespeicherten Datei | Aussehen der Felder |
+
+Ohne Playwright, als vitest (`npm test`): 07 · MT-55 Breite der Baumansicht (ziehen, Grenzen, Merken) in `webui/src/hooks/useResizablePane.test.js`; Umbruch und Pfeilgröße bleiben von Hand.
+
 | Datei | Bereich |
 |---|---|
 | [00_installation.md](00_installation.md) | Installation aus dem Microsoft Store, Version, Deinstallation |
@@ -133,3 +159,5 @@ Wenn sich ein sichtbarer Ablauf im Programm ändert, gehört die Anpassung des T
 | [10_datev.md](10_datev.md) | DATEV-Modus – **braucht einen DATEV-Arbeitsplatz** |
 
 **Bekannt:** Die Test-IDs sind nur **innerhalb eines Bereichs** eindeutig (z. B. gibt es MT-50 in den Bereichen 07, 08 und 09). Die PDF-Namen tragen deshalb die Bereichsnummer.
+
+**Vorab (noch ohne Oberfläche):** [`vorab_schwaerzen.md`](vorab_schwaerzen.md) enthält vorbereitete Testfälle für das Schwärzen (Backend fertig, Bedienung folgt). Die Datei ist bewusst nicht Teil des Testpakets, bis die Oberfläche existiert.

@@ -32,6 +32,7 @@ Frage B: Was soll bei GitHub Actions laufen? Der Workflow dazu: [`.github/workfl
 | **V** | Vitest/jsdom gegen gemockte `window.pywebview.api` | ubuntu | ✓ vorhanden (kein `vi.mock`, siehe CLAUDE.md) |
 | **E** | Playwright/Chromium mit Stub-Bridge (`webui/e2e`) | ubuntu | ✓ vorhanden (5 Specs), erweiterbar |
 | **G** | **Echte GUI**: `host.py` startet, WebView2 mit `--remote-debugging-port`, Playwright `connectOverCDP`; native Dialoge per Launcher-Patch ersetzt | `windows-latest` (interaktive Sitzung nötig) | ○ neu, **hier nicht verifizierbar** |
+| **A** | Playwright/Chromium gegen die **echte Python-API** (`HostApi`/`CoreApi`) über eine Test-Hülle (`tests/e2e_host/`, Specs `webui/e2e-host/`, `npm run test:host`), prüft die geschriebenen Dateien; ersetzt nur Fenster und native Dialoge | windows-latest + ubuntu | ✓ vorhanden (6 Fälle) |
 | **D** | Fake-DATEVconnect (lokaler HTTPS-Server, Self-signed, `401 WWW-Authenticate: Negotiate` → 200) gegen `curl.exe --negotiate` | `windows-latest` | ○ neu, nicht verifiziert |
 | **M** | MSIX-/Exe-Smoke (Build, Start, Sideload mit Selbstsignatur) | `windows-latest`, manuell/nächtlich | ○ neu, nicht verifiziert |
 | **O** | Office-COM (`test_office_golden.py`) | **self-hosted** Windows mit Office | ✓ vorhanden, Runner fehlt |
@@ -64,6 +65,7 @@ Frage B: Was soll bei GitHub Actions laufen? Der Workflow dazu: [`.github/workfl
 | `pytest` | windows-latest | `pytest` (Python 3.13, requirements + requirements-dev, LFS-Fixtures). Muss Windows sein: 24 Tests brauchen Windows-Module; Office-Tests skippen automatisch | jeder Push/PR |
 | `webui` | ubuntu-latest | `npm ci`, `npm run lint`, `npm test`, `npm run build` | jeder Push/PR |
 | `e2e` | ubuntu-latest | `npx playwright install --with-deps chromium`, `npm run test:e2e` (echte LFS-PDFs) | jeder Push/PR |
+| `host-e2e` | windows-latest + ubuntu-latest | `npm run test:host` (Ebene A); unter Linux ohne pywin32 | jeder Push/PR |
 | `exe-smoke` (manuell) | windows-latest | `npm run build` + PyInstaller laut `belegtool.spec`, prüft Exe + gebündelte `webui/dist` (inkl. PDF.js-wasm) | `workflow_dispatch` |
 | *später* `gui` (G) | windows-latest | Launcher + CDP-Tests, HKLM-Policy, WebView2-Check | nach Probelauf, erst nächtlich |
 | *später* `datev-fake` (D) | windows-latest | Fake-Server + `curl.exe --negotiate` | nach Probelauf |
@@ -138,13 +140,13 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 
 | ID | Titel | Auto? | Mechanismus | Runner |
 |---|---|---|---|---|
-| 05·MT-30 | Starten, öffnen, speichern | ja | G ○ (Start, Öffnen per Argument, Umbenennen, Strg+S); P ✓ | win-GUI |
+| 05·MT-30 | Starten, öffnen, speichern | ja | A ✓ (Öffnen, Umbenennen, Strg+S, Datei); G ○ (Start, Titelleiste); P ✓ | win/ubuntu |
 | 05·MT-31 | Importieren: Button, Ziehen, Ziel | ja | V ✓ `useOsFileDrop`; E ✓ DnD-Zonen; Explorer-Drop echt: G ○ (synthetisch) | ubuntu |
 | 05·MT-32 | Baum bearbeiten (Mix) | ja | V ✓ + P ✓ (siehe 02) | ubuntu/win |
 | 05·MT-33 | Komprimierungs-Vorschau | ja | V ✓ + P ✓ | ubuntu/win |
 | 05·MT-34 | Mehrere Fenster | ja | P ✓ `test_host` (uid-Bindung); G ○ zweites Fenster | win(-GUI) |
 | 05·MT-34b | Fenstergeometrie/Monitor | teilweise | P ✓ `test_window_geometry` (abgesteckter Monitor rein logisch); Rest: echte Mehrmonitor-Anordnung | win / H |
-| 05·MT-35 | Schutz vor Verlust | ja | P ✓ `test_host` (`_bind_close` mit Fake-Dialog); G ○ | win |
+| 05·MT-35 | Schutz vor Verlust | ja | A ✓; P ✓ `test_host` (`_bind_close` mit Fake-Dialog); G ○ (echtes ✕) | win/ubuntu |
 | 05·MT-36 | Export mit TOC | ja | P ✓ (siehe 04·MT-14); V ✓ `ExportDialog` | win/ubuntu |
 | 05·MT-37 | Tastenkürzel und Zoom | ja | V ✓ `useKeyboard`; E ○ Strg+Mausrad | ubuntu |
 | 05·MT-39 | Großes PDF, Vorschau ohne Wartezeit | teilweise | E ✓ Virtualisierung, P ✓ `render_service`; Zeitschwellen auf Shared-Runner flaky → nur grobe Grenze; Rest: „fühlt sich flüssig an" | ubuntu / H |
@@ -158,7 +160,7 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 | 06·MT-40 | Statusleiste/Cache-Anzeige | ja | V ✓ `StatusBar`; P ✓ `render_stats` | ubuntu/win |
 | 06·MT-41 | Cache ＋/− | ja | P ✓ `test_render_cache`, `set_render_budget` | win |
 | 06·MT-42 | Vorausladen wärmt an | ja | P ✓ `test_render_service` (Fake-CPU) | win |
-| 06·MT-43 | Kleinste Fassung als Vorgabe | ja | P ✓ + V ✓ | win/ubuntu |
+| 06·MT-43 | Kleinste Fassung als Vorgabe | ja | A ✓; P ✓ + V ✓ | win/ubuntu |
 | 06·MT-44 | „Lesbarkeit geprüft" | ja | P ✓ | win |
 | 06·MT-45 | Splitten übernimmt, Abbruch | ja | P ✓ (Cancel-Tokens) | win |
 | 06·MT-46 | Fassungen bleiben erhalten | ja | P ✓ `test_variant_persistence` | win |
@@ -174,7 +176,7 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 | 07·MT-52 | Löschen mit Ordner (Rückfragen) | ja | V ✓ (Confirm-Stub) | ubuntu |
 | 07·MT-53 | Umbenennen in der Zeile | ja | V ✓ `Tree.test` | ubuntu |
 | 07·MT-54 | Sprache umschalten | ja | V ✓ `i18n.test`; Neustart-Merken G ○ | ubuntu |
-| 07·MT-55 | Darstellung (Breite, Pfeile) | teilweise | V ✓ `useResizablePane`; Screenshot-Vergleich E ○ (Schriften unterscheiden sich je OS!); Rest: Optik | ubuntu / H |
+| 07·MT-55 | Darstellung (Breite, Pfeile) | teilweise | V ✓ `useResizablePane.test.js` (Breite, Grenzen, Merken); Screenshot-Vergleich E ○ (Schriften unterscheiden sich je OS!); Rest: Optik | ubuntu / H |
 
 ### 08 Status, F2, Hilfe, Export, Sperre
 
@@ -197,9 +199,9 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 | ID | Titel | Auto? | Mechanismus | Runner |
 |---|---|---|---|---|
 | 09·MT-50 | Im PDF-Tool öffnen, Ordner geht nicht | ja | P ✓ `open_node_in_pdftool`; V ✓ Menü | win/ubuntu |
-| 09·MT-51 | Text hinzufügen, zurückspeichern | ja | E ○ (FreeText in PDF.js, laut CLAUDE.md offen) + P ✓ `SetNodeBytes` | ubuntu/win |
-| 09·MT-52 | Text später weiterbearbeiten | ja | E ○ (Roundtrip als FreeText) | ubuntu |
-| 09·MT-53 | Formularfeld ausfüllen/speichern | ja | E ✓ Feld rendert (`pdftool.spec`); Speichern-Roundtrip ○ | ubuntu |
+| 09·MT-51 | Text hinzufügen, zurückspeichern | ja | A ✓; P ✓ `SetNodeBytes` | ubuntu/win |
+| 09·MT-52 | Text später weiterbearbeiten | ja | A ✓ als erwarteter Fehlschlag (`test.fail`): Änderung eines vorhandenen Texts wird nicht gespeichert | ubuntu/win |
+| 09·MT-53 | Formularfeld ausfüllen/speichern | ja | E ✓ Feld rendert (`pdftool.spec`); A ✓ Speichern-Roundtrip | ubuntu/win |
 | 09·MT-54 | Link öffnet Browser | teilweise | E ✓ `target=_blank`; G ○ Fenster bleibt; Rest: echter System-Browser | ubuntu / H |
 
 ### 10 DATEV

@@ -116,7 +116,8 @@ class _ConfirmWin:
 
 
 def test_w7_dialog_text_matches_ok_cancel(monkeypatch):
-    api = host.HostApi(object(), uid="w1")
+    core = type("Core", (), {"session_token": lambda self, session: None})()
+    api = host.HostApi(core, uid="w1")
     win = _ConfirmWin()
     monkeypatch.setattr(host.webview, "windows", [win])
     api.save_to_datev("s")

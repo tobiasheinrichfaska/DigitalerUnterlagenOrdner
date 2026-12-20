@@ -17,7 +17,6 @@ import inspect
 import io
 import json
 import os
-import re
 import sys
 import threading
 import time
@@ -25,6 +24,7 @@ import weakref
 
 import webview
 
+from core import open_policy, save_policy, sniff
 from core.api import CoreApi
 from infra.dialog_text import tr
 from infra.log_config import logger
@@ -645,6 +645,13 @@ class HostApi:
     def compress_options(self, session, node_id, dpi=150):
         return self._core.compress_options(session, node_id, dpi)
 
+    def redaction_patterns(self):
+        return self._core.redaction_patterns()
+
+    def find_redaction_matches(self, session, node_id, pattern_ids=None):
+        """Pattern search for the redaction (read-only): rectangles for IBAN, Steuer-ID, ... in the text layer."""
+        return self._core.find_redaction_matches(session, node_id, pattern_ids)
+
     # windowed render cache
     def render_stats(self):
         return self._core.render_stats()
@@ -664,6 +671,14 @@ class HostApi:
     def render_compressed_window(self, session, node_id, dpi=150, method=None, first=0, count=10):
         return self._core.render_compressed_window(session, node_id, dpi, method, first, count)
 
+    # redaction ("Schwärzen"): the click itself is the UI's consent; the replace mode additionally
+    # needs the single-use token CoreApi issues on the first call (no ``markers``, no caller-made bool)
+    def redact(self, session, node_id, regions, mode="replace", rasterize_all=False, confirmation=None):
+        return self._core.redact(session, node_id, regions, mode, rasterize_all, confirmation)
+
+    def forgo_original_backup(self, session, confirmed=False):
+        return self._core.forgo_original_backup(session, confirmed)
+
     # import (drop path uses bytes; the button uses the native dialog → real paths)
     def import_bytes(self, session, name, data, parent_id=None, index=None):
         return self._core.import_bytes(session, name, data, parent_id, index)
@@ -672,6 +687,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # before the dialogs: they may not block the window
         name = (self._core.document_name(session) or "Export").strip() or "Export"
         # R4-BI-3: ``overwrite`` is set only by the confirmed path below, never from JS.
         options = {k: v for k, v in (options or {}).items() if k != "overwrite"}
@@ -688,28 +704,42 @@ class HostApi:
         # a page-supplied flag would skip that confirmation.
         if isinstance(options, dict):
             options = {k: v for k, v in options.items() if k != "overwrite"}
-        result = self._core.export(session, path, node_ids, options)
+        result = self._core.export(session, path, node_ids, options, expect=doc)
         # #13: a split would overwrite existing "_Teil_N" files (the native Save dialog
         # only confirmed the base name) — confirm the ACTUAL part files before clobbering.
-        if not result.get("ok") and result.get("code") == "exists":
-            names = "\n".join(os.path.basename(p) for p in result.get("existing", []))
+        opts = dict(options or {})
+        # An opened plain PDF among the targets is replaced only like on save: asked here,
+        # backed up by the core.
+        while not result.get("ok") and result.get("code") in ("exists", "confirm_overwrite"):
+            if result["code"] == "exists":
+                title = tr(self._lang, "Dateien überschreiben?")
+                text = (tr(self._lang, "Diese Dateien existieren bereits und werden überschrieben:")
+                        + "\n" + "\n".join(os.path.basename(p) for p in result.get("existing", [])))
+            else:
+                title = tr(self._lang, "Originaldatei überschreiben?")
+                text = tr(self._lang, "„{name}“ wird durch den Export ersetzt. Vorher wird die "
+                          "Sicherungskopie „{backup}“ angelegt.",
+                          name=result["name"], backup=result["backup"])
             try:
-                confirmed = win.create_confirmation_dialog(
-                    tr(self._lang, "Dateien überschreiben?"),
-                    tr(self._lang, "Diese Dateien existieren bereits und werden überschrieben:") + "\n" + names)
+                confirmed = win.create_confirmation_dialog(title, text)
             except Exception as e:
                 return _dialog_error(e)
             if not confirmed:
                 return {"ok": False, "error": "cancelled"}
-            opts = dict(options or {})
-            opts["overwrite"] = True
-            result = self._core.export(session, path, node_ids, opts)
+            if result["code"] == "exists":
+                opts["overwrite"] = True
+            # consent given for the previous document is not recorded for a newly shown one
+            elif (self._core.session_token(session) is doc
+                  and not self._core.confirm_overwrite(session, result["path"])):
+                return result
+            result = self._core.export(session, path, node_ids, opts, expect=doc)
         return result
 
     def import_dialog(self, session, parent_id=None):
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # before the dialog: it may not block the window
         try:
             result = win.create_file_dialog(
                 webview.FileDialog.OPEN, allow_multiple=True, file_types=_import_file_types(self._lang))
@@ -717,7 +747,7 @@ class HostApi:
             return _dialog_error(e)
         if not result:
             return {"ok": False, "error": "cancelled"}
-        return self._core.import_paths(session, list(result), parent_id)
+        return self._core.import_paths(session, list(result), parent_id, expect=doc)
 
     # host-only ops (native dialogs)
     def open_file(self, session=None):
@@ -737,8 +767,60 @@ class HostApi:
             self._session = resp.get("session")  # S-7: remember for close-time release
         return resp
 
+    def repair_file(self, token, session=None):
+        """Repair a refused file into a new, unsaved document: in this window when it is
+        still empty, else in a new one (no open document is ever replaced)."""
+        res = self._core.repair(token)
+        if not res.get("ok"):
+            return res
+        view_dir = os.path.dirname(res["path"])
+        if session and self._core.is_pristine(session):
+            resp = self._core.open(session, res["path"])
+            if resp.get("ok"):
+                self._session = resp.get("session")
+            return resp
+        try:
+            out = _open_window(self._core, startup_path=res["path"])
+        except Exception as e:
+            out = {"ok": False, "error": str(e)}
+        if not out.get("ok"):
+            self._core.discard_view_dir(view_dir)
+            return out
+        return {"ok": True, "new_window": True}
+
     def save_info(self, session):
         return self._core.save_info(session)
+
+    def overwrite_original(self, session, path, store_alternatives=True):
+        """The user confirmed replacing the opened plain PDF. The core accepts only a path
+        this session itself opened, so page JS cannot pick a write target here."""
+        if not self._core.confirm_overwrite(session, path):
+            return {"ok": False, "error": "Dieser Pfad darf nicht direkt geöffnet werden"}
+        return self._core.save(session, path, store_alternatives)
+
+    def overwrite_original_pdf(self, session, path, data_b64=None):
+        """Same for the PDF-Tool (the plain edited PDF, not the BelegTool format)."""
+        if not self._core.confirm_overwrite(session, path):
+            return {"ok": False, "error": "Dieser Pfad darf nicht direkt geöffnet werden"}
+        return self._core.save_pdf_as(session, data_b64, path)
+
+    def save_pdf_as(self, session, data_b64=None):
+        """PDF-Tool „Speichern unter“: the path comes from the native dialog only."""
+        win = self._win()
+        if win is None:
+            return {"ok": False, "error": "Fenster nicht gefunden"}
+        name = self._core.document_name(session) or "unbenannt"
+        try:
+            path = win.create_file_dialog(
+                webview.FileDialog.SAVE, save_filename=f"{name} (bearbeitet).pdf",
+                file_types=("PDF (*.pdf)",))
+        except Exception as e:
+            return _dialog_error(e)
+        if not path:
+            return {"ok": False, "error": "cancelled"}
+        if isinstance(path, (tuple, list)):
+            path = path[0]
+        return self._core.save_pdf_as(session, data_b64, path)
 
     def save_file(self, session, store_alternatives=True):
         """Save in place if this document already has a path; otherwise prompt once.
@@ -752,6 +834,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # before the dialog: it may not block the window
         name = self._core.document_name(session) or "unbenannt"
         # Degraded session (corrupt file opened with warnings): the document name IS
         # the corrupt original's name — suggesting it invites "Enter, Ersetzen? Ja"
@@ -768,7 +851,7 @@ class HostApi:
             return {"ok": False, "error": "cancelled"}
         if isinstance(path, (tuple, list)):
             path = path[0]
-        return self._core.save(session, path, store_alternatives)
+        return self._core.save(session, path, store_alternatives, expect=doc)
 
     # --- DATEV mode (lazy; ops delegate to CoreApi, dialogs run on this window) ---
     def datev_status(self):
@@ -784,6 +867,7 @@ class HostApi:
         win = self._win()
         if win is None:
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        doc = self._core.session_token(session)  # the message box does not block the app window
         try:
             confirmed = win.create_confirmation_dialog(
                 tr(self._lang, "In DATEV aktualisieren?"),
@@ -797,7 +881,7 @@ class HostApi:
             return _dialog_error(e)
         if not confirmed:
             return {"ok": False, "verdict": "declined"}
-        return self._core.datev_save_back(session, confirmed=True)
+        return self._core.datev_save_back(session, confirmed=True, expect=doc)
 
     def datev_clients(self):
         return self._core.datev_clients()
@@ -958,31 +1042,16 @@ def main(startup_target=None):
         raise
 
 
-# DATEV DokOrg checkout shape: …\<document-guid>\<document-file-id>[\<name>] — the materialized
-# file often has NO extension (…\<guid>\<file-id>) or sits one folder deeper under the numeric
-# file-id (…\DokorgPro\0a0a0a02-…\9085416\<name>). Recognized inline (a plain regex, no import)
-# so a normal launch never pulls the datev package; mirrors the authoritative
-# datev/provenance.parse_checkout_path (the last <GUID>\<numeric> pair at the tail).
-_DATEV_GUID_RE = re.compile(
-    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+# DATEV DokOrg checkout shape (pure, no datev import on a normal launch): core/save_policy.py
+_is_datev_checkout_path = save_policy.is_datev_checkout_path
 
 
-def _is_datev_checkout_path(path):
-    parts = [p for p in re.split(r"[\\/]", str(path)) if p]
-    for gi in (len(parts) - 2, len(parts) - 3):
-        if gi >= 0 and _DATEV_GUID_RE.fullmatch(parts[gi]) \
-                and os.path.splitext(parts[gi + 1])[0].isdigit():
-            return True
-    return False
-
-
-def _has_belegtool_structure(path):
-    """Cheap marker check: does the file carry the organizer's /JSONStructure?"""
+def _sniff_startup(path):
+    """Content check of a command-line file; an unreadable one is left to the loader."""
     try:
-        with open(path, "rb") as f:
-            return b"/JSONStructure" in f.read()
+        return sniff.sniff_file(path)
     except OSError:
-        return False
+        return None
 
 
 def _startup_target_from_argv(argv):
@@ -992,23 +1061,29 @@ def _startup_target_from_argv(argv):
     that file (see docs/pdf-tool.md). The checkout opens in the PDF-Tool so it captures
     DATEV provenance (the link badge) and offers write-back. Returns
     ``{'path': str, 'kind': 'belegtool'|'pdf'}`` or None when there is nothing
-    valid to open."""
+    valid to open. A plain PDF with more than one page opens the organizer instead
+    (core/open_policy.py)."""
     if len(argv) < 2:
         return None
     path = argv[1]
     if not os.path.isfile(path):
         return None
     low = path.lower()
-    if low.endswith(".belegtool"):
+    if not (low.endswith((".belegtool", ".pdf")) or _is_datev_checkout_path(path)):
+        return None
+    found = _sniff_startup(path)
+    if found is not None and found.kind in (sniff.EMPTY, sniff.DANGEROUS):
+        return None
+    # R4-PT1: a structure-bearing file (the organizer saved its tree into a .pdf / an
+    # extension-less DATEV checkout) must open in the organizer — the PDF-Tool shows ONE
+    # sheet and a save would reduce the document to it. A damaged file goes there too:
+    # the organizer explains the refusal and offers the repair.
+    if low.endswith(".belegtool") or (
+            found is not None and (found.kind == sniff.BELEGTOOL or found.defects)):
         return {"path": path, "kind": "belegtool"}
-    if low.endswith(".pdf") or _is_datev_checkout_path(path):
-        # R4-PT1: a structure-bearing file (the organizer saved its tree into a .pdf / an
-        # extension-less DATEV checkout) must open in the organizer — the PDF-Tool shows ONE
-        # sheet and a save would reduce the document to it.
-        if _has_belegtool_structure(path):
-            return {"path": path, "kind": "belegtool"}
-        return {"path": path, "kind": "pdf"}
-    return None
+    if found is not None and found.kind == sniff.PDF and open_policy.file_opens_as_new_document(path):
+        return {"path": path, "kind": "belegtool"}
+    return {"path": path, "kind": "pdf"}
 
 
 def _startup_argv_hint(argv):
@@ -1021,6 +1096,11 @@ def _startup_argv_hint(argv):
         name = os.path.basename(str(path)) or str(path)
         if not os.path.isfile(path):
             return f"Die Datei „{name}“ wurde nicht gefunden und konnte nicht geöffnet werden."
+        found = _sniff_startup(path)
+        if found is not None and found.kind == sniff.EMPTY:
+            return f"Die Datei „{name}“ ist leer und wird nicht geöffnet."
+        if found is not None and found.kind == sniff.DANGEROUS:
+            return f"Die Datei „{name}“ sieht aus wie {found.label} und wird abgelehnt."
         return f"Der Dateityp von „{name}“ wird beim Start nicht unterstützt (.belegtool oder .pdf)."
     if len(argv) > 2:
         return "Es wird nur die erste angegebene Datei geöffnet; weitere Argumente wurden ignoriert."

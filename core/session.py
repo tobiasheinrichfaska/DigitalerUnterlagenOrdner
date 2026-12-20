@@ -28,7 +28,7 @@ from typing import List, Optional
 
 from dataclasses import replace
 
-from core.commands import Command, Rename, SetDatev, apply
+from core.commands import Command, CommandError, Redact, Rename, SetDatev, apply
 from core.model import Document
 
 
@@ -48,10 +48,18 @@ class DocumentSession:
         # id(old) -> (old, new) for apply_silent successors (keeps ``old`` alive so the id
         # stays unique); lets mark_saved(snapshot) see through derived facts (ST-1).
         self._silent_next: dict = {}
+        # True when the working document is a BelegTool file (opened from a .belegtool / a
+        # structured PDF, or saved once). DATEV then receives that file, not the flat pages.
+        self.belegtool_file = False
 
     @property
     def dirty(self) -> bool:
         return self._dirty
+
+    def mark_unsaved(self) -> None:
+        """The document exists nowhere the user chose yet (a repaired copy)."""
+        self._saved_doc = None
+        self._dirty = True
 
     def mark_saved(self, doc: Optional[Document] = None) -> None:
         """Record ``doc`` (the snapshot that was actually written; default: the current
@@ -89,12 +97,32 @@ class DocumentSession:
     # --- editing -----------------------------------------------------------
     def dispatch(self, cmd: Command) -> Document:
         """Apply a command; record it for undo unless it changed nothing."""
+        if isinstance(cmd, Redact) and cmd.in_place:
+            # undo/redo snapshots would keep the ORIGINAL bytes reachable
+            raise CommandError("Das Schwärzen im Original ist unwiderruflich und nur über "
+                               "apply_irreversible möglich.")
         new = apply(self._doc, cmd, self._engine)
         if new == self._doc:
             return self._doc  # no-op (e.g. compress that didn't help) — no history
         self._undo.append((self._doc, cmd))
         self._doc = new
         self._redo.clear()
+        self._dirty = True
+        return new
+
+    def apply_irreversible(self, cmd: Redact) -> Document:
+        """Apply an in-place redaction and make the OLD bytes unreachable from this session:
+        undo/redo history, the replay baseline, the saved-state marker and the silent-successor
+        memo are all dropped. Nothing is changed when the redaction fails. The document is dirty
+        afterwards (nothing saved matches it)."""
+        if not (isinstance(cmd, Redact) and cmd.in_place):
+            raise CommandError("apply_irreversible nimmt nur Schwärzungen im Original an.")
+        new = apply(self._doc, cmd, self._engine)  # raises before anything is touched
+        self._doc = new
+        self._initial = new
+        self._undo, self._redo = [], []
+        self._silent_next = {}
+        self._saved_doc = None
         self._dirty = True
         return new
 
@@ -129,7 +157,8 @@ class DocumentSession:
                 return nd
             self._undo = [(carry(d), c) for d, c in self._undo]
             self._redo = [(carry(d), c) for d, c in self._redo]
-            if self._saved_doc is not self._doc:
+            # None = nothing was saved yet (a repaired copy): there is no marker to carry
+            if self._saved_doc is not None and self._saved_doc is not self._doc:
                 self._saved_doc = carry(self._saved_doc)
         if not self._dirty:
             # a silent fact on a clean document keeps it clean — move the marker along

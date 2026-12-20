@@ -14,11 +14,14 @@ import io
 import logging
 import re
 import threading
+from contextlib import contextmanager
 from collections import OrderedDict
 from typing import List, Optional, Protocol, runtime_checkable
 
 import pikepdf
 from pypdf import PdfReader, PdfWriter
+
+from formats.pdf_forms import any_form, concat_pages, has_form, split_every
 
 
 @runtime_checkable
@@ -45,16 +48,22 @@ class Engine(Protocol):
     def merge(self, parts: List[bytes]) -> bytes:
         """Concatenate PDFs page-by-page (used in D3b)."""
 
+    def redact(self, pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+        """PDF with black boxes burned into the pixels of the affected pages (or of all pages with
+        ``rasterize_all``); fail-closed self-check, raises ``core.redaction.RedactionError``."""
+
 
 _log = logging.getLogger(__name__)
 
 
-def _cut_page_cross_references(pdf) -> None:
+def _cut_page_cross_references(pdf, keep_field_parents: bool = False) -> None:
     """Prepare the (private, in-memory) parse of the source for copying single pages out of it.
     qpdf nulls references to other source pages on copy, which would leave DEAD internal links
     (GoTo/Dest -> null) in every part; drop those annotations. Also cut what would drag the
     siblings' structures along: an annotation's ``/P`` and (non-popup) ``/Parent`` (form-field
-    trees reach the widgets of every other page) and article beads ``/B``."""
+    trees reach the widgets of every other page) and article beads ``/B``. ``keep_field_parents``
+    keeps a widget's ``/Parent`` (formats.pdf_forms: the field holds name and value; the ``/P``
+    removal above already stops the tree from dragging sibling pages along)."""
     for page_idx, page in enumerate(pdf.pages):
         obj = page.obj
         try:
@@ -73,7 +82,8 @@ def _cut_page_cross_references(pdf) -> None:
                         continue
                     if "/P" in a:
                         del a["/P"]
-                    if "/Parent" in a and a.get("/Subtype") != pikepdf.Name.Popup:
+                    if ("/Parent" in a and a.get("/Subtype") != pikepdf.Name.Popup
+                            and not (keep_field_parents and a.get("/Subtype") == pikepdf.Name.Widget)):
                         del a["/Parent"]
                 except Exception as exc:
                     _log.warning("annotation skipped on page %d: %r", page_idx, exc)
@@ -244,6 +254,8 @@ class RealEngine:
         self._mcache: "OrderedDict[tuple, dict]" = OrderedDict()
         self._mcache_max = 16
         self._mcache_lock = threading.Lock()
+        self._forget_epoch = 0  # bumped by forget(): work that started before it must not memoise afterwards
+        self._tls = threading.local()  # epoch captured by work_epoch() BEFORE a caller reads its bytes
         # in-flight compress_all_methods per key, so concurrent callers share one run (C-7)
         self._inflight: dict = {}
         # variants loaded from a .belegtool (persisted): NOT LRU-bounded, so every
@@ -278,6 +290,46 @@ class RealEngine:
         # than max(64 MiB, 2x the bytes that were still live after the last sweep).
         self._dlive_bytes = 0
         self._dlive_budget = 64 * 1024 * 1024
+
+    @contextmanager
+    def work_epoch(self):
+        """Capture the forget epoch now, before the caller reads the bytes it will evaluate; results
+        computed inside are memoised only if no ``forget`` ran meanwhile."""
+        with self._mcache_lock:
+            epoch = self._forget_epoch
+        prev = getattr(self._tls, "epoch", None)
+        self._tls.epoch = epoch
+        try:
+            yield
+        finally:
+            self._tls.epoch = prev
+
+    def forget(self, *sources: bytes) -> None:
+        """Drop every cached trace of the given source byte strings (variant memo, persisted
+        variants, digest memos) — used after an irreversible redaction so the old version is no
+        longer reachable from this engine. Hashes directly (never re-pins the source)."""
+        drop = {hashlib.sha1(b).digest() for b in sources if b}
+        if not drop:
+            return
+        with self._mcache_lock:
+            self._forget_epoch += 1
+            for key in [k for k in self._mcache if k[0] in drop]:
+                del self._mcache[key]
+            for key in [k for k in self._persisted if k[0] in drop]:
+                del self._persisted[key]
+            for dg in drop:
+                self._pidx.pop(dg, None)
+        with self._dcache_lock:
+            for key, (old, dg) in [(k, v) for k, v in self._dcache.items() if v[1] in drop]:
+                del self._dcache[key]
+                self._dcache_bytes -= len(old)
+            for key, (old, dg) in [(k, v) for k, v in self._dlive.items() if v[1] in drop]:
+                del self._dlive[key]
+                self._dlive_bytes -= len(old)
+
+    def redact(self, pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=()) -> bytes:
+        from formats.redact_pdf import redact_pdf
+        return redact_pdf(pdf_bytes, regions, rasterize_all, markers)
 
     def release_all(self) -> None:
         """SK-1: drop every cached byte string (variant memo, persisted variants, digest
@@ -435,6 +487,10 @@ class RealEngine:
             if hit is not None:
                 return hit
             return self._all_methods(pdf_bytes, dpi, cancel)  # it was cancelled/failed: retry
+        epoch = getattr(self._tls, "epoch", None)
+        if epoch is None:
+            with self._mcache_lock:
+                epoch = self._forget_epoch
         try:
             from formats.compress_pdf_bytes import compress_all_methods, CompressionCancelled
             try:
@@ -451,6 +507,8 @@ class RealEngine:
             except CompressionCancelled:
                 return {}  # node was removed mid-compress → don't memoise a partial/empty result
             with self._mcache_lock:
+                if epoch != self._forget_epoch:
+                    return result  # a redaction purged the sources meanwhile: answer, but never re-memoise
                 self._mcache[key] = result
                 if len(self._mcache) > self._mcache_max:
                     self._mcache.popitem(last=False)  # evict the least-recently-used
@@ -505,6 +563,8 @@ class RealEngine:
             return buf.getvalue()
 
     def split(self, pdf_bytes: bytes) -> List[bytes]:
+        if has_form(pdf_bytes):
+            return [part for part, _ in split_every(pdf_bytes, 1)]
         reader = PdfReader(io.BytesIO(pdf_bytes))
         parts: List[bytes] = []
         for page in reader.pages:
@@ -520,10 +580,12 @@ class RealEngine:
         # per-page split + merge re-parsed per page). Inherited page-tree attributes
         # (MediaBox/Rotate/CropBox/Resources) are materialised by qpdf's page copy.
         # Deliberate limit (like the export path): internal link/GoTo annotations are
-        # dropped (their targets live in other chunks); URI links stay. Outlines and the
-        # AcroForm tree are not carried.
+        # dropped (their targets live in other chunks); URI links stay. Outlines are not
+        # carried; a form is (formats.pdf_forms).
         size = max(1, int(size))
         out: List[tuple] = []
+        if has_form(pdf_bytes):
+            return split_every(pdf_bytes, size)
         with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as src:
             _cut_page_cross_references(src)
             n = len(src.pages)
@@ -537,6 +599,8 @@ class RealEngine:
         return out
 
     def merge(self, parts: List[bytes]) -> bytes:
+        if any_form(parts):
+            return concat_pages([(part, None) for part in parts])
         writer = PdfWriter()
         for part in parts:
             for page in PdfReader(io.BytesIO(part)).pages:

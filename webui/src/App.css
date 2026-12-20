@@ -438,3 +438,29 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
 .te-fav:hover { opacity: 1; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* redaction ("Schwärzen") mode */
+.win-page { position: relative; }
+.redact-overlay { position: absolute; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; outline: 2px dashed rgba(180, 35, 44, 0.45); outline-offset: -2px; }
+.redact-bar { position: absolute; box-sizing: border-box; background: #000; cursor: move; border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.redact-bar.pattern { background: rgba(255, 176, 0, 0.4); border: 2px dashed #8a3b00; box-shadow: none; }
+.redact-bar.selected { outline: 3px solid #1a73e8; outline-offset: 1px; }
+.redact-bar:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+.redact-bar.ghost { background: rgba(0, 0, 0, 0.55); cursor: crosshair; pointer-events: none; }
+.redact-panel { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; background: #fff7f7; align-self: stretch; flex: 0 1 auto; min-height: 0; max-height: 55%; overflow: auto; }
+.redact-panel h3 { margin: 0 0 4px; font-size: 1rem; }
+.redact-help, .redact-limits { margin: 4px 0; font-size: 0.88em; color: var(--muted); }
+.redact-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.redact-range { width: 8em; margin-left: 6px; }
+.redact-patterns { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; border: 1px solid var(--line); border-radius: 6px; }
+.redact-hits { max-height: 14em; overflow: auto; margin: 4px 0; padding-left: 0; list-style: none; }
+.redact-hits li { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; padding: 2px 0; }
+.redact-hit-text { font-weight: 600; word-break: break-all; }
+.redact-summary { margin: 4px 0; font-weight: 600; }
+.redact-actions .danger, .modal .primary.danger { background: #b4232c; color: #fff; border-color: #8c1b22; }
+.redact-modal { max-width: 560px; }
+.redact-modal h3 { margin: 10px 0 4px; font-size: 0.95rem; }
+.redact-facts, .redact-warnings { margin: 6px 0; padding-left: 20px; }
+.redact-warnings li { margin: 4px 0; }
+.redact-details { color: var(--muted); font-size: 0.9em; word-break: break-all; }
+.tb-btn.redact-toggle.on { background: #b4232c; color: #fff; }

@@ -520,6 +520,10 @@ _CATALOG = (
            })),
     Sample("getarnte_EXE_rechnung.pdf", "Harmlose Attrappe: beginnt wie ein Windows-Programm, heißt aber .pdf. Kein echtes Programm.",
            lambda: FAKE_EXE),
+    Sample("Rechnung_mit_Vorspann.pdf", "ABSICHTLICH beschädigt: fremde Daten vor dem PDF-Anfang – für die Reparatur (MT-05c).",
+           lambda: b"<html>Fehlermeldung eines Proxys</html>\r\n" + _receipt_pdf("Rechnung mit Vorspann", 1)),
+    Sample("Archiv_als_PDF_benannt.pdf", "ZIP-Archiv mit falscher Endung .pdf (darin ein PDF).",
+           lambda: _zip({"beleg_im_archiv.pdf": _receipt_pdf("Beleg im Archiv", 1)})),
     Sample("Mail_mit_getarnter_EXE.eml", "E-Mail, deren Anhang „rechnung.pdf“ dieselbe harmlose Attrappe ist.",
            lambda: _eml("Ihre Rechnung", "Guten Tag,\n\nim Anhang Ihre Rechnung.\n", {
                "rechnung.pdf": ("application/pdf", FAKE_EXE),

@@ -31,7 +31,10 @@ class _RecordingCore:
     def __init__(self):
         self.calls = []
 
-    def datev_save_back(self, session, confirmed=True):
+    def session_token(self, session):
+        return None
+
+    def datev_save_back(self, session, confirmed=True, expect=None):
         self.calls.append((session, confirmed))
         return {"ok": True, "verdict": "ok"}
 
@@ -136,7 +139,7 @@ def test_argv_pdf_becomes_pdf_target(tmp_path):
     # A .pdf on the command line now opens the PDF-Tool surface bound to that file
     # (was silently ignored before the two-surface design).
     pdf = tmp_path / "scan.pdf"
-    pdf.write_bytes(b"%PDF-1.4")
+    pdf.write_bytes(b"%PDF-1.4\n%%EOF")
     assert host._startup_target_from_argv(["host.py", str(pdf)]) == {
         "path": str(pdf), "kind": "pdf"}
 
@@ -149,12 +152,12 @@ def test_argv_datev_checkout_opens_pdf_tool_both_shapes(tmp_path):
     a = tmp_path / "a" / "DokorgPro" / guid
     a.mkdir(parents=True)
     fa = a / "9085416"                       # shape A: file named <file-id>, no extension
-    fa.write_bytes(b"%PDF-1.4")
+    fa.write_bytes(b"%PDF-1.4\n%%EOF")
     assert host._startup_target_from_argv(["host.py", str(fa)]) == {"path": str(fa), "kind": "pdf"}
     b = tmp_path / "b" / "DokorgPro" / guid / "9085416"
     b.mkdir(parents=True)
     fb = b / "Rechnung"                      # shape B: <file-id> is a folder, file inside (any name)
-    fb.write_bytes(b"%PDF-1.4")
+    fb.write_bytes(b"%PDF-1.4\n%%EOF")
     assert host._startup_target_from_argv(["host.py", str(fb)]) == {"path": str(fb), "kind": "pdf"}
 
 

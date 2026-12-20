@@ -76,9 +76,11 @@ export const core = {
   setDirty: (value) => call('set_dirty', value),
   open: (session = null, path = null) => call('open', session, path),
   openFile: (session = null) => call('open_file', session),
+  repairFile: (token, session = null) => call('repair_file', token, session),
   saveInfo: (session) => call('save_info', session),
   saveFile: (session, storeAlternatives = true) => call('save_file', session, storeAlternatives),
   saveFileAs: (session, storeAlternatives = true) => call('save_file_as', session, storeAlternatives),
+  overwriteOriginal: (session, path, storeAlternatives = true) => call('overwrite_original', session, path, storeAlternatives),
   getState: (session) => call('get_state', session),
   dispatch: (session, command) => call('dispatch', session, command),
   docState: (session) => call('doc_state', session),
@@ -95,6 +97,14 @@ export const core = {
     call('render_window', session, nodeId, first, count, dpi),
   renderCompressedWindow: (session, nodeId, dpi, method, first = 0, count = 10) =>
     call('render_compressed_window', session, nodeId, dpi, method, first, count),
+  // redaction: regions = [[page, x0, y0, x1, y1]] in fractions of the visible page; mode 'replace'
+  // (irreversible, needs the confirmation token of a first call) | 'copy'
+  redact: (session, nodeId, regions, mode = 'replace', rasterizeAll = false, confirmation = null) =>
+    call('redact', session, nodeId, regions, mode, rasterizeAll, confirmation),
+  forgoOriginalBackup: (session, confirmed = false) => call('forgo_original_backup', session, confirmed),
+  // pattern search of the redaction (read-only); null = all patterns
+  redactionPatterns: () => call('redaction_patterns'),
+  findRedactionMatches: (session, nodeId, patternIds = null) => call('find_redaction_matches', session, nodeId, patternIds),
   exportPdf: (session, nodeIds = null, options = null) => call('export_dialog', session, nodeIds, options),
   openNodeInPdftool: (session, nodeId) => call('open_node_in_pdftool', session, nodeId),
   importDialog: (session, parentId = null) => call('import_dialog', session, parentId),

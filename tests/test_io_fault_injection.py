@@ -185,13 +185,14 @@ def test_io2_embed_atomic_swap_failure_is_reported_not_swallowed(tmp_path):
 @pytest.mark.parametrize("refuse", [True, False])
 def test_io5_local_pdf_write_is_atomic(tmp_path, refuse):
     p = str(tmp_path / "user.pdf")
-    orig = _pdf(3, "ORIG")
+    orig = _pdf(1, "ORIG")  # one page: the PDF-Tool only ever binds those
     with open(p, "wb") as f:
         f.write(orig)
     api = CoreApi()
     sid = api.open(None, p)["session"]
+    assert api.confirm_overwrite(sid, p)  # a plain PDF is only replaced after the user's consent
     for n in range(1, 8):
-        edited = _pdf(3, f"EDIT{n}")
+        edited = _pdf(1, f"EDIT{n}")
         with Faults("user.pdf", n=n, refuse_replace=refuse) as fi:
             r = api.save_pdf_bytes(sid, base64.b64encode(edited).decode())
         cur = open(p, "rb").read()

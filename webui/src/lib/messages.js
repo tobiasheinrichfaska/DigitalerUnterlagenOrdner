@@ -25,6 +25,8 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{n} Seiten mehr als die Struktur beschreibt – nicht zugeordnet' },
   { tpl: '{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)' },
   { tpl: 'ungültige Daten: {error}', whole: true },
+  // another document was opened while the import ran (core/api.py import_paths)
+  { tpl: 'Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: {names}', whole: true },
   { tpl: 'Ohne Seiten übersprungen: {names}', whole: true },
   // audit r7 D7: split export → DATEV partial failure (core/api.py datev_export)
   { tpl: 'Zu viele Teile ({n}, höchstens {max}) – bitte größere Seitenzahl wählen' },
@@ -33,9 +35,21 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: Datei ist passwortgeschützt' },
   { tpl: '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren' },
   { tpl: '{name}: Datei enthält keine lesbaren Seiten' },
+  // content check + repair (core/sniff.py via core/api.py)
+  { tpl: '{name}: Datei ist leer' },
+  { tpl: '{name}: Datei ist zugleich PDF und ZIP-Archiv' },
+  { tpl: '{name}: zusätzliche Daten vor dem PDF-Anfang' },
+  { tpl: '{name}: Datei ist unvollständig (PDF-Ende fehlt)' },
+  { tpl: '{name}: Endung passt nicht zum Inhalt – als PDF importiert' },
+  { tpl: '{name}: Endung passt nicht zum Inhalt – als ZIP-Archiv importiert' },
+  { tpl: '{name}: Endung passt nicht zum Inhalt – als E-Mail importiert' },
+  { tpl: '{name}: Archiv oder E-Mail – bitte über „Importieren“ hinzufügen' },
+  { tpl: '{name}: Reparatur fehlgeschlagen ({reason})', nested: ['reason'] },
   { tpl: '{name}: Archiv/E-Mail konnte nicht gelesen werden ({msg})' },
   { tpl: '{name}: beschädigte oder ungültige Datei' },
   { tpl: '{name}: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert' },
+  // overwriting an opened plain PDF: the backup failed (core/api.py)
+  { tpl: 'Die Sicherungskopie konnte nicht angelegt werden – die Originaldatei wurde nicht überschrieben: {reason}', nested: ['reason'], whole: true },
   // audit r4: load warnings (formats/pdf_storage.py)
   { tpl: '{name}: Tags ungültig – verworfen' },
   { tpl: '{name}: ungültige Tags verworfen' },
@@ -73,6 +87,10 @@ export const MESSAGE_TEMPLATES = [
   { tpl: 'Unvollständig geschrieben: {written} von {n} Bytes' },
   { tpl: '{name} – nicht importierbar ({reason})', nested: ['name', 'reason'] },
   { tpl: '{name} – nicht importierbar', nested: ['name'] },
+  // content lost/changed on import (converters.py, formats/pdf_storage.py)
+  { tpl: '{name}: HTML konnte nicht dargestellt werden ({reason}) – nur der Text wurde übernommen, ohne Formatierung und Bilder', nested: ['reason'] },
+  { tpl: '{name}: HTML konnte nicht dargestellt werden ({reason})', nested: ['reason'] },
+  { tpl: '{name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert', nested: ['reason'] },
   // generic per-file fallback `{name}: {msg}` (api._friendly_import_error): localizes the
   // inner message (e.g. "Bild zu groß (Pixel)"). Tried LAST and never for a message that is
   // itself a static key (e.g. "DATEV: …").

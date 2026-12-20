@@ -68,6 +68,7 @@ structure (see `PDFStorage.save` / `_load_pdf` / `_parse_json_structure`):
 
 1. **Pages:** every node's pages, appended depth-first via
    `_append_pages_with_outline`, with PDF **outline/bookmarks** mirroring the tree.
+   Form fields are kept in `/AcroForm` (`formats/pdf_forms.py`; colliding names get `_2`).
 2. **Structure:** the full `to_dict()` tree, JSON-encoded, stored in PDF metadata
    under the key **`/JSONStructure`**.
 3. Optionally re-compressed losslessly with pikepdf on save.

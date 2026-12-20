@@ -90,11 +90,11 @@ By contributing, you accept these terms.
 ## How to contribute code
 
 1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/your-feature`)
+2. Create a feature branch from `test` (`git checkout -b feature/your-feature origin/test`)
 3. Make your changes
 4. Add tests (logic ships with its tests; a bug fix ships with a regression test)
 5. Commit with clear messages
-6. Push to your fork and open a pull request
+6. Push to your fork and open a pull request against `test` (not `master`)
 
 ## Help wanted
 

@@ -5,17 +5,21 @@
 import { PreviewControls } from './PreviewControls'
 import { Preview } from './Preview'
 import { TagEditor } from './TagEditor'
+import { RedactionPanel } from './RedactionPanel'
 import { useT } from './i18n/LanguageProvider'
 
 export function PreviewPane({
   previewRef, tagsOn, selected, selectedNodes, docTags, dispatch, session, onPreview, defaultDpi,
-  onCompressionResolved, windowed, pages, pageInfo, zoom, setZoom, previewReq, onPageInfo, busy,
+  onCompressionResolved, windowed, pages, pageInfo, zoom, setZoom, previewReq, onPageInfo, busy, redaction = null,
 }) {
   const { t } = useT()
   return (
     <div className="pane preview-pane" ref={previewRef}>
       {tagsOn && selected && <TagEditor node={selected} nodes={selectedNodes} docTags={docTags} dispatch={dispatch} />}
-      {selected && <PreviewControls key={selected.id} node={selected} session={session} dispatch={dispatch} onPreview={onPreview} defaultDpi={defaultDpi} onResolved={onCompressionResolved} />}
+      {redaction?.active && (
+        <RedactionPanel rd={redaction} pageCount={selected.pdf_length} currentPage={pageInfo?.page} name={selected.name} onClose={redaction.leave} />
+      )}
+      {selected && !redaction?.active && <PreviewControls key={selected.id} node={selected} session={session} dispatch={dispatch} onPreview={onPreview} defaultDpi={defaultDpi} onResolved={onCompressionResolved} />}
       {selected && (windowed || pages?.length > 0) && (
         <div className="zoom-bar">
           {(() => {
@@ -30,7 +34,15 @@ export function PreviewPane({
         </div>
       )}
       {!selected && <p className="status">{t('Eintrag auswählen für die Vorschau')}</p>}
-      {windowed && <Preview session={session} node={selected} zoom={zoom} previewReq={previewReq} onPage={onPageInfo} />}
+      {windowed && <Preview session={session} node={selected} zoom={zoom} previewReq={previewReq} onPage={onPageInfo}
+        redaction={redaction?.active ? {
+          active: true, regions: redaction.draft.regions, selectedId: redaction.selectedBar, focusId: redaction.focusBar,
+          onGeometry: redaction.onGeometry,
+          ops: {
+            select: redaction.setSelectedBar, add: redaction.add, update: redaction.update, remove: redaction.remove,
+            undo: redaction.undo, redo: redaction.redo, tooSmall: redaction.tooSmall, clearFocus: redaction.clearFocus,
+          },
+        } : null} />}
       {!windowed && selected && busy > 0 && pages === null && <div className="spinner big" />}
       {!windowed && selected && busy === 0 && pages?.length === 0 && (
         <p className="status">{t('Keine Vorschau (Ordner oder leer)')}</p>

@@ -1,0 +1,163 @@
+// Manual cases 02 MT-08, 07 MT-51 and 05 MT-41 (C): folders, deleting with the selection
+// moving on, and the structure lock of a filtered view; checked in the saved file.
+import { test, expect } from './fixture.js'
+import {
+  drop, fileDrag, menu, openSample, over, paths, point, row, saveDocument, select, selected, start,
+  startDrag, undo,
+} from './helpers.js'
+
+const MAPPE = 'Beispielmappe.belegtool'
+const EIN = '01 Eingangsrechnungen/'
+const BANK = '02 Bank/'
+
+const tree = async (host, name = MAPPE) => paths(await host.inspect(name))
+const folderButton = (page) => page.getByRole('button', { name: 'Ordner', exact: true })
+
+async function newFolder(page, name) {
+  page.once('dialog', (d) => (name === null ? d.dismiss() : d.accept(name)))
+  await folderButton(page).click()
+}
+
+test('02 MT-08: folders follow the selection; rename; delete selects a neighbour', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  const before = await tree(host)
+
+  await newFolder(page, null) // cancelled: nothing
+  await newFolder(page, 'Oben') // nothing selected: top level, at the end
+  await expect(row(page, 'Oben')).toHaveAttribute('aria-level', '1')
+  await select(page, '02 Bank')
+  await newFolder(page, 'Drin')
+  await expect(row(page, 'Drin')).toHaveAttribute('aria-level', '2')
+  await select(page, 'Telefon_2025')
+  await newFolder(page, 'Dahinter')
+  await expect(row(page, 'Dahinter')).toHaveAttribute('aria-level', '2')
+  await menu(page, '03 Vorjahr 2024', 'Ordner anlegen') // no question asked
+  await expect(row(page, 'Neuer Ordner')).toHaveAttribute('aria-level', '2')
+
+  await select(page, 'Dahinter')
+  await page.keyboard.press('F2')
+  await page.getByRole('textbox', { name: 'Umbenennen' }).fill('Umbenannt')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Umbenannt')).toBeVisible()
+
+  await saveDocument(page)
+  const created = await tree(host)
+  expect(created.filter((p) => !before.includes(p))).toEqual([
+    `${EIN}Umbenannt/`, `${BANK}Drin/`, '03 Vorjahr 2024/Neuer Ordner/', 'Oben/'])
+  expect(created[created.indexOf(`${EIN}Telefon_2025-01.pdf`) + 1]).toBe(`${EIN}Umbenannt/`)
+  expect(created[created.indexOf('03 Vorjahr 2024/') - 1]).toBe(`${BANK}Drin/`)
+  expect(created.at(-1)).toBe('Oben/')
+
+  // the selection moves to the next remaining row, so the next Entf needs no click
+  await select(page, 'Buerobedarf')
+  await page.keyboard.press('Delete')
+  await expect(row(page, 'Buerobedarf')).toHaveCount(0)
+  await expect(selected(page)).toHaveText(/Sammelrechnung_Wartung/)
+  await page.keyboard.press('Delete')
+  await expect(row(page, 'Sammelrechnung')).toHaveCount(0)
+  await expect(selected(page)).toHaveText(/02 Bank/)
+
+  // nothing behind the deleted row: the previous one
+  await select(page, 'Oben')
+  await menu(page, 'Oben', 'Löschen')
+  await expect(row(page, 'Oben')).toHaveCount(0)
+  await expect(selected(page)).toHaveText(/Deckblatt/)
+
+  await saveDocument(page)
+  const after = await tree(host)
+  expect(created.filter((p) => !after.includes(p))).toEqual(
+    [`${EIN}Buerobedarf_Quittung.pdf`, `${EIN}Sammelrechnung_Wartung.pdf`, 'Oben/'])
+})
+
+test('07 MT-51: deleting several entries is one undo step and the selection moves on', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  const before = await tree(host)
+  const three = [
+    `${EIN}Strom_Abschlag_2025-01.pdf`, `${BANK}Darlehen/Zinsbescheinigung_2024.pdf`,
+    '03 Vorjahr 2024/Versicherung_2024.pdf']
+
+  await select(page, 'Strom_Abschlag', 'Zinsbescheinigung', 'Versicherung_2024')
+  await row(page, 'Zinsbescheinigung').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Löschen (3)' }).click()
+  await expect(row(page, 'Strom_Abschlag')).toHaveCount(0)
+  await expect(selected(page)).toHaveCount(1)
+  await expect(selected(page)).toHaveText(/Buerobedarf/)
+  await saveDocument(page)
+  expect(await tree(host)).toEqual(before.filter((p) => !three.includes(p)))
+
+  await undo(page).click() // one step brings all three back
+  await expect(row(page, 'Versicherung_2024')).toBeVisible()
+  await saveDocument(page)
+  expect(await tree(host)).toEqual(before)
+
+  await select(page, 'Strom_Abschlag', 'Zinsbescheinigung', 'Versicherung_2024')
+  await page.keyboard.press('Delete')
+  await expect(row(page, 'Versicherung_2024')).toHaveCount(0)
+  await expect(selected(page)).toHaveText(/Buerobedarf/)
+  await page.keyboard.press('Delete') // no further click needed
+  await expect(row(page, 'Buerobedarf')).toHaveCount(0)
+})
+
+test('05 MT-41 (C): a filtered view locks the structure, content edits stay possible', async ({ host }) => {
+  const name = 'Beispielmappe_mit_Tags.belegtool'
+  const page = await start(host)
+  await openSample(host, page, name)
+  const before = await tree(host, name)
+
+  await page.getByRole('textbox', { name: 'Tags suchen…' }).fill('bank')
+  await expect(page.locator('.tvb-hint')).toContainText('Ansicht gefiltert — Umsortieren aus')
+  await expect(row(page, 'Telefon_2025')).toHaveCount(0)
+  const rows = page.getByRole('treeitem')
+  const shown = await rows.allTextContents()
+  expect(await rows.evaluateAll((all) => all.map((r) => r.draggable))).toEqual(shown.map(() => false))
+  await expect(page.getByRole('button', { name: 'Importieren' })).toBeDisabled()
+  await expect(folderButton(page)).toBeDisabled()
+
+  // drag, Insert carry, Entf and a dropped file change nothing
+  await select(page, 'Kontoauszug_2025-01')
+  const moved = await startDrag(page, 'Kontoauszug_2025-01')
+  const spot = await point(page, 'Darlehen', 'into')
+  await over(page, 'Darlehen', moved, spot)
+  await drop(page, 'Darlehen', moved, spot)
+  await page.keyboard.press('Insert')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Insert')
+  await select(page, 'Kontoauszug_2025-02')
+  await page.keyboard.press('Delete')
+  const file = await fileDrag(host, page, ['Notiz.txt'])
+  const onRow = await point(page, 'Darlehen', 'into')
+  await over(page, 'Darlehen', file, onRow)
+  await drop(page, 'Darlehen', file, onRow)
+  await page.locator('ul.tree').dispatchEvent('drop', { dataTransfer: file })
+  await page.getByRole('heading', { level: 1 }).dispatchEvent('drop', { dataTransfer: file })
+  await expect(rows).toHaveText(shown)
+  await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeDisabled()
+
+  // the context menu offers no structural entry
+  const items = page.getByRole('menuitem')
+  const offered = async (target) => {
+    await row(page, target).click({ button: 'right' })
+    await expect(items.first()).toBeVisible()
+    const labels = await items.allTextContents()
+    await page.keyboard.press('Escape')
+    await expect(items).toHaveCount(0)
+    return labels
+  }
+  await select(page, 'Kontoauszug_2025-01', 'Kontoauszug_2025-02')
+  for (const labels of [await offered('Kontoauszug_2025-01'), await offered('Darlehen')]) {
+    expect(labels).toContain('Umbenennen')
+    for (const gone of ['Löschen', 'Zusammenführen', 'In neuen Ordner', 'Aufteilen', 'Ordner anlegen']) {
+      expect(labels.filter((l) => l.includes(gone)), gone).toEqual([])
+    }
+  }
+
+  // renaming works; nothing else changed in the file
+  page.once('dialog', (d) => d.accept('Auszug Januar'))
+  await select(page, 'Kontoauszug_2025-01')
+  await menu(page, 'Kontoauszug_2025-01', 'Umbenennen')
+  await expect(row(page, 'Auszug Januar')).toBeVisible()
+  await saveDocument(page)
+  expect(await tree(host, name)).toEqual(before.map((p) => p.replace('Kontoauszug_2025-01.pdf', 'Auszug Januar')))
+})

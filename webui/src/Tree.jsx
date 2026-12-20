@@ -68,7 +68,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
     if (ae) {
       const tag = ae.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || ae.isContentEditable) return
-      if (ae.closest && ae.closest('[role="dialog"], [role="menu"]')) return
+      if (ae.closest && ae.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
     }
     const el = rowRef.current
     if (el && ae !== el && !el.contains(ae)) el.focus()

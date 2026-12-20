@@ -61,6 +61,21 @@ notice reports the file count. (Split mode uses its own TOC, not the index/bookm
 - Re-opening a `.belegtool` restores the schema losslessly; a committed node returns
   coherently (`current_data` set, `original_data` None) and drop-source-on-save is unchanged.
 
+### 6a. Plain PDFs and „Öffnen mit“ (after v3.11.4)
+- **A plain PDF is never replaced without consent**: the first save over an opened `.pdf` (organizer
+  and PDF-Tool) asks „Originaldatei überschreiben?" (overwrite / save as / cancel) once per session
+  and file, and writes a `<file>.original.bak` (never overwritten: `…original-2.bak`) before the first
+  write. A failed backup writes nothing and is shown. `.belegtool`, structured PDFs and DATEV
+  checkouts save as before. Guards: `tests/test_save_policy.py`, `webui/src/App.overwrite.test.jsx`,
+  `webui/e2e/pdftool-overwrite.spec.js`; manual MT-15e.
+- **A multi-page plain PDF opens as a new unsaved document**: opened directly (double click,
+  „Öffnen mit“, 📂 Öffnen) it shows in the organizer with „•“; **Speichern** asks for a name and
+  never writes the original by itself. A one-page PDF, a `.belegtool`, a structured PDF and a DATEV
+  checkout open as before. Guard: `tests/test_open_multipage_pdf.py`; manual MT-15c / MT-15f.
+- **„Öffnen mit" for `.pdf`** (MSIX and `install-machinewide.ps1`): BelegTool is offered, never set
+  as the default program; uninstall removes the entry. No single-instance forwarding. Guard:
+  `tests/test_pdf_open_with.py`; manual MT-15f.
+
 ## 7. DATEV mode (v3.10.0 / v3.11.x — off by default, opt-in per user)
 Only when the per-user **DATEV mode** is on (header „DATEV" toggle); when off, the `datev`
 package is never imported and none of this is reachable.
@@ -75,6 +90,11 @@ package is never imported and none of this is reachable.
 - **Not-connected document**: **„Nach DATEV ablegen"** files it as a NEW DATEV document under a
   prompted Mandant (`datev_file`), then shows „verknüpft".
 - **Filing guards (R7):** a document that already carries a DATEV link is refused ("Dokument ist bereits mit DATEV verknüpft."); only one filing per session at a time ("DATEV-Ablage läuft bereits."); if the document was switched while filing, the new link is NOT adopted ("… Verknüpfung nicht übernommen."); a receipt date / year-month must be valid ("Bitte ein gültiges Belegdatum wählen."); export is blocked while a filing runs; a partial multi-part filing reports "Nur X von Y Teil(en) nach DATEV abgelegt …" plus "Nicht abgelegt: <Namen>".
+- **BelegTool files stay BelegTool files**: when the working document is a BelegTool file (opened from a
+  `.belegtool` or a PDF with `/JSONStructure`, or saved once), „Nach DATEV ablegen“ and „Nach DATEV
+  zurückschreiben“ hand over the complete file (tree, metadata, variant attachments, unsaved changes); a new
+  filing is named `.belegtool`. A plain PDF stays a PDF. Export → DATEV stays flat PDFs on purpose.
+  Guard: `tests/test_datev_belegtool_filing.py`.
 - **Export → DATEV (same client)**: with a connected document, the export dialog offers „Nach
   DATEV ablegen (gleicher Mandant)"; `datev_export` files **every produced PDF** (single or each
   split part) as its own new document; a partial failure reports „Nur X von Y …".

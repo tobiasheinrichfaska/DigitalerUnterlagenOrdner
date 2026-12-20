@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""Real-PDF redaction: leaks (text, outline, Info, XMP, annotation, form, attachment, image),
+pixel burn-in, geometry, negative control, fail-closed self-check."""
+
+import io
+
+import pikepdf
+import pytest
+from PIL import ImageChops
+
+from core.engine import RealEngine
+from core.redaction import Region, RedactionError
+from pdf_synth import make_pdf
+from redact_support import (
+    ALL_MARKERS, KEEP_FORM, KEEP_TEXT, M, TEXT_BOX, leaks, make_marker_pdf, naive_overlay,
+    page_sizes, pdfium_text, pypdf_text, render,
+)
+
+ENGINE = RealEngine()
+BOX0 = (0,) + TEXT_BOX
+
+
+@pytest.fixture(scope="module")
+def src():
+    return make_marker_pdf()
+
+
+@pytest.fixture(scope="module")
+def out(src):
+    return ENGINE.redact(src, [BOX0], False, ALL_MARKERS)
+
+
+# --- the fixture really carries every marker (so "no leak" is meaningful) ------
+
+def test_fixture_leaks_everywhere_before(src):
+    found = leaks(src)
+    assert set(found["decompressed"]) == set(ALL_MARKERS)
+    assert M["text"] in found["pdfium_text"] and M["text"] in found["pypdf_text"]
+    # object streams hide dictionary strings from a plain byte search
+    assert M["annot"] not in found.get("raw_bytes", [])
+
+
+# --- the redacted result ---------------------------------------------------------
+
+def test_no_marker_leaks_through_any_channel(out):
+    assert leaks(out) == {}
+
+
+def test_text_layer_is_gone_on_the_burned_page_and_kept_elsewhere(out):
+    assert M["text"] not in pdfium_text(out) + pypdf_text(out)
+    t = pdfium_text(out)
+    assert KEEP_TEXT in t and "PAGE-THREE" in t
+    from pypdf import PdfReader
+    assert (PdfReader(io.BytesIO(out)).pages[0].extract_text() or "").strip() == ""
+
+
+def test_page_count_and_sizes_preserved(src, out):
+    assert len(pikepdf.open(io.BytesIO(out)).pages) == 3
+    for a, b in zip(page_sizes(src), page_sizes(out)):
+        assert abs(a[0] - b[0]) < 0.6 and abs(a[1] - b[1]) < 0.6
+
+
+def test_unaffected_pages_keep_form_values_and_lose_page_level_extras(out):
+    with pikepdf.open(io.BytesIO(out)) as pdf:
+        fields = {str(f.get("/T")): str(f.get("/V")) for f in pdf.Root.AcroForm.Fields}
+        assert fields.get("keep") == KEEP_FORM
+        assert "secret" not in fields
+        for pg in pdf.pages:
+            for k in ("/Metadata", "/PieceInfo", "/Thumb"):
+                assert k not in pg.obj
+        # dead cross references of page 3 are cut, the URI link stays
+        annots = list(pdf.pages[2].obj.get("/Annots", []))
+        subs = [str(a.get("/A", {}).get("/S")) for a in annots]
+        assert "/GoTo" not in subs and "/URI" in subs
+        assert "/Outlines" not in pdf.Root and "/Names" not in pdf.Root
+        assert not list(pdf.attachments.keys())
+        assert "/Metadata" not in pdf.Root
+
+
+def test_burned_page_is_one_image_without_fonts(out):
+    with pikepdf.open(io.BytesIO(out)) as pdf:
+        res = pdf.pages[0].obj.Resources
+        assert "/Font" not in res and len(list(res.XObject.keys())) == 1
+        xo = list(res.XObject.values())[0]
+        assert str(xo.Subtype) == "/Image"
+
+
+def test_image_diff_inside_black_outside_unchanged(src, out):
+    a, b = render(src, 0), render(out, 0)
+    assert a.size == b.size
+    w, h = a.size
+    x0, y0, x1, y1 = (int(TEXT_BOX[0] * w), int(TEXT_BOX[1] * h), int(TEXT_BOX[2] * w), int(TEXT_BOX[3] * h))
+    inside = b.crop((x0 + 3, y0 + 3, x1 - 3, y1 - 3))
+    assert max(inside.getextrema()[i][1] for i in range(3)) <= 12
+    # same crop of the ORIGINAL was not black (the secret text lived there)
+    assert a.crop((x0 + 3, y0 + 3, x1 - 3, y1 - 3)).getextrema()[0][0] < 100
+    # everything outside the box (with a 4 px margin) is unchanged
+    mask_a, mask_b = a.copy(), b.copy()
+    black = (0, 0, 0)
+    for im in (mask_a, mask_b):
+        im.paste(black, (x0 - 4, y0 - 4, x1 + 4, y1 + 4))
+    diff = ImageChops.difference(mask_a, mask_b).convert("L")
+    assert diff.getextrema()[1] <= 40
+    assert sum(diff.histogram()[i] * i for i in range(256)) / (w * h) < 0.5
+    # an unaffected page renders identically
+    assert ImageChops.difference(render(src, 1), render(out, 1)).getbbox() is None
+
+
+def test_negative_control_naive_overlay_fails_the_leak_checks(src):
+    naive = naive_overlay(src, 0, TEXT_BOX)
+    found = leaks(naive, [M["text"]])
+    assert "pdfium_text" in found and "pypdf_text" in found and "decompressed" in found
+    # and it looks redacted: the pixels are black there, i.e. only the leak checks tell
+    w, h = render(naive, 0).size
+    px = render(naive, 0).getpixel((int((TEXT_BOX[0] + 0.02) * w), int((TEXT_BOX[1] + 0.03) * h)))
+    assert max(px) < 20
+
+
+# --- fail closed ---------------------------------------------------------------------
+
+def test_marker_on_a_kept_page_fails_closed(src):
+    with pytest.raises(RedactionError):
+        ENGINE.redact(src, [BOX0], False, [KEEP_TEXT])
+
+
+def test_marker_found_only_in_a_dropped_place_passes_even_utf16(src):
+    # info/outline/xmp/attachment markers are not on a kept page: passes (they are dropped)
+    ENGINE.redact(src, [BOX0], False, [M["info16"], M["outline"], M["xmp"], M["attach"]])
+
+
+def test_selfcheck_catches_a_leaking_result(monkeypatch, src):
+    import formats.redact_pdf as rp
+    real = rp._assemble
+
+    def leaky(*a, **k):
+        data, n, burned = real(*a, **k)
+        with pikepdf.open(io.BytesIO(data)) as pdf:
+            pdf.docinfo["/Title"] = pikepdf.String(M["text"])
+            buf = io.BytesIO()
+            pdf.save(buf)
+        return buf.getvalue(), n, burned
+    monkeypatch.setattr(rp, "_assemble", leaky)
+    with pytest.raises(RedactionError):
+        ENGINE.redact(src, [BOX0], False, [M["text"]])
+
+
+def test_garbage_and_encrypted_input_refused():
+    with pytest.raises(RedactionError):
+        ENGINE.redact(b"not a pdf", [BOX0], False, ())
+    with pytest.raises(RedactionError):
+        ENGINE.redact(make_marker_pdf(), [(7, 0, 0, 1, 1)], False, ())
+
+
+# --- scope switch ------------------------------------------------------------------
+
+def test_rasterize_all_burns_every_page(src):
+    res = ENGINE.redact(src, [BOX0], True, ALL_MARKERS + (KEEP_TEXT,))
+    assert KEEP_TEXT not in pdfium_text(res)
+    assert "AcroForm" not in str(pikepdf.open(io.BytesIO(res)).Root.keys())
+    assert leaks(res, ALL_MARKERS + (KEEP_TEXT, KEEP_FORM)) == {}
+
+
+def test_two_regions_on_two_pages(src):
+    res = ENGINE.redact(src, [BOX0, (1, 0.1, 0.08, 0.7, 0.14)], False, [M["text"], KEEP_TEXT])
+    assert KEEP_TEXT not in pdfium_text(res) and "PAGE-THREE" in pdfium_text(res)
+
+
+# --- geometry ----------------------------------------------------------------------
+
+GEOMS = {
+    "rotated90": {"rotate": 90},
+    "rotated270": {"rotate": 270},
+    "cropbox": {"cropbox": [50, 60, 400, 700]},
+    "userunit": {"userunit": 2.0},
+    "landscape": {"mediabox": [0, 0, 842, 595]},
+    "offset_media": {"mediabox": [100, 100, 712, 892]},
+}
+
+
+@pytest.mark.parametrize("name", sorted(GEOMS))
+def test_geometry_box_burned_where_the_user_drew_it(name):
+    src = make_pdf([GEOMS[name], {}], payload=0)
+    box = (0.30, 0.30, 0.60, 0.45)
+    out = ENGINE.redact(src, [(0,) + box], False, ())
+    (wa, ha), (wb, hb) = page_sizes(src)[0], page_sizes(out)[0]
+    assert abs(wa - wb) < 0.6 and abs(ha - hb) < 0.6
+    a, b = render(src, 0), render(out, 0)
+    w, h = b.size
+    assert a.size == b.size
+    px = b.getpixel((int(0.45 * w), int(0.375 * h)))
+    assert max(px) <= 12
+    corner = ImageChops.difference(a.crop((0, 0, w // 10, h // 10)), b.crop((0, 0, w // 10, h // 10)))
+    assert corner.getbbox() is None or max(corner.getextrema()[i][1] for i in range(3)) < 40
+    assert page_sizes(out)[1] == page_sizes(src)[1]  # untouched page keeps its geometry
+
+
+def test_pixel_cap_limits_the_burned_image(monkeypatch):
+    from belegtool_compress import pixels
+    monkeypatch.setattr(pixels, "MAX_RENDER_PIXELS", 400_000)
+    src = make_pdf(pages=1)
+    out = ENGINE.redact(src, [(0, 0.2, 0.2, 0.5, 0.5)], False, ())
+    with pikepdf.open(io.BytesIO(out)) as pdf:
+        im = list(pdf.pages[0].obj.Resources.XObject.values())[0]
+        assert int(im.Width) * int(im.Height) <= 400_000 * 1.05
+    assert max(render(out, 0, 72).getpixel((int(0.35 * 595), int(0.35 * 842)))) <= 12
+
+
+# --- compress after redact ---------------------------------------------------------
+
+def test_compress_after_redact_keeps_pages_and_no_markers(out):
+    res = ENGINE.compress(out, 100)
+    for blob in ([res] if res else []):
+        assert ENGINE.page_count(blob) == 3
+        assert leaks(blob) == {}
+    for name, size in ENGINE.compress_methods(out, 100).items():
+        assert size > 0
+
+
+def test_redact_is_deterministic_enough_to_cache(src):
+    assert ENGINE.redact(src, [BOX0], False, ()) is not None

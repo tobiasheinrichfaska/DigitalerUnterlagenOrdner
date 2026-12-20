@@ -171,6 +171,171 @@ test.describe('PDF-Tool dirty tracking + save', () => {
   })
 })
 
+// Added objects that already exist (loaded with the document, or already saved in this window):
+// PDF.js reports only the FIRST change of its annotation storage, so changing, moving, deleting
+// or undoing such an object must be detected from the editor itself.
+test.describe('PDF-Tool existing added objects', () => {
+  const editor = (page) => page.locator('.freeTextEditor')
+  const field = (page) => page.locator('.freeTextEditor [contenteditable]')
+  const isDirty = (page) => page.evaluate(() => window.__belegDirty)
+  const saves = async (page) => (await names(page, 'save_node_back')).length
+
+  // Opens whatever `doc.body` holds (null = the spike form); save() feeds the saved bytes back.
+  async function start(page) {
+    const doc = { body: null }
+    await page.route('**/note.pdf', async (route) => route.fulfill({
+      contentType: 'application/pdf',
+      body: doc.body || fs.readFileSync(path.join(HERE, '..', 'public', 'spike-form.pdf')),
+    }))
+    await installBridge(page, { pdf: '/note.pdf' })
+    const open = async () => {
+      await page.goto('/pdf-tool.html')
+      await expect(page.locator('#btn-save')).toBeEnabled({ timeout: 20000 })
+    }
+    await open()
+    return { doc, open }
+  }
+
+  async function save(page, doc) {
+    const before = await saves(page)
+    await page.locator('#btn-save').click()
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/, { timeout: 20000 })
+    expect(await saves(page)).toBe(before + 1)
+    await expect.poll(() => isDirty(page)).toBe(false)
+    doc.body = Buffer.from(await page.evaluate(() => window.__lastSaved), 'base64')
+  }
+
+  async function addNote(page, text = 'first note') {
+    await page.locator('#btn-text').click()
+    await page.locator('.annotationEditorLayer').first().click({ position: { x: 200, y: 300 } })
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.type(text)
+    await page.locator('#pdftoolbar').click({ position: { x: 2, y: 2 } }) // blur commits
+    await expect.poll(() => isDirty(page)).toBe(true)
+  }
+
+  // a document that already contains one saved note, opened afresh with the Text tool on
+  async function openWithNote(page) {
+    const { doc, open } = await start(page)
+    await addNote(page)
+    await save(page, doc)
+    await open()
+    await page.locator('#btn-text').click()
+    await expect(editor(page)).toHaveText('first note')
+    expect(await isDirty(page)).toBe(false)
+    return { doc, open }
+  }
+
+  async function retype(page, text) {
+    await editor(page).dblclick()
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type(text)
+    await page.locator('#pdftoolbar').click({ position: { x: 2, y: 2 } })
+  }
+
+  async function reopened(page, open) {
+    await open()
+    await page.locator('#btn-text').click()
+    await expect(page.locator('.textLayer').first()).toBeVisible()
+    await page.waitForTimeout(500)
+    return editor(page)
+  }
+
+  test('edited text of an existing note is dirty and saved', async ({ page }) => {
+    const { doc, open } = await openWithNote(page)
+    await retype(page, 'second note')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await save(page, doc)
+    await expect(await reopened(page, open)).toHaveText(['second note'])
+  })
+
+  test('dirty already while an existing note is still being typed in', async ({ page }) => {
+    await openWithNote(page)
+    await editor(page).dblclick()
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.type('x')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await page.waitForTimeout(300)
+    expect(await isDirty(page)).toBe(true)
+  })
+
+  test('moving an existing note by drag is dirty and saved', async ({ page }) => {
+    const { doc } = await openWithNote(page)
+    await editor(page).click()
+    await expect(editor(page)).toHaveClass(/selectedEditor/)
+    const box = await editor(page).boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 60, { steps: 8 })
+    await page.mouse.up()
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await save(page, doc)
+  })
+
+  test('moving an existing note with the arrow keys is dirty', async ({ page }) => {
+    await openWithNote(page)
+    await editor(page).click()
+    await expect(editor(page)).toHaveClass(/selectedEditor/)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => isDirty(page)).toBe(true)
+  })
+
+  test('deleting an existing note is dirty and saved; undo makes it clean again', async ({ page }) => {
+    const { doc, open } = await openWithNote(page)
+    await editor(page).click()
+    await page.keyboard.press('Delete')
+    await expect(editor(page)).toHaveCount(0)
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await page.keyboard.press('Control+z')
+    await expect(editor(page)).toHaveCount(1)
+    await expect.poll(() => isDirty(page)).toBe(false)
+    await page.keyboard.press('Control+y')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await save(page, doc)
+    await expect(await reopened(page, open)).toHaveCount(0)
+  })
+
+  test('same window after a save: edit, undo and delete of the saved note', async ({ page }) => {
+    const { doc, open } = await start(page)
+    await addNote(page)
+    await save(page, doc)
+    // neither zooming nor switching the Text tool off and on is an edit
+    await page.locator('#btn-zoom-in').click()
+    await page.locator('#btn-text').click()
+    await page.locator('#btn-text').click()
+    await page.waitForTimeout(300)
+    expect(await isDirty(page)).toBe(false)
+    await retype(page, 'second note')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await save(page, doc)
+    await page.keyboard.press('Control+z')
+    await expect(editor(page)).toHaveText('first note')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await save(page, doc)
+    await editor(page).click()
+    await page.keyboard.press('Delete')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await save(page, doc)
+    await expect(await reopened(page, open)).toHaveCount(0)
+  })
+
+  test('a form value changed back to the saved one and changed again stays tracked', async ({ page }) => {
+    await installBridge(page)
+    await page.goto('/pdf-tool.html')
+    await expect(page.locator('#btn-save')).toBeEnabled({ timeout: 20000 })
+    await fillField(page, 'saved value')
+    await page.locator('#btn-save').click()
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/, { timeout: 20000 })
+    await fillField(page, 'other')
+    await expect.poll(() => isDirty(page)).toBe(true)
+    await fillField(page, 'saved value')
+    await expect.poll(() => isDirty(page)).toBe(false)
+    await fillField(page, 'third')
+    await expect.poll(() => isDirty(page)).toBe(true)
+  })
+})
+
 test.describe('PDF-Tool encrypted PDF', () => {
   test('asks for the password, retries on a wrong one, then opens', async ({ page }) => {
     await installBridge(page, { enc: true })

@@ -14,6 +14,7 @@ export function Toolbar({
   onOpen, onNewWindow, onImport, onSave, onSaveAs, onExport, onAddFolder,
   onUndo, onRedo, onToggleTags, onHelp, lang, setLang,
   dirty, selectedCount, canUndo, canRedo, tagsOn, busy, editLocked = false,
+  onRedact, redactEnabled = false, redactActive = false,
 }) {
   const { t } = useT()
   const lockTitle = editLocked ? t('In der gefilterten Ansicht nicht verfügbar') : undefined
@@ -36,6 +37,10 @@ export function Toolbar({
         title={t('Rückgängig')} aria-label={t('Rückgängig')}>↶</button>
       <button className="tb-btn" onClick={onRedo} disabled={!canRedo}
         title={t('Wiederholen')} aria-label={t('Wiederholen')}>↷</button>
+      <span className="sep" />
+      <button className={redactActive ? 'tb-btn redact-toggle on' : 'tb-btn redact-toggle'} aria-pressed={redactActive}
+        onClick={onRedact} disabled={!onRedact || !redactEnabled}
+        title={editLocked ? lockTitle : t('Beleg schwärzen (Balken über die Vorschau ziehen)')} aria-label={t('Schwärzen')}>▮</button>
       <span className="sep" />
       <button className={tagsOn ? 'tb-btn tag-toggle on' : 'tb-btn tag-toggle'} aria-pressed={tagsOn}
         onClick={onToggleTags} title={t('Tags ein-/ausschalten')} aria-label={t('Tags')}>🏷️</button>

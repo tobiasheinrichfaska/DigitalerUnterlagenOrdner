@@ -10,6 +10,7 @@ import stat
 import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
+from formats.pdf_forms import any_form, concat_pages
 from formats.pdf_node import PDFNode
 from core.model import STATUSES
 import os
@@ -19,6 +20,7 @@ import os
 # (and the headless core's startup) fast.
 from pikepdf import open as pike_open
 import pikepdf
+from core.sniff import has_structure
 from infra.tools import sanitize_pdf
 from infra.log_config import logger
 from core.model import normalize_tag
@@ -69,6 +71,71 @@ def create_wrapper_node(storage: 'PDFStorage', filename: str) -> PDFNode:
     for child in wrapper.children:
         child.parent = wrapper
     return wrapper
+
+def _subtree(node: PDFNode):
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        yield n
+        stack.extend(n.children)
+
+
+def _folder_levels(node: PDFNode) -> int:
+    if not node.is_folder:
+        return 0
+    return 1 + max((_folder_levels(c) for c in node.children), default=0)
+
+
+def _leaf_bytes(node: PDFNode) -> int:
+    return sum(len(n.original_pdf_data or n.current_pdf_data or b"")
+               for n in _subtree(node) if not n.is_folder)
+
+
+def _expand_belegtool_members(container: PDFNode, warnings: list) -> None:
+    """A .belegtool inside an archive/e-mail arrives as ONE leaf: rebuild its tree, as a
+    direct import does. The container's limits apply to the whole import (entries, bytes,
+    folder depth); what does not fit or is damaged stays that one leaf, with a warning."""
+    from belegtool_archives import archives as limits  # constants are read at call time
+
+    entries = sum(1 for _ in _subtree(container)) - 1
+    used = _leaf_bytes(container)
+    stack = [(container, 0)]
+    while stack:
+        folder, depth = stack.pop()
+        for index, child in enumerate(folder.children):
+            if child.is_folder:
+                stack.append((child, depth + 1))
+                continue
+            data = child.original_pdf_data
+            if not data or not child.name.lower().endswith(".belegtool"):
+                continue
+            reason = None
+            if entries >= limits._ARCHIVE_MAX_MEMBERS or used >= limits._ARCHIVE_MAX_UNCOMPRESSED_BYTES:
+                reason = "Limit überschritten"
+            else:
+                try:
+                    storage = PDFStorage(data)
+                    if not storage.has_structure or storage.load_warnings:
+                        reason = "Datei beschädigt"
+                except Exception as e:
+                    logger.warning(".belegtool im Container nicht lesbar: %s", type(e).__name__)
+                    reason = "Datei beschädigt"
+            if reason is None:
+                replacement = create_wrapper_node(storage, child.name)
+                added = sum(1 for _ in _subtree(replacement))
+                size = _leaf_bytes(replacement)
+                if (entries - 1 + added > limits._ARCHIVE_MAX_MEMBERS
+                        or used + size > limits._ARCHIVE_MAX_UNCOMPRESSED_BYTES
+                        or depth + _folder_levels(replacement) > limits._MAX_TOTAL_FOLDER_DEPTH):
+                    reason = "Limit überschritten"
+            if reason is not None:
+                warnings.append(f"{child.name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert")
+                continue
+            entries += added - 1
+            used += size
+            replacement.parent = folder
+            folder.children[index] = replacement
+
 
 def _carry_acroform(writer: PdfWriter, sources) -> None:
     """Y-6: pypdf copies pages (widgets survive) but never the catalog /AcroForm.
@@ -495,6 +562,9 @@ class PDFStorage:
         self.load_warnings: List[str] = []
         # Non-degrading hints (the file loaded fine): shown to the user, never refuse the load.
         self.load_notices: List[str] = []
+        # Container import only: a member lost content or structure. Shown as a warning.
+        self.content_warnings: List[str] = []
+        self.has_structure = False  # the loaded PDF carried /JSONStructure
         self._init_parse_state()
         self.root = PDFNode(name="root", is_folder=True)
         if source:
@@ -545,33 +615,36 @@ class PDFStorage:
         try:
             if filename.endswith(".zip"):
                 from universal_importer import extract_zip_to_structure
-                from universal_importer.archives import collect_notices
-                with collect_notices(self.load_notices):
+                from universal_importer.archives import collect_notices, collect_warnings
+                with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_zip_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "ZIP-Datei erfolgreich geladen"
+                _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
                 self.root.add_child(node)
                 return
 
             if filename.endswith((".tar", ".tar.gz", ".tgz")):
                 from universal_importer import extract_tar_to_structure
-                from universal_importer.archives import collect_notices
-                with collect_notices(self.load_notices):
+                from universal_importer.archives import collect_notices, collect_warnings
+                with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_tar_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "TAR-Archiv erfolgreich geladen"
+                _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
                 self.root.add_child(node)
                 return
 
             if filename.endswith((".eml", ".msg")):
                 from universal_importer import extract_email_to_structure
-                from universal_importer.archives import collect_notices
-                with collect_notices(self.load_notices):
+                from universal_importer.archives import collect_notices, collect_warnings
+                with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_email_to_structure(data)
                 node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
                 node.konstruktor_ergebnis = "E-Mail erfolgreich geladen"
+                _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
                 self.root.add_child(node)
                 return
@@ -600,7 +673,7 @@ class PDFStorage:
             # paying a structure parse); only plain .pdf imports keep the fast path.
             is_belegtool = bool(self.filename and self.filename.lower().endswith(".belegtool"))
             json_str = None
-            if b"/JSONStructure" in data or is_belegtool:
+            if is_belegtool or has_structure(data):
                 reader = PdfReader(io.BytesIO(data))
                 metadata = reader.metadata or {}
                 json_data = metadata.get('/JSONStructure')
@@ -616,6 +689,7 @@ class PDFStorage:
                     "Dokumentstruktur fehlt – Datei als einzelnes Dokument geladen")
 
             if json_str:
+                self.has_structure = True
                 try:
                     structure = json.loads(json_str)
                     self._parse_json_structure(structure, data)
@@ -789,7 +863,8 @@ class PDFStorage:
         writer: PdfWriter,
         node: PDFNode,
         page_offset: int = 0,
-        parent_outline: Optional[object] = None
+        parent_outline: Optional[object] = None,
+        add_pages: bool = True
     ) -> int:
         """Fügt Seiten und Lesezeichen rekursiv in das PDF ein.
 
@@ -798,6 +873,7 @@ class PDFStorage:
             node: Aktueller PDFNode.
             page_offset: Startseite im Writer.
             parent_outline: Optionaler Elterneintrag für verschachtelte Bookmarks.
+            add_pages: False, wenn die Seiten schon im Writer stehen (nur Lesezeichen).
 
         Returns:
             Neue Seitenzahl nach Einfügen der Inhalte.
@@ -809,11 +885,12 @@ class PDFStorage:
             reader = PdfReader(io.BytesIO(node.current_pdf_data))
             num_pages = len(reader.pages)
 
-            for page in reader.pages:
-                writer.add_page(page)
-            if not hasattr(writer, '_beleg_forms'):
-                writer._beleg_forms = []
-            writer._beleg_forms.append(reader)
+            if add_pages:
+                for page in reader.pages:
+                    writer.add_page(page)
+                if not hasattr(writer, '_beleg_forms'):
+                    writer._beleg_forms = []
+                writer._beleg_forms.append(reader)
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(
@@ -833,11 +910,36 @@ class PDFStorage:
 
         for child in node.children:
             current_page_index = self._append_pages_with_outline(
-                writer, child, current_page_index, outline_entry
+                writer, child, current_page_index, outline_entry, add_pages
             )
 
         return current_page_index
 
+
+    def _writer_with_forms(self) -> Optional[PdfWriter]:
+        """With a form among the leaves: a writer whose pages AND /AcroForm come from
+        :func:`formats.pdf_forms.concat_pages` (per-source fonts and names), outline added.
+        None without forms, or if that copy fails (then :func:`_carry_acroform` applies)."""
+        leaves = []
+
+        def collect(node):
+            if not node.is_folder and node.current_pdf_data:
+                leaves.append(node.current_pdf_data)
+            for child in node.children:
+                collect(child)
+
+        collect(self.root)
+        if not any_form(leaves):
+            return None
+        try:
+            base = concat_pages([(data, None) for data in leaves])
+            writer = PdfWriter(clone_from=io.BytesIO(base))
+            if len(writer.pages) != self._append_pages_with_outline(writer, self.root, add_pages=False):
+                raise ValueError("Seitenzahl weicht ab")
+            return writer
+        except Exception as e:  # never fail a save over form metadata
+            logger.warning("[save] Formularfelder: Ersatzweg nach Fehler: %s", e)
+            return None
 
     def to_bytes(self) -> bytes:
         """Build the .belegtool PDF bytes (pages + /JSONStructure + lossless pikepdf
@@ -849,9 +951,11 @@ class PDFStorage:
 
         # 2. PDF in den RAM schreiben über PdfWriter (interner Aufbau bleibt)
         buffer = io.BytesIO()
-        writer = PdfWriter()
-        self._append_pages_with_outline(writer, self.root)
-        _carry_acroform(writer, getattr(writer, '_beleg_forms', []))
+        writer = self._writer_with_forms()
+        if writer is None:
+            writer = PdfWriter()
+            self._append_pages_with_outline(writer, self.root)
+            _carry_acroform(writer, getattr(writer, '_beleg_forms', []))
         writer.add_metadata({"/JSONStructure": structure_json})
         writer.write(buffer)
         raw_pdf = buffer.getvalue()

@@ -4,12 +4,15 @@ import { Tree } from './Tree'
 import { PreviewPane } from './PreviewPane'
 import { ContextMenu } from './ContextMenu'
 import { SaveDialog } from './SaveDialog'
+import { OverwriteDialog } from './OverwriteDialog'
 import { ExportDialog } from './ExportDialog'
 import { Toolbar } from './Toolbar'
 import { TagViewBar } from './TagViewBar'
 import { StatusBar } from './StatusBar'
 import { DatevBar } from './DatevBar'
 import { DatevFileDialog } from './DatevFileDialog'
+import { RedactionConfirmDialog, RedactionResultDialog } from './RedactionDialog'
+import { useRedaction } from './hooks/useRedaction'
 import { displayName } from './lib/displayName'
 import { isDatevConnected, datevVerdictKey, datevSavedNotice } from './lib/datev'
 import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds } from './lib/tags'
@@ -50,7 +53,7 @@ export default function App() {
   const { selected, setSelected, selectedIds, setSelectedIds, anchorId, setAnchorId } = useSelection()
   const [pages, setPages] = useState(null) // null = nothing rendered yet, [] = no preview
   const [busy, setBusy] = useState(0) // active async core calls (counter)
-  const { menu, setMenu, saveAsk, setSaveAsk, exportAsk, setExportAsk, helpOpen, setHelpOpen } = useDialogs()
+  const { menu, setMenu, saveAsk, setSaveAsk, exportAsk, setExportAsk, helpOpen, setHelpOpen, overwriteAsk, setOverwriteAsk } = useDialogs()
   const { tagsOn, setTagsOn, toggleTags, tagSearch, setTagSearch, groupBy, setGroupBy, viewActive, filterActive } = useTagView()
   const [zoom, setZoom] = useState(1) // preview zoom factor
   const [config, setConfig] = useState(null) // fixed core defaults (e.g. default_dpi)
@@ -139,10 +142,42 @@ export default function App() {
   // a still-loading filing dialog after Abbrechen / document change (D6).
   const filingRef = useRef(false)
   const fileDlgTok = useRef(0)
+  // Öffnen stays possible during an upload/import: late answers wait for a running open and
+  // then check the epoch, so they never touch the document shown now.
+  const openingRef = useRef(null)
   const refuseWhileFiling = () => {
     if (!filingRef.current) return false
     setError(t('DATEV-Ablage läuft bereits.'))
     return true
+  }
+
+  // a (re)opened document replaces what the window shows
+  const adoptOpened = (resp) => {
+    apply(resp)
+    if (!resp?.ok) return
+    docEpoch.current += 1
+    fileDlgTok.current += 1
+    setGrab(null)
+    setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(!!resp.dirty)
+    setDatevOpen(resp.datev || null) // DATEV provenance/checked-out hint captured at open
+    if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
+    // degraded load (corrupt file): the backend refused to bind the path — tell
+    // the user what was lost and that saving creates a NEW file (H-1/M-3 fix)
+    if (resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
+    else if (resp.notice) setNotice(localizeMessage(t, resp.notice))
+  }
+
+  // Damaged/ambiguous files are refused, never opened silently; repairing one is the
+  // user's decision and yields an unsaved copy (the original is not written).
+  const offerRepair = async (refusal, sid) => {
+    for (const item of refusal?.repair || []) {
+      const reason = localizeMessage(t, refusal.error || refusal.warning || '')
+      const question = t('„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?', { name: item.name })
+      if (!window.confirm(`${reason}\n\n${question}`)) continue
+      const resp = await run(core.repairFile(item.token, sid))
+      if (resp?.new_window) setNotice(t('Die reparierte Kopie wurde in einem neuen Fenster geöffnet.'))
+      else adoptOpened(resp)
+    }
   }
 
   // Unified preview state for the selected node. Folders → [] (no pages — folders
@@ -229,13 +264,14 @@ export default function App() {
       .then((r) => { if (r?.ok) setConfig(r); return r })
       .catch(() => null)
       .then((r) => run(core.open(null, r?.startup_path || null)).then((resp) => {
-        apply(resp)
-        setDatevOpen(resp?.datev || null) // DATEV provenance/checked-out hint captured at open
-        if (resp?.ok && allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
-        // degraded load (corrupt file): the backend refused to bind the path — tell
-        // the user what was lost and that saving creates a NEW file (H-1/M-3 fix)
-        if (resp?.ok && resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
-        else if (resp?.ok && resp.notice) setNotice(localizeMessage(t, resp.notice))
+        if (resp?.ok || !r?.startup_path || !resp) { adoptOpened(resp); return undefined }
+        // the startup file was refused: give the window an empty document, say why,
+        // and (damaged files) offer the repair
+        return run(core.open(null, null)).then((empty) => {
+          apply(empty)
+          setError(resp.error)
+          return offerRepair(resp, empty?.session)
+        })
       }))
       .catch((e) => setError(String(e.message || e)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -299,14 +335,27 @@ export default function App() {
 
   // imports land in the selected folder (or root if a leaf/nothing is selected)
   const importTarget = () => (selected?.is_folder ? selected.id : null)
-  const handleImport = (promise) =>
-    run(promise).then((resp) => {
+  const importAborted = (names) => setError(t('Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: {names}', { names }))
+  // resolves true when another document replaced the one the import was started for
+  const handleImport = (promise, name = null) => {
+    const epoch = docEpoch.current
+    return run(promise).then(async (resp) => {
+      await openingRef.current
+      if (resp?.stale || epoch !== docEpoch.current) {
+        const names = name || resp?.imported?.join(', ')
+        if (names) importAborted(names)
+        else if (resp?.error && resp.error !== 'cancelled') setError(resp.error)
+        return true
+      }
       afterChange(resp)
       // raw German composite — localized at render time via lib/messages.js
       // (the 'Teilweise importiert — {warning}' template + per-file templates)
       if (resp?.warning) setError(`Teilweise importiert — ${resp.warning}`)
       if (resp?.notice) setNotice(localizeMessage(t, resp.notice))
+      await offerRepair(resp, session)
+      return false
     })
+  }
 
   // read each dropped file's content and import it under parentId at index (null =
   // append). Multiple files keep their order (index bumps per file).
@@ -323,14 +372,24 @@ export default function App() {
     // show ALL dropped files in the tree immediately as progress placeholders
     setPending((p) => [...p, ...items.map(({ key, name }) => ({ key, name, parentId: target }))])
     // import sequentially (keeps order); drop each placeholder as it finishes
-    for (const it of items) {
+    const epoch = docEpoch.current
+    for (const [i, it] of items.entries()) {
+      let aborted = false
       try {
         const data = await readAsDataURL(it.file)
-        await handleImport(core.importBytes(session, it.name, data, parentId, useIndex))
+        await openingRef.current
+        aborted = epoch !== docEpoch.current
+          || await handleImport(core.importBytes(session, it.name, data, parentId, useIndex), it.name)
       } catch (err) {
         setError(String(err?.message || err))
       } finally {
         setPending((p) => p.filter((x) => x.key !== it.key))
+      }
+      if (aborted) {
+        const rest = items.slice(i)
+        importAborted(rest.map((x) => x.name).join(', '))
+        setPending((p) => p.filter((x) => !rest.some((r) => r.key === x.key)))
+        return
       }
     }
   }
@@ -415,6 +474,26 @@ export default function App() {
     setPages(null)
     setPreviewReq(null) // PreviewControls re-sets it on mount for a leaf
   }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId])
+
+  // --- redaction ("Schwärzen"): draft bars live only in the UI until the user confirms ---
+  const redaction = useRedaction({
+    session, selected, run, afterChange,
+    onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n) },
+  })
+  const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
+  const startRedaction = (node) => {
+    if (!node || node.is_folder || viewActive) return
+    if (selected?.id !== node.id || selectedIds.length !== 1) select(node)
+    setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
+    redaction.enter(node)
+  }
+  const toggleRedaction = () => { if (redaction.active) redaction.leave(); else if (redactable) startRedaction(selected) }
+  const forgoBackup = async () => {
+    if (!window.confirm(t('Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen.'))) return
+    const resp = await run(core.forgoOriginalBackup(session, true))
+    if (resp?.ok) { setNotice(t('Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.')); redaction.closeResult() }
+    else if (resp?.error) redaction.setResult({ ok: false, mode: 'replace', message: resp.error })
+  }
 
   // --- folder collapse/expand (persisted: SetCollapsed / SetAllCollapsed) ---
   const setCollapsedFor = useCallback((id, val) => dispatch({ type: 'SetCollapsed', node_id: id, collapsed: val }), [dispatch])
@@ -533,20 +612,9 @@ export default function App() {
   const openFile = () => {
     if (refuseWhileFiling()) return
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
-    run(core.openFile(session)).then((resp) => {
-      apply(resp)
-      if (resp?.ok) {
-        docEpoch.current += 1
-        fileDlgTok.current += 1
-        setGrab(null)
-        setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(false)
-        setDatevOpen(resp.datev || null) // refresh the DATEV badge/checked-out hint for the new file
-        if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
-        // degraded load (corrupt file): path unbound by the backend — saving creates a new file
-        if (resp.warning) setError(`Datei beschädigt geladen: ${resp.warning} — Speichern legt eine neue Datei an.`)
-        else if (resp.notice) setNotice(localizeMessage(t, resp.notice))
-      }
-    })
+    const opened = run(core.openFile(session)).then((resp) => { adoptOpened(resp); return resp })
+    openingRef.current = opened
+    opened.then((resp) => offerRepair(resp, session))
   }
 
   // --- DATEV mode (v3.10.0; ops delegate to the host, no-ops when mode is off) ---
@@ -568,24 +636,35 @@ export default function App() {
     if (datevServiceConnected !== true) {  // never attempt a write-back without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht zurückgeschrieben.')); return undefined
     }
-    return run(core.saveToDatev(session)).then((res) => {
-    if (res?.ok) {
+    const epoch = docEpoch.current
+    return run(core.saveToDatev(session)).then(async (res) => {
+    await openingRef.current
+    if (res?.stale || epoch !== docEpoch.current) {
+      // the answer belongs to the previous document: no provenance, dirty state or
+      // fallback save for the one shown now
+      const done = t('Nach DATEV zurückgeschrieben')
+      if (res?.ok && !res.local_error) setNotice(datevSavedNotice(done, res))
+      else if (res?.ok) setError(`${done} — ${localizeMessage(t, res.local_error)}`)
+      else if (res?.verdict === 'declined') setError(t('Das Dokument wurde währenddessen gewechselt – lokal nicht gespeichert.'))
+      else if (res) setError(res.error || t(datevVerdictKey(res.verdict)))
+    } else if (res?.ok) {
       if (res.provenance) patchProvenance(res.provenance)
       if (res.verdict === 'checked_out_self') {
         // The DATEV doc is checked out by ME → an API write-back is impossible; the local working
         // copy was saved instead and the user checks it in via DATEV.
-        setDirty(false)
+        setDirty(res.dirty ?? false)
         setNotice(datevSavedNotice(t('In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken'), res))
       } else if (res.local_error) {
         // DATEV got the edit, but the parallel local save failed. Say BOTH facts (an error
         // alone would read as "the write-back failed") and KEEP the document dirty so the
         // user can re-save the local copy to a writable location.
-        setError(`${t('Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.')} ${res.local_error}`)
+        setError(`${t('Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
       } else {
         // The host saved the bound local file in parallel (no Save As prompt). Show the saved
         // file name so the format is explicit — a .belegtool bundle (organizer) vs the plain
         // .pdf of a DATEV checkout — so the user can always tell WHICH format landed on disk.
-        setDirty(false)
+        // Still dirty when a flat PDF could not carry the tree changes.
+        setDirty(res.dirty ?? false)
         setNotice(datevSavedNotice(t('Nach DATEV zurückgeschrieben'), res))
       }
     } else if (res && res.verdict === 'declined') {
@@ -648,9 +727,9 @@ export default function App() {
         if (res.local_error) {
           // Filed to DATEV, but the bound .belegtool couldn't be saved with the new link.
           // Say both facts and keep the document dirty so the link can be re-saved locally.
-          setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${res.local_error}`)
+          setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
         } else {
-          setDirty(false)
+          setDirty(res.dirty ?? false)
           setError(null)
           setNotice(datevSavedNotice(t('In DATEV abgelegt'), res))
         }
@@ -658,15 +737,18 @@ export default function App() {
     }).finally(() => { filingRef.current = false })
   }
 
-  const onSaved = (resp, mode) => {
-    if (resp?.ok) {
-      setDirty(false); setNotice(t('Gespeichert'))
+  const onSaved = (resp, mode, store, epoch) => {
+    if (resp?.ok && (resp.stale || epoch !== docEpoch.current)) {
+      setNotice(t('Gespeichert')) // written, but another document is shown now
+    } else if (resp?.code === 'confirm_overwrite') {
+      setOverwriteAsk({ path: resp.path, name: resp.name, backup: resp.backup, mode, store })
+    } else if (resp?.ok) {
+      setDirty(resp.dirty ?? false); setNotice(t('Gespeichert')) // true: edited during the write
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
       if (resp.tree) setState((prev) => (prev ? { ...prev, tree: resp.tree, ...(resp.name ? { name: resp.name } : {}) } : prev))
       if (mode === 'as') {
         // Save As to another path drops the DATEV link in the backend (the save response carries
         // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).
-        const epoch = docEpoch.current
         core.docState(session).then((r) => {
           // another document was opened meanwhile → this answer belongs to the old one (R5N-3)
           if (!r?.ok || epoch !== docEpoch.current || (r.session && r.session !== session)) return
@@ -681,8 +763,18 @@ export default function App() {
   const savingRef = useRef(false)
   const doSave = (mode, store) => {
     savingRef.current = true
+    const epoch = docEpoch.current
     return run(mode === 'as' ? core.saveFileAs(session, store) : core.saveFile(session, store))
-      .then((resp) => onSaved(resp, mode))
+      .then((resp) => onSaved(resp, mode, store, epoch))
+      .finally(() => { savingRef.current = false })
+  }
+  const overwriteOriginal = () => {
+    const { path, mode, store } = overwriteAsk
+    setOverwriteAsk(null)
+    savingRef.current = true
+    const epoch = docEpoch.current
+    return run(core.overwriteOriginal(session, path, store))
+      .then((resp) => onSaved(resp, mode, store, epoch))
       .finally(() => { savingRef.current = false })
   }
   // Preflight: only ask about alternatives when there are some to embed; else save straight.
@@ -770,7 +862,8 @@ export default function App() {
     newWindow, undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
-    datevFileOpen: !!datevFileDialog?.open,
+    datevFileOpen: !!datevFileDialog?.open, overwriteAskOpen: !!overwriteAsk,
+    redactDialogOpen: !!(redaction.ask || redaction.result),
   })
 
   if (!state && !error) {
@@ -800,6 +893,7 @@ export default function App() {
           dirty={dirty} selectedCount={selectedIds.length}
           canUndo={state?.can_undo} canRedo={state?.can_redo}
           tagsOn={tagsOn} busy={busy} editLocked={viewActive}
+          onRedact={toggleRedaction} redactEnabled={redactable || redaction.active} redactActive={redaction.active}
         />
         <DatevBar
           datevMode={datevMode} connected={datevConnected}
@@ -858,17 +952,24 @@ export default function App() {
           onCompressionResolved={setUndecided}
           windowed={windowed} pages={pages} pageInfo={pageInfo}
           zoom={zoom} setZoom={setZoom} previewReq={previewReq}
-          onPageInfo={onPageInfo} busy={busy}
+          onPageInfo={onPageInfo} busy={busy} redaction={redaction}
         />
       </div>
 
-      <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} selectedIds={selectedIds}
+      <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
         onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} />
 
       {saveAsk && (
         <SaveDialog count={saveAsk.count}
           onCancel={() => setSaveAsk(null)}
           onChoose={(store) => { const m = saveAsk.mode; setSaveAsk(null); doSave(m, store) }} />
+      )}
+
+      {overwriteAsk && (
+        <OverwriteDialog name={overwriteAsk.name} backup={overwriteAsk.backup}
+          onCancel={() => setOverwriteAsk(null)}
+          onOverwrite={overwriteOriginal}
+          onSaveAs={() => { setOverwriteAsk(null); saveFileAs() }} />
       )}
 
       {exportAsk && (
@@ -883,6 +984,16 @@ export default function App() {
           loading={datevFileDialog.loading} error={datevFileDialog.error}
           currentYear={new Date().getFullYear()} defaultName={baseTree?.name || ''}
           onSubmit={submitDatevFile} onCancel={() => { fileDlgTok.current += 1; setDatevFileDialog(null) }} />
+      )}
+
+      {redaction.ask && (
+        <RedactionConfirmDialog name={selected?.name || ''} summary={redaction.summary} rasterizeAll={redaction.rasterizeAll}
+          warnings={redaction.ask.warnings} searchWarnings={redaction.search.warnings} working={redaction.working}
+          onConfirm={redaction.confirm} onCancel={redaction.cancelAsk} />
+      )}
+      {redaction.result && (
+        <RedactionResultDialog result={redaction.result} name={selected?.name || ''} canForgoBackup
+          onForgoBackup={forgoBackup} onClose={redaction.closeResult} />
       )}
 
       {helpOpen && (

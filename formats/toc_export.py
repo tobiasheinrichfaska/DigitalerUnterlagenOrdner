@@ -21,15 +21,16 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.lib.units import cm
 
+from formats.pdf_forms import Splitter, any_form, concat_pages, has_form
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
 
 def _pdf_safe(text: str) -> str:
     """Y-4: the base-14 fonts only cover cp1252; anything else (and tabs/newlines)
     rendered as black boxes. Expand tabs, fold accents where possible, else '?'."""
-    import unicodedata
     out = []
-    for ch in str(text).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
+    # NFC first: a decomposed umlaut (macOS names) would lose its combining mark to '?'
+    for ch in unicodedata.normalize("NFC", str(text)).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
         try:
             ch.encode("cp1252")
             out.append(ch)
@@ -134,26 +135,38 @@ def _export_nodes_to_bytes(nodes: List[PDFNode]) -> bytes:
 
     Limitation (audit finding 7): pages are copied via ``PdfWriter.add_page``,
     which drops source named destinations, link annotations and outlines. Fine
-    for image-only receipts; lossy for structured text PDFs.
+    for image-only receipts; lossy for structured text PDFs. Form fields are kept: with a
+    form among the leaves the pages are copied by :func:`formats.pdf_forms.concat_pages`.
     """
-    writer = PdfWriter()
+    leaves: list = []  # (name, bytes)
 
-    def _append(node: PDFNode):
+    def _collect(node: PDFNode):
         if node.is_folder:
             for child in node.children:
-                _append(child)
+                _collect(child)
         else:
             data = node.current_pdf_data
             if data:
-                try:
-                    for page in PdfReader(io.BytesIO(data)).pages:
-                        writer.add_page(page)
-                except Exception as e:
-                    logger.warning("Export: Seiten von '%s' konnten nicht angehängt werden: %s",
-                                   node.name, e)
+                leaves.append((node.name, data))
 
     for n in nodes:
-        _append(n)
+        _collect(n)
+
+    def _failed(i, e):
+        logger.warning("Export: Seiten von '%s' konnten nicht angehängt werden: %s", leaves[i][0], e)
+
+    if any_form(data for _, data in leaves):
+        content = concat_pages([(data, None) for _, data in leaves], on_error=_failed)
+        if content:
+            return content
+
+    writer = PdfWriter()
+    for i, (_, data) in enumerate(leaves):
+        try:
+            for page in PdfReader(io.BytesIO(data)).pages:
+                writer.add_page(page)
+        except Exception as e:
+            _failed(i, e)
 
     buf = io.BytesIO()
     writer.write(buf)
@@ -431,6 +444,11 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
                 pdf.pages.extend(p.pages)
         with pikepdf.open(io.BytesIO(content_bytes)) as content_pdf:
             pdf.pages.extend(content_pdf.pages)
+            form = content_pdf.Root.get("/AcroForm")
+            if form is not None:  # same object map as the pages: fields stay tied to widgets
+                if not form.is_indirect:
+                    form = content_pdf.make_indirect(form)
+                pdf.Root.AcroForm = pdf.copy_foreign(form)
 
         # PF-4: pikepdf's pdf.pages len()/index are O(pages) once the tree was mutated;
         # snapshot the pages once so every lookup below is O(1).
@@ -829,7 +847,32 @@ def _drop_dead_links(data: bytes) -> bytes:
         return data
 
 
-def _slice_leaf(leaf, indices, problems=None):
+def _page_cutter(data):
+    """``indices -> (pdf_bytes, page_count)`` over one parse of ``data``; ``.close()`` frees it."""
+    if has_form(data):
+        splitter = Splitter(data)
+
+        def cut(indices):
+            return splitter.cut(indices), len(indices)
+
+        cut.close = splitter.close
+        return cut
+
+    reader = PdfReader(io.BytesIO(data))
+
+    def cut(indices):
+        writer = PdfWriter()
+        for i in indices:
+            writer.add_page(reader.pages[i])
+        buf = io.BytesIO()
+        writer.write(buf)
+        return buf.getvalue(), len(writer.pages)
+
+    cut.close = lambda: None
+    return cut
+
+
+def _slice_leaf(leaf, indices, problems=None, cutters=None):
     """A new leaf holding only ``indices`` (0-based) of ``leaf``'s pages — for the
     page-level split, where a document is cut across files. The name carries the
     original page range so each part stays identifiable.
@@ -838,28 +881,38 @@ def _slice_leaf(leaf, indices, problems=None):
     hold, or broken bytes) used to produce an EMPTY part that still claimed
     ``len(indices)`` pages — the TOC entries after it pointed one page off, and the
     only trace was the (default-silent) log. The part now carries its REAL page count
-    and the failure is reported upward via ``problems`` (→ export ``warning``)."""
-    writer = PdfWriter()
+    and the failure is reported upward via ``problems`` (→ export ``warning``).
+
+    ``cutters`` (``id(leaf) -> _page_cutter``) lets all slices of one document share its
+    parse; without it every slice reads the whole document again (quadratic)."""
+    cache = {} if cutters is None else cutters
+    part_bytes = None
     try:
-        reader = PdfReader(io.BytesIO(leaf.current_pdf_data or b""))
-        for i in indices:
-            writer.add_page(reader.pages[i])
+        cut = cache.get(id(leaf))
+        if cut is None:
+            cut = cache[id(leaf)] = _page_cutter(leaf.current_pdf_data or b"")
+        part_bytes, count = cut(indices)
     except Exception as e:  # keep the export going; the missing pages are reported
         logger.warning("Seiten-Split von '%s' fehlgeschlagen: %s", leaf.name, e)
         if problems is not None:
             problems.append(
                 f"{leaf.name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)")
-    buf = io.BytesIO()
-    writer.write(buf)
-    part_bytes = _drop_dead_links(buf.getvalue())
+    finally:
+        if cutters is None:
+            for owned in cache.values():
+                owned.close()
+    if part_bytes is None:  # nothing could be cut: an empty part, reported above
+        buf = io.BytesIO()
+        PdfWriter().write(buf)
+        part_bytes, count = buf.getvalue(), 0
     part = PDFNode(name=f"{leaf.name} (S. {indices[0] + 1}–{indices[-1] + 1})",
-                   pdf_data=part_bytes)
-    part.pdf_length = len(writer.pages)  # the REAL count, never the claim
+                   pdf_data=_drop_dead_links(part_bytes))
+    part.pdf_length = count  # the REAL count, never the claim
     part.tags = list(getattr(leaf, "tags", []) or [])
     return part
 
 
-def _subtree_from_pages(group, problems=None):
+def _subtree_from_pages(group, problems=None, cutters=None):
     """Rebuild a part's forest from page units, coalescing consecutive same-leaf
     pages into one (possibly partial) leaf and keeping folder paths. A run that
     covers all of a leaf's pages reuses the leaf untouched; a partial run is sliced."""
@@ -871,7 +924,7 @@ def _subtree_from_pages(group, problems=None):
             runs.append([leaf, path, [pi]])
     items = []
     for leaf, path, indices in runs:
-        part = leaf if len(indices) == count_node_pages(leaf) else _slice_leaf(leaf, indices, problems)
+        part = leaf if len(indices) == count_node_pages(leaf) else _slice_leaf(leaf, indices, problems, cutters)
         items.append((part, path))
     return _subtree_from_leaves(items)
 
@@ -910,7 +963,13 @@ def _plan_groups_impl(nodes, max_pages, level, problems=None):
         for leaf, path in _leaves_with_path(nodes):
             for pi in range(count_node_pages(leaf)):
                 units.append(((leaf, path, pi), 1))
-        return [_subtree_from_pages(grp, problems) for grp in _pack_units(units, max_pages)]
+        cutters = {}
+        try:
+            return [_subtree_from_pages(grp, problems, cutters)
+                    for grp in _pack_units(units, max_pages)]
+        finally:
+            for cut in cutters.values():
+                cut.close()
     raise ValueError(f"unknown split level: {level!r}")
 
 

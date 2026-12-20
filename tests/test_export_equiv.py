@@ -57,7 +57,8 @@ def _structure(path):
         import pypdf
         r = pypdf.PdfReader(path)
         for i, p in enumerate(pages):
-            out["pages"].append(r.pages[i].extract_text())
+            # words only: where pypdf puts the line breaks changed with 7.x, the written file did not
+            out["pages"].append(" ".join(r.pages[i].extract_text().split()))
             for a in p.get("/Annots", []):
                 d = a.get("/Dest")
                 if d is not None:
@@ -86,18 +87,18 @@ VARIANTS = [
     ("noindex", {"index": False}),
 ]
 ORACLE = {
-    "1-full": "fc9754a53b4dc2eae8114dc2596e676d0122d5248cfe794d7ecd876f24f5cc32",
-    "1-notoc": "286716a2b31fedb95460f2f2e6c2871c70879e675360ac4c29150fd6b2bea598",
-    "1-nolinks": "f2d748680f24e4a6e123199a12d9ce889d741e9a52b9b54a6d5ff34f833edec7",
-    "1-nobm": "b66c6f9160d8d46e655de448c3c9e298bbd8a85dab4193fd173d601bccdbf25a",
-    "1-noindex": "1b13275c9a3c99f0ddd1016d9aedc98638dd7ada7780b48a565249aa7cc0acb3",
-    "1-split": "2c24ac7db4cd8527ca2eb9253fb8c5276469918942c37b4a235c419bceed8289",
-    "2-full": "a9125d196e440110017af305077909921297d0d93959479a968048c15a473f0a",
-    "2-notoc": "a418eeac5a5089202d1ac5c4d91b55fa862810176887b56bb1a123406142a95b",
-    "2-nolinks": "96c7139b19a9ca68213168a08acbbd0cb564d5e68e3d512e260211a54bcee2f5",
-    "2-nobm": "0aa95f6eb0c8f1560ba1db903fcc7acd0e8f5bba36788ae5d3fb50a34a77d4c7",
-    "2-noindex": "41467f3252f9420036cc4e0a720c8b78baa60d2c1f862247ce562f0eb05111d8",
-    "2-split": "86cfe30b2a6ab32e072acc1b2fe062f25835c432a7bd1b880193baf2127e3b1f"
+    "1-full": "ac85d87db9b83eab2dcedb308fd89624229d55665d4d072ae19b813ab8bb69ac",
+    "1-notoc": "cb6182e6cc29afdadd3660f69a08cf5ad970455899ccdadf16ef0024b325c69e",
+    "1-nolinks": "95f0f24eb8f5520d2b9969f8eaf033523e47130f053963c63a49b4a40e288d1d",
+    "1-nobm": "1135037a3b3ae3cc56e65aba7e6392f4e094f32ea8c7044ec7d85ce673293ef9",
+    "1-noindex": "de3919a2bee4ac53e77a43b81a4be0c3925dffee5a2e39317c421235d11f07dd",
+    "1-split": "dd431897ffad76ba8e7c95320b5e40ced7ee76d5e92943545ee528057a262e8d",
+    "2-full": "382075f51b1ffcc804fdf6a83d7b905782dc471afa0b07af5b7aaa9410a60e0e",
+    "2-notoc": "40ddf2d848b2e4073fbbcc999028faf5c415e759a469d779906b56bcdbbe2319",
+    "2-nolinks": "c3d60fc408e967eda716c52fafb28b5bd7879e7f9f5eca2aa5497c66d7d133cb",
+    "2-nobm": "c5a7687df93a2d866088c20cee085970d08ca8e5b6f8d8c310525523875dec13",
+    "2-noindex": "7ec27e26c9c84d45f259e2acce543e07b214dee133617d7cfff9f1b3d71ab607",
+    "2-split": "1d4d202fb9fa65206d2412f03e6645ab5b870198da4fd535ed112c0b0eacce2b"
 }
 
 

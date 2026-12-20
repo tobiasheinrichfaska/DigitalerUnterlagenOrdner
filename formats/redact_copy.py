@@ -227,8 +227,25 @@ class Forbidden:
 
 # --- page tree ------------------------------------------------------------------------------------
 
-def check_page_tree(src, pdfium_count: int) -> int:
-    """Walk ``/Pages`` and refuse a tree whose pages are not unambiguous; returns the page count."""
+def check_page_tree(src, pdfium_count: int, pdf_bytes: bytes) -> int:
+    """Walk ``/Pages`` and refuse a tree whose pages are not unambiguous; returns the page count.
+
+    The walk runs on a SEPARATE open of ``pdf_bytes`` with ``inherit_page_attributes=False``: pikepdf's default open
+    pushes inherited attributes onto the pages and thereby gives a page listed twice its own copy, so a walk over
+    ``src`` would see two distinct pages and never refuse."""
+    import io
+    try:
+        raw = pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True, inherit_page_attributes=False)
+    except Exception:
+        raise RedactionError(PAGE_TREE_MESSAGES["empty"]) from None
+    with raw:
+        total = _walk_page_tree(raw)
+    if total != len(src.pages) or total != pdfium_count:
+        raise RedactionError(PAGE_TREE_MESSAGES["viewers"])
+    return total
+
+
+def _walk_page_tree(src) -> int:
     root = src.Root.get("/Pages")
     seen, leaves = set(), []
 
@@ -261,10 +278,7 @@ def check_page_tree(src, pdfium_count: int) -> int:
             fail("count")
         return n
 
-    total = walk(root, 0)
-    if total != len(src.pages) or total != pdfium_count:
-        fail("viewers")
-    return total
+    return walk(root, 0)
 
 
 # --- planning -------------------------------------------------------------------------------------

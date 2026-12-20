@@ -1,3 +1,5 @@
+> **Status 2026-12-20: noch offen, nicht eingearbeitet.** In `manual_tests/` fehlen weiterhin u. a. MT-DATEV-03b/05b, MT-02b, MT-11b, die Datei-Struktur-Prüfung (hier MT-50b; die Nummer ist inzwischen in Bereich 07 anders belegt) und die Korrekturen D1/D9 in `10_datev.md`. Fallzahlen und Zeilennummern unten sind überholt; die Texte vor dem Übernehmen gegen den heutigen Stand prüfen.
+
 # Vorschläge für manual_tests (Audit R5, 2026-11-29)
 
 **Warum hier und nicht in `manual_tests/*.md`:** Das generierte Testkit (`manual_tests/testpakete/` + `testpakete.manifest.json`) lässt sich nur auf Windows mit Edge neu bauen. Eine Änderung der Quell-Markdowns ohne Neubau würde `test_kit_on_disk_matches_the_sources` in der Windows-CI rot färben. Die Korrekturen D1–D7 (Befund-IDs aus `r5_docs_release_verdict.md`) liegen deshalb hier als fertiger Patch-Text (je Fall: Datei, Stelle, alter Text, neuer Text).

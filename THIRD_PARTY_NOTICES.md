@@ -20,9 +20,9 @@ complete licence texts of all runtime dependencies are produced by [`scripts/gen
 | pypdfium2 (Python bindings + bundled pdfium binary `pypdfium2_raw/pdfium.dll`) | 5.15.2 | BSD-3-Clause OR Apache-2.0 (bindings); pdfium BSD-3-Clause (c) The PDFium Authors; pdfium-binaries MIT (c) Benoit Blanchon; third-party code inside the binary per the wheel's `dist-info/licenses/BUILD_LICENSES/` (FreeType, HarfBuzz, ICU, lcms, libjpeg-turbo, OpenJPEG, libpng, libtiff, zlib, abseil, AGG, brotli, libyuv, simdutf, ...); replaces PyMuPDF/MuPDF (AGPL) since 2026-11-26; PDF rasterizing only | https://github.com/pypdfium2-team/pypdfium2 |
 | Pillow | 13.0.0 | MIT-CMU | https://github.com/python-pillow/Pillow |
 | pi-heif | 1.4.0 | BSD-3-Clause; Windows wheel bundles libheif (LGPL-3.0, v1.18.1) and libde265 (LGPL-3.0, v1.0.15) + MinGW runtime; no x265, no libaom (read-only HEIC decode); replaces pillow-heif (x265 GPL-2.0) since 2026-11-25 | https://github.com/bigcat88/pillow_heif |
-| pikepdf | 10.7.3 | MPL-2.0; wheel bundles qpdf (Apache-2.0), libjpeg (IJG) | https://github.com/pikepdf/pikepdf |
-| pypdf | 6.21.4 | BSD-3-Clause | https://github.com/py-pdf/pypdf |
-| reportlab | 5.1.2 | BSD | https://www.reportlab.com/ |
+| pikepdf | 10.18.4 | MPL-2.0; wheel bundles qpdf (Apache-2.0), libjpeg (IJG) | https://github.com/pikepdf/pikepdf |
+| pypdf | 7.4.0 | BSD-3-Clause | https://github.com/py-pdf/pypdf |
+| reportlab | 5.1.3 | BSD | https://www.reportlab.com/ |
 | xhtml2pdf | 0.2.29 | Apache-2.0 | https://github.com/xhtml2pdf/xhtml2pdf |
 | svglib (via xhtml2pdf) | 2.5.0 | LGPL-3.0-or-later | https://github.com/deeplook/svglib |
 | cryptography (direct pin; AES decryption in pypdf) | 50.0.2 | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography |
@@ -96,22 +96,22 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | 3 (`licenses/packaging/`) | pyinstaller |
 | pefile | 2024.8.26 | MIT | 1 (`licenses/pefile/`) | pyinstaller |
 | pi_heif | 1.4.0 | BSD-3-Clause | 2 (`licenses/pi-heif/`) | requirements.txt |
-| pikepdf | 10.7.3 | MPL-2.0 | 2 (`licenses/pikepdf/`) | requirements.txt |
+| pikepdf | 10.18.4 | MPL-2.0 | 13 (`licenses/pikepdf/`) | requirements.txt |
 | pillow | 13.0.0 | MIT-CMU | 1 (`licenses/pillow/`) | requirements.txt |
 | proxy_tools | 0.1.0 | MIT | keine (Sdist ohne Lizenzdatei; Metadaten: MIT (Jonathan Tushman), siehe docs/licence-audit.md) | pywebview |
 | pycparser | 3.12 | BSD-3-Clause | 1 (`licenses/pycparser/`) | cffi |
 | pyinstaller | 6.22.3 | GNU General Public License v2 (GPLv2) | 1 (`licenses/pyinstaller/`) | requirements.txt |
-| pyinstaller-hooks-contrib | 2026.10 | Apache Software License; GNU General Public License v2 (GPLv2) | 1 (`licenses/pyinstaller-hooks-contrib/`) | pyinstaller |
-| pypdf | 6.21.4 | BSD-3-Clause | 1 (`licenses/pypdf/`) | requirements.txt |
+| pyinstaller-hooks-contrib | 2026.11 | Apache Software License; GNU General Public License v2 (GPLv2) | 1 (`licenses/pyinstaller-hooks-contrib/`) | pyinstaller |
+| pypdf | 7.4.0 | BSD-3-Clause | 1 (`licenses/pypdf/`) | requirements.txt |
 | pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0, dependency licenses | 37 (`licenses/pypdfium2/`) | requirements.txt |
 | pythonnet | 3.2.1 | MIT | 2 (`licenses/pythonnet/`) | requirements.txt |
 | pywebview | 6.2.1 | BSD License | 1 (`licenses/pywebview/`) | requirements.txt |
 | pywin32 | 312 | PSF | 15 (`licenses/pywin32/`) | requirements.txt |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause | 1 (`licenses/pywin32-ctypes/`) | pyinstaller |
-| reportlab | 5.1.2 | BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. | 1 (`licenses/reportlab/`) | requirements.txt |
+| reportlab | 5.1.3 | BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. | 1 (`licenses/reportlab/`) | requirements.txt |
 | setuptools | 84.2.1 | MIT | 6 (`licenses/setuptools/`) | pyinstaller |
 | six | 1.17.0 | MIT | 1 (`licenses/six/`) | html5lib |
-| svglib | 2.5.0 | LGPL-3.0-or-later | 1 (`licenses/svglib/`) | xhtml2pdf |
+| svglib | 2.6.0 | LGPL-3.0-or-later | 1 (`licenses/svglib/`) | xhtml2pdf |
 | tinycss2 | 1.5.1 | BSD License | 1 (`licenses/tinycss2/`) | svglib |
 | typing_extensions | 4.16.0 | PSF-2.0 | 1 (`licenses/typing-extensions/`) | pypdf |
 | webencodings | 0.6.1 | BSD License | 1 (`licenses/webencodings/`) | html5lib |

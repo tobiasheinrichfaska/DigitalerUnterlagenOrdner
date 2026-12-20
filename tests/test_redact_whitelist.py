@@ -229,23 +229,49 @@ def test_widget_of_a_kept_page_keeps_its_value_and_a_burned_widget_is_gone():
 
 # --- F2: page tree --------------------------------------------------------------------------
 
+def _incremental(data, pdf, objs):
+    """``data`` plus an incremental update that rewrites ``objs`` of ``pdf``. A plain ``save`` cannot produce a broken
+    page tree: qpdf 12.4 (pikepdf >= 10.18) repairs ``/Count`` and the tree while writing."""
+    out = io.BytesIO()
+    out.write(data + b"\n")
+    offsets = {}
+    for obj in objs:
+        num = obj.objgen[0]
+        offsets[num] = out.tell()
+        out.write(b"%d 0 obj\n%s\nendobj\n" % (num, obj.unparse(resolved=True)))
+    xref = out.tell()
+    out.write(b"xref\n")
+    for num in sorted(offsets):
+        out.write(b"%d 1\n%010d 00000 n \n" % (num, offsets[num]))
+    prev = int(data.rsplit(b"startxref", 1)[1].split()[0])
+    size = max(int(pdf.trailer.Size), max(offsets) + 1)
+    out.write(b"trailer\n<< /Size %d /Root %d 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n"
+              % (size, pdf.Root.objgen[0], prev, xref))
+    return out.getvalue()
+
+
 def _tree_case(name):
-    w = World()
-    kids = w.pdf.Root.Pages.Kids
-    if name == "dup":
-        kids.append(kids[0])
-    elif name == "null":
-        w.pdf.Root.Pages.Kids = Array([None] + list(kids))
-    elif name == "count":
-        w.pdf.Root.Pages.Count = 1
-    elif name == "junk":
-        w.pdf.Root.Pages.Kids = Array([kids[0], w.pdf.make_indirect(Dictionary(Foo=1)), kids[1], kids[2]])
-    elif name == "cycle":
-        kids.append(w.pdf.Root.Pages)
-    elif name == "inner_count":
-        inner = w.pdf.make_indirect(Dictionary(Type=Name.Pages, Kids=Array([kids[0], kids[1]]), Count=99, Parent=w.pdf.Root.Pages))
-        w.pdf.Root.Pages.Kids = Array([inner, kids[2]])
-    return w.data()
+    data = World().data()
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        pages = pdf.Root.Pages
+        kids = pages.Kids
+        added = []
+        if name == "dup":
+            kids.append(kids[0])
+        elif name == "null":
+            pages.Kids = Array([None] + list(kids))
+        elif name == "count":
+            pages.Count = 1
+        elif name == "junk":
+            added = [pdf.make_indirect(Dictionary(Foo=1))]
+            pages.Kids = Array([kids[0], added[0], kids[1], kids[2]])
+        elif name == "cycle":
+            kids.append(pages)
+        elif name == "inner_count":
+            added = [pdf.make_indirect(Dictionary(Type=Name.Pages, Kids=Array([kids[0], kids[1]]), Count=99,
+                                                  Parent=pages))]
+            pages.Kids = Array([added[0], kids[2]])
+        return _incremental(data, pdf, [pages] + added)
 
 
 @pytest.mark.parametrize("name", ["dup", "null", "count", "junk", "cycle", "inner_count"])

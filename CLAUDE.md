@@ -259,7 +259,7 @@ method-name mapping and the `pywebviewready` wait/fail-fast). **Manual tests:**
   `src/**` so it never picks up the e2e specs.
   - ⚠️ **No `vi.mock()` in this project's tests.** The `forks`/`threads` pools crash on this
     toolchain (vitest 4.1.8 + Node 24 + Vite 8 → *"failed to find the current suite"*), so
-    `vite.config.js` forces `pool: 'vmThreads'` (kept after the 2026-11-03 bump to vitest 4.1.12,
+    `vite.config.js` forces `pool: 'vmThreads'` (kept after the bumps to vitest 4.1.12 and, 2026-12-20, 5.1.2,
     which reportedly fixes the pools — dropping it is untested) — and **`vi.mock()` does not take effect under
     `vmThreads`** (the real module loads instead, silently). Mock the **`window.pywebview.api`
     bridge** (the Proxy pattern in `test-setup.js`) and pass real child components / props

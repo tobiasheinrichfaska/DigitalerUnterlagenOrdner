@@ -88,3 +88,17 @@ def test_inline_image_without_filename_gets_the_same_scheme():
     (node,) = _attachments(msg.as_bytes())
     assert node["name"] == f"{STAMP}.jpg"
     assert _imported(node)
+
+
+def test_text_after_an_attachment_is_imported_as_a_nameless_text_node():
+    # belegtool-archives v0.2.2: Apple-Mail-style text behind an attachment used to get the stub 'kein Dateiname'
+    msg = EmailMessage()
+    msg["Subject"] = "Belege"
+    msg["Date"] = "Wed, 15 Jan 2025 10:30:00 +0100"
+    msg.set_content("Hallo")
+    msg.add_attachment(create_valid_pdf(pages=1), maintype="application", subtype="pdf", filename="rechnung.pdf")
+    msg.add_attachment("Nachtrag nach dem Anhang", subtype="plain")  # nameless text part behind the attachment
+    nodes = extract_email_to_structure(msg.as_bytes())
+    texts = [n for n in nodes if n["name"] == f"{STAMP}.txt"]
+    assert len(texts) == 1, [n["name"] for n in nodes]
+    assert not any("kein Dateiname" in n["name"] for n in nodes)

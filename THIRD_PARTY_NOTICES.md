@@ -80,8 +80,8 @@ können von den Pins in `requirements.txt` abweichen). Maßgeblich ist die beim 
 |---|---|---|---|---|
 | altgraph | 0.17.5 | MIT | 1 (`licenses/altgraph/`) | pyinstaller |
 | arabic-reshaper | 3.1.0 | MIT | 1 (`licenses/arabic-reshaper/`) | xhtml2pdf |
-| belegtool-archives | 0.2.1 | AGPL-3.0-or-later | 2 (`licenses/belegtool-archives/`) | requirements.txt |
-| belegtool-compress | 0.2.0 | AGPL-3.0-or-later | 2 (`licenses/belegtool-compress/`) | requirements.txt |
+| belegtool-archives | 0.2.2 | AGPL-3.0-or-later | 2 (`licenses/belegtool-archives/`) | requirements.txt |
+| belegtool-compress | 0.2.1 | AGPL-3.0-or-later | 2 (`licenses/belegtool-compress/`) | requirements.txt |
 | bottle | 0.13.5 | MIT | 1 (`licenses/bottle/`) | pywebview |
 | cffi | 2.1.1 | MIT-0 | 1 (`licenses/cffi/`) | cryptography |
 | charset-normalizer | 3.5.3 | MIT | 1 (`licenses/charset-normalizer/`) | reportlab |

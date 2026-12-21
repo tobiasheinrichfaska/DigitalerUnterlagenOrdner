@@ -278,6 +278,14 @@ def make_handler(shim: Shim, token: str):
     return Handler
 
 
+class _Server(ThreadingHTTPServer):
+    # The default listen backlog is 5. While a CPU-bound call (compression, rendering) holds the
+    # GIL, the accept loop stalls, the page's polling requests pile up and Windows then answers
+    # new connections with ECONNREFUSED ("fetch failed" in the fixture) although the shim is alive.
+    request_queue_size = 256
+    daemon_threads = True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="TEST-ONLY host shim for Playwright")
     parser.add_argument("--port", type=int, default=0, help="0 = any free port")
@@ -292,8 +300,7 @@ def main() -> int:
         sys.stdout = sys.stderr  # keep the ready line the only thing on stdout
         shim = Shim(work)
         token = secrets.token_urlsafe(32)
-        server = ThreadingHTTPServer((LOOPBACK, args.port), make_handler(shim, token))
-        server.daemon_threads = True
+        server = _Server((LOOPBACK, args.port), make_handler(shim, token))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         host, port = server.server_address[:2]
         print(json.dumps({"host": host, "port": port, "token": token, "work": str(work)}), file=out, flush=True)

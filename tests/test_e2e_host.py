@@ -25,6 +25,14 @@ def _product_files():
     yield ROOT / "version_info.py"
 
 
+def test_shim_listen_backlog_survives_a_stalled_accept_loop():
+    # Regression: the default backlog of 5 overflowed while a CPU-bound call held the GIL, and
+    # Windows then refused new connections (ECONNREFUSED in the Playwright fixture, flaky CI).
+    src = SERVER.read_text(encoding="utf-8")
+    m = re.search(r"request_queue_size\s*=\s*(\d+)", src)
+    assert m and int(m.group(1)) >= 128
+
+
 def test_product_code_never_references_the_shim():
     hits = [str(p) for p in _product_files() if "e2e_host" in p.read_text(encoding="utf-8", errors="replace")]
     assert hits == []

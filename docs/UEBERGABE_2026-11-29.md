@@ -1,4 +1,4 @@
-> **Überholt (Stand 2026-12-04):** datev-dokab #1 closed, #2-#5 merged, Tag v0.2.0; belegtool-compress #1-#7 merged, Tag v0.2.0; belegtool-archives #1 (überholt) und #2 closed, #3 (namenloser Anhang) und #4 (Release) merged, Tag v0.2.0. Aktueller Stand: CLAUDE.md, Abschnitt „Package PRs“.
+> **Status 2026-12-20: historisch.** Paket-PRs gemerged bzw. geschlossen, Pakete getaggt (datev-dokab v0.2.0, belegtool-compress v0.2.0, belegtool-archives v0.2.1), Pins und Host-TODOs erledigt, namenlose Anhänge umgesetzt. Noch offen aus §6: Übersetzungsbatch, Windows-ACL beim atomaren Ersetzen, FreeText-Appearance-Streams (PT-3), Windows-Prüfungen. Aktueller Stand: `CLAUDE.md`.
 
 # Übergabe für den nächsten Chat — Stand 2026-11-29 (Audit-Schleife der drei Grundlagen-Repos)
 

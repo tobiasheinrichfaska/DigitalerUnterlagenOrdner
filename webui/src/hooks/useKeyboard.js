@@ -16,6 +16,9 @@ export function useKeyboard({
   // filtered/grouped view: `tree` is the DISPLAYED tree (folders always expanded); `skipId`
   // marks synthetic rows (group-by-tag folders) that arrow navigation must not stop on
   viewActive = false, skipId = null,
+  // redaction mode: Delete/arrows/Insert never act on the tree (a stray Delete would remove the very
+  // entry being redacted, an arrow would switch the entry and drop the draft)
+  redactionActive = false,
   // modal/menu flags: shortcuts must be OFF while any overlay is open
   saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false, overwriteAskOpen = false, redactDialogOpen = false,
 }) {
@@ -39,6 +42,7 @@ export function useKeyboard({
       }
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
+      if (redactionActive && (e.key === 'Insert' || e.key === 'Delete' || NAV_KEYS.has(e.key))) return
 
       // Insert = grab / drop (carry-move). The carry is optical (grab.tree) until
       // dropped; dropping commits a single Move only if the position changed.

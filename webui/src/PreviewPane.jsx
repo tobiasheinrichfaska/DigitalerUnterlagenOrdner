@@ -17,7 +17,7 @@ export function PreviewPane({
     <div className="pane preview-pane" ref={previewRef}>
       {tagsOn && selected && <TagEditor node={selected} nodes={selectedNodes} docTags={docTags} dispatch={dispatch} />}
       {redaction?.active && (
-        <RedactionPanel rd={redaction} pageCount={selected.pdf_length} currentPage={pageInfo?.page} name={selected.name} onClose={redaction.leave} />
+        <RedactionPanel rd={redaction} pageCount={selected.pdf_length} currentPage={pageInfo?.page} name={selected.name} onClose={redaction.leaveAsking} />
       )}
       {selected && !redaction?.active && <PreviewControls key={selected.id} node={selected} session={session} dispatch={dispatch} onPreview={onPreview} defaultDpi={defaultDpi} onResolved={onCompressionResolved} />}
       {selected && (windowed || pages?.length > 0) && (

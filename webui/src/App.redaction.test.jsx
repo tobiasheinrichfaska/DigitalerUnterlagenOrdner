@@ -12,6 +12,8 @@ const TREE = {
     { id: 'B', name: 'beta', is_folder: false, pdf_length: 1, has_source: true, children: [] },
   ],
 }
+// after „Als Kopie schwärzen“ the core answers a tree that holds the copy below the original
+const TREE_COPY = { ...TREE, children: [TREE.children[0], { id: 'A2', name: 'alpha (geschwärzt)', is_folder: false, pdf_length: 3, has_source: true, children: [] }, TREE.children[1]] }
 const WARN = [
   { code: 'saved_file', text: 'Die gespeicherte Datei enthält noch die ungeschwärzte Fassung, bis Sie speichern.', details: [] },
   { code: 'compressed_source', text: 'Geschwärzt wird die angezeigte Fassung (die komprimierte, falls Sie komprimiert haben): Sie wird die neue Quelle, die unkomprimierte Qualität der übrigen Seiten ist danach nicht mehr verfügbar.', details: [] },
@@ -32,7 +34,7 @@ function installApi(overrides = {}) {
     compress_options: () => ({ ok: true, options: [], original_size: 1 }),
     datev_status: () => ({ ok: true, datev_mode: false }),
     redact: (s, id, regions, mode, all, tok) => (mode === 'copy' || tok
-      ? { ok: true, session: 's', tree: TREE, mode, node_id: mode === 'copy' ? 'A2' : id, warnings: WARN, can_undo: true, can_redo: false }
+      ? { ok: true, session: 's', tree: mode === 'copy' ? TREE_COPY : TREE, mode, node_id: mode === 'copy' ? 'A2' : id, warnings: WARN, can_undo: true, can_redo: false }
       : { ok: false, code: 'needs_confirmation', confirmation: 'tok1', error: 'x', warnings: WARN }),
   }
   window.pywebview = {
@@ -95,11 +97,13 @@ describe('entering and leaving the mode', () => {
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })
 
-  it('selecting another entry ends the mode and drops the bars', async () => {
+  it('selecting another entry ends the mode and drops the bars (after the user agreed)', async () => {
     await startMode()
     draw(overlay(0), [40, 80], [200, 160])
     expect(summary()).toContain('1 Balken')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByText(/beta/))
+    confirm.mockRestore()
     await waitFor(() => expect(screen.queryByTestId('redact-panel')).toBeNull())
     fireEvent.click(screen.getByText(/alpha/))
     fireEvent.click(await screen.findByRole('button', { name: 'Schwärzen' }))
@@ -404,5 +408,147 @@ describe('pages that are still loading', () => {
     await startMode({ render_window: () => new Promise(() => {}) })
     draw(overlay(0), [40, 80], [200, 160])
     expect(summary()).toContain('Noch kein Balken gezogen.')
+  })
+})
+
+describe('audit 2026-12-21: the draft is never lost or misapplied by accident', () => {
+  it('Delete outside a bar does not delete the entry being redacted', async () => {
+    const calls = await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    await new Promise((r) => { setTimeout(r, 50) }) // the delete would go out asynchronously
+    expect(callsOf(calls, 'dispatch')).toHaveLength(0)
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('arrow keys outside a bar do not switch the entry (the draft stays)', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' })
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+    expect(screen.getByRole('heading', { name: /alpha/ })).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('selecting another entry with an unapplied draft asks first; declining keeps mode and bars', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByText(/beta/))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toContain('noch nicht angewendet')
+    confirm.mockRestore()
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /alpha/ })).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('the context menu „Schwärzen…“ of another entry asks too and keeps the draft when declined', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.contextMenu(screen.getByText(/beta/))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Schwärzen…' }))
+    expect(confirm).toHaveBeenCalled()
+    confirm.mockRestore()
+    expect(screen.getByRole('heading', { name: /alpha/ })).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('„Schwärzen beenden“ with bars asks; without bars it does not', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Schwärzen beenden' }))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Balken löschen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Schwärzen beenden' }))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    confirm.mockRestore()
+    expect(screen.queryByTestId('redact-panel')).toBeNull()
+  })
+
+  it('„Als Kopie schwärzen“ warns that the unredacted original stays in the document — before and after', async () => {
+    await startMode()
+    expect(screen.getByTestId('redact-copy-warning').textContent).toMatch(/Original bleibt im Dokument.*Speichern.*Export.*DATEV/)
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    const res = await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    expect(within(res).getByTestId('redact-copy-warning').textContent).toMatch(/Original bleibt im Dokument.*DATEV/)
+  })
+
+  it('the replace result does not claim a checked removal, only the structural check', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    const res = await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    expect(res.textContent).not.toContain('Die Selbstprüfung hat bestanden.')
+    expect(res.textContent).toContain('Selbstprüfung des Aufbaus')
+    expect(res.textContent).toContain('prüft sie nicht')
+    expect(within(res).queryByTestId('redact-copy-warning')).toBeNull()
+  })
+
+  it('confirming after the bars were dropped under the open dialog says so instead of doing nothing', async () => {
+    const fresh = { current: null }
+    const calls = await startMode({ get_state: () => fresh.current })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog', { name: 'Im Original schwärzen?' })
+    ver = 2 // e.g. the PDF tool saved the entry back meanwhile
+    const next = { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }
+    fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    expect(res.textContent).toContain('nichts geschwärzt')
+    expect(callsOf(calls, 'redact')).toHaveLength(1)
+  })
+
+  it('after „Als Kopie schwärzen“ the copy is selected without any discard question', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false) // „Abbrechen“ if it were asked
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    await waitFor(() => expect(screen.getByText('alpha (geschwärzt)').closest('[aria-selected]')).toHaveAttribute('aria-selected', 'true'))
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('a token for older content is reported as such, not as „expired“', async () => {
+    await startMode({
+      redact: (s, id, regions, mode, all, tok) => (tok
+        ? { ok: false, code: 'content_changed', error: 'Der Eintrag hat sich seit der Rückfrage geändert – es wurde nichts geschwärzt. Bitte erneut auf „Auf Original anwenden…“ klicken.' }
+        : { ok: false, code: 'needs_confirmation', confirmation: 't', warnings: [], error: 'x' }),
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    expect(res.textContent).toContain('seit der Rückfrage geändert')
+    expect(res.textContent).not.toContain('abgelaufen')
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('Ctrl+O with an unapplied draft asks first; declining opens nothing', async () => {
+    const calls = await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.keyDown(document.body, { key: 'o', ctrlKey: true })
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toContain('noch nicht angewendet')
+    confirm.mockRestore()
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(callsOf(calls, 'open_file')).toHaveLength(0)
+    expect(summary()).toContain('1 Balken')
   })
 })

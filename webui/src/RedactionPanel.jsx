@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { PatternSearch } from './PatternSearch'
+import { CopyKeepsOriginal } from './RedactionDialog'
 
 const RANGE_ERRORS = {
   empty: 'Bitte Seiten angeben, z. B. 1-3, 5.',
@@ -67,6 +68,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
         <button onClick={onClose} disabled={working}>{t('Schwärzen beenden')}</button>
         {working && <span className="spinner" title={t('Arbeite…')} />}
       </div>
+      <CopyKeepsOriginal />
       <p className="redact-limits">
         {t('Grenzen: Es gibt keine Texterkennung – Text in Scans wird nur durch Ihre Balken entfernt, nicht gefunden. Andere Kopien (Sicherungen, DATEV-Historie, Papierkorb, E-Mails) werden nicht verändert.')}
       </p>

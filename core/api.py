@@ -547,15 +547,16 @@ class CoreApi:
                 except OSError as e:  # R6-I-1: the .bak restore failed — never load the truncated file
                     logger.warning("open: lock/restore failed for %r", path, exc_info=True)
                     return {"ok": False, "error": str(e)}
-        refused = self._refuse_open(path) if path else None
-        if refused is not None:
-            if lock is not None and not reused_lock:
-                lock.release()
-            return refused
         load_warnings: list = []
         load_notices: list = []
         load_info: dict = {}
         try:
+            # inside the try: a MemoryError while reading the file must not leak the held lock
+            refused = self._refuse_open(path) if path else None
+            if refused is not None:
+                if lock is not None and not reused_lock:
+                    lock.release()
+                return refused
             if path:
                 document = load_belegtool(path, collect_warnings=load_warnings,
                                           collect_notices=load_notices, collect_info=load_info)
@@ -1050,23 +1051,35 @@ class CoreApi:
         return {"ok": True, "session": session, "node": node_id, "warnings": warnings, **found}
 
     def _redact_key(self, session, node_id, regions, rasterize_all):
-        """Operation key; the regions enter as a digest (a huge list is not kept in memory for 300 s)."""
+        """Operation key; the regions enter as a digest (a huge list is not kept in memory for 300 s).
+        The entry's content version is part of it: a token issued for the bytes the user saw is void
+        once they change (e.g. the PDF tool saved the entry back while the dialog was open)."""
         digest = hashlib.sha256(repr(regions).encode("utf-8", "replace")).hexdigest()
-        return (session, node_id, digest, bool(rasterize_all))
+        _node, data, _err = self._leaf_data(session, node_id)
+        version = (len(data), self._version_of(data)) if data else None
+        return (session, node_id, digest, bool(rasterize_all), version)
 
     def _sweep_redact_tokens_locked(self) -> None:
         now = time.monotonic()
         for t in [t for t, (_k, exp) in self._redact_tokens.items() if exp < now]:
             del self._redact_tokens[t]
 
-    def _confirm_token(self, key, confirmation) -> bool:
-        """True and the token is spent iff ``confirmation`` is a live token issued for ``key``."""
+    _CONTENT_CHANGED = ("Der Eintrag hat sich seit der Rückfrage geändert – es wurde nichts geschwärzt. "
+                        "Bitte erneut auf „Auf Original anwenden…“ klicken.")
+
+    def _confirm_token(self, key, confirmation):
+        """``"ok"`` (token spent) iff ``confirmation`` is a live token issued for ``key``; ``"changed"`` if it
+        was issued for the same operation on OTHER content of the entry (spent too); else ``None``."""
         with self._lock:
             self._sweep_redact_tokens_locked()
             if not isinstance(confirmation, str):
-                return False
+                return None
             ent = self._redact_tokens.pop(confirmation, None)
-            return ent is not None and ent[0] == key
+            if ent is None:
+                return None
+            if ent[0] == key:
+                return "ok"
+            return "changed" if ent[0][:4] == key[:4] else None
 
     def _redact_entry(self, session, node_id, regions, mode="replace", rasterize_all=False, markers=(),
                       confirmation=None) -> dict:
@@ -1083,7 +1096,10 @@ class CoreApi:
             except RedactionError as e:
                 return {"ok": False, "error": str(e)}
             key = self._redact_key(session, node_id, regions, rasterize_all)
-            if not self._confirm_token(key, confirmation):
+            verdict = self._confirm_token(key, confirmation)
+            if verdict == "changed":
+                return {"ok": False, "code": "content_changed", "error": self._CONTENT_CHANGED}
+            if verdict != "ok":
                 warnings = self._preview_redaction_warnings(session, node_id)
                 if warnings is None:  # never ask for consent without the notes the user must see
                     return {"ok": False, "code": "warnings_unavailable",
@@ -1100,6 +1116,9 @@ class CoreApi:
                         "warnings": warnings}
             confirmed = True
         with self._slock(session):
+            # the content may have changed between the token check and this lock: check again under it
+            if confirmed and self._redact_key(session, node_id, regions, rasterize_all) != key:
+                return {"ok": False, "code": "content_changed", "error": self._CONTENT_CHANGED}
             return self._redact_locked(session, node_id, regions, mode, rasterize_all, markers, confirmed)
 
     def _preview_redaction_warnings(self, session, node_id) -> list:

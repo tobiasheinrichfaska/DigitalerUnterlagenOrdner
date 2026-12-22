@@ -107,15 +107,18 @@ def test_inflight_render_does_not_refill_the_caches_nor_answer_with_old_pixels(s
 
     def slow(data, page, dpi):
         out = real(data, page, dpi)
-        if state["first"]:
+        # only the window's own foreground render is held: a background prefetch thread that happened
+        # to render first let the window finish with the old page before the redaction (CI flake)
+        if state["first"] and threading.current_thread().name == "fg-render":
             state["first"] = False
             inside.set()
             go.wait(30)
         return out
 
     rs._render_page = slow
+    rs.invalidate(nid)  # a page the prefetch already cached would never reach the held render
     got = {}
-    t = threading.Thread(target=lambda: got.update(api.render_window(sid, nid, 0, 1, 100)))
+    t = threading.Thread(target=lambda: got.update(api.render_window(sid, nid, 0, 1, 100)), name="fg-render")
     t.start()
     assert inside.wait(60)
     assert rd(api, sid, nid, [BOX], mode="replace", confirmed=True)["ok"]

@@ -450,8 +450,9 @@ export default function App() {
     () => window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?')), [t])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
+    const { ctrl = false, shift = false, draftSpent = false } = mods
+    if (draftSpent) redactDraftRef.current = null // the draft was applied: nothing left to discard
     if (redactDraftRef.current && node.id !== redactDraftRef.current && !confirmDiscard()) return false
-    const { ctrl = false, shift = false } = mods
     if (shift && anchorId && state?.tree) {
       // In an active tag-filter view the displayed rows come from treeForView, not
       // the full tree — use it so the range only covers VISIBLE (non-hidden) rows.
@@ -484,7 +485,7 @@ export default function App() {
   // --- redaction ("Schwärzen"): draft bars live only in the UI until the user confirms ---
   const redaction = useRedaction({
     session, selected, run, afterChange,
-    onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n) },
+    onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n, { draftSpent: true }) },
     confirmDiscard,
   })
   const draftNodeId = redaction.hasDraft ? redaction.mode.nodeId : null
@@ -621,6 +622,7 @@ export default function App() {
   const openFile = () => {
     if (refuseWhileFiling()) return
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
+    if (redactDraftRef.current && !confirmDiscard()) return // opening another file ends the redaction mode
     const opened = run(core.openFile(session)).then((resp) => { adoptOpened(resp); return resp })
     openingRef.current = opened
     opened.then((resp) => offerRepair(resp, session))

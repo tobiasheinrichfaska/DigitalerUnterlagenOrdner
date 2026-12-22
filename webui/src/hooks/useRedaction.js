@@ -128,10 +128,11 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     if (how.kind === 'done') {
       afterChange(resp)
       setResult({ ok: true, mode: how.mode, warnings: how.warnings })
-      if (how.mode === 'copy' && how.nodeId) onCopyDone?.(resp, how.nodeId)
       setAsk(null)
+      // the draft is spent: clear it BEFORE the copy is selected, so selecting it never asks to discard
       dispatchDraft({ type: 'reset' }); setSelectedBar(null)
       if (how.mode === 'copy') setMode(null)
+      if (how.mode === 'copy' && how.nodeId) onCopyDone?.(resp, how.nodeId)
     } else {
       setAsk(null)
       setResult({ ok: false, mode: how.mode, code: how.code, message: how.message })

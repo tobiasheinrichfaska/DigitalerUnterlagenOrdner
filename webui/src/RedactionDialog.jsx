@@ -78,6 +78,7 @@ export function CopyKeepsOriginal() {
 const FAIL_TITLES = {
   expired: 'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden“ klicken.',
   node_locked: 'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
+  content_changed: 'Der Eintrag hat sich seit der Rückfrage geändert – es wurde nichts geschwärzt. Bitte erneut auf „Auf Original anwenden…“ klicken.',
   draft_gone: 'Der Beleg hat sich geändert, die Balken wurden verworfen – es wurde nichts geschwärzt. Bitte die Balken neu ziehen.',
 }
 

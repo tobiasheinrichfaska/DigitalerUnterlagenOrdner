@@ -3,7 +3,9 @@
 """Audit 2026-12-21, host side of the redaction UI findings.
 
 Nr 11: the confirmation token is bound to the entry's content version — a token issued for the bytes
-       the user saw no longer applies once the entry changed (e.g. a PDF-tool save-back under the dialog).
+       the user saw no longer applies once the entry changed (e.g. a PDF-tool save-back under the dialog),
+       also when the change lands between the token check and the session lock; the answer is
+       ``content_changed`` (its own reason, not "expired").
 Nr 12: the content check before open runs inside the guarded block, so a MemoryError while reading the
        file releases the single-writer lock instead of leaking it."""
 
@@ -48,8 +50,30 @@ def test_token_is_void_once_the_entry_content_changed(api_node):
     assert api.dispatch(sid, {"type": "Rotate", "node_id": nid, "direction": "right"})["ok"]
     changed = _bytes(api, sid, nid)
     r = api.redact(sid, nid, REG, "replace", False, token)
-    assert r["ok"] is False and r["code"] == "needs_confirmation"  # asks again, for the new content
+    assert r["ok"] is False and r["code"] == "content_changed"  # its own reason, not "expired"
+    assert "geändert" in r["error"]
     assert _bytes(api, sid, nid) is changed  # nothing was burned
+
+
+def test_content_change_between_token_check_and_session_lock_burns_nothing(api_node, monkeypatch):
+    api, sid, nid = api_node
+    token = api.redact(sid, nid, REG)["confirmation"]
+    real = api._slock
+    armed = {"on": True}
+
+    def slock(session):
+        if armed["on"]:  # the PDF tool saves the entry back right after the token was accepted
+            armed["on"] = False
+            assert api.dispatch(sid, {"type": "Rotate", "node_id": nid, "direction": "right"})["ok"]
+            armed["after"] = _bytes(api, sid, nid)
+        return real(session)
+
+    monkeypatch.setattr(api, "_slock", slock)
+    r = api.redact(sid, nid, REG, "replace", False, token)
+    monkeypatch.setattr(api, "_slock", real)
+    assert not armed["on"]
+    assert r["ok"] is False and r["code"] == "content_changed"
+    assert _bytes(api, sid, nid) is armed["after"]  # the rotated content, unredacted
 
 
 def test_token_still_works_for_unchanged_content(api_node):

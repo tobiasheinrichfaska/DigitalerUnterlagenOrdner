@@ -1,10 +1,10 @@
-# Vorab: Schwärzen
+# 11 — Schwärzen
 
-> **Oberfläche vorhanden (Entwurf, Branch `feat/redaction-ui`).** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei heißt absichtlich noch nicht `NN_…md`, damit sie nicht ins Testpaket (`testpakete/`) gebaut wird: **offen** – nach Freigabe in `12_schwaerzen.md` umbenennen, in `README.md` aufnehmen und das Testpaket auf Windows mit Edge neu erzeugen (`scripts\build_testkit.py`).
+> **Oberfläche vorhanden.** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei gehört seit 2026-12-22 zur nummerierten Struktur (vorher `vorab_schwaerzen.md`); das Testpaket `testpakete/` muss auf Windows mit Edge neu erzeugt werden (`scripts\build_testkit.py`).
 >
 > **Mustersuche (MT-S10 bis MT-S23):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
 >
-> **Bereits automatisch abgedeckt (hier nicht wiederholen):** Balken-Geometrie bei Zoom/Scrollen, Verschieben/Löschen per Tastatur, Rückgängig/Wiederholen des Entwurfs, Bestätigungsdialog mit allen Hinweisen, Token-Ablauf, Fehlermeldungen (Vitest + Playwright). Von Hand nur: Aussehen, echtes PDF, gespeicherte Dateien.
+> **Bereits automatisch abgedeckt (hier nicht wiederholen):** Balken-Geometrie bei Zoom/Scrollen, Verschieben/Löschen per Tastatur, Rückgängig/Wiederholen des Entwurfs, Bestätigungsdialog mit allen Hinweisen, Token-Ablauf, Fehlermeldungen (Vitest + Playwright), die Meldung bei verworfenem Entwurf unter offenem Dialog („Der Beleg hat sich geändert, die Balken wurden verworfen …“) und die Rückfrage nach einer Inhaltsänderung zwischen Rückfrage und Bestätigung („Der Eintrag hat sich seit der Rückfrage geändert …“) – beide lassen sich von Hand kaum herbeiführen. Von Hand nur: Aussehen, echtes PDF, gespeicherte Dateien.
 
 ## MT-S0: Balken ziehen und bearbeiten (Entwurf)
 
@@ -24,9 +24,37 @@
 6. Ein winziges Rechteck ziehen (kaum eine Mausbewegung).
    - Hinweis „Der Balken war zu klein und wurde nicht angelegt.“; kein neuer Balken.
 7. Einen anderen Eintrag im Baum anklicken.
-   - Der Schwärzen-Modus endet; die Balken sind verworfen (ohne Rückfrage, nichts wurde verändert).
+   - Eine Rückfrage erscheint: „Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?“. Es ist noch nichts passiert.
+8. Die Rückfrage mit **Abbrechen** beantworten.
+   - Der bisherige Eintrag bleibt angeklickt, der Schwärzen-Modus ist noch an, die Balken liegen unverändert.
+9. Erneut einen anderen Eintrag anklicken und die Rückfrage mit **OK** beantworten.
+   - Der andere Eintrag ist angeklickt, der Schwärzen-Modus endet, die Balken sind verworfen.
 
-**Erwartet:** *Nicht offensichtlich:* Solange nicht bestätigt wurde, ändert sich am Dokument nichts (kein „ungespeichert“-Punkt).
+**Erwartet:** *Nicht offensichtlich:* Solange nicht bestätigt wurde, ändert sich am Dokument nichts (kein „ungespeichert“-Punkt). Die Rückfrage erscheint nur, wenn mindestens ein Balken liegt; ohne Balken wechselt der Eintrag ohne Rückfrage.
+
+## MT-S0a: Entwurf nicht versehentlich verwerfen
+
+**Voraussetzungen:** wie MT-S0, Schwärzen-Modus an, ein Balken auf Seite 1, der Fokus liegt im Baum oder in der Vorschau (nicht auf dem Balken).
+
+**Schritte:**
+1. **Entf** drücken.
+   - Der Eintrag wird **nicht** gelöscht, der Balken bleibt.
+2. Eine **Pfeiltaste** (↑ oder ↓) drücken.
+   - Der Eintrag wechselt nicht; der Balken bleibt.
+3. **Einfg** drücken.
+   - Der Eintrag wird nicht „aufgenommen“ (kein gestrichelter Rahmen); der Balken bleibt.
+4. In der Leiste **Schwärzen beenden** klicken.
+   - Rückfrage „Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?“.
+5. **Abbrechen** klicken.
+   - Der Schwärzen-Modus bleibt an, der Balken bleibt.
+6. In der Werkzeugleiste **Schwärzen** klicken (der Schalter ist an).
+   - Dieselbe Rückfrage. Mit **OK** endet der Modus, die Balken sind weg.
+7. Wieder **Schwärzen**, einen Balken ziehen, dann **📂 Öffnen** klicken.
+   - Dieselbe Rückfrage zu den Balken, **vor** dem Windows-Öffnen-Dialog.
+8. Die Rückfrage mit **Abbrechen** beantworten.
+   - Es öffnet sich kein Windows-Dialog; der Schwärzen-Modus und der Balken bleiben.
+
+**Erwartet:** *Nicht offensichtlich:* Solange der Schwärzen-Modus an ist, wirken Entf, Pfeiltasten und Einfg nicht auf den Baum (vorher löschte Entf außerhalb eines Balkens den Eintrag, den man gerade schwärzt). Ein Balken lässt sich nur löschen, wenn er selbst angeklickt ist (MT-S0 Schritt 4). Ohne Balken endet der Modus ohne Rückfrage.
 
 ## MT-S0b: Seitenbereich
 
@@ -38,6 +66,8 @@
 2. Im Feld `9` eintragen und **Übertragen** klicken.
    - Eine verständliche Fehlermeldung (Seite außerhalb des Dokuments); keine Balken kommen hinzu.
 
+**Erwartet:** *Nicht offensichtlich:* Der Seitenbereich kopiert nur den Balken, nichts wird geschwärzt, bevor Sie bestätigen.
+
 ## MT-S0c: Bestätigungsdialog und Fehleranzeige
 
 **Voraussetzungen:** wie MT-S0, ein Balken gezogen.
@@ -48,11 +78,11 @@
 2. **Abbrechen** klicken.
    - Dialog zu; nichts geschwärzt, Balken bleiben im Entwurf.
 3. Erneut **Auf Original anwenden…**, dann **Unwiderruflich schwärzen**.
-   - Ergebnisdialog; die Seite zeigt den schwarzen Balken, der Entwurf ist leer. Bei einer zuvor komprimierten Fassung nennt der Dialog „Ersetzen schwärzt die angezeigte komprimierte Fassung“.
+   - Ergebnisdialog mit dem Text „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“; die Seite zeigt den schwarzen Balken, der Entwurf ist leer. Bei einer zuvor komprimierten Fassung nennt der Dialog „Ersetzen schwärzt die angezeigte komprimierte Fassung“.
 4. Falls der Ergebnisdialog **Sicherungskopie beim Speichern weglassen…** anbietet: anklicken.
    - Eine Rückfrage mit dem Warntext erscheint; nach **OK** gilt die Auswahl nur für dieses geöffnete Dokument.
 
-**Erwartet:** Schlägt die Selbstprüfung fehl, erscheint „Schwärzen fehlgeschlagen“ mit Grund – nie stilles Scheitern.
+**Erwartet:** Schlägt die Selbstprüfung fehl, erscheint „Schwärzen fehlgeschlagen“ mit Grund – nie stilles Scheitern. *Nicht offensichtlich:* „Selbstprüfung bestanden“ heißt nur, dass der **Aufbau** stimmt (Seitenzahl, geschwärzte Seiten ohne Text); ob jede vertrauliche Stelle von einem Balken getroffen wurde, sehen nur Sie – schauen Sie das Ergebnis an.
 
 ---
 
@@ -81,12 +111,13 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Voraussetzungen:** wie MT-S1.
 
 **Schritte:**
-1. Balken ziehen, **Als Kopie schwärzen** wählen.
+1. Balken ziehen. Im roten Streifen den Hinweis mit „⚠ „Als Kopie schwärzen“: …“ lesen (er steht schon vor dem Klick dort), dann **Als Kopie schwärzen** wählen.
 2. Auf **↶ Rückgängig** klicken, danach auf **↷ Wiederholen**.
 
 **Erwartet:**
-- Schritt 1: Direkt unter dem Original erscheint ein neuer Eintrag „… (geschwärzt)“. Das Original ist unverändert und zeigt den Text noch.
+- Schritt 1: Direkt unter dem Original erscheint ein neuer Eintrag „… (geschwärzt)“, er ist angeklickt und der Schwärzen-Modus ist beendet – **ohne** Rückfrage „Trotzdem verwerfen?“ (die Balken sind ja angewendet). Ein Ergebnisdialog sagt „Unter „…“ steht jetzt die geschwärzte Kopie. Das Original ist unverändert.“ und enthält den Hinweis „⚠ „Als Kopie schwärzen“: Das ungeschwärzte Original bleibt im Dokument und geht beim Speichern, beim Export und bei der Ablage nach DATEV mit, solange Sie es nicht löschen.“ Das Original ist unverändert und zeigt den Text noch.
 - Schritt 2: Rückgängig entfernt die Kopie, Wiederholen bringt sie zurück.
+- *Nicht offensichtlich:* „Original ist unverändert“ heißt auch: Es liegt weiter im Dokument. Wer das Dokument weitergibt, muss das Original vorher selbst löschen.
 - *Nicht offensichtlich:* Name und Schlagwörter der Kopie sind die des Originals (ergänzt um „(geschwärzt)“) und werden nicht geschwärzt.
 
 ## MT-S3: Ungültige Auswahl
@@ -177,6 +208,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
    - An allen angehakten Stellen ist ein schwarzer Balken; die Seite ist ein Bild.
 9. **Treffer suchen** erneut klicken.
    - „Keine Treffer gefunden.“ und der Hinweis, dass die Seite keinen Text hat (keine Texterkennung). Das ist richtig.
+
+**Erwartet:** Die Mustersuche liefert Vorschläge; erst die Bestätigung schwärzt. *Nicht offensichtlich:* Nach dem Schwärzen ist die Seite ein Bild, deshalb findet eine zweite Suche nichts mehr.
 
 ## MT-S11: Gedrehte, beschnittene und umbrochene Seiten
 
@@ -299,6 +332,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 3. Mit **Tab** zum Haken des Treffers, **Leertaste**.
    - Der Balken verschwindet und kommt beim nächsten Druck wieder.
 
+**Erwartet:** Die ganze Mustersuche ist ohne Maus bedienbar.
+
 ## MT-S21: Dokument ändert sich nach der Suche
 
 **Voraussetzungen:** wie MT-S10, Treffer stehen in der Liste.
@@ -309,6 +344,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 2. Erneut **Treffer suchen**, dann sofort einen anderen Eintrag anklicken.
    - Der Schwärzen-Modus endet; beim anderen Eintrag erscheinen keine fremden Balken.
 
+**Erwartet:** Ein veralteter Suchlauf wird verworfen, nie auf ein geändertes Dokument angewendet.
+
 ## MT-S22: Schrift ohne Zeichenzuordnung
 
 **Voraussetzungen:** Ein PDF, in dem sich sichtbarer Text nicht markieren und kopieren lässt, ohne dass Zeichensalat entsteht (Schrift ohne ToUnicode).
@@ -316,6 +353,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Schritte:**
 1. Mustersuche starten.
    - Ein Hinweis „Ein Teil der Schrift lässt sich nicht in Text übersetzen …“ mit der Seitenzahl, auch wenn „Keine Treffer gefunden.“ dasteht.
+
+**Erwartet:** *Nicht offensichtlich:* „Keine Treffer“ heißt hier nicht „nichts Vertrauliches“; der Hinweis zur Schrift ist maßgeblich.
 
 ## MT-S23: Noch einmal suchen behält die Auswahl
 
@@ -332,3 +371,44 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
    - Der Dialog zeigt unter „Hinweise der Mustersuche“ dieselben Hinweise wie die Leiste (bei einem Dokument mit Hinweisen).
 5. **Abbrechen** klicken.
    - Nichts ist geschwärzt.
+
+**Erwartet:** Eine neue Suche überschreibt Ihre Auswahl nicht; sie fügt nur hinzu.
+
+## MT-S24: Die Kopie trägt das Original mit (Speichern und Export)
+
+**Voraussetzungen:** wie MT-S1, ein Balken liegt auf Seite 1; **Als Kopie schwärzen** wurde ausgeführt (siehe MT-S2), das Dokument hat jetzt das Original und „… (geschwärzt)“.
+
+**Schritte:**
+1. **💾 Speichern** wählen, einen Namen vergeben (nur zur Ansicht, die Datei nicht weitergeben).
+   - Die Datei wird gespeichert.
+2. Die gespeicherte Datei erneut öffnen und beide Einträge ansehen.
+   - Beide sind da: das Original zeigt den Text, die Kopie den schwarzen Balken.
+3. Den Eintrag „… (geschwärzt)“ markieren, **⬇ Export PDF** wählen und die exportierte PDF öffnen.
+   - Nur die Kopie ist darin, mit Balken.
+
+**Erwartet:** *Nicht offensichtlich:* Das ungeschwärzte Original bleibt als eigener Eintrag im Dokument und geht beim Speichern, beim Export **des ganzen Dokuments** und bei der Ablage nach DATEV mit. Wer die Datei weitergibt, muss das Original vorher selbst löschen. Erst ein Export nur der markierten Kopie (Schritt 3) lässt es weg.
+
+## MT-S25: Warnung bei „Als Kopie schwärzen“ (Hinweistext)
+
+**Voraussetzungen:** wie MT-S1, ein Balken liegt auf Seite 1.
+
+**Schritte:**
+1. Im roten Streifen den Hinweis mit „⚠“ lesen.
+   - Er sagt, dass das ungeschwärzte **Original im Dokument bleibt**, auch beim Speichern, beim Export und bei der Ablage nach DATEV.
+2. **Als Kopie schwärzen** wählen.
+   - Der Ergebnisdialog zeigt denselben Hinweis noch einmal.
+
+**Erwartet:** *Nicht offensichtlich:* Das Original bleibt als eigener Eintrag im Dokument und geht beim Speichern, beim Export und bei der Ablage in DATEV mit. Wer die Datei weitergibt, muss das Original vorher selbst löschen.
+
+## MT-S26: Wortlaut nach dem Schwärzen („Selbstprüfung“)
+
+**Voraussetzungen:** wie MT-S1.
+
+**Schritte:**
+1. Einen Balken über den vertraulichen Text ziehen, aber **absichtlich daneben** (der Text bleibt zum Teil sichtbar).
+2. **Auf Original anwenden…**, dann **Unwiderruflich schwärzen** klicken.
+   - Die Meldung lautet „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“
+3. Seite 1 ansehen.
+   - Der danebenliegende Teil des Textes ist weiterhin lesbar.
+
+**Erwartet:** *Nicht offensichtlich:* Die Meldung „Selbstprüfung bestanden“ erscheint trotzdem. Die Selbstprüfung prüft nur die Struktur der Ergebnisdatei (Seitenzahl, Bildseiten ohne Text), nicht, ob ein bestimmter Inhalt weg ist. Der Text darf nicht den Eindruck einer inhaltlichen Prüfung erwecken.

@@ -25,6 +25,18 @@ BelegTool ("die App") ist eine **Windows-Desktop-Anwendung**, die Ihre Dokumente
   auswählen (einschließlich Netzlaufwerken/Netzwerkfreigaben), um ihre Funktion zu
   erfüllen (Importieren, Ordnen, Komprimieren, Exportieren, Speichern). Beim Speichern
   können neben der Zieldatei Hilfsdateien (`.bak`, `.wip`, `.tmp-…`) entstehen.
+- **Sicherungskopie des Originals (`<Datei>.original.bak`):** Überschreiben Sie eine
+  direkt geöffnete einfache PDF-Datei (keine `.belegtool`-Datei, kein DATEV-Checkout)
+  beim Speichern oder Exportieren, kopiert die App nach Ihrer Bestätigung zuvor die
+  bisherige Fassung als `<Datei>.original.bak` (bei weiteren Sicherungen `.original-2.bak`
+  usw.) in **denselben Ordner** (auch auf Netzlaufwerken). Haben Sie die Datei vorher
+  **geschwärzt**, enthält diese Sicherung die **ungeschwärzte** Fassung. Die App löscht
+  diese Dateien nie selbst; Sie müssen sie von Hand löschen oder weitergeben. Die
+  Sicherung kann nach einer Schwärzung für die geöffnete Datei ausdrücklich weggelassen
+  werden (dann ist die ungeschwärzte Fassung nicht wiederherstellbar). Weitere Kopien
+  ungeschwärzter Inhalte können in älteren Sicherungen, im Arbeitsspeicher, bei DATEV
+  (Versionsverlauf, `datev_backups`) und bei „Als Kopie schwärzen“ im selben Dokument
+  (dort bleibt das Original bis zum Löschen erhalten) liegen.
 - **Lokale Programmdateien:** Die App legt in Ihrem Benutzerprofil Einstellungen ab
   (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, z. B.
   Fenstergröße und Einstellungen wie der DATEV-Modus). Für Import, Export und Vorschau
@@ -72,6 +84,17 @@ BelegTool ("the app") is a **Windows desktop application** that processes your d
   network shares) to perform its function (import, organise, compress, export, save).
   When saving, helper files (`.bak`, `.wip`, `.tmp-…`) may be created next to the target
   file.
+- **Backup of the original (`<file>.original.bak`):** if you overwrite a directly
+  opened plain PDF (not a `.belegtool` file, not a DATEV checkout) when saving or
+  exporting, the app first copies the previous version, after your confirmation, as
+  `<file>.original.bak` (`.original-2.bak` etc. for further backups) into the **same
+  folder** (also on network shares). If you **redacted** the file beforehand, this backup
+  holds the **unredacted** version. The app never deletes these files itself; delete or
+  hand them on deliberately. After a redaction the backup can explicitly be skipped for
+  the opened file (the unredacted version is then not recoverable). Other copies of
+  unredacted content may exist in older backups, in memory, at DATEV (version history,
+  `datev_backups`) and, with "Redact as copy", in the same document (the original stays
+  there until you delete it).
 - **Local program files:** the app stores settings in your user profile
   (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, e.g. window
   geometry and settings such as DATEV mode). For import, export and preview it

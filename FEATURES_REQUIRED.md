@@ -177,7 +177,7 @@ package is never imported and none of this is reachable.
   the UI says so (panel + result dialog).
 - **A draft is never dropped silently:** switching the entry, „Schwärzen beenden“, the toolbar toggle and 📂 Öffnen
   ask before throwing away unapplied bars; after a successful copy no question; Delete/arrows/Insert do not act on the
-  tree while the mode is on (fix PR #78, pending in `test` until merged).
+  tree while the mode is on (PR #78).
 - **The result is checked fail-closed:** a failed self-check shows „Schwärzen fehlgeschlagen“ with the reason and leaves
   the document unchanged; a passed one is worded as a check of the structure only.
 - **Backup of the unredacted original is visible:** saving a redacted plain PDF over its file writes

@@ -1,6 +1,6 @@
 # 11 — Schwärzen
 
-> **Oberfläche vorhanden.** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei gehört seit 2026-12-22 zur nummerierten Struktur (vorher `vorab_schwaerzen.md`); das Testpaket `testpakete/` muss auf Windows mit Edge neu erzeugt werden (`scripts\build_testkit.py`).
+> **Oberfläche vorhanden.** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei gehört seit 2026-12-22 zur nummerierten Struktur (vorher `vorab_schwaerzen.md`); das Testpaket `testpakete/` muss auf Windows mit Edge und kurzem Checkout-Pfad neu erzeugt werden (`scripts\build_testkit.py`).
 >
 > **Mustersuche (MT-S10 bis MT-S23):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
 >

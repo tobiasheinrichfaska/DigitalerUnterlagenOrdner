@@ -547,15 +547,16 @@ class CoreApi:
                 except OSError as e:  # R6-I-1: the .bak restore failed — never load the truncated file
                     logger.warning("open: lock/restore failed for %r", path, exc_info=True)
                     return {"ok": False, "error": str(e)}
-        refused = self._refuse_open(path) if path else None
-        if refused is not None:
-            if lock is not None and not reused_lock:
-                lock.release()
-            return refused
         load_warnings: list = []
         load_notices: list = []
         load_info: dict = {}
         try:
+            # inside the try: a MemoryError while reading the file must not leak the held lock
+            refused = self._refuse_open(path) if path else None
+            if refused is not None:
+                if lock is not None and not reused_lock:
+                    lock.release()
+                return refused
             if path:
                 document = load_belegtool(path, collect_warnings=load_warnings,
                                           collect_notices=load_notices, collect_info=load_info)
@@ -1050,9 +1051,13 @@ class CoreApi:
         return {"ok": True, "session": session, "node": node_id, "warnings": warnings, **found}
 
     def _redact_key(self, session, node_id, regions, rasterize_all):
-        """Operation key; the regions enter as a digest (a huge list is not kept in memory for 300 s)."""
+        """Operation key; the regions enter as a digest (a huge list is not kept in memory for 300 s).
+        The entry's content version is part of it: a token issued for the bytes the user saw is void
+        once they change (e.g. the PDF tool saved the entry back while the dialog was open)."""
         digest = hashlib.sha256(repr(regions).encode("utf-8", "replace")).hexdigest()
-        return (session, node_id, digest, bool(rasterize_all))
+        _node, data, _err = self._leaf_data(session, node_id)
+        version = (len(data), self._version_of(data)) if data else None
+        return (session, node_id, digest, bool(rasterize_all), version)
 
     def _sweep_redact_tokens_locked(self) -> None:
         now = time.monotonic()

@@ -10,7 +10,8 @@ import {
   parsePageRange, copyToPages, DEFAULT_BAR,
 } from '../lib/redaction'
 
-export function useRedaction({ session, selected, run, afterChange, onCopyDone }) {
+// `confirmDiscard()` asks the user before a draft that was never applied is thrown away (true = discard).
+export function useRedaction({ session, selected, run, afterChange, onCopyDone, confirmDiscard }) {
   const [mode, setMode] = useState(null) // { nodeId } while the mode is on
   const [{ draft, search }, dispatchDraft] = useReducer(redactionReducer, undefined, emptyState)
   const catalog = usePatternCatalog()
@@ -34,6 +35,14 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
   if (mode && selected?.id !== mode.nodeId) leave()
 
   const active = !!mode && !!selected && selected.id === mode.nodeId && !selected.is_folder
+  const hasDraft = !!mode && draft.regions.length > 0
+
+  // Leaving by the user's own action: an unapplied draft is only dropped after asking.
+  const leaveAsking = useCallback(() => {
+    if (hasDraft && confirmDiscard && !confirmDiscard()) return false
+    leave()
+    return true
+  }, [hasDraft, confirmDiscard, leave])
 
   const loadPatterns = catalog.load
   const enter = useCallback((node) => {
@@ -132,7 +141,12 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
   const call = useCallback(async (m, token) => {
     if (!active || !session || !selected || working) return
     const regions = toWire(draft.regions)
-    if (!regions.length) return
+    if (!regions.length) {
+      // the bars were dropped meanwhile (e.g. the entry changed under an open dialog): say so, never
+      // let „Unwiderruflich schwärzen“ do nothing silently
+      if (token) finish(null, { kind: 'error', mode: m, code: 'draft_gone', message: '' })
+      return
+    }
     setWorking(true)
     try {
       const resp = await run(core.redact(session, selected.id, regions, m, rasterizeAll, token)
@@ -150,7 +164,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone }
   const confirm = useCallback(() => (ask ? call(ask.mode, ask.token) : undefined), [ask, call])
 
   return {
-    active, mode, enter, leave, draft, summary: summarize(draft.regions),
+    active, mode, enter, leave, leaveAsking, hasDraft, draft, summary: summarize(draft.regions),
     search, searching, catalog, startSearch, toggleHit, toggleAllHits, showBar,
     canUndo: canUndo(draft), canRedo: canRedo(draft),
     selectedBar, setSelectedBar, focusBar, clearFocus: () => setFocusBar(null),

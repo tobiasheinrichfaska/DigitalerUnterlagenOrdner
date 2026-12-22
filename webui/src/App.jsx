@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
 import { core } from './lib/core'
 import { Tree } from './Tree'
 import { PreviewPane } from './PreviewPane'
@@ -443,8 +443,14 @@ export default function App() {
   // plain click → single-select; Ctrl/Cmd-click → toggle; Shift-click → range
   // (over the visible pre-order, so it spans depths). The primary (preview) node
   // is the clicked one, or the last remaining on a Ctrl-deselect.
+  // Entry whose unapplied redaction draft must not be dropped without asking (set below, once the
+  // redaction hook exists); `select` answers false when the user keeps the draft.
+  const redactDraftRef = useRef(null)
+  const confirmDiscard = useCallback(
+    () => window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?')), [t])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
+    if (redactDraftRef.current && node.id !== redactDraftRef.current && !confirmDiscard()) return false
     const { ctrl = false, shift = false } = mods
     if (shift && anchorId && state?.tree) {
       // In an active tag-filter view the displayed rows come from treeForView, not
@@ -473,21 +479,24 @@ export default function App() {
     setAnchorId(node.id)
     setPages(null)
     setPreviewReq(null) // PreviewControls re-sets it on mount for a leaf
-  }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId])
+  }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId, confirmDiscard])
 
   // --- redaction ("Schwärzen"): draft bars live only in the UI until the user confirms ---
   const redaction = useRedaction({
     session, selected, run, afterChange,
     onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n) },
+    confirmDiscard,
   })
+  const draftNodeId = redaction.hasDraft ? redaction.mode.nodeId : null
+  useLayoutEffect(() => { redactDraftRef.current = draftNodeId }, [draftNodeId])
   const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
   const startRedaction = (node) => {
     if (!node || node.is_folder || viewActive) return
-    if (selected?.id !== node.id || selectedIds.length !== 1) select(node)
+    if ((selected?.id !== node.id || selectedIds.length !== 1) && select(node) === false) return
     setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
     redaction.enter(node)
   }
-  const toggleRedaction = () => { if (redaction.active) redaction.leave(); else if (redactable) startRedaction(selected) }
+  const toggleRedaction = () => { if (redaction.active) redaction.leaveAsking(); else if (redactable) startRedaction(selected) }
   const forgoBackup = async () => {
     if (!window.confirm(t('Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen.'))) return
     const resp = await run(core.forgoOriginalBackup(session, true))
@@ -863,7 +872,7 @@ export default function App() {
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
     datevFileOpen: !!datevFileDialog?.open, overwriteAskOpen: !!overwriteAsk,
-    redactDialogOpen: !!(redaction.ask || redaction.result),
+    redactDialogOpen: !!(redaction.ask || redaction.result), redactionActive: redaction.active,
   })
 
   if (!state && !error) {

@@ -450,6 +450,7 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
 .redact-panel { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; background: #fff7f7; align-self: stretch; flex: 0 1 auto; min-height: 0; max-height: 55%; overflow: auto; }
 .redact-panel h3 { margin: 0 0 4px; font-size: 1rem; }
 .redact-help, .redact-limits { margin: 4px 0; font-size: 0.88em; color: var(--muted); }
+.redact-copy-warning { margin: 4px 0; padding: 4px 8px; font-size: 0.9em; border-left: 4px solid #b4232c; background: #fff0f0; }
 .redact-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .redact-range { width: 8em; margin-left: 6px; }
 .redact-patterns { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; border: 1px solid var(--line); border-radius: 6px; }

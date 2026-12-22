@@ -64,9 +64,21 @@ export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, 
   )
 }
 
+// „Als Kopie schwärzen“ leaves the unredacted original in the same document — it travels with every
+// save, export and DATEV filing of the whole document. Shown before and after the copy is made.
+export function CopyKeepsOriginal() {
+  const { t } = useT()
+  return (
+    <p className="redact-copy-warning" role="note" data-testid="redact-copy-warning">
+      ⚠ {t('„Als Kopie schwärzen“: Das ungeschwärzte Original bleibt im Dokument und geht beim Speichern, beim Export und bei der Ablage nach DATEV mit, solange Sie es nicht löschen.')}
+    </p>
+  )
+}
+
 const FAIL_TITLES = {
   expired: 'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden“ klicken.',
   node_locked: 'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
+  draft_gone: 'Der Beleg hat sich geändert, die Balken wurden verworfen – es wurde nichts geschwärzt. Bitte die Balken neu ziehen.',
 }
 
 export function RedactionResultDialog({ result, name, canForgoBackup, forgoBusy, onForgoBackup, onClose }) {
@@ -83,7 +95,8 @@ export function RedactionResultDialog({ result, name, canForgoBackup, forgoBusy,
           <>
             <p>{result.mode === 'copy'
               ? t('Unter „{name}“ steht jetzt die geschwärzte Kopie. Das Original ist unverändert.', { name })
-              : t('„{name}“ wurde im Original geschwärzt. Die Selbstprüfung hat bestanden.', { name })}</p>
+              : t('„{name}“ wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.', { name })}</p>
+            {result.mode === 'copy' && <CopyKeepsOriginal />}
             {result.warnings?.length > 0 && <h3>{t('Hier können noch ungeschwärzte Kopien liegen')}</h3>}
             <Warnings warnings={result.warnings} />
             {canForgoBackup && result.mode !== 'copy' && hasWarning(result.warnings, 'backup_on_save') && (

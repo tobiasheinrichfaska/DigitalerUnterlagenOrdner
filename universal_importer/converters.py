@@ -698,11 +698,17 @@ TIMEOUT_OUTCOME = {
     "shared": (" PowerPoint wurde nicht beendet, weil darin auch eigene Präsentationen offen sein können – "
                "bitte PowerPoint prüfen und bei Bedarf selbst schließen (Task-Manager: POWERPNT.EXE)."),
 }
-PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch oder hängt – Import abgebrochen, bitte später "
-            "erneut versuchen.")
+PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch – Import abgebrochen. Bitte warten und erneut "
+            "importieren; hängt PowerPoint, es im Task-Manager (POWERPNT.EXE) beenden.")
+PPT_HUNG = ("PowerPoint hängt noch an einer früheren Umwandlung – Import abgebrochen. Bitte PowerPoint im "
+            "Task-Manager (POWERPNT.EXE) beenden und erneut importieren.")
 # PowerPoint conversions run one after another: two imports would share the one instance and the first
 # to finish would quit it under the other. Released by the worker thread when its conversion returns.
 _PPT_SERIAL = threading.Lock()
+# Set while a PowerPoint conversion that ran into the time limit still has not returned: every further
+# PowerPoint file is refused at once instead of waiting the full limit each (an import of many .pptx).
+_PPT_STATE = threading.Lock()
+_ppt_hung = [False]
 _APP_NAMES = {"word": "Word", "excel": "Excel", "powerpoint": "PowerPoint"}
 _KIND_OF_EXT = {".doc": "word", ".docx": "word", ".odt": "word",
                 ".xls": "excel", ".xlsx": "excel", ".ods": "excel",
@@ -732,6 +738,18 @@ def _ole_encrypted(path: str) -> bool:
             if len(fib) >= 12 and struct.unpack_from("<H", fib, 10)[0] & _FIB_FENCRYPTED:
                 return True
     return False
+
+
+def encrypted_ooxml_container(source) -> bool:
+    """True if ``source`` (path or the file's bytes) is an OLE compound file holding an encrypted OOXML
+    package (what Office writes for a .docx/.xlsx/.pptx with a password to open). Such a file passes no
+    `.rels` scan, so it is refused for every app (PR #81 audit 4); anything unreadable is False."""
+    try:
+        import olefile
+        with olefile.OleFileIO(source) as ole:
+            return ole.exists("EncryptionInfo") and ole.exists("EncryptedPackage")
+    except Exception:
+        return False
 
 
 def _odf_encrypted(path: str) -> bool:
@@ -997,7 +1015,12 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
     (``_Tracker``); the import is refused with a reason that also says what became of Office, and the
     temp directory is removed as far as possible (the worker removes it again when it returns)."""
     serial = _PPT_SERIAL if _KIND_OF_EXT.get(ext) == "powerpoint" else None
+    if serial is not None:
+        with _PPT_STATE:
+            if _ppt_hung[0]:
+                raise ValueError(PPT_HUNG)
     box, done, tracker = {}, threading.Event(), _Tracker()
+    finished = [False]
     # Sicheres temporäres Verzeichnis statt eines vorhersagbaren Pfads in %TEMP%; W17 (r9): fester
     # kurzer Name — Office-COM scheitert bei ~259 Zeichen; der Dokumentname steht in ConvertedPDF.name.
     tmp_dir = tempfile.mkdtemp(prefix="belegtool_office_")
@@ -1012,6 +1035,9 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
             tracker.close()  # the handles: a late terminate can no longer hit anything
             _remove_tmp(tmp_dir)
             if serial is not None:
+                with _PPT_STATE:
+                    finished[0] = True
+                    _ppt_hung[0] = False
                 serial.release()
             done.set()
 
@@ -1031,6 +1057,10 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
             done.wait(10)  # the worker sees the dead server and cleans up itself
         if not done.is_set():
             _remove_tmp(tmp_dir)
+        if serial is not None:
+            with _PPT_STATE:
+                if not finished[0]:
+                    _ppt_hung[0] = True
         logger.warning("Office-Konvertierung nach %s s abgebrochen (%s), beendet: %s, fremd: %s",
                        OFFICE_TIMEOUT_S, os.path.basename(path), ended, tracker.foreign)
         raise ValueError(TIMEOUT_REFUSAL.format(dauer=_duration(OFFICE_TIMEOUT_S)) + tracker.outcome(ended))

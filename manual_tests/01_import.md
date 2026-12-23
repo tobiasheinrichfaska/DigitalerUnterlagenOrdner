@@ -138,7 +138,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 
 ## MT-03d: Office-Datei mit Kennwort wird abgelehnt, ohne dass etwas hängt
 
-**Voraussetzungen:** Microsoft Office ist installiert. Legen Sie sich in Word, Excel und PowerPoint je eine kleine Datei an und speichern Sie sie über **Datei → Informationen → Dokument schützen → Mit Kennwort verschlüsseln** mit einem Kennwort, einmal im neuen Format (`.docx`/`.xlsx`/`.pptx`) und einmal als „97–2003“ (`.doc`/`.xls`/`.ppt`). Legen Sie zusätzlich eine `.xls` an, die **nur ein Kennwort zum Ändern** hat (Speichern unter → Tools → Allgemeine Optionen), ohne Kennwort zum Öffnen. Öffnen Sie den Task-Manager auf der Registerkarte **Details**.
+**Voraussetzungen:** Microsoft Office ist installiert. Legen Sie sich in Word, Excel und PowerPoint je eine kleine Datei an und speichern Sie sie über **Datei → Informationen** und dann **Dokument schützen** (Word), **Arbeitsmappe schützen** (Excel) bzw. **Präsentation schützen** (PowerPoint) **→ Mit Kennwort verschlüsseln** mit einem Kennwort, einmal im neuen Format (`.docx`/`.xlsx`/`.pptx`) und einmal als „97–2003“ (`.doc`/`.xls`/`.ppt`). Legen Sie zusätzlich eine `.xls` an, die **nur ein Kennwort zum Ändern** hat (Speichern unter → Tools → Allgemeine Optionen), ohne Kennwort zum Öffnen. Öffnen Sie den Task-Manager auf der Registerkarte **Details**.
 
 **Schritte:**
 1. **📥 Importieren** → die kennwortgeschützte `.doc` auswählen.
@@ -146,11 +146,13 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 2. Dasselbe mit der kennwortgeschützten `.ppt`, `.docx` und `.pptx`.
    - Dieselbe Meldung, ohne dass PowerPoint oder Word startet.
 3. Die kennwortgeschützte `.xls` importieren.
-   - Nach wenigen Sekunden wird die Datei abgelehnt, **ohne Kennwort-Dialog**. Danach ist kein `EXCEL.EXE` mehr im Task-Manager.
-4. Die `.xls` mit **nur** einem Kennwort zum Ändern importieren.
+   - Nach wenigen Sekunden eine rote Meldung „….xls: Datei ist passwortgeschützt“, **ohne Kennwort-Dialog**. Danach ist kein `EXCEL.EXE` mehr im Task-Manager.
+4. Die kennwortgeschützte `.xlsx` importieren.
+   - Sofort dieselbe Meldung wie in Schritt 1 („… ist kennwortgeschützt – bitte ohne Kennwort speichern …“); kein Excel startet.
+5. Die `.xls` mit **nur** einem Kennwort zum Ändern importieren.
    - Der Import **gelingt**, die Tabelle erscheint als Eintrag.
 
-**Erwartet:** Keine Kennwort-Datei lässt BelegTool hängen, und kein Office-Programm bleibt danach im Task-Manager zurück. *Nicht offensichtlich:* Bei Excel wird nicht vorab geprüft, weil Excel auch Dateien ohne Öffnen-Kennwort intern verschlüsselt; Excel bekommt ein falsches Kennwort mitgegeben und lehnt selbst ab. Wird die Datei aus Schritt 4 abgelehnt, bitte mit dem genauen Meldungstext melden.
+**Erwartet:** Keine Kennwort-Datei lässt BelegTool hängen, und kein Office-Programm bleibt danach im Task-Manager zurück. *Nicht offensichtlich:* Bei Excel wird nicht vorab geprüft, weil Excel auch Dateien ohne Öffnen-Kennwort intern verschlüsselt; Excel bekommt ein falsches Kennwort mitgegeben und lehnt selbst ab. Wird die Datei aus Schritt 5 abgelehnt, bitte mit dem genauen Meldungstext melden.
 
 ---
 
@@ -165,7 +167,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
    - Die Präsentation erscheint als Eintrag in BelegTool.
 2. Zu PowerPoint wechseln.
    - PowerPoint ist noch offen, Ihre Präsentation mit dem ungespeicherten Text ist unverändert da.
-3. PowerPoint ganz schließen (Ihre Präsentation verwerfen) und `Praesentation.pptx` noch einmal importieren.
+3. PowerPoint ganz schließen (Ihre Präsentation verwerfen), im Task-Manager warten, bis kein `POWERPNT.EXE` mehr da ist (kann einige Sekunden dauern), und `Praesentation.pptx` noch einmal importieren.
    - Der Import gelingt, danach ist kein `POWERPNT.EXE` mehr im Task-Manager.
 
 **Erwartet:** BelegTool schließt nie ein PowerPoint, in dem noch etwas offen ist. *Nicht offensichtlich:* PowerPoint läuft immer nur einmal; BelegTool benutzt dann dasselbe PowerPoint und schließt danach nur die eigene Präsentation.

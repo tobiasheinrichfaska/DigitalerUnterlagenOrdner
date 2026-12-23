@@ -115,14 +115,20 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     ext = os.path.splitext(path)[1].lower() or "?"
     msg = str(exc)
     low = msg.lower()
+    # the converter's own texts (watchdog, PowerPoint, password refusal with its hint) are shown as
+    # written; the watchdog ones name a password prompt only as one possible cause
+    if "nicht innerhalb von" in low or "powerpnt.exe" in low or "ohne kennwort speichern" in low:
+        return f"{name}: {msg}"
+    # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
+    # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
+    if "passwort" in low or "password" in low or "encrypted" in low or "kennwort" in low:
+        return f"{name}: Datei ist passwortgeschützt"
     if type(exc).__name__ == "com_error" or "dispatch" in low or "klasse" in low or "class not registered" in low:
         return f"{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"
     if "nicht unterstützt" in low or "unsupported" in low:
         return f"{name}: Dateityp {ext} wird nicht unterstützt"
     if "externe vorlage/quelle" in low:  # OOXML .rels pre-scan refusal (converters.py)
         return f"{name}: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert"
-    if "passwort" in low or "password" in low or "encrypted" in low:
-        return f"{name}: Datei ist passwortgeschützt"
     if "keine lesbaren seiten" in low:  # IM-1: plain PDF without a readable page
         return f"{name}: Datei enthält keine lesbaren Seiten"
     if name.lower().endswith((".zip", ".tar", ".tgz", ".tar.gz", ".eml", ".msg")):

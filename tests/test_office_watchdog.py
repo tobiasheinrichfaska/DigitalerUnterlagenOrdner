@@ -216,6 +216,11 @@ def com(monkeypatch):
     yield state
     if state.block is not None:
         state.block.set()
+    # a hung PowerPoint worker of this test must not leave the turn taken or the hung flag set
+    deadline = time.monotonic() + 10
+    while converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    converters._ppt_hung[0] = False
 
 
 def _write(tmp_path, name, data):
@@ -291,6 +296,23 @@ def test_xls_with_filepass_is_not_refused_up_front_but_opened_with_the_dummy_pas
     assert not converters.office_password_protected(_write(tmp_path, "x.xls", _word_doc(True)), ".xls")
 
 
+@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".pptx"])
+def test_encrypted_ooxml_is_refused_with_the_password_reason_not_as_unexpected_content(tmp_path, com, ext):
+    """PR #81 audit 4: Office stores a .docx/.xlsx/.pptx with a password to open in an OLE container.
+    The magic gate refused it as "Unerwarteter Inhalt … beginnt nicht wie ein .docx", which tells the
+    user nothing (MT-03d expected the password message). It stays refused, for Excel too (no `.rels`
+    scan is possible and the dummy password is public), but with the password reason."""
+    from universal_importer.importer import UniversalImporter
+    data = _ole({"EncryptionInfo": b"\0" * 8, "EncryptedPackage": b"\0" * 8})
+    for source, name in ((_write(tmp_path, "geheim" + ext, data), None), (data, "anhang" + ext)):
+        with pytest.raises(ValueError) as err:
+            UniversalImporter.convert(source, name=name)
+        assert str(err.value) == converters.PASSWORD_REFUSAL
+    assert com.started == []
+    with pytest.raises(ValueError, match="Unerwarteter Inhalt"):   # any other OLE file keeps the old refusal
+        UniversalImporter.convert(_write(tmp_path, "falsch" + ext, _word_doc(False)))
+
+
 def test_detection_is_by_content_and_tolerates_damaged_files(tmp_path):
     assert converters.office_password_protected(_write(tmp_path, "x.ppt", _word_doc(True)), ".ppt")
     assert not converters.office_password_protected(_write(tmp_path, "y.doc", _OLE_MAGIC + b"kaputt"), ".doc")
@@ -352,16 +374,53 @@ def test_powerpoint_is_quit_only_when_it_holds_no_other_presentation(tmp_path, c
 
 def test_powerpoint_conversions_run_one_after_another(tmp_path, com, monkeypatch):
     """Two imports would share the one PowerPoint instance and the first to finish would quit it under
-    the other: a second PowerPoint conversion waits for the first and is refused when it does not end."""
+    the other. After a conversion ran into the time limit and still hangs, every further PowerPoint
+    file is refused AT ONCE (audit 3 of PR #81: an import of many .pptx waited the full limit each)."""
     _hang(tmp_path, com, monkeypatch, ".pptx")                   # its worker still sits in Open
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 30, raising=False)
+    t0 = time.monotonic()
     box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 15)
-    assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_BUSY
+    assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_HUNG
+    assert time.monotonic() - t0 < 2                             # no wait for the turn
+    assert "POWERPNT.EXE" in converters.PPT_HUNG
     assert com.started == ["powerpoint"]                         # the second never touched PowerPoint
     com.block.set()                                              # the first returns and frees the turn
     com.block = None
     deadline = time.monotonic() + 10
     while converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
         time.sleep(0.05)
+    assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
+
+
+def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_limit(tmp_path, com, monkeypatch):
+    """A conversion that is still within its limit is not hung yet: the second waits for its turn and
+    is refused with PPT_BUSY when the turn does not come; the first then completes normally."""
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 20, raising=False)
+    com.block = threading.Event()
+    first = {}
+
+    def run_first():
+        try:
+            first["value"] = office_via_com(_write(tmp_path, "eins.pptx", b"stub"), ".pptx")
+        except BaseException as e:  # noqa: BLE001
+            first["error"] = e
+
+    t = threading.Thread(target=run_first, daemon=True)
+    t.start()
+    deadline = time.monotonic() + 10
+    while not converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert converters._PPT_SERIAL.locked()
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 0.3, raising=False)
+    box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 15)
+    assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_BUSY
+    assert "POWERPNT.EXE" in converters.PPT_BUSY
+    assert not converters._ppt_hung[0]                           # waiting is no hang
+    com.block.set()                                              # the first returns (the fake then fails it)
+    com.block = None
+    t.join(10)
+    assert not t.is_alive() and first, first
+    assert not converters._PPT_SERIAL.locked() and not converters._ppt_hung[0]
     assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
 
 

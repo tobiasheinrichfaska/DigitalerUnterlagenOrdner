@@ -39,6 +39,7 @@ export function PreviewPane({
           active: true, working: redaction.working, regions: redaction.draft.regions, selectedId: redaction.selectedBar, focusId: redaction.focusBar,
           onGeometry: redaction.onGeometry,
           ops: {
+            locked: redaction.working,
             select: redaction.setSelectedBar, add: redaction.add, update: redaction.update, remove: redaction.remove,
             undo: redaction.undo, redo: redaction.redo, tooSmall: redaction.tooSmall, clearFocus: redaction.clearFocus,
           },

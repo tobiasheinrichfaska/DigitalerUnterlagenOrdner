@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 export const ERLAUBTE_QUELLEN = { master: ['test'] }
 
 export function zweigregel({ ziel, quelle, repo, quellRepo }) {
-  const erlaubt = ERLAUBTE_QUELLEN[ziel]
+  const erlaubt = Object.hasOwn(ERLAUBTE_QUELLEN, ziel) ? ERLAUBTE_QUELLEN[ziel] : null
   if (!erlaubt) return { ok: true, meldung: `Ziel „${ziel}“: keine Einschränkung.` }
   if (quellRepo !== repo || !erlaubt.includes(quelle)) {
     return {

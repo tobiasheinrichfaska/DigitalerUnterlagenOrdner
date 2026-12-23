@@ -569,6 +569,34 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
   })
 
+  it('an existing bar cannot be moved, deleted or undone while „Als Kopie schwärzen“ runs (the change would vanish silently)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({
+      redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })),
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    draw(overlay(0), [40, 200], [200, 260])
+    const place = () => screen.getAllByTestId('redact-bar').map((b) => `${b.style.left}/${b.style.top}/${b.style.width}`).join(' ')
+    const before = place()
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    const bar = screen.getAllByTestId('redact-bar')[0]
+    fireEvent.pointerDown(bar, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(bar, { clientX: 140, clientY: 180, pointerId: 1 })
+    fireEvent.pointerUp(bar, { clientX: 140, clientY: 180, pointerId: 1 })
+    expect(place()).toBe(before)
+    fireEvent.keyDown(screen.getAllByTestId('redact-bar')[0], { key: 'ArrowRight' })
+    expect(place()).toBe(before)
+    fireEvent.keyDown(screen.getAllByTestId('redact-bar')[0], { key: 'z', ctrlKey: true })
+    expect(screen.getAllByTestId('redact-bar')).toHaveLength(2)
+    fireEvent.keyDown(screen.getAllByTestId('redact-bar')[0], { key: 'Delete' })
+    expect(screen.getAllByTestId('redact-bar')).toHaveLength(2)
+    expect(place()).toBe(before)
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+  })
+
   it('focus lands on the panel after the result of „Auf Original anwenden…“ is closed, not on <body>', async () => {
     await startMode()
     draw(overlay(0), [40, 80], [200, 160])

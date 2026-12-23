@@ -30,6 +30,12 @@ test('any branch into test is not restricted', () => {
   assert.equal(zweigregel({ ...base, ziel: 'test', quelle: 'fix/x' }).ok, true)
 })
 
+test('a target named like an Object.prototype member is not restricted (no crash)', () => {
+  for (const ziel of ['constructor', 'toString', '__proto__']) {
+    assert.equal(zweigregel({ ...base, ziel, quelle: 'fix/x' }).ok, true)
+  }
+})
+
 test('CLI exit code follows the verdict (the CI job relies on it)', () => {
   const script = fileURLToPath(new URL('./zweigregel.mjs', import.meta.url))
   const run = (quelle) => spawnSync(process.execPath, [script], {

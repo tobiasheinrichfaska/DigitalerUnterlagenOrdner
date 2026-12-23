@@ -699,9 +699,11 @@ TIMEOUT_OUTCOME = {
                "bitte PowerPoint prüfen und bei Bedarf selbst schließen (Task-Manager: POWERPNT.EXE)."),
 }
 PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch – Import abgebrochen. Bitte warten und erneut "
-            "importieren; hängt PowerPoint, es im Task-Manager (POWERPNT.EXE) beenden.")
-PPT_HUNG = ("PowerPoint hängt noch an einer früheren Umwandlung – Import abgebrochen. Bitte PowerPoint im "
-            "Task-Manager (POWERPNT.EXE) beenden und erneut importieren.")
+            "importieren; hängt PowerPoint, erst eigene Präsentationen speichern, dann PowerPoint im "
+            "Task-Manager (POWERPNT.EXE) beenden.")
+PPT_HUNG = ("PowerPoint hängt noch an einer früheren Umwandlung – Import abgebrochen. Bitte erst eigene "
+            "Präsentationen speichern, dann PowerPoint im Task-Manager (POWERPNT.EXE) beenden und erneut "
+            "importieren.")
 # PowerPoint conversions run one after another: two imports would share the one instance and the first
 # to finish would quit it under the other. Released by the worker thread when its conversion returns.
 _PPT_SERIAL = threading.Lock()
@@ -746,7 +748,8 @@ def encrypted_ooxml_container(source) -> bool:
     `.rels` scan, so it is refused for every app (PR #81 audit 4); anything unreadable is False."""
     try:
         import olefile
-        with olefile.OleFileIO(source) as ole:
+        # bytes go in as a stream: olefile reads short bytes as a FILE NAME
+        with olefile.OleFileIO(io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source) as ole:
             return ole.exists("EncryptionInfo") and ole.exists("EncryptedPackage")
     except Exception:
         return False

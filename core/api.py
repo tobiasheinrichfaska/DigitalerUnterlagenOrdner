@@ -121,7 +121,12 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
         return f"{name}: {msg}"
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
-    if "passwort" in low or "password" in low or "encrypted" in low or "kennwort" in low:
+    # the file's own name ("Passwortliste.xlsx") is often part of an Office error: not a password hint
+    probe = low
+    for part in (path, name):
+        if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
+            probe = probe.replace(part.lower(), "")
+    if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:
         return f"{name}: Datei ist passwortgeschützt"
     if type(exc).__name__ == "com_error" or "dispatch" in low or "klasse" in low or "class not registered" in low:
         return f"{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"

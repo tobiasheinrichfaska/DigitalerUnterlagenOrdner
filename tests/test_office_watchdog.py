@@ -397,7 +397,14 @@ def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_li
     is refused with PPT_BUSY when the turn does not come; the first then completes normally."""
     monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 20, raising=False)
     com.block = threading.Event()
-    first = {}
+    first, waiting = {}, threading.Event()
+    real_wait = converters._wait_for
+
+    def wait_for(done, timeout):                                 # the first has read its limit (20 s)
+        waiting.set()
+        return real_wait(done, timeout)
+
+    monkeypatch.setattr(converters, "_wait_for", wait_for)
 
     def run_first():
         try:
@@ -407,10 +414,7 @@ def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_li
 
     t = threading.Thread(target=run_first, daemon=True)
     t.start()
-    deadline = time.monotonic() + 10
-    while not converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert converters._PPT_SERIAL.locked()
+    assert waiting.wait(10) and converters._PPT_SERIAL.locked()
     monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 0.3, raising=False)
     box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 15)
     assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_BUSY
@@ -419,7 +423,7 @@ def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_li
     com.block.set()                                              # the first returns (the fake then fails it)
     com.block = None
     t.join(10)
-    assert not t.is_alive() and first, first
+    assert not t.is_alive() and isinstance(first.get("error"), RuntimeError), first   # the fake's RPC error, no time-out
     assert not converters._PPT_SERIAL.locked() and not converters._ppt_hung[0]
     assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
 

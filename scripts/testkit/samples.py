@@ -293,6 +293,144 @@ def _image_bytes(image: Image.Image, fmt: str, **options) -> bytes:
     return buf.getvalue()
 
 
+# --- redaction (MT-S*) ----------------------------------------------------------------
+# DE89 3704 0044 0532 0130 00 is the published example IBAN of the German banks (valid check digits,
+# no real account); every other value is invented.
+IBAN_OK = "DE89 3704 0044 0532 0130 00"
+IBAN_TYPO = "DE89 3704 0044 0532 0130 01"
+FOOTER = "Frei erfundene Beispieldaten - BelegTool-Testkit"
+
+
+def _lines_page(doc, title: str, lines: Sequence[str], y0: int = 140, step: int = 22):
+    page = doc.new_page(width=A4_W, height=A4_H)
+    page.insert_text((60, 84), title, fontsize=18, fontname="hebo", color=INK)
+    for row, line in enumerate(lines):
+        page.insert_text((60, y0 + step * row), line, fontsize=12, fontname="helv")
+    page.insert_text((60, 806), FOOTER, fontsize=8, fontname="helv", color=(0.45, 0.45, 0.45))
+    return page
+
+
+def _lines_pdf(title: str, lines: Sequence[str], edit=None) -> bytes:
+    doc = fitz.open()
+    page = _lines_page(doc, title, lines)
+    if edit is not None:
+        edit(page)
+    return _pdf_bytes(doc)
+
+
+def _text_field(page, name: str, rect, value: str) -> None:
+    widget = fitz.Widget()
+    widget.field_name = name
+    widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+    widget.rect = fitz.Rect(*rect)
+    widget.field_value = value
+    widget.text_fontsize = 11
+    widget.border_color = (0.3, 0.3, 0.3)
+    widget.fill_color = (0.95, 0.97, 1)
+    page.add_widget(widget)
+
+
+def _stamp_picture() -> bytes:
+    img = Image.new("RGB", (400, 160), (250, 246, 236))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([6, 6, 393, 153], outline=(36, 64, 118), width=6)
+    draw.text((200, 80), "Personalakte", font=_font(44, bold=True), fill=(36, 64, 118), anchor="mm")
+    return _image_bytes(img, "PNG")
+
+
+def _redaction_example() -> bytes:
+    """MT-S0 … S9, S24 … S26: page 1 confidential text + picture + filled form field, page 2 text that must
+    stay selectable, page 3 an ordinary receipt."""
+    doc = fitz.open()
+    page = _lines_page(doc, "Vertrauliche Mitteilung", (
+        "VERTRAULICH: Abfindung 48.500,00 EUR an Erika Beispiel",
+        "Personalnummer 004711 - nur für die Personalabteilung",
+        "Grund: einvernehmliche Aufhebung zum 31.03.2025"))
+    page.insert_image(fitz.Rect(60, 230, 260, 310), stream=_stamp_picture())
+    page.insert_text((60, 350), "Bemerkung (Formularfeld):", fontsize=11, fontname="helv")
+    _text_field(page, "Bemerkung", (60, 360, 460, 384), "Vertraulich: Gespräch am 12.02.2025")
+    _lines_page(doc, "Allgemeine Hinweise", (
+        "Dieser Text auf Seite 2 bleibt erhalten.",
+        "Er lässt sich nach dem Schwärzen von Seite 1 weiter markieren und suchen.",
+        "Kennwort zum Wiederfinden: Seitenzwei-Merktext"))
+    _lines_page(doc, "Beleg", _receipt_lines("Schwärzen-Beispiel", 3, rows=8))
+    return _pdf_bytes(doc)
+
+
+def _redaction_patterns() -> bytes:
+    return _lines_pdf("Kundendaten (Mustersuche)", (
+        "Kundin: Erika Beispiel, geb. 12.03.1980",
+        f"IBAN {IBAN_OK}",
+        "E-Mail: erika.beispiel@example.com",
+        "Telefon (0721) 1234-0 / (0721) 1234-99",
+        "Rechnungsnummer 2025-10432",
+        "Rechnungsdatum 15.01.2025"))
+
+
+def _iban_line(edit) -> bytes:
+    return _lines_pdf("Überweisung", ("Bitte überweisen Sie den Betrag auf", f"IBAN {IBAN_OK}", "Vielen Dank."), edit)
+
+
+def _iban_variants() -> bytes:
+    return _lines_pdf("IBAN-Schreibweisen", (
+        "(a) " + IBAN_OK.replace(" ", "-"),
+        "(b) " + IBAN_OK.lower(),
+        f"(c) {IBAN_TYPO} Tel 0721 1234567",
+        f"(d) IBAN {IBAN_OK} Tel 0721 1234567"))
+
+
+def _wrapped_iban() -> bytes:
+    head, tail = IBAN_OK[:14], IBAN_OK[15:]
+    return _lines_pdf("Überweisung (umbrochen)", (f"Bitte überweisen Sie auf IBAN {head}", f"{tail} bei der Beispielbank."))
+
+
+def _scan_with_iban(page_number_only: bool) -> bytes:
+    sheet = _paper(SCAN_PX, seed=7)
+    draw = ImageDraw.Draw(sheet)
+    draw.text((100, 200), "Gescannter Brief", font=_font(56, bold=True), fill=(20, 20, 20))
+    draw.text((100, 330), f"IBAN {IBAN_OK}", font=_font(40), fill=(20, 20, 20))
+    draw.text((100, 400), "Erika Beispiel, Musterstraße 1", font=_font(40), fill=(20, 20, 20))
+    doc = fitz.open()
+    if not page_number_only:
+        _lines_page(doc, "Seite mit Text", (f"IBAN {IBAN_OK}", "Seite 2 ist ein Scan ohne Textebene."))
+    page = doc.new_page(width=A4_W, height=A4_H)
+    page.insert_image(page.rect, stream=_jpeg(sheet, quality=80))
+    if page_number_only:
+        page.insert_text((500, 820), "Seite 1", fontsize=9, fontname="helv")
+    return _pdf_bytes(doc)
+
+
+def _stamp_annotation() -> bytes:
+    def edit(page):
+        page.add_stamp_annot(fitz.Rect(300, 200, 520, 270), stamp=0)
+    return _lines_pdf("Beleg mit Stempel", ("Der Stempel rechts ist eine Anmerkung, kein Seitentext.",), edit)
+
+
+def _form_with_iban() -> bytes:
+    def edit(page):
+        page.insert_text((60, 215), "IBAN:", fontsize=11, fontname="helv")
+        _text_field(page, "Bankverbindung", (120, 200, 420, 222), IBAN_OK)
+    return _lines_pdf("Formular mit Bankverbindung", ("Ausgefülltes Formularfeld mit erfundener IBAN.",), edit)
+
+
+def _form_with_birth_date() -> bytes:
+    def edit(page):
+        page.insert_text((60, 215), "Geburtsdatum:", fontsize=11, fontname="helv")
+        _text_field(page, "Feld_1", (160, 200, 320, 222), "12.03.1980")
+    return _lines_pdf("Personalbogen", ("Die Beschriftung steht als Text links neben dem Feld.",), edit)
+
+
+def _duplicate_page_tree() -> bytes:
+    """MT-S7: the same page object listed twice in /Pages (an ambiguous page tree)."""
+    with pikepdf.open(io.BytesIO(_iban_line(None))) as pdf:
+        kids = pdf.Root.Pages.Kids
+        kids.append(kids[0])
+        pdf.Root.Pages.Count = 2
+        out = io.BytesIO()
+        pdf.save(out, deterministic_id=True)
+    return out.getvalue()
+
+
 # --- containers ---------------------------------------------------------------------
 
 def _zip(members: Dict[str, bytes]) -> bytes:
@@ -563,6 +701,31 @@ _CATALOG = (
            lambda: _belegtool("Viele", VIELE_KLEINE_BELEGE)),
     Sample("Zweite_Mappe.belegtool", "Ein zweites, anderes BelegTool-Dokument (für das zweite Fenster).",
            lambda: _belegtool("Zweite", ZWEITE_MAPPE)),
+    Sample("Schwaerzen_Beispiel_3_Seiten.pdf", "Text-PDF mit 3 Seiten: Seite 1 vertraulicher Text, ein Bild und ein ausgefülltes Formularfeld, Seite 2 Text, der erhalten bleiben soll.",
+           _redaction_example),
+    Sample("Schwaerzen_Mustersuche.pdf", "Text-PDF mit erfundener IBAN, E-Mail, zwei Telefonnummern, Geburtsdatum (mit „geb.“), Rechnungsnummer und Rechnungsdatum.",
+           _redaction_patterns),
+    Sample("Schwaerzen_gedreht.pdf", "Seite mit einer IBAN, um 90° gedreht.",
+           lambda: _iban_line(lambda page: page.set_rotation(90))),
+    Sample("Schwaerzen_beschnitten.pdf", "Seite mit einer IBAN und einem kleineren Ausschnitt (CropBox).",
+           lambda: _iban_line(lambda page: page.set_cropbox(fitz.Rect(40, 50, 420, 260)))),
+    Sample("Schwaerzen_umbrochen.pdf", "IBAN über einen Zeilenumbruch auf zwei Zeilen verteilt.", _wrapped_iban),
+    Sample("Schwaerzen_Text_und_Scan.pdf", "2 Seiten: Seite 1 Text mit IBAN, Seite 2 ein Scan (nur Bild) mit IBAN.",
+           lambda: _scan_with_iban(False)),
+    Sample("Schwaerzen_IBAN_Varianten.pdf", "IBAN mit Bindestrichen, in Kleinbuchstaben, mit falscher Prüfziffer und gefolgt von einer Telefonnummer.",
+           _iban_variants),
+    Sample("Schwaerzen_IBAN_ausserhalb.pdf", "Die IBAN-Zeile liegt außerhalb des angezeigten Ausschnitts (CropBox).",
+           lambda: _iban_line(lambda page: page.set_cropbox(fitz.Rect(0, 0, A4_W, 140)))),
+    Sample("Schwaerzen_IBAN_halb_sichtbar.pdf", "Vom Ausschnitt (CropBox) wird die IBAN-Zeile in der Mitte abgeschnitten.",
+           lambda: _iban_line(lambda page: page.set_cropbox(fitz.Rect(0, 0, 170, A4_H)))),
+    Sample("Schwaerzen_Formular_IBAN.pdf", "PDF-Formular mit einem ausgefüllten Feld (erfundene IBAN).", _form_with_iban),
+    Sample("Schwaerzen_Scan_mit_Seitenzahl.pdf", "Scan (ganzseitiges Bild), auf dem nur die Seitenzahl echter Text ist.",
+           lambda: _scan_with_iban(True)),
+    Sample("Schwaerzen_Stempel.pdf", "Text-PDF mit einer Stempel-Anmerkung.", _stamp_annotation),
+    Sample("Schwaerzen_Formular_Geburtsdatum.pdf", "PDF-Formular: „Geburtsdatum:“ als Text links neben einem ausgefüllten Feld.",
+           _form_with_birth_date),
+    Sample("Schwaerzen_Seitenbaum_defekt.pdf", "ABSICHTLICH fehlerhaft: dieselbe Seite steht zweimal im Seitenbaum.",
+           _duplicate_page_tree),
     Sample("Defekte_Mappe.belegtool", "ABSICHTLICH beschädigtes BelegTool-Dokument (Struktur behauptet mehr Seiten als vorhanden) — für MT-15d; öffnet mit Warnung, Speichern wird zu Speichern-unter.",
            _corrupt_belegtool),
 )

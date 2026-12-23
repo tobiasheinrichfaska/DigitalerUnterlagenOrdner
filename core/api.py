@@ -121,9 +121,10 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
         return f"{name}: {msg}"
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
-    # the file's own name ("Passwortliste.xlsx") is often part of an Office error: not a password hint
-    probe = low
-    for part in (path, name):
+    # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often part of an Office error:
+    # not a password hint. str(com_error) doubles every backslash, so the path is cut out per part
+    probe = low.replace("\\\\", "\\")
+    for part in sorted({path, path.replace("/", "\\"), *path.replace("/", "\\").split("\\")}, key=len, reverse=True):
         if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
             probe = probe.replace(part.lower(), "")
     if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:

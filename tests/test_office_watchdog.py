@@ -274,10 +274,11 @@ def test_encrypted_legacy_file_is_refused_before_office_starts(tmp_path, com, na
     assert com.started == []                                     # Office never started
 
 
-@pytest.mark.parametrize("ext", [".odt", ".ods", ".odp"])
+@pytest.mark.parametrize("ext", [".odt", ".ods", ".odp", ".xlsx", ".docx"])
 def test_encrypted_odf_is_refused_before_office_starts(tmp_path, com, ext):
     """Audit round 4: the Excel exception (default-password .xls) does not apply to ODF, which always
-    needs a real password; an encrypted .ods went to Excel and waited for the time limit."""
+    needs a real password; an encrypted .ods went to Excel and waited for the time limit. Round 5:
+    decided by content, so an encrypted ODS renamed to .xlsx is refused too."""
     box = _run_bounded(lambda: office_via_com(_odf(tmp_path, True, ext), ext), 10)
     assert isinstance(box.get("error"), ValueError) and "kennwortgeschützt" in str(box["error"])
     assert com.started == []

@@ -43,6 +43,13 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
     # a file NAME with "Passwort" in an Office error is no password hint
     ("C:/x/Passwortliste.xlsx", com_error("'C:\\x\\Passwortliste.xlsx' konnte nicht geöffnet werden"),
      "Passwortliste.xlsx: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"),
+    # audit round 5: str() of a com_error doubles every backslash, so the path was never cut out and a
+    # FOLDER named "Passwort…" made any Office error a password refusal
+    ("C:\\Daten\\Passwort-Ordner\\Liste.docx",
+     com_error(-2147352567, "Ausnahmefehler", (0, "Microsoft Word",
+                                                "Die Datei ist beschädigt (C:\\Daten\\Passwort-Ordner\\Liste.docx)",
+                                                None, 0, 0), None),
+     "Liste.docx: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"),
     ("a.ZIP", Exception("x" * 100), "a.ZIP: Archiv/E-Mail konnte nicht gelesen werden (" + "x" * 80 + ")"),
     ("m.msg", Exception("kaputt"), "m.msg: Archiv/E-Mail konnte nicht gelesen werden (kaputt)"),
     ("a.belegtool", Exception("Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),
@@ -230,3 +237,12 @@ def test_same_path_semantics(tmp_path):
     except OSError:
         return                                   # no hard links on this filesystem
     assert same(str(p), str(link)) is True       # samefile(): a different spelling of the same file
+
+
+def test_a_password_folder_in_a_real_com_error_is_no_password_hint():
+    pywintypes = pytest.importorskip("pywintypes")
+    path = "C:\\Daten\\Kennwort-Ablage\\Liste.xlsx"
+    exc = pywintypes.com_error(-2147352567, "Ausnahmefehler",
+                               (0, "Microsoft Excel", f"'{path}' ist beschädigt.", None, 0, 0), None)
+    assert "\\\\" in str(exc)                                  # the doubled form the probe has to handle
+    assert _friendly_import_error(path, exc) != "Liste.xlsx: Datei ist passwortgeschützt"

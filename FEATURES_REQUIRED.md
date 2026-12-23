@@ -167,7 +167,28 @@ package is never imported and none of this is reachable.
 - Acceptance: a no-gain node shows no red dot after reopen; a cancelled evaluation is not flagged;
   the cheap (≤5-page) undecided leaves resolve in the background after a load.
 
-## 12. File lock — single writer (v3.9.0, off by default)
+## 12. Redaction („Schwärzen“, 2026-12)
+- **Draw and apply:** with one PDF entry selected, toolbar „Schwärzen“ (or context menu „Schwärzen…“) starts the mode;
+  bars are drawn, moved and deleted in the page only. Nothing in the document changes until a confirmed apply.
+- **In the original is irreversible and asks first:** „Auf Original anwenden…“ shows the dialog „Im Original schwärzen?“
+  with every note about copies it cannot reach; only „Unwiderruflich schwärzen“ burns the bars (affected pages become
+  images without text; undo is cleared). A cancelled dialog changes nothing.
+- **As a copy:** „Als Kopie schwärzen“ adds an undoable sibling „… (geschwärzt)“; the original stays in the document and
+  the UI says so (panel + result dialog).
+- **A draft is never dropped silently:** switching the entry, „Schwärzen beenden“, the toolbar toggle and 📂 Öffnen
+  ask before throwing away unapplied bars; after a successful copy no question; Delete/arrows/Insert do not act on the
+  tree while the mode is on (PR #78).
+- **The result is checked fail-closed:** a failed self-check shows „Schwärzen fehlgeschlagen“ with the reason and leaves
+  the document unchanged; a passed one is worded as a check of the structure only.
+- **Backup of the unredacted original is visible:** saving a redacted plain PDF over its file writes
+  `<file>.original.bak` (holds the UNREDACTED version, never deleted by the app); it can be skipped explicitly after the
+  redaction (`forgo_original_backup`). The notes list it with its path.
+- **Pattern search is a helper:** IBAN/e-mail/phone/birth date etc. are suggested as pale dashed bars, ticked by
+  default; scans (no text layer) are reported, not searched.
+- Acceptance / guards: `tests/test_redact_*.py`, `tests/test_redaction_*.py`, `webui/src/App.redaction*.test.jsx`,
+  `webui/e2e/redaction.spec.js`, `webui/e2e-host/redaction-search.spec.js`; by hand `manual_tests/11_schwaerzen.md`.
+
+## 13. File lock — single writer (v3.9.0, off by default)
 - Enabled only with the environment variable `BELEG_FILE_LOCK=1`. Opening a `.belegtool` takes an
   exclusive lock for the window's lifetime; a second user gets an „in use" message instead.
 - Locked saves go through the lock handle with a `.bak` and a `.wip` marker; an interrupted save is

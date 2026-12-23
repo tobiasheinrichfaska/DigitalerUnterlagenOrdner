@@ -5,7 +5,7 @@ BIC, e-mail, phone numbers and birth dates in PLAIN TEXT. Pure: no PDF, no UI, n
 reading ``redaction_patterns.json`` (the data that drives everything).
 
 A hit is a suggestion for the user, never a guarantee: the search only knows the text layer and
-a handful of shapes (see ``manual_tests/vorab_schwaerzen.md``). ``confidence`` says how far it
+a handful of shapes (see ``manual_tests/11_schwaerzen.md``). ``confidence`` says how far it
 was checked: ``"validated"`` (check digits / calendar passed) or ``"format"`` (shape only)."""
 
 from __future__ import annotations

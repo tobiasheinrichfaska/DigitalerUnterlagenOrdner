@@ -3,13 +3,16 @@
 """Audit 2026-12-21 #4: the Office COM conversion had no time limit and no password argument. A
 password-protected legacy .doc/.xls/.ppt (or an encrypted ODF / OOXML in its OLE container) made
 Office wait on an invisible password dialog: the import hung for good. Now
-  * recognisably encrypted files are refused BEFORE Office starts (readable reason),
+  * recognisably encrypted files for Word/PowerPoint are refused BEFORE Office starts (readable
+    reason); Excel files never (Excel's built-in default password, see the FILEPASS test),
   * Word and Excel get a dummy password (a wrong password fails at once instead of asking),
-  * a watchdog refuses the import after ``OFFICE_TIMEOUT_S`` and ends the private Office process.
+  * a watchdog refuses the import after ``OFFICE_TIMEOUT_S``, ends ONLY an Office process this call
+    provably started (never the user's PowerPoint that DispatchEx attached to) and says what happened.
 
 No real Office here: fake COM objects (pattern of test_office_com_hygiene.py) and a minimal OLE
 compound-file writer for the fixtures. The behaviour under REAL Office is a hand test (see the PR).
 """
+import os
 import struct
 import sys
 import threading
@@ -35,7 +38,7 @@ except ImportError:  # pragma: no cover - platform dependent
     sys.modules.setdefault("win32com", _w)
     sys.modules.setdefault("win32com.client", _wc)
 
-from universal_importer import converters  # noqa: E402
+from universal_importer import converters, office_process  # noqa: E402
 from universal_importer.converters import office_via_com  # noqa: E402
 
 _PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n"
@@ -118,23 +121,23 @@ def _odf(tmp_path, encrypted: bool) -> str:
     return str(p)
 
 
-# --- fake COM ------------------------------------------------------------------------------------
+# --- fake COM + fake process list ------------------------------------------------------------------
 class _App:
-    def __init__(self, log, kind, block=None):
-        self.log, self.kind, self.block = log, kind, block
+    def __init__(self, state, kind):
+        self.state, self.kind = state, kind
         self.Options = types.SimpleNamespace()
         coll = {"word": "Documents", "excel": "Workbooks", "powerpoint": "Presentations"}[kind]
         setattr(self, coll, self)
 
     def Open(self, *a, **k):
-        self.log.append(("Open", self.kind, a, k))
-        if self.block is not None:
-            self.block.wait(30)  # Office sits on its (invisible) password dialog
+        self.state.log.append(("Open", self.kind, a, k))
+        if self.state.block is not None:
+            self.state.block.wait(30)  # Office sits on its (invisible) dialog
             raise RuntimeError("RPC server unavailable")  # what COM reports once the process is gone
         return _Doc()
 
     def Quit(self, *a, **k):
-        self.log.append(("Quit", self.kind))
+        self.state.log.append(("Quit", self.kind))
 
 
 class _Doc:
@@ -150,28 +153,59 @@ class _Doc:
         pass
 
 
+class _Proc:
+    def __init__(self, state, pid):
+        self.state, self.pid, self.closed = state, pid, False
+
+    def terminate(self):
+        if self.closed:
+            return False
+        self.state.killed.append(self.pid)
+        if self.state.block is not None:
+            self.state.block.set()
+        return True
+
+    def close(self):
+        self.closed = True
+
+
+_IMAGE = {"word": "winword.exe", "excel": "excel.exe", "powerpoint": "powerpnt.exe"}
+
+
 @pytest.fixture
 def com(monkeypatch):
-    """Fake DispatchEx; ``com.block`` makes Open hang until the watchdog's kill releases it."""
-    state = types.SimpleNamespace(log=[], block=None, killed=[], started=[])
+    """Fake DispatchEx and process list: every start adds a new process, except PowerPoint when one
+    already runs (single instance: DispatchEx attaches to it). ``com.block`` makes Open hang."""
+    state = types.SimpleNamespace(log=[], block=None, killed=[], started=[], running={100: "explorer.exe"},
+                                  next_pid=[5000], table_ok=True, hint=None, tmp_dirs=[])
 
     def dispatch_ex(prog):
         kind = {"Word.Application": "word", "Excel.Application": "excel",
                 "PowerPoint.Application": "powerpoint"}[prog]
         state.started.append(kind)
-        return _App(state.log, kind, state.block)
+        if not (kind == "powerpoint" and "powerpnt.exe" in state.running.values()):
+            state.next_pid[0] += 1
+            state.running[state.next_pid[0]] = _IMAGE[kind]
+        return _App(state, kind)
 
-    def kill(pid):
-        state.killed.append(pid)
-        if state.block is not None:
-            state.block.set()
-        return True
+    real_mkdtemp = converters.tempfile.mkdtemp
+
+    def mkdtemp(*a, **k):
+        d = real_mkdtemp(*a, **k)
+        state.tmp_dirs.append(d)
+        return d
 
     monkeypatch.setattr(converters.win32com.client, "DispatchEx", dispatch_ex)
     monkeypatch.setattr(converters.pythoncom, "CoInitialize", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(converters.pythoncom, "CoUninitialize", lambda *a, **k: None, raising=False)
-    monkeypatch.setattr(converters, "_office_pid", lambda app, kind: 4242, raising=False)
-    monkeypatch.setattr(converters, "_kill_process", kill, raising=False)
+    monkeypatch.setattr(converters, "_window_pid", lambda app, kind: state.hint, raising=False)
+    # the names of the first watchdog version (pid from the window, os.kill): with them the same tests
+    # show what that version did, e.g. ending the user's PowerPoint
+    monkeypatch.setattr(converters, "_office_pid", lambda app, kind: state.hint, raising=False)
+    monkeypatch.setattr(converters, "_kill_process", lambda pid: _Proc(state, pid).terminate(), raising=False)
+    monkeypatch.setattr(office_process, "process_table", lambda: dict(state.running) if state.table_ok else None)
+    monkeypatch.setattr(office_process, "open_process", lambda pid, image: _Proc(state, pid))
+    monkeypatch.setattr(converters.tempfile, "mkdtemp", mkdtemp)
     yield state
     if state.block is not None:
         state.block.set()
@@ -200,10 +234,9 @@ def _run_bounded(fn, seconds):
     return box
 
 
-# --- 1. recognised encryption is refused before Office starts ------------------------------------
+# --- 1. recognised encryption is refused before Word / PowerPoint start ---------------------------
 @pytest.mark.parametrize("name,data", [
     ("geheim.doc", _word_doc(True)),
-    ("geheim.xls", _xls(True)),
     ("geheim.ppt", _ppt(True)),
     ("geheim.docx-als.doc", _ole({"EncryptionInfo": b"\0", "EncryptedPackage": b"\0"})),
 ])
@@ -236,11 +269,26 @@ def test_unencrypted_odf_still_converts(tmp_path, com):
     assert com.started == ["word"]
 
 
+def test_xls_with_filepass_is_not_refused_up_front_but_opened_with_the_dummy_password(tmp_path, com):
+    """Audit follow-up: Excel 97-2003 also writes FILEPASS for workbooks WITHOUT a password to open
+    (write/structure protection under Excel's built-in default password) and opens them without asking.
+    A refusal on FILEPASS alone refused those; Excel's ``Password`` argument decides instead."""
+    for name, data in (("schreibschutz.xls", _xls(True)),
+                       ("ooxml-verschluesselt.xls", _ole({"EncryptionInfo": b"\0", "EncryptedPackage": b"\0"}))):
+        com.started.clear()
+        res = office_via_com(_write(tmp_path, name, data), ".xls")
+        assert res.data.getvalue().startswith(b"%PDF")
+        assert com.started == ["excel"]
+        opened = [e for e in com.log if e[0] == "Open"][-1]
+        assert opened[3]["Password"] and opened[3]["WriteResPassword"]
+    assert not converters.office_password_protected(_write(tmp_path, "x.xls", _word_doc(True)), ".xls")
+
+
 def test_detection_is_by_content_and_tolerates_damaged_files(tmp_path):
-    assert converters.office_password_protected(_write(tmp_path, "x.xls", _word_doc(True)))
-    assert not converters.office_password_protected(_write(tmp_path, "y.doc", _OLE_MAGIC + b"kaputt"))
-    assert not converters.office_password_protected(_write(tmp_path, "z.doc", b"stub"))
-    assert not converters.office_password_protected(str(tmp_path / "fehlt.doc"))
+    assert converters.office_password_protected(_write(tmp_path, "x.ppt", _word_doc(True)), ".ppt")
+    assert not converters.office_password_protected(_write(tmp_path, "y.doc", _OLE_MAGIC + b"kaputt"), ".doc")
+    assert not converters.office_password_protected(_write(tmp_path, "z.doc", b"stub"), ".doc")
+    assert not converters.office_password_protected(str(tmp_path / "fehlt.doc"), ".doc")
 
 
 # --- 2. Word / Excel get a dummy password ---------------------------------------------------------
@@ -256,37 +304,127 @@ def test_word_and_excel_open_with_a_dummy_password(tmp_path, com):
 
 
 # --- 3. the watchdog ------------------------------------------------------------------------------
-@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".pptx"])
-def test_a_hanging_conversion_is_refused_and_office_is_ended(tmp_path, com, monkeypatch, ext):
+def _hang(tmp_path, com, monkeypatch, ext):
     monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 0.5, raising=False)
     com.block = threading.Event()
     path = _write(tmp_path, "haengt" + ext, b"stub")
     t0 = time.monotonic()
-    box = _run_bounded(lambda: office_via_com(path, ext), 10)
+    box = _run_bounded(lambda: office_via_com(path, ext), 15)
     assert isinstance(box.get("error"), ValueError), box
-    assert "nicht innerhalb von" in str(box["error"]) and "Sekunden" in str(box["error"])
-    assert time.monotonic() - t0 < 5
-    assert com.killed == [4242]                                  # the private instance was ended
+    assert "nicht innerhalb von" in str(box["error"])
+    assert time.monotonic() - t0 < 12
+    return str(box["error"])
+
+
+@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".pptx"])
+def test_a_hanging_conversion_is_refused_and_the_office_we_started_is_ended(tmp_path, com, monkeypatch, ext):
+    msg = _hang(tmp_path, com, monkeypatch, ext)
+    assert com.killed == [5001]                                  # exactly the process our call started
+    assert "wurde beendet" in msg
+    assert "Kennwortabfrage" in msg and "sehr große Datei" in msg   # not only "a password prompt"
+
+
+def test_an_already_running_powerpoint_is_never_ended(tmp_path, com, monkeypatch):
+    """PowerPoint is single-instance: DispatchEx attaches to the user's open PowerPoint. Its process
+    (with the user's unsaved presentations) must never be terminated, nor quit."""
+    com.running[777] = "powerpnt.exe"
+    com.hint = 777                                               # app.HWND = the user's PowerPoint window
+    msg = _hang(tmp_path, com, monkeypatch, ".pptx")
+    assert com.killed == []
+    assert "bereits geöffnete PowerPoint wurde nicht beendet" in msg
+
+
+def test_an_already_running_powerpoint_is_not_quit_after_a_normal_conversion(tmp_path, com):
+    com.running[777] = "powerpnt.exe"
+    com.hint = 777
+    assert office_via_com(_write(tmp_path, "f.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
+    assert ("Quit", "powerpoint") not in com.log
+    com.running.pop(777)
+    com.hint = None
+    office_via_com(_write(tmp_path, "g.pptx", b"stub"), ".pptx")
+    assert ("Quit", "powerpoint") in com.log                     # our own instance is still quit
+
+
+def test_a_running_word_of_the_user_is_not_mistaken_for_ours(tmp_path, com, monkeypatch):
+    """Word/Excel: only a pid that was NOT in the list before the call is ours; a window hint that
+    names an older process (or several new ones without a hint) ends nothing."""
+    com.running[888] = "winword.exe"
+    com.hint = 888
+    msg = _hang(tmp_path, com, monkeypatch, ".docx")
+    assert com.killed == [] and "Task-Manager: WINWORD.EXE" in msg
+
+
+def test_unidentified_process_is_reported_and_the_temp_dir_removed(tmp_path, com, monkeypatch):
+    com.table_ok = False                                         # process list not readable
+    msg = _hang(tmp_path, com, monkeypatch, ".docx")
+    assert com.killed == []
+    assert "läuft eventuell unsichtbar weiter" in msg and "WINWORD.EXE" in msg
+    assert com.tmp_dirs and not any(os.path.exists(d) for d in com.tmp_dirs)
+
+
+def test_a_conversion_finishing_at_the_deadline_is_not_killed(tmp_path, com, monkeypatch):
+    """Race: the wait ran out, but the worker finished right then -> its result counts, nothing is ended."""
+    def late(done, timeout):
+        done.wait(5)
+        return False
+    monkeypatch.setattr(converters, "_wait_for", late, raising=False)
+    assert office_via_com(_write(tmp_path, "knapp.docx", b"stub"), ".docx").data.getvalue().startswith(b"%PDF")
+    assert com.killed == []
 
 
 def test_the_watchdog_does_not_cut_a_normal_conversion(tmp_path, com, monkeypatch):
     monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 5.0, raising=False)
     assert office_via_com(_write(tmp_path, "ok.docx", b"stub"), ".docx").data.getvalue().startswith(b"%PDF")
     assert com.killed == []
+    assert com.tmp_dirs and not any(os.path.exists(d) for d in com.tmp_dirs)
 
 
-def test_office_pid_never_names_this_process(monkeypatch):
-    """The kill must only ever hit the private Office instance."""
-    import os
-    fake_gui = types.ModuleType("win32gui")
-    fake_gui.FindWindow = lambda cls, caption: 7
-    fake_proc = types.ModuleType("win32process")
-    fake_proc.GetWindowThreadProcessId = lambda hwnd: (1, os.getpid())
-    monkeypatch.setitem(sys.modules, "win32gui", fake_gui)
-    monkeypatch.setitem(sys.modules, "win32process", fake_proc)
-    assert converters._office_pid(types.SimpleNamespace(Hwnd=5), "excel") is None
-    fake_proc.GetWindowThreadProcessId = lambda hwnd: (1, 9999)
-    assert converters._office_pid(types.SimpleNamespace(Hwnd=5), "excel") == 9999
-    assert converters._office_pid(types.SimpleNamespace(HWND=5), "powerpoint") == 9999
-    assert converters._office_pid(types.SimpleNamespace(), "word") == 9999   # caption + FindWindow("OpusApp")
-    assert converters._office_pid(types.SimpleNamespace(), "excel") is None  # no Hwnd -> no guess
+def test_the_default_limit_leaves_room_for_a_slow_terminal_server():
+    assert converters.OFFICE_TIMEOUT_S >= 300
+    assert converters._duration(300) == "5 Minuten" and converters._duration(0.5) == "0 Sekunden"
+
+
+# --- 4. which process is ours (pure rule + the Windows handle) ------------------------------------
+def test_started_by_us_rule():
+    rule = office_process.started_by_us
+    before = {1: "explorer.exe", 2: "winword.exe"}
+    assert rule("winword.exe", before, {**before, 3: "winword.exe"}, None) == 3
+    assert rule("winword.exe", before, {**before, 3: "winword.exe"}, 3) == 3
+    assert rule("winword.exe", before, {**before, 3: "winword.exe"}, 2) is None   # hint = older process
+    assert rule("winword.exe", before, {**before, 3: "winword.exe", 4: "winword.exe"}, None) is None
+    assert rule("winword.exe", before, {**before, 3: "excel.exe"}, None) is None
+    assert rule("winword.exe", None, {3: "winword.exe"}, None) is None
+    assert rule("winword.exe", before, None, None) is None
+    assert rule("python.exe", {}, {os.getpid(): "python.exe"}, None) is None
+    assert office_process.already_running("powerpnt.exe", {7: "powerpnt.exe"})
+    assert not office_process.already_running("powerpnt.exe", None)
+
+
+def test_a_closed_handle_terminates_nothing():
+    calls = []
+    api = types.SimpleNamespace(TerminateProcess=lambda h, c: calls.append(("T", h)) or 1,
+                                CloseHandle=lambda h: calls.append(("C", h)))
+    p = office_process.OfficeProcess(42, "h", api)
+    p.close()
+    assert p.terminate() is False
+    assert calls == [("C", "h")]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows process handles")
+def test_open_process_checks_the_image_and_holds_the_process(tmp_path):
+    import subprocess
+    table = office_process.process_table()
+    assert table and table.get(os.getpid()) == os.path.basename(sys.executable).lower()
+    ping = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "PING.EXE")
+    child = subprocess.Popen([ping, "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL)
+    try:
+        assert office_process.open_process(child.pid, "winword.exe") is None    # wrong image: never
+        assert office_process.open_process(os.getpid(), table[os.getpid()]) is None  # never ourselves
+        proc = office_process.open_process(child.pid, "ping.exe")
+        assert proc is not None and proc.terminate()
+        assert child.wait(10) is not None
+        proc.close()
+        assert proc.terminate() is False
+    finally:
+        if child.poll() is None:
+            child.kill()

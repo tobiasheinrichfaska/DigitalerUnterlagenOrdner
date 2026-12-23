@@ -693,7 +693,16 @@ TIMEOUT_OUTCOME = {
     "foreign": " Das bereits geöffnete {app} wurde nicht beendet – bitte dort nach offenen Dialogen sehen.",
     "unknown": (" Office konnte nicht beendet werden und läuft eventuell unsichtbar weiter "
                 "(Task-Manager: {image})."),
+    # PowerPoint is never ended by force: a presentation the user opened meanwhile lands in the same
+    # (single) instance, so ending it could destroy the user's unsaved work
+    "shared": (" PowerPoint wurde nicht beendet, weil darin auch eigene Präsentationen offen sein können – "
+               "bitte PowerPoint prüfen und bei Bedarf selbst schließen (Task-Manager: POWERPNT.EXE)."),
 }
+PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch oder hängt – Import abgebrochen, bitte später "
+            "erneut versuchen.")
+# PowerPoint conversions run one after another: two imports would share the one instance and the first
+# to finish would quit it under the other. Released by the worker thread when its conversion returns.
+_PPT_SERIAL = threading.Lock()
 _APP_NAMES = {"word": "Word", "excel": "Excel", "powerpoint": "PowerPoint"}
 _KIND_OF_EXT = {".doc": "word", ".docx": "word", ".odt": "word",
                 ".xls": "excel", ".xlsx": "excel", ".ods": "excel",
@@ -795,19 +804,23 @@ class _Tracker:
         image = office_process.IMAGES[self.kind]
         after = office_process.process_table()
         hinted = _window_pid(app, self.kind)
+        if self.kind in _SINGLE_INSTANCE:
+            # never a handle on a single-instance app: the user may join it while we convert
+            if office_process.already_running(image, self._before) and (hinted is None or hinted in self._before):
+                self.foreign = True
+            return
         pid = office_process.started_by_us(image, self._before, after, hinted)
         proc = office_process.open_process(pid, image) if pid else None
         if proc is not None:
             self.procs.append(proc)
-        elif (self.kind in _SINGLE_INSTANCE and office_process.already_running(image, self._before)
-              and (hinted is None or hinted in self._before)):
-            self.foreign = True
 
     def outcome(self, ended: bool) -> str:
         if ended:
             return TIMEOUT_OUTCOME["ended"]
         if self.foreign:
             return TIMEOUT_OUTCOME["foreign"].format(app=_APP_NAMES.get(self.kind, "Office"))
+        if self.kind in _SINGLE_INSTANCE:
+            return TIMEOUT_OUTCOME["shared"]
         image = office_process.IMAGES.get(self.kind, "Office").upper()
         return TIMEOUT_OUTCOME["unknown"].format(image=image)
 
@@ -904,11 +917,22 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
             finally:
                 try:
                     # PowerPoint is single-instance: DispatchEx attached to a PowerPoint the user
-                    # already had open -> close only our presentation, never quit the user's app
-                    if powerpoint is not None and not (tracker is not None and tracker.foreign):
+                    # already had open (or the user opened one in it meanwhile) -> close only our
+                    # presentation, quit only an instance that holds nothing else
+                    if (powerpoint is not None and not (tracker is not None and tracker.foreign)
+                            and _holds_nothing_else(powerpoint)):
                         powerpoint.Quit()
                 finally:
                     ppt = powerpoint = None
+
+
+def _holds_nothing_else(powerpoint) -> bool:
+    """True only when the instance provably has no presentation left; unreadable counts as busy."""
+    try:
+        return int(powerpoint.Presentations.Count) == 0
+    except Exception:
+        logger.warning("Office-COM: offene Präsentationen nicht lesbar – PowerPoint bleibt offen", exc_info=True)
+        return False
 
 
 def office_via_com(path: str, ext: str) -> ConvertedPDF:
@@ -972,6 +996,7 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
     ``OFFICE_TIMEOUT_S``. On timeout only an Office process THIS call provably started is ended
     (``_Tracker``); the import is refused with a reason that also says what became of Office, and the
     temp directory is removed as far as possible (the worker removes it again when it returns)."""
+    serial = _PPT_SERIAL if _KIND_OF_EXT.get(ext) == "powerpoint" else None
     box, done, tracker = {}, threading.Event(), _Tracker()
     # Sicheres temporäres Verzeichnis statt eines vorhersagbaren Pfads in %TEMP%; W17 (r9): fester
     # kurzer Name — Office-COM scheitert bei ~259 Zeichen; der Dokumentname steht in ConvertedPDF.name.
@@ -986,9 +1011,20 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
         finally:
             tracker.close()  # the handles: a late terminate can no longer hit anything
             _remove_tmp(tmp_dir)
+            if serial is not None:
+                serial.release()
             done.set()
 
-    threading.Thread(target=work, name="belegtool-office", daemon=True).start()
+    if serial is not None and not serial.acquire(timeout=OFFICE_TIMEOUT_S):
+        _remove_tmp(tmp_dir)
+        raise ValueError(PPT_BUSY)
+    try:
+        threading.Thread(target=work, name="belegtool-office", daemon=True).start()
+    except BaseException:
+        if serial is not None:
+            serial.release()
+        _remove_tmp(tmp_dir)
+        raise
     if not _wait_for(done, OFFICE_TIMEOUT_S) and not done.is_set():
         ended = any([p.terminate() for p in list(tracker.procs)])
         if ended:

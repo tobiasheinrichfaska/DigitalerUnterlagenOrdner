@@ -139,6 +139,12 @@ class _App:
     def Quit(self, *a, **k):
         self.state.log.append(("Quit", self.kind))
 
+    @property
+    def Count(self):  # Presentations.Count: what else is open in the (single) PowerPoint instance
+        if self.state.ppt_count is None:
+            raise RuntimeError("RPC call rejected")
+        return self.state.ppt_count
+
 
 class _Doc:
     Saved = False
@@ -177,7 +183,8 @@ def com(monkeypatch):
     """Fake DispatchEx and process list: every start adds a new process, except PowerPoint when one
     already runs (single instance: DispatchEx attaches to it). ``com.block`` makes Open hang."""
     state = types.SimpleNamespace(log=[], block=None, killed=[], started=[], running={100: "explorer.exe"},
-                                  next_pid=[5000], table_ok=True, hint=None, tmp_dirs=[])
+                                  next_pid=[5000], table_ok=True, hint=None, tmp_dirs=[],
+                                  ppt_count=0)
 
     def dispatch_ex(prog):
         kind = {"Word.Application": "word", "Excel.Application": "excel",
@@ -316,12 +323,46 @@ def _hang(tmp_path, com, monkeypatch, ext):
     return str(box["error"])
 
 
-@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".pptx"])
+@pytest.mark.parametrize("ext", [".docx", ".xlsx"])
 def test_a_hanging_conversion_is_refused_and_the_office_we_started_is_ended(tmp_path, com, monkeypatch, ext):
     msg = _hang(tmp_path, com, monkeypatch, ext)
     assert com.killed == [5001]                                  # exactly the process our call started
     assert "wurde beendet" in msg
     assert "Kennwortabfrage" in msg and "sehr große Datei" in msg   # not only "a password prompt"
+
+
+def test_a_hanging_powerpoint_we_started_is_not_ended_by_force(tmp_path, com, monkeypatch):
+    """Audit 2 of PR #81: PowerPoint is single-instance, so a presentation the user opens while our
+    conversion hangs lands in OUR hidden instance; ending it would destroy that work. PowerPoint is
+    therefore never terminated; the message says so and names the process."""
+    msg = _hang(tmp_path, com, monkeypatch, ".pptx")
+    assert com.killed == []
+    assert "PowerPoint wurde nicht beendet, weil darin auch eigene Präsentationen" in msg
+    assert "POWERPNT.EXE" in msg
+
+
+@pytest.mark.parametrize("count,quit_expected", [(0, True), (1, False), (None, False)])
+def test_powerpoint_is_quit_only_when_it_holds_no_other_presentation(tmp_path, com, count, quit_expected):
+    """A user who opened a presentation in our instance meanwhile (or a count that cannot be read)
+    keeps PowerPoint open; only an instance with nothing left in it is quit."""
+    com.ppt_count = count
+    assert office_via_com(_write(tmp_path, "h.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
+    assert (("Quit", "powerpoint") in com.log) is quit_expected
+
+
+def test_powerpoint_conversions_run_one_after_another(tmp_path, com, monkeypatch):
+    """Two imports would share the one PowerPoint instance and the first to finish would quit it under
+    the other: a second PowerPoint conversion waits for the first and is refused when it does not end."""
+    _hang(tmp_path, com, monkeypatch, ".pptx")                   # its worker still sits in Open
+    box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 15)
+    assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_BUSY
+    assert com.started == ["powerpoint"]                         # the second never touched PowerPoint
+    com.block.set()                                              # the first returns and frees the turn
+    com.block = None
+    deadline = time.monotonic() + 10
+    while converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
 
 
 def test_an_already_running_powerpoint_is_never_ended(tmp_path, com, monkeypatch):

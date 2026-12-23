@@ -136,9 +136,14 @@ def open_process(pid: int, image: str) -> Optional[OfficeProcess]:
         handle = k32.OpenProcess(_PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             return None
-        buf, size = ctypes.create_unicode_buffer(32768), wintypes.DWORD(32768)
-        if (not k32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
-                or os.path.basename(buf.value).lower() != image):
+        try:
+            buf, size = ctypes.create_unicode_buffer(32768), wintypes.DWORD(32768)
+            ok = (k32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
+                  and os.path.basename(buf.value).lower() == image)
+        except BaseException:
+            k32.CloseHandle(handle)
+            raise
+        if not ok:
             k32.CloseHandle(handle)
             return None
         return OfficeProcess(pid, handle, k32)

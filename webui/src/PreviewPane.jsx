@@ -36,7 +36,7 @@ export function PreviewPane({
       {!selected && <p className="status">{t('Eintrag auswählen für die Vorschau')}</p>}
       {windowed && <Preview session={session} node={selected} zoom={zoom} previewReq={previewReq} onPage={onPageInfo}
         redaction={redaction?.active ? {
-          active: true, regions: redaction.draft.regions, selectedId: redaction.selectedBar, focusId: redaction.focusBar,
+          active: true, working: redaction.working, regions: redaction.draft.regions, selectedId: redaction.selectedBar, focusId: redaction.focusBar,
           onGeometry: redaction.onGeometry,
           ops: {
             select: redaction.setSelectedBar, add: redaction.add, update: redaction.update, remove: redaction.remove,

@@ -26,7 +26,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   }
 
   return (
-    <section className="redact-panel" aria-label={t('Schwärzen')} data-testid="redact-panel">
+    <section className="redact-panel" tabIndex={-1} aria-label={t('Schwärzen')} data-testid="redact-panel">
       <h3>{t('Schwärzen: {name}', { name })}</h3>
       <p className="redact-help">
         {t('Mit gedrückter Maustaste Balken über die Vorschau ziehen. Ein Balken lässt sich verschieben (ziehen oder Pfeiltasten), mit Umschalt+Pfeiltasten vergrößern und mit Entf löschen. Nichts wird verändert, bis Sie unten bestätigen.')}

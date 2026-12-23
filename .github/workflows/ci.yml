@@ -109,11 +109,38 @@ jobs:
       - name: Smoke - Vorschau + Kompression, fitz darf nicht installierbar/importierbar sein
         run: python scripts/smoke_no_pymupdf.py
 
-  # Plattformneutrale Frontend-Teile: lint, Vitest (jsdom), Produktions-Build.
-  webui:
-    name: webui lint + vitest + build (ubuntu)
+  # Zweigregel (CLAUDE.md): ein Pull Request nach master ist nur aus dem Zweig test dieses Repos erlaubt.
+  # Die Werte kommen ueber env (nie inline in run). Test: scripts/zweigregel.test.mjs.
+  zweigregel:
+    name: Zweigregel (master nur aus test)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: node --test scripts/zweigregel.test.mjs
+      - run: node scripts/zweigregel.mjs
+        env:
+          PR_ZIEL: ${{ github.base_ref }}
+          PR_QUELLE: ${{ github.head_ref }}
+          REPO: ${{ github.repository }}
+          PR_QUELL_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+
+  # Plattformneutrale Frontend-Teile: lint, Vitest (jsdom), Produktions-Build; Windows zusaetzlich,
+  # weil dort die Entwicklung und der Build laufen (Pool vmThreads, Pfade, Zeitverhalten).
+  webui:
+    name: webui lint + vitest + build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, label: ubuntu }
+          - { os: windows-latest, label: windows }
     defaults:
       run:
         working-directory: webui

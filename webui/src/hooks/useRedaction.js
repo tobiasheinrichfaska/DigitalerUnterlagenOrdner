@@ -64,10 +64,12 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     }
   }, [mode])
 
+  // While a redaction runs the draft is frozen: a bar drawn now would vanish silently when the call ends.
   const add = useCallback((page, rect) => {
+    if (working) return
     dispatchDraft({ type: 'add', rect: { page, ...rect } })
     setHint('')
-  }, [])
+  }, [working])
 
   const addDefaultBar = useCallback((page) => {
     const onPage = draft.regions.filter((r) => r.page === page).length

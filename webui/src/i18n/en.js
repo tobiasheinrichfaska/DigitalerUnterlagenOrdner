@@ -641,7 +641,7 @@ export const en = {
   'Seite außerhalb des Belegs.': 'Page outside the document.',
   'Bereich rückwärts – von der kleineren zur größeren Seite.': 'Range is backwards – from the smaller to the larger page.',
   'Zuerst einen Balken auswählen.': 'Select a bar first.',
-  'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden“ klicken.': 'The confirmation has expired – please click “Apply to original” again.',
+  'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden…“ klicken.': 'The confirmation has expired – please click “Apply to original…” again.',
   'Geschwärzt wird die angezeigte Fassung (die komprimierte, falls Sie komprimiert haben): Sie wird die neue Quelle, die unkomprimierte Qualität der übrigen Seiten ist danach nicht mehr verfügbar.': 'The displayed version is redacted (the compressed one if you compressed): it becomes the new source, the uncompressed quality of the other pages is no longer available afterwards.',
   // pattern search UI of the redaction
   'Ein Teil der Schrift lässt sich nicht in Text übersetzen (Schrift ohne Zeichenzuordnung). Sichtbarer Text kann dort unbemerkt nicht gefunden werden. Bitte diese Seiten selbst prüfen.': 'Part of the lettering cannot be turned into text (font without a character mapping). Visible text may be missed there without notice. Please check these pages yourself.',

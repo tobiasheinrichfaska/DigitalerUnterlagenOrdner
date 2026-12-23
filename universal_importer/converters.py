@@ -723,8 +723,8 @@ _KIND_OF_EXT = {".doc": "word", ".docx": "word", ".odt": "word",
 # those apart needs the RC4/XOR verifiers. Excel's own ``Password`` argument refuses a real password
 # file without a dialog, the watchdog covers the rest.
 _PRECHECK_KINDS = ("word", "powerpoint")
-# ODF always needs a real password (no default-password encryption): checked for every app, .ods included
-_ODF_EXTS = (".odt", ".ods", ".odp")
+# ODF always needs a real password (no default-password encryption): a ZIP with an encrypted ODF manifest
+# is refused for every app and under every Office name
 # DispatchEx starts a private Word/Excel, but attaches to a PowerPoint that is already open
 _SINGLE_INSTANCE = ("powerpoint",)
 
@@ -774,19 +774,19 @@ def _odf_encrypted(path: str) -> bool:
 
 def office_password_protected(path: str, ext: str = ".doc") -> bool:
     """True if a file that Word or PowerPoint would open is recognisably encrypted (legacy .doc/.ppt,
-    encrypted OOXML in its OLE container) or any encrypted ODF (.ods too). Decided by CONTENT, like
+    encrypted OOXML in its OLE container) or any encrypted ODF package under any Office name. By CONTENT, like
     Office itself; other Excel files are never refused here (see ``_PRECHECK_KINDS``). A file that
     cannot be read here counts as not encrypted (the dummy password and the watchdog still apply)."""
     ext = ext.lower()
     ole_check = _KIND_OF_EXT.get(ext) in _PRECHECK_KINDS
-    if not ole_check and ext not in _ODF_EXTS:
+    if ext not in _KIND_OF_EXT:
         return False
     try:
         with open(path, "rb") as f:
             head = f.read(8)
         if head == _OLE_MAGIC:
             return ole_check and _ole_encrypted(path)
-        if head.startswith(b"PK\x03\x04"):
+        if head.startswith(b"PK\x03\x04"):  # by content: an encrypted ODS renamed .xlsx too (audit round 5)
             return _odf_encrypted(path)
     except Exception:
         logger.warning("Office-Kennwortprüfung nicht möglich für %s", path, exc_info=True)

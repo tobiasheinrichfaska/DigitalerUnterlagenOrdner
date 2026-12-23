@@ -8,7 +8,9 @@
 
 ## MT-S0: Balken ziehen und bearbeiten (Entwurf)
 
-**Voraussetzungen:** Das Beispiel-PDF ist als Eintrag importiert und angeklickt (Vorschau zeigt Seite 1).
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`, `Teil_A_1_Seite.pdf`
+
+**Voraussetzungen:** `Schwaerzen_Beispiel_3_Seiten.pdf` und `Teil_A_1_Seite.pdf` sind als zwei Einträge importiert; `Schwaerzen_Beispiel_3_Seiten.pdf` ist angeklickt (Vorschau zeigt Seite 1).
 
 **Schritte:**
 1. In der Werkzeugleiste **Schwärzen** klicken.
@@ -34,6 +36,8 @@
 
 ## MT-S0a: Entwurf nicht versehentlich verwerfen
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`, `Teil_A_1_Seite.pdf`
+
 **Voraussetzungen:** wie MT-S0, Schwärzen-Modus an, ein Balken auf Seite 1, der Fokus liegt im Baum oder in der Vorschau (nicht auf dem Balken).
 
 **Schritte:**
@@ -58,6 +62,8 @@
 
 ## MT-S0b: Seitenbereich
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Voraussetzungen:** wie MT-S0, Schwärzen-Modus an, ein Balken auf Seite 1.
 
 **Schritte:**
@@ -71,6 +77,8 @@
 **Erwartet:** *Nicht offensichtlich:* Der Seitenbereich kopiert nur den Balken, nichts wird geschwärzt, bevor Sie bestätigen.
 
 ## MT-S0c: Bestätigungsdialog und Fehleranzeige
+
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
 
 **Voraussetzungen:** wie MT-S0, ein Balken gezogen.
 
@@ -88,11 +96,13 @@
 
 ---
 
-Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulicher Text, ein Bild und ein Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll.
+Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Schwaerzen_Beispiel_3_Seiten.pdf`: auf Seite 1 ein vertraulicher Text, ein Bild und ein ausgefülltes Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll („Seitenzwei-Merktext“), Seite 3 ein gewöhnlicher Beleg.
 
 ---
 
 ## MT-S1: Im Original schwärzen (unwiderruflich)
+
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
 
 **Voraussetzungen:** Das Beispiel-PDF ist als Eintrag importiert.
 
@@ -110,6 +120,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S2: Als Kopie schwärzen
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Voraussetzungen:** wie MT-S1.
 
 **Schritte:**
@@ -124,6 +136,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S3: Ungültige Auswahl
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Schritte:**
 1. **Schwärzen** wählen, ohne einen Balken gezogen zu haben.
 2. Einen Balken so klein ziehen, dass er kaum sichtbar ist.
@@ -134,6 +148,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S4: Eintrag wird gerade im PDF-Tool bearbeitet
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Schritte:**
 1. Eintrag per Rechtsklick **Im PDF-Tool öffnen**.
 2. Im Hauptfenster versuchen zu schwärzen.
@@ -142,6 +158,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S5: Ganze Datei rastern
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Schritte:**
 1. **Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
 
@@ -149,7 +167,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S6: Sicherungskopie der Originaldatei nach dem Schwärzen
 
-**Vorbedingung:** Eine einseitige PDF-Datei wurde direkt geöffnet (nicht als .belegtool) und im Original geschwärzt (MT-S1).
+**Beispieldateien:** `Teil_A_1_Seite.pdf`
+
+**Vorbedingung:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde direkt geöffnet (nicht als .belegtool) und im Original geschwärzt (MT-S1).
 
 **Schritte:**
 1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).
@@ -161,6 +181,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S7: Beschädigter Seitenbaum
 
+**Beispieldateien:** `Schwaerzen_Seitenbaum_defekt.pdf`
+
 **Schritte:**
 1. Eine PDF-Datei mit beschädigtem Seitenbaum (dieselbe Seite doppelt eingetragen) öffnen und eine Seite schwärzen.
 
@@ -169,6 +191,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 ---
 
 ## MT-S9: Mehrseitiges PDF direkt geöffnet, dann geschwärzt und gespeichert
+
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
 
 **Voraussetzungen:** Das 3-seitige Beispiel-PDF wird per **Öffnen mit** / Doppelklick direkt geöffnet (es erscheint als neues, noch nicht gespeichertes Dokument).
 
@@ -189,7 +213,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S10: Mustersuche findet IBAN, E-Mail, Telefon und Geburtsdatum
 
-**Voraussetzungen:** Ein Text-PDF (kein Scan) mit erfundenen Daten ist als Eintrag importiert: „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, „Telefon (0721) 1234-0 / (0721) 1234-99“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
+**Beispieldateien:** `Schwaerzen_Mustersuche.pdf`
+
+**Voraussetzungen:** `Schwaerzen_Mustersuche.pdf` (ein Text-PDF, kein Scan, mit erfundenen Daten) ist als Eintrag importiert: „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, „Telefon (0721) 1234-0 / (0721) 1234-99“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
 
 **Schritte:**
 1. Den Eintrag anklicken, dann **Schwärzen**.
@@ -215,6 +241,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S11: Gedrehte, beschnittene und umbrochene Seiten
 
+**Beispieldateien:** `Schwaerzen_gedreht.pdf`, `Schwaerzen_beschnitten.pdf`, `Schwaerzen_umbrochen.pdf`
+
 **Voraussetzungen:** Drei PDFs mit derselben IBAN: Seite um 90° gedreht, Seite mit kleinerem Ausschnitt (CropBox), IBAN über einen Zeilenumbruch auf zwei Zeilen verteilt.
 
 **Schritte:**
@@ -226,6 +254,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Die umbrochene IBAN ist **ein** Treffer mit **zwei** Balken (je Zeile einer); beim Schwärzen werden beide schwarz.
 
 ## MT-S12: Gescannte Seiten (keine Texterkennung)
+
+**Beispieldateien:** `Schwaerzen_Text_und_Scan.pdf`
 
 **Voraussetzungen:** Ein PDF mit 2 Seiten: Seite 1 mit Text und einer IBAN, Seite 2 ein Scan (nur ein Bild) mit einer IBAN darauf.
 
@@ -239,7 +269,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S13: Suche bei unlesbarer oder riesiger Datei
 
-**Voraussetzungen:** Ein beschädigtes PDF (nach Reparatur-Angebot geöffnet) oder ein sehr langes PDF (mehrere hundert Seiten).
+**Beispieldateien:** `Rechnung_mit_Vorspann.pdf`, `Grosses_Dokument_120_Seiten.pdf`
+
+**Voraussetzungen:** Ein beschädigtes PDF (`Rechnung_mit_Vorspann.pdf`, nach Reparatur-Angebot geöffnet) oder ein langes PDF (`Grosses_Dokument_120_Seiten.pdf`; für das Zeitlimit braucht es eines mit mehreren hundert Seiten, das liegt nicht im Testpaket).
 
 **Schritte:**
 1. Mustersuche starten.
@@ -250,7 +282,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S14: IBAN mit ungewöhnlichen Trennzeichen, Kleinschreibung und Tippfehler
 
-**Voraussetzungen:** Ein Text-PDF mit erfundenen Daten, auf getrennten Zeilen: (a) die IBAN „DE89 3704 0044 0532 0130 00“ mit schmalen Leerzeichen (aus Word kopiert) oder Bindestrichen zwischen den Gruppen, (b) dieselbe IBAN in Kleinbuchstaben „de89 …“, (c) eine IBAN mit absichtlich falscher letzter Ziffer „DE89 3704 0044 0532 0130 01“, danach „Tel 0721 1234567“, (d) „IBAN DE89 3704 0044 0532 0130 00 Tel 0721 1234567“.
+**Beispieldateien:** `Schwaerzen_IBAN_Varianten.pdf`
+
+**Voraussetzungen:** Ein Text-PDF mit erfundenen Daten, auf getrennten Zeilen: (a) die IBAN „DE89 3704 0044 0532 0130 00“ mit Bindestrichen zwischen den Gruppen (schmale Leerzeichen, aus Word kopiert, wirken genauso), (b) dieselbe IBAN in Kleinbuchstaben „de89 …“, (c) eine IBAN mit absichtlich falscher letzter Ziffer „DE89 3704 0044 0532 0130 01“, danach „Tel 0721 1234567“, (d) „IBAN DE89 3704 0044 0532 0130 00 Tel 0721 1234567“.
 
 **Schritte:**
 1. Eintrag auswählen und die Mustersuche starten (alle Muster).
@@ -262,6 +296,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Auch Punkte oder Schrägstriche als Trennzeichen und „DE 89 …“ werden erkannt. Nicht erkannt werden (bekannte Grenzen): IBAN in Vollbreiten-Schrift, auf Tabellenspalten mit anderem Text dazwischen verteilt, Länder, die nicht in der IBAN-Tabelle stehen.
 
 ## MT-S15: Treffer außerhalb der sichtbaren Seitenfläche
+
+**Beispieldateien:** `Schwaerzen_IBAN_ausserhalb.pdf`, `Schwaerzen_IBAN_halb_sichtbar.pdf`
 
 **Voraussetzungen:** Ein PDF, dessen Seite so beschnitten ist (CropBox), dass die IBAN-Zeile außerhalb des angezeigten Ausschnitts liegt (in der Vorschau nicht zu sehen), und ein zweites PDF, bei dem nur die halbe IBAN-Zeile sichtbar ist.
 
@@ -275,7 +311,7 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S16: Grenzen der Suche (viele Treffer, riesige Seite)
 
-**Voraussetzungen:** (a) Ein PDF mit mehr als 2000 Telefonnummern oder E-Mail-Adressen auf einer Seite, (b) ein PDF mit mehreren tausend elfstelligen Rechnungsnummern und einer gültigen Steuer-ID ganz am Ende, (c) ein PDF mit einer extrem aufgeblähten Seite (sehr großer Seiteninhalt, z. B. eine Testdatei „Dekompressionsbombe“).
+**Voraussetzungen:** *Diese Dateien liegen nicht im Testpaket (sehr groß bzw. absichtlich schädlich).* (a) Ein PDF mit mehr als 2000 Telefonnummern oder E-Mail-Adressen auf einer Seite, (b) ein PDF mit mehreren tausend elfstelligen Rechnungsnummern und einer gültigen Steuer-ID ganz am Ende, (c) ein PDF mit einer extrem aufgeblähten Seite (sehr großer Seiteninhalt, z. B. eine Testdatei „Dekompressionsbombe“).
 
 **Schritte:**
 1. Jede Datei auswählen und die Mustersuche starten.
@@ -287,7 +323,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S17: Ausgefülltes Formular und Textanmerkung
 
-**Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde.
+**Beispieldateien:** `Schwaerzen_Formular_IBAN.pdf`, `Teil_A_1_Seite.pdf`
+
+**Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (`Schwaerzen_Formular_IBAN.pdf`, erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde (dazu `Teil_A_1_Seite.pdf` importieren, per Rechtsklick **Im PDF-Tool öffnen**, mit „✎ Text“ „IBAN DE89 3704 0044 0532 0130 00“ schreiben und speichern).
 
 **Schritte:**
 1. Jedes PDF importieren und die Mustersuche starten.
@@ -298,6 +336,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Nach dem Schwärzen ist der Wert weg (Seite ist ein Bild, das Feld lässt sich nicht mehr anklicken).
 
 ## MT-S18: Scan mit Seitenzahl, Stempel
+
+**Beispieldateien:** `Schwaerzen_Scan_mit_Seitenzahl.pdf`, `Schwaerzen_Stempel.pdf`
 
 **Voraussetzungen:** Ein Scan-PDF, bei dem nur eine Seitenzahl als echter Text darauf liegt, und ein PDF mit einer Stempel-Anmerkung.
 
@@ -312,6 +352,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S19: Beschriftung neben einem Formularfeld
 
+**Beispieldateien:** `Schwaerzen_Formular_Geburtsdatum.pdf`
+
 **Voraussetzungen:** Ein PDF-Formular, bei dem „Geburtsdatum:“ als normaler Text links neben einem ausgefüllten Feld steht (erfundenes Datum).
 
 **Schritte:**
@@ -323,6 +365,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 - Zusätzlich nennt ein Hinweis die Seite, weil Geburtsdatum, BIC und Steuernummer in Feldern nur mit erkennbarer Beschriftung gefunden werden. Die Seite selbst prüfen.
 
 ## MT-S20: Muster auswählen, nur mit der Tastatur
+
+**Beispieldateien:** `Schwaerzen_Mustersuche.pdf`
 
 **Voraussetzungen:** wie MT-S10, Schwärzen-Modus an, noch nicht gesucht.
 
@@ -338,7 +382,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S21: Dokument ändert sich nach der Suche
 
-**Voraussetzungen:** wie MT-S10, aber den Eintrag **vor** dem Schwärzen-Modus einmal drehen (damit es einen Schritt zum Rückgängigmachen gibt); dann **Schwärzen**, **Treffer suchen**, Treffer stehen in der Liste.
+**Beispieldateien:** `Schwaerzen_Mustersuche.pdf`, `Teil_A_1_Seite.pdf`
+
+**Voraussetzungen:** wie MT-S10, zusätzlich ist `Teil_A_1_Seite.pdf` als zweiter Eintrag importiert; den Eintrag `Schwaerzen_Mustersuche.pdf` **vor** dem Schwärzen-Modus einmal drehen (damit es einen Schritt zum Rückgängigmachen gibt); dann **Schwärzen**, **Treffer suchen**, Treffer stehen in der Liste.
 
 **Schritte:**
 1. **Alle Treffer abwählen** klicken.
@@ -352,7 +398,7 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S22: Schrift ohne Zeichenzuordnung
 
-**Voraussetzungen:** Ein PDF, in dem sich sichtbarer Text nicht markieren und kopieren lässt, ohne dass Zeichensalat entsteht (Schrift ohne ToUnicode).
+**Voraussetzungen:** *Nicht im Testpaket (eine solche Schrift lässt sich hier nicht erzeugen).* Ein PDF, in dem sich sichtbarer Text nicht markieren und kopieren lässt, ohne dass Zeichensalat entsteht (Schrift ohne ToUnicode).
 
 **Schritte:**
 1. Mustersuche starten.
@@ -361,6 +407,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Erwartet:** *Nicht offensichtlich:* „Keine Treffer“ heißt hier nicht „nichts Vertrauliches“; der Hinweis zur Schrift ist maßgeblich.
 
 ## MT-S23: Noch einmal suchen behält die Auswahl
+
+**Beispieldateien:** `Schwaerzen_Mustersuche.pdf`
 
 **Voraussetzungen:** wie MT-S10, Treffer stehen in der Liste.
 
@@ -380,6 +428,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S24: Die Kopie trägt das Original mit (Speichern und Export)
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Voraussetzungen:** wie MT-S1, ein Balken liegt auf Seite 1; **Als Kopie schwärzen** wurde ausgeführt (siehe MT-S2), das Dokument hat jetzt das Original und „… (geschwärzt)“.
 
 **Schritte:**
@@ -394,6 +444,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S25: Warnung bei „Als Kopie schwärzen“ (Hinweistext)
 
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
+
 **Voraussetzungen:** wie MT-S1, ein Balken liegt auf Seite 1.
 
 **Schritte:**
@@ -405,6 +457,8 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Erwartet:** *Nicht offensichtlich:* Das Original bleibt als eigener Eintrag im Dokument und geht beim Speichern, beim Export und bei der Ablage in DATEV mit. Wer die Datei weitergibt, muss das Original vorher selbst löschen.
 
 ## MT-S26: Wortlaut nach dem Schwärzen („Selbstprüfung“)
+
+**Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
 
 **Voraussetzungen:** wie MT-S1.
 

@@ -1,0 +1,46 @@
+# Zweigregel (CLAUDE.md): ein Pull Request nach master ist nur aus dem Zweig test dieses Repos erlaubt.
+# Eigener Workflow, weil er auch bei "edited" laufen muss: wer das Ziel eines gruenen Pull Requests
+# nachtraeglich auf master umstellt, loest keinen neuen CI-Lauf aus (Audit Runde 5, 2026-12-23).
+# Die Werte kommen ueber env (nie inline in run). Test: scripts/zweigregel.test.mjs.
+name: Zweigregel
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zweigregel-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  zweigregel:
+    name: Zweigregel (master nur aus test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: node --test scripts/zweigregel.test.mjs
+      # The verdict comes from the TARGET branch's copy of the script, so a pull request cannot change
+      # the rule it is judged by (it can still edit this workflow file: only a required check / branch
+      # protection would close that; the final word is the owner's merge). Until the target has the
+      # script (master before the first test -> master), the pull request's own copy is used.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref }}
+          path: zweigregel-ziel
+          persist-credentials: false
+      - run: |
+          if [ -f zweigregel-ziel/scripts/zweigregel.mjs ]; then regel=zweigregel-ziel/scripts/zweigregel.mjs
+          else echo "Zielzweig hat noch keine Zweigregel – die des Pull Requests gilt."; regel=scripts/zweigregel.mjs; fi
+          node "$regel"
+        env:
+          PR_ZIEL: ${{ github.base_ref }}
+          PR_QUELLE: ${{ github.head_ref }}
+          REPO: ${{ github.repository }}
+          PR_QUELL_REPO: ${{ github.event.pull_request.head.repo.full_name }}

@@ -8,6 +8,7 @@ as good as its sample: a "compressible scan" the app cannot shrink, or a "too de
 the importer happily opens, would send a tester looking for a bug that is not there.
 """
 
+import io
 import json
 
 import pytest
@@ -304,3 +305,84 @@ def test_edge_print_retries_after_a_crash(tmp_path, monkeypatch):
     pdf._print(tmp_path / "edge.exe", tmp_path / "x.html", target, tmp_path / "profile")
     assert len(calls) == 2 and target.is_file()
     assert any("profile-retry2" in a for a in calls[1])
+
+
+# --- redaction samples (audit round 5: the MT-S cases had no sample files) ----------------------------
+def _search(built, name, ids=None):
+    from formats.redact_find import find_matches
+    return find_matches(built[name], ids)
+
+
+def _found(result):
+    return {(m["pattern"], m["text"]) for m in result["matches"]}
+
+
+def test_pattern_sample_gives_what_mt_s10_expects(built):
+    r = _search(built, "Schwaerzen_Mustersuche.pdf")
+    patterns = sorted(m["pattern"] for m in {m["match"]: m for m in r["matches"]}.values())
+    assert patterns == ["email", "geburtsdatum", "iban", "telefon"]          # nothing for invoice number/date
+    phone = [m["text"] for m in r["matches"] if m["pattern"] == "telefon"]
+    assert len(phone) == 1 and phone[0].endswith("1234-99")                  # ONE hit over both numbers
+    assert {m["pattern"] for m in _search(built, "Schwaerzen_Mustersuche.pdf", ["iban"])["matches"]} == {"iban"}
+
+
+def test_redaction_example_redacts_page_one_and_keeps_page_two(built):
+    from core.redaction import Region
+    from formats.redact_pdf import redact_pdf
+    from pypdf import PdfReader
+    out = redact_pdf(built["Schwaerzen_Beispiel_3_Seiten.pdf"], [Region(0, 0.05, 0.12, 0.95, 0.5)])
+    reader = PdfReader(io.BytesIO(out))
+    assert len(reader.pages) == 3
+    assert "Abfindung" not in reader.pages[0].extract_text()
+    assert "Seitenzwei-Merktext" in reader.pages[1].extract_text()
+
+
+@pytest.mark.parametrize("name", ["Schwaerzen_gedreht.pdf", "Schwaerzen_beschnitten.pdf"])
+def test_rotated_and_cropped_samples_find_the_iban(built, name):
+    r = _search(built, name)
+    assert ("iban", "DE89 3704 0044 0532 0130 00") in _found(r)
+    assert all(0 <= m["region"][k] <= 1 for m in r["matches"] for k in ("x0", "y0", "x1", "y1"))
+
+
+def test_wrapped_iban_is_one_hit_with_two_bars(built):
+    r = _search(built, "Schwaerzen_umbrochen.pdf")
+    iban = [m for m in r["matches"] if m["pattern"] == "iban"]
+    assert len({m["match"] for m in iban}) == 1 and len(iban) == 2
+
+
+def test_scan_samples_are_reported_not_searched(built):
+    r = _search(built, "Schwaerzen_Text_und_Scan.pdf")
+    assert {m["page"] for m in r["matches"]} == {0} and r["pages_without_text"] == [1]
+    assert _search(built, "Schwaerzen_Scan_mit_Seitenzahl.pdf")["image_pages"] == [0]
+    stamp = _search(built, "Schwaerzen_Stempel.pdf")
+    assert stamp["unsearched_annotations"] == [0] and not stamp["matches"]
+
+
+def test_iban_variants_give_what_mt_s14_expects(built):
+    r = _search(built, "Schwaerzen_IBAN_Varianten.pdf")
+    ibans = [t for p, t in _found(r) if p == "iban"]
+    assert sorted(ibans) == sorted(["DE89-3704-0044-0532-0130-00", "de89 3704 0044 0532 0130 00",
+                                    "DE89 3704 0044 0532 0130 00"])                # (c) with its typo is not offered
+    phones = [m for m in {m["match"]: m for m in r["matches"]}.values() if m["pattern"] == "telefon"]
+    assert [m["text"] for m in phones] == ["0721 1234567", "0721 1234567"]   # (c) and (d), no IBAN digits
+
+
+def test_crop_samples_give_what_mt_s15_expects(built):
+    outside = _search(built, "Schwaerzen_IBAN_ausserhalb.pdf")
+    assert not outside["matches"] and outside["outside_pages"] == [0]
+    half = _search(built, "Schwaerzen_IBAN_halb_sichtbar.pdf")
+    assert [m["pattern"] for m in half["matches"]] == ["iban"]
+    assert half["matches"][0]["region"]["x1"] <= 1
+
+
+def test_form_samples_give_what_mt_s17_and_s19_expect(built):
+    assert ("iban", "DE89 3704 0044 0532 0130 00") in _found(_search(built, "Schwaerzen_Formular_IBAN.pdf"))
+    r = _search(built, "Schwaerzen_Formular_Geburtsdatum.pdf")
+    assert ("geburtsdatum", "12.03.1980") in _found(r) and r["context_unsure_pages"] == [0]
+
+
+def test_duplicate_page_tree_sample_is_refused_with_the_mt_s7_reason(built):
+    from core.redaction import Region, RedactionError
+    from formats.redact_pdf import redact_pdf
+    with pytest.raises(RedactionError, match="Seitenbaum des PDFs ist fehlerhaft.*Es wurde nichts geschwärzt"):
+        redact_pdf(built["Schwaerzen_Seitenbaum_defekt.pdf"], [Region(0, 0.1, 0.1, 0.5, 0.2)])

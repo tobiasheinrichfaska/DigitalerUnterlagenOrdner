@@ -11,8 +11,12 @@ import gc
 import io
 import os
 import re
+import signal
+import struct
 import tempfile
+import threading
 import unicodedata
+import uuid
 import zipfile
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -667,14 +671,136 @@ def _best_effort(fn, what: str) -> None:
         logger.warning("Office-COM: %s fehlgeschlagen", what, exc_info=True)
 
 
-def _run_office(ext: str, path: str, out_path: str) -> None:
+# Audit 2026-12-21 #4: a password-protected file must never leave Office waiting on an invisible
+# password dialog. Three layers: refuse what we can recognise as encrypted before Office starts,
+# give Word/Excel a dummy password (a wrong password fails at once instead of prompting), and a
+# watchdog that ends the private Office process when a conversion still does not return.
+OFFICE_TIMEOUT_S = 120.0
+_DUMMY_PASSWORD = "BelegTool-kein-Kennwort"
+_WORD_OPEN_KW = {"ReadOnly": True, "AddToRecentFiles": False,
+                 "PasswordDocument": _DUMMY_PASSWORD, "WritePasswordDocument": _DUMMY_PASSWORD}
+_EXCEL_OPEN_KW = {"UpdateLinks": 0, "ReadOnly": True, "Password": _DUMMY_PASSWORD,
+                  "WriteResPassword": _DUMMY_PASSWORD, "IgnoreReadOnlyRecommended": True}
+PASSWORD_REFUSAL = ("ist kennwortgeschützt – bitte ohne Kennwort speichern und erneut importieren")
+TIMEOUT_REFUSAL = ("Office hat nicht innerhalb von {s} Sekunden geantwortet – Import abgebrochen "
+                   "(z. B. wegen einer Kennwortabfrage oder eines anderen Dialogs)")
+
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_OLE_ENCRYPTED_STREAMS = ("EncryptionInfo", "EncryptedPackage",  # encrypted OOXML (any app)
+                          "EncryptedSummary")                    # encrypted PowerPoint 97-2003 [MS-PPT]
+_FIB_FENCRYPTED = 0x0100     # [MS-DOC] FibBase flags at offset 10, bit F
+_BIFF_FILEPASS, _BIFF_EOF = 0x002F, 0x000A  # [MS-XLS] records of the globals substream
+_BIFF_SCAN_RECORDS = 4096
+_ODF_MANIFEST_CAP = 1 << 20
+
+
+def _biff_has_filepass(stream) -> bool:
+    for _ in range(_BIFF_SCAN_RECORDS):
+        head = stream.read(4)
+        if len(head) < 4:
+            return False
+        rtype, size = struct.unpack("<HH", head)
+        if rtype == _BIFF_FILEPASS:
+            return True
+        if rtype == _BIFF_EOF:
+            return False
+        stream.seek(size, 1)
+    return False
+
+
+def _ole_encrypted(path: str) -> bool:
+    import olefile
+    with olefile.OleFileIO(path) as ole:
+        if any(ole.exists(name) for name in _OLE_ENCRYPTED_STREAMS):
+            return True
+        if ole.exists("WordDocument"):
+            fib = ole.openstream("WordDocument").read(12)
+            if len(fib) >= 12 and struct.unpack_from("<H", fib, 10)[0] & _FIB_FENCRYPTED:
+                return True
+        for name in ("Workbook", "Book"):
+            if ole.exists(name):
+                return _biff_has_filepass(ole.openstream(name))
+    return False
+
+
+def _odf_encrypted(path: str) -> bool:
+    with zipfile.ZipFile(path) as z:
+        try:
+            info = z.getinfo("META-INF/manifest.xml")
+        except KeyError:
+            return False
+        with z.open(info) as f:
+            manifest = f.read(_ODF_MANIFEST_CAP)
+    return b"encryption-data" in manifest
+
+
+def office_password_protected(path: str) -> bool:
+    """True if the file is recognisably encrypted (legacy .doc/.xls/.ppt, encrypted OOXML in its OLE
+    container, encrypted ODF). Decided by CONTENT, like Office itself. A file that cannot be read
+    here counts as not encrypted (the dummy password and the watchdog still apply)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+        if head == _OLE_MAGIC:
+            return _ole_encrypted(path)
+        if head.startswith(b"PK\x03\x04"):
+            return _odf_encrypted(path)
+    except Exception:
+        logger.warning("Office-Kennwortprüfung nicht möglich für %s", path, exc_info=True)
+    return False
+
+
+def _office_pid(app, kind: str):
+    """Process id of the private Office instance (for the watchdog), or None. Excel/PowerPoint name
+    their main window; Word gets a unique caption that its hidden main window ("OpusApp") carries."""
+    try:
+        import win32gui
+        import win32process
+    except ImportError:
+        return None
+    try:
+        if kind == "excel":
+            hwnd = int(app.Hwnd)
+        elif kind == "powerpoint":
+            hwnd = int(app.HWND)
+        else:
+            caption = f"BelegTool-{uuid.uuid4().hex}"
+            app.Caption = caption
+            hwnd = win32gui.FindWindow("OpusApp", caption)
+        pid = int(win32process.GetWindowThreadProcessId(hwnd)[1]) if hwnd else 0
+    except Exception:
+        logger.debug("Office-COM: Prozess-ID nicht ermittelbar", exc_info=True)
+        return None
+    return pid if pid > 0 and pid != os.getpid() else None
+
+
+def _kill_process(pid: int) -> bool:
+    try:
+        os.kill(pid, signal.SIGTERM)  # Windows: TerminateProcess
+        return True
+    except OSError:
+        logger.warning("Office-Prozess %s konnte nicht beendet werden", pid, exc_info=True)
+        return False
+
+
+def _note_pid(on_app, app, kind) -> None:
+    if on_app is None:
+        return
+    pid = _office_pid(app, kind)
+    if pid:
+        on_app(pid)
+
+
+def _run_office(ext: str, path: str, out_path: str, on_app=None) -> None:
     """Die eigentliche COM-Konvertierung. Eigene Funktion + Locals in ``finally`` auf
     None, damit keine COM-Proxys (auch nicht über Traceback-Frames) bis nach
-    ``CoUninitialize`` leben (W1). Ungetestet unter echtem Windows/Office."""
+    ``CoUninitialize`` leben (W1). ``on_app(pid)`` erfährt die Prozess-ID der privaten
+    Office-Instanz (Watchdog). Ungetestet unter echtem Windows/Office."""
     if ext in [".doc", ".docx", ".odt"]:
         word = doc = None
         try:
             word = win32com.client.DispatchEx("Word.Application")
+            _note_pid(on_app, word, "word")
             # Makros/DDE-Ausführung deaktivieren (msoAutomationSecurityForceDisable = 3)
             word.AutomationSecurity = 3
             # W3: keine (unsichtbaren) Dialoge, die den Thread blockieren (wdAlertsNone = 0)
@@ -684,8 +810,9 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
                 word.Options.UpdateLinksAtOpen = False
             except Exception:
                 pass
-            # Schreibgeschützt öffnen, nicht in „zuletzt verwendet" aufnehmen
-            doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
+            # Schreibgeschützt öffnen, nicht in „zuletzt verwendet" aufnehmen; Dummy-Kennwort
+            # statt einer unsichtbaren Kennwortabfrage
+            doc = word.Documents.Open(path, **_WORD_OPEN_KW)
             doc.SaveAs(out_path, FileFormat=17)  # 17 = PDF
         finally:
             try:
@@ -702,14 +829,16 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
         excel = wb = None
         try:
             excel = win32com.client.DispatchEx("Excel.Application")
+            _note_pid(on_app, excel, "excel")
             excel.AutomationSecurity = 3
             _best_effort(lambda: setattr(excel, "DisplayAlerts", False), "DisplayAlerts")
             try:
                 excel.AskToUpdateLinks = False
             except Exception:
                 pass
-            # UpdateLinks=0 → externe Verknüpfungen nicht aktualisieren; schreibgeschützt
-            wb = excel.Workbooks.Open(path, UpdateLinks=0, ReadOnly=True)
+            # UpdateLinks=0 → externe Verknüpfungen nicht aktualisieren; schreibgeschützt;
+            # Dummy-Kennwort statt einer unsichtbaren Kennwortabfrage
+            wb = excel.Workbooks.Open(path, **_EXCEL_OPEN_KW)
             wb.ExportAsFixedFormat(0, out_path)  # 0 = PDF
         finally:
             try:
@@ -726,9 +855,11 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
         powerpoint = ppt = None
         try:
             powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
+            _note_pid(on_app, powerpoint, "powerpoint")
             powerpoint.AutomationSecurity = 3
-            # PowerPoint kennt kein UpdateLinks-Argument beim Open; verknüpfte
-            # Inhalte deckt der .rels-Pre-Scan oben ab (Restrisiko: Legacy .ppt).
+            # PowerPoint kennt kein UpdateLinks- und kein Kennwort-Argument beim Open; verknüpfte
+            # Inhalte deckt der .rels-Pre-Scan ab (Restrisiko: Legacy .ppt), verschlüsselte
+            # Dateien die Kennwortprüfung vorher, alles andere der Watchdog.
             ppt = powerpoint.Presentations.Open(path, ReadOnly=True, WithWindow=False)
             ppt.SaveAs(out_path, 32)  # 32 = PDF
         finally:
@@ -765,10 +896,46 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
         raise ValueError("verweist auf eine externe Vorlage/Quelle"
                          " – aus Sicherheitsgründen abgelehnt")
 
-    # COM nur pro Thread (STA) initialisieren — das genügt. Im headless Core /
-    # pywebview läuft die Konvertierung auf einem Worker-Thread (die js_api-Aufrufe
-    # sind nicht im Hauptthread); mit CoInitialize ist das zulässig, daher keine
-    # harte Hauptthread-Beschränkung mehr.
+    # Verschlüsselte Dateien VOR dem Start von Office ablehnen (Office würde nach dem Kennwort fragen).
+    if office_password_protected(path):
+        logger.warning("Office-Import abgelehnt, kennwortgeschützt: %s", os.path.basename(path))
+        raise ValueError(PASSWORD_REFUSAL)
+
+    buffer = _convert_with_watchdog(ext, path)
+    if not buffer.getvalue().startswith(b"%PDF"):
+        raise ValueError(f"Konvertiertes Dokument scheint kein gültiges PDF zu sein: {path}")
+
+    return ConvertedPDF(name=base_name + ".pdf", data=buffer)
+
+
+def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
+    """Runs the conversion on its own thread (own COM apartment) and waits at most
+    ``OFFICE_TIMEOUT_S``. On timeout the private Office process is ended and the import is refused
+    with a readable reason; the worker thread then finishes on its own (it cleans up its temp dir)."""
+    box, pids, done = {}, [], threading.Event()
+
+    def work():
+        try:
+            box["data"] = _convert_in_apartment(ext, path, pids.append)
+        except BaseException as e:  # handed to the waiting caller
+            box["error"] = e
+        finally:
+            done.set()
+
+    threading.Thread(target=work, name="belegtool-office", daemon=True).start()
+    if not done.wait(OFFICE_TIMEOUT_S):
+        killed = [pid for pid in list(pids) if _kill_process(pid)]
+        logger.warning("Office-Konvertierung nach %s s abgebrochen (%s), beendet: %s",
+                       OFFICE_TIMEOUT_S, os.path.basename(path), killed)
+        raise ValueError(TIMEOUT_REFUSAL.format(s=int(OFFICE_TIMEOUT_S)))
+    if "error" in box:
+        raise box.pop("error")
+    return box["data"]
+
+
+def _convert_in_apartment(ext: str, path: str, on_app) -> io.BytesIO:
+    # COM nur pro Thread (STA) initialisieren — das genügt; die Konvertierung läuft auf
+    # ihrem eigenen Watchdog-Thread.
     # W2 (r9): CoUninitialize nur, wenn CoInitialize auch gelungen ist (Balance).
     inited = False
     try:
@@ -785,10 +952,10 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
     out_path = os.path.join(tmp_dir, "out.pdf")
 
     try:
-        _run_office(ext, path, out_path)
+        _run_office(ext, path, out_path, on_app)
 
         with open(out_path, "rb") as f:
-            buffer = io.BytesIO(f.read())
+            return io.BytesIO(f.read())
 
     finally:
         # Temp-Datei und Verzeichnis immer bereinigen
@@ -808,8 +975,3 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
                 pythoncom.CoUninitialize()
             except Exception:
                 pass
-
-    if not buffer.getvalue().startswith(b"%PDF"):
-        raise ValueError(f"Konvertiertes Dokument scheint kein gültiges PDF zu sein: {path}")
-
-    return ConvertedPDF(name=base_name + ".pdf", data=buffer)

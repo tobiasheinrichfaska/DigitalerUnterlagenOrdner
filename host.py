@@ -448,6 +448,37 @@ class _NullJsApi:
 _NO_JS_API = _NullJsApi()
 
 
+# Parameter names through which page JS hands a session id to the bridge. A value other than None
+# must be a session of THIS window (audit 2026-12-21 #15); guard: tests/test_host_session_binding.py.
+_SESSION_PARAMS = ("session", "pdftool_session")
+_FOREIGN_SESSION = {"ok": False, "code": "foreign_session",
+                    "error": "Diese Sitzung gehört nicht zu diesem Fenster."}
+
+
+def _session_args(method):
+    """Positions + names of the session parameters of a bound method (for the bridge guard)."""
+    try:
+        params = list(inspect.signature(method).parameters)
+    except (TypeError, ValueError):
+        return []
+    return [(i, n) for i, n in enumerate(params) if n in _SESSION_PARAMS]
+
+
+def _foreign_session(api, slots, args, kwargs) -> bool:
+    owned = getattr(api, "_owned_sessions", None)
+    if owned is None or not slots:
+        return False
+    mine = owned()
+    for i, name in slots:
+        value = kwargs[name] if name in kwargs else (args[i] if i < len(args) else None)
+        try:
+            if value is not None and value not in mine:
+                return True
+        except TypeError:  # unhashable value from the page
+            return True
+    return False
+
+
 def _expose_api(win, api):
     """SEC-1 / R4-BI-1: hand pywebview ONLY plain closures for the public methods of ``api``
     (``win.expose`` + the attribute-less ``_NO_JS_API`` as ``js_api``). pywebview's dispatcher
@@ -455,11 +486,17 @@ def _expose_api(win, api):
     object holding ``_core`` would make every CoreApi method callable from page JS
     (``_core.save`` ...). With the null js_api only exact keys of ``window._functions``
     resolve; the closures are looked up by exact name, never traversed by attribute.
-    Every answer additionally passes ``_finite_json_guard`` (R9-E1: NaN/Infinity)."""
+    Every answer additionally passes ``_finite_json_guard`` (R9-E1: NaN/Infinity).
+    A session id from the page must belong to this window (``HostApi._owned_sessions``); another
+    window's id is refused before the method runs (audit 2026-12-21 #15)."""
     def make(name, method):
         guarded = _finite_json_guard(method)
+        slots = _session_args(method)
 
         def fn(*args, **kwargs):
+            if _foreign_session(api, slots, args, kwargs):
+                logger.warning("bridge call %s with a session of another window refused", name)
+                return dict(_FOREIGN_SESSION)
             return guarded(*args, **kwargs)
         fn.__name__ = name
         try:
@@ -496,6 +533,11 @@ class HostApi:
         self._pdftool_session = None  # a node-bound pdf-tool session to release on close
         self._session = None  # this window's session id (for the close-time lock release)
         _HOST_APIS.add(self)
+
+    def _owned_sessions(self) -> frozenset:
+        """The session ids page JS of this window may name: its own document session and, for a
+        node-bound PDF-Tool window, its bound session. Checked by ``_expose_api``."""
+        return frozenset(s for s in (self._session, self._pdftool_session) if s is not None)
 
     def set_dirty(self, value):
         self._dirty = bool(value)

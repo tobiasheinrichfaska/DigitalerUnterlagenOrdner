@@ -910,9 +910,10 @@ class CoreApi:
             cmd = command_from_dict(command)
         except Exception as e:
             return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
-        if isinstance(cmd, Redact) and cmd.in_place:
-            return {"ok": False, "error": "Das Schwärzen im Original ist unwiderruflich und läuft "
-                                          "nur über den eigenen Schwärzen-Aufruf."}
+        if isinstance(cmd, Redact):
+            # Both modes only through ``redact``: it holds the session lock, cancels in-flight work of the
+            # old bytes and takes no caller-made markers (audit 2026-12-21 #14: a wire copy skipped that).
+            return {"ok": False, "error": "Schwärzen läuft nur über den eigenen Schwärzen-Aufruf."}
         if isinstance(cmd, Compress):  # SEC-4: untrusted dpi
             try:
                 cmd = dataclasses.replace(

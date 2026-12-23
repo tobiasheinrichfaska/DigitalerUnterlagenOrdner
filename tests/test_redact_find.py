@@ -243,11 +243,6 @@ def test_bridge_exposes_the_search_without_raw_core_access(tmp_path):
     import host
 
     core = CoreApi()
-    sid = core.open()["session"]
-    p = tmp_path / "t.pdf"
-    p.write_bytes(make_text_pdf([[LINE]]))
-    nid = core.import_paths(sid, [str(p)])["tree"]["children"][0]["id"]
-
     exposed = {}
 
     class Win:
@@ -255,6 +250,10 @@ def test_bridge_exposes_the_search_without_raw_core_access(tmp_path):
             exposed.update({f.__name__: f for f in fns})
 
     host._expose_api(Win(), host.HostApi(core, uid="w"))
+    sid = exposed["open"]()["session"]  # the window's own session (the bridge refuses a foreign one)
+    p = tmp_path / "t.pdf"
+    p.write_bytes(make_text_pdf([[LINE]]))
+    nid = core.import_paths(sid, [str(p)])["tree"]["children"][0]["id"]
     assert "find_redaction_matches" in exposed
     res = exposed["find_redaction_matches"](sid, nid, ["iban"])
     assert res["ok"] and [m["pattern"] for m in res["matches"]] == ["iban"]

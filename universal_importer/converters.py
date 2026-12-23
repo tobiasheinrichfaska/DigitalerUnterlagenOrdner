@@ -11,8 +11,11 @@ import gc
 import io
 import os
 import re
+import struct
 import tempfile
+import threading
 import unicodedata
+import uuid
 import zipfile
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -29,6 +32,7 @@ from xhtml2pdf import pisa
 
 from infra.limits import BOMB_CAP_BYTES, unsupported_zip_member
 from infra.log_config import logger
+from . import office_process
 
 
 @dataclass
@@ -667,14 +671,206 @@ def _best_effort(fn, what: str) -> None:
         logger.warning("Office-COM: %s fehlgeschlagen", what, exc_info=True)
 
 
-def _run_office(ext: str, path: str, out_path: str) -> None:
+# Audit 2026-12-21 #4: a password-protected file must never leave Office waiting on an invisible
+# password dialog. Three layers: refuse what we can recognise as encrypted before Office starts
+# (Word/PowerPoint only), give Word/Excel a dummy password (a wrong password fails at once instead
+# of prompting), and a watchdog that ends the Office process OUR call started (universal_importer/
+# office_process.py) when a conversion still does not return.
+# 300 s: a cold Office start on a loaded terminal server plus open + PDF export of a large workbook
+# can take minutes; the limit is a last resort against a hang, not a performance budget.
+OFFICE_TIMEOUT_S = 300.0
+_DUMMY_PASSWORD = "BelegTool-kein-Kennwort"
+_WORD_OPEN_KW = {"ReadOnly": True, "AddToRecentFiles": False,
+                 "PasswordDocument": _DUMMY_PASSWORD, "WritePasswordDocument": _DUMMY_PASSWORD}
+_EXCEL_OPEN_KW = {"UpdateLinks": 0, "ReadOnly": True, "Password": _DUMMY_PASSWORD,
+                  "WriteResPassword": _DUMMY_PASSWORD, "IgnoreReadOnlyRecommended": True}
+PASSWORD_REFUSAL = ("ist kennwortgeschützt – bitte ohne Kennwort speichern und erneut importieren")
+TIMEOUT_REFUSAL = ("Office hat nicht innerhalb von {dauer} geantwortet – Import abgebrochen. Mögliche "
+                   "Ursachen: ein Dialog in Office (z. B. eine Kennwortabfrage) oder eine sehr große Datei.")
+# What happened to the Office process after the time limit (errors always reach the user)
+TIMEOUT_OUTCOME = {
+    "ended": " Das dafür gestartete Office wurde beendet.",
+    "foreign": " Das bereits geöffnete {app} wurde nicht beendet – bitte dort nach offenen Dialogen sehen.",
+    "unknown": (" Office konnte nicht beendet werden und läuft eventuell unsichtbar weiter "
+                "(Task-Manager: {image})."),
+    # PowerPoint is never ended by force: a presentation the user opened meanwhile lands in the same
+    # (single) instance, so ending it could destroy the user's unsaved work
+    "shared": (" PowerPoint wurde nicht beendet, weil darin auch eigene Präsentationen offen sein können – "
+               "bitte PowerPoint prüfen und bei Bedarf selbst schließen (Task-Manager: POWERPNT.EXE)."),
+}
+PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch – Import abgebrochen. Bitte warten und erneut "
+            "importieren; hängt PowerPoint, erst eigene Präsentationen speichern, dann PowerPoint im "
+            "Task-Manager (POWERPNT.EXE) beenden.")
+PPT_HUNG = ("PowerPoint hängt noch an einer früheren Umwandlung – Import abgebrochen. Bitte erst eigene "
+            "Präsentationen speichern, dann PowerPoint im Task-Manager (POWERPNT.EXE) beenden und erneut "
+            "importieren.")
+# PowerPoint conversions run one after another: two imports would share the one instance and the first
+# to finish would quit it under the other. Released by the worker thread when its conversion returns.
+_PPT_SERIAL = threading.Lock()
+# Set while a PowerPoint conversion that ran into the time limit still has not returned: every further
+# PowerPoint file is refused at once instead of waiting the full limit each (an import of many .pptx).
+_PPT_STATE = threading.Lock()
+_ppt_hung = [False]
+_APP_NAMES = {"word": "Word", "excel": "Excel", "powerpoint": "PowerPoint"}
+_KIND_OF_EXT = {".doc": "word", ".docx": "word", ".odt": "word",
+                ".xls": "excel", ".xlsx": "excel", ".ods": "excel",
+                ".ppt": "powerpoint", ".pptx": "powerpoint", ".odp": "powerpoint"}
+# No up-front refusal for Excel: Excel 97-2003 also encrypts workbooks WITHOUT a password to open (only
+# write/structure protection) under a built-in default password and opens them without asking; telling
+# those apart needs the RC4/XOR verifiers. Excel's own ``Password`` argument refuses a real password
+# file without a dialog, the watchdog covers the rest.
+_PRECHECK_KINDS = ("word", "powerpoint")
+# DispatchEx starts a private Word/Excel, but attaches to a PowerPoint that is already open
+_SINGLE_INSTANCE = ("powerpoint",)
+
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_OLE_ENCRYPTED_STREAMS = ("EncryptionInfo", "EncryptedPackage",  # encrypted OOXML (any app)
+                          "EncryptedSummary")                    # encrypted PowerPoint 97-2003 [MS-PPT]
+_FIB_FENCRYPTED = 0x0100     # [MS-DOC] FibBase flags at offset 10, bit F
+_ODF_MANIFEST_CAP = 1 << 20
+
+
+def _ole_encrypted(path: str) -> bool:
+    import olefile
+    with olefile.OleFileIO(path) as ole:
+        if any(ole.exists(name) for name in _OLE_ENCRYPTED_STREAMS):
+            return True
+        if ole.exists("WordDocument"):
+            fib = ole.openstream("WordDocument").read(12)
+            if len(fib) >= 12 and struct.unpack_from("<H", fib, 10)[0] & _FIB_FENCRYPTED:
+                return True
+    return False
+
+
+def encrypted_ooxml_container(source) -> bool:
+    """True if ``source`` (path or the file's bytes) is an OLE compound file holding an encrypted OOXML
+    package (what Office writes for a .docx/.xlsx/.pptx with a password to open). Such a file passes no
+    `.rels` scan, so it is refused for every app (PR #81 audit 4); anything unreadable is False."""
+    try:
+        import olefile
+        # bytes go in as a stream: olefile reads short bytes as a FILE NAME
+        with olefile.OleFileIO(io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source) as ole:
+            return ole.exists("EncryptionInfo") and ole.exists("EncryptedPackage")
+    except Exception:
+        return False
+
+
+def _odf_encrypted(path: str) -> bool:
+    with zipfile.ZipFile(path) as z:
+        try:
+            info = z.getinfo("META-INF/manifest.xml")
+        except KeyError:
+            return False
+        with z.open(info) as f:
+            manifest = f.read(_ODF_MANIFEST_CAP)
+    return b"encryption-data" in manifest
+
+
+def office_password_protected(path: str, ext: str = ".doc") -> bool:
+    """True if a file that Word or PowerPoint would open is recognisably encrypted (legacy .doc/.ppt,
+    encrypted OOXML in its OLE container, encrypted ODF). Decided by CONTENT, like Office itself;
+    files for Excel are never refused here (see ``_PRECHECK_KINDS``). A file that cannot be read
+    here counts as not encrypted (the dummy password and the watchdog still apply)."""
+    if _KIND_OF_EXT.get(ext.lower()) not in _PRECHECK_KINDS:
+        return False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+        if head == _OLE_MAGIC:
+            return _ole_encrypted(path)
+        if head.startswith(b"PK\x03\x04"):
+            return _odf_encrypted(path)
+    except Exception:
+        logger.warning("Office-Kennwortprüfung nicht möglich für %s", path, exc_info=True)
+    return False
+
+
+def _window_pid(app, kind: str):
+    """Process id behind the Office application's main window (a hint for ``started_by_us``), or None.
+    Excel/PowerPoint name their window; Word gets a unique caption its hidden "OpusApp" window carries."""
+    try:
+        import win32gui
+        import win32process
+    except ImportError:
+        return None
+    try:
+        if kind == "excel":
+            hwnd = int(app.Hwnd)
+        elif kind == "powerpoint":
+            hwnd = int(app.HWND)
+        else:
+            caption = f"BelegTool-{uuid.uuid4().hex}"
+            app.Caption = caption
+            hwnd = win32gui.FindWindow("OpusApp", caption)
+        pid = int(win32process.GetWindowThreadProcessId(hwnd)[1]) if hwnd else 0
+    except Exception:
+        logger.debug("Office-COM: Prozess-ID nicht ermittelbar", exc_info=True)
+        return None
+    return pid if pid > 0 and pid != os.getpid() else None
+
+
+class _Tracker:
+    """What the watchdog may do with the Office process of one conversion: ``procs`` = handles on
+    processes our call provably started, ``foreign`` = the app was already running (PowerPoint)."""
+
+    def __init__(self):
+        self.procs, self.foreign, self.kind = [], False, None
+        self._before = None
+
+    def before_start(self, kind):
+        self.kind = kind
+        self._before = office_process.process_table()
+
+    def started(self, app) -> None:
+        image = office_process.IMAGES[self.kind]
+        after = office_process.process_table()
+        hinted = _window_pid(app, self.kind)
+        if self.kind in _SINGLE_INSTANCE:
+            # never a handle on a single-instance app: the user may join it while we convert
+            if office_process.already_running(image, self._before) and (hinted is None or hinted in self._before):
+                self.foreign = True
+            return
+        pid = office_process.started_by_us(image, self._before, after, hinted)
+        proc = office_process.open_process(pid, image) if pid else None
+        if proc is not None:
+            self.procs.append(proc)
+
+    def outcome(self, ended: bool) -> str:
+        if ended:
+            return TIMEOUT_OUTCOME["ended"]
+        if self.foreign:
+            return TIMEOUT_OUTCOME["foreign"].format(app=_APP_NAMES.get(self.kind, "Office"))
+        if self.kind in _SINGLE_INSTANCE:
+            return TIMEOUT_OUTCOME["shared"]
+        image = office_process.IMAGES.get(self.kind, "Office").upper()
+        return TIMEOUT_OUTCOME["unknown"].format(image=image)
+
+    def close(self) -> None:
+        for p in self.procs:
+            p.close()
+
+
+def _start(prog: str, kind: str, tracker):
+    if tracker is None:
+        return win32com.client.DispatchEx(prog)
+    tracker.before_start(kind)
+    app = win32com.client.DispatchEx(prog)
+    try:
+        tracker.started(app)
+    except Exception:
+        logger.warning("Office-COM: Prozess nicht zuordenbar", exc_info=True)
+    return app
+
+
+def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
     """Die eigentliche COM-Konvertierung. Eigene Funktion + Locals in ``finally`` auf
     None, damit keine COM-Proxys (auch nicht über Traceback-Frames) bis nach
-    ``CoUninitialize`` leben (W1). Ungetestet unter echtem Windows/Office."""
+    ``CoUninitialize`` leben (W1). ``tracker`` merkt sich den Office-Prozess, den DIESER Aufruf
+    gestartet hat (Watchdog). Ungetestet unter echtem Windows/Office."""
     if ext in [".doc", ".docx", ".odt"]:
         word = doc = None
         try:
-            word = win32com.client.DispatchEx("Word.Application")
+            word = _start("Word.Application", "word", tracker)
             # Makros/DDE-Ausführung deaktivieren (msoAutomationSecurityForceDisable = 3)
             word.AutomationSecurity = 3
             # W3: keine (unsichtbaren) Dialoge, die den Thread blockieren (wdAlertsNone = 0)
@@ -684,8 +880,9 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
                 word.Options.UpdateLinksAtOpen = False
             except Exception:
                 pass
-            # Schreibgeschützt öffnen, nicht in „zuletzt verwendet" aufnehmen
-            doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
+            # Schreibgeschützt öffnen, nicht in „zuletzt verwendet" aufnehmen; Dummy-Kennwort
+            # statt einer unsichtbaren Kennwortabfrage
+            doc = word.Documents.Open(path, **_WORD_OPEN_KW)
             doc.SaveAs(out_path, FileFormat=17)  # 17 = PDF
         finally:
             try:
@@ -701,15 +898,16 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
     elif ext in [".xls", ".xlsx", ".ods"]:
         excel = wb = None
         try:
-            excel = win32com.client.DispatchEx("Excel.Application")
+            excel = _start("Excel.Application", "excel", tracker)
             excel.AutomationSecurity = 3
             _best_effort(lambda: setattr(excel, "DisplayAlerts", False), "DisplayAlerts")
             try:
                 excel.AskToUpdateLinks = False
             except Exception:
                 pass
-            # UpdateLinks=0 → externe Verknüpfungen nicht aktualisieren; schreibgeschützt
-            wb = excel.Workbooks.Open(path, UpdateLinks=0, ReadOnly=True)
+            # UpdateLinks=0 → externe Verknüpfungen nicht aktualisieren; schreibgeschützt;
+            # Dummy-Kennwort statt einer unsichtbaren Kennwortabfrage
+            wb = excel.Workbooks.Open(path, **_EXCEL_OPEN_KW)
             wb.ExportAsFixedFormat(0, out_path)  # 0 = PDF
         finally:
             try:
@@ -725,10 +923,11 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
     else:  # .ppt/.pptx/.odp
         powerpoint = ppt = None
         try:
-            powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
+            powerpoint = _start("PowerPoint.Application", "powerpoint", tracker)
             powerpoint.AutomationSecurity = 3
-            # PowerPoint kennt kein UpdateLinks-Argument beim Open; verknüpfte
-            # Inhalte deckt der .rels-Pre-Scan oben ab (Restrisiko: Legacy .ppt).
+            # PowerPoint kennt kein UpdateLinks- und kein Kennwort-Argument beim Open; verknüpfte
+            # Inhalte deckt der .rels-Pre-Scan ab (Restrisiko: Legacy .ppt), verschlüsselte
+            # Dateien die Kennwortprüfung vorher, alles andere der Watchdog.
             ppt = powerpoint.Presentations.Open(path, ReadOnly=True, WithWindow=False)
             ppt.SaveAs(out_path, 32)  # 32 = PDF
         finally:
@@ -738,10 +937,23 @@ def _run_office(ext: str, path: str, out_path: str) -> None:
                     ppt.Close()
             finally:
                 try:
-                    if powerpoint is not None:
+                    # PowerPoint is single-instance: DispatchEx attached to a PowerPoint the user
+                    # already had open (or the user opened one in it meanwhile) -> close only our
+                    # presentation, quit only an instance that holds nothing else
+                    if (powerpoint is not None and not (tracker is not None and tracker.foreign)
+                            and _holds_nothing_else(powerpoint)):
                         powerpoint.Quit()
                 finally:
                     ppt = powerpoint = None
+
+
+def _holds_nothing_else(powerpoint) -> bool:
+    """True only when the instance provably has no presentation left; unreadable counts as busy."""
+    try:
+        return int(powerpoint.Presentations.Count) == 0
+    except Exception:
+        logger.warning("Office-COM: offene Präsentationen nicht lesbar – PowerPoint bleibt offen", exc_info=True)
+        return False
 
 
 def office_via_com(path: str, ext: str) -> ConvertedPDF:
@@ -765,10 +977,105 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
         raise ValueError("verweist auf eine externe Vorlage/Quelle"
                          " – aus Sicherheitsgründen abgelehnt")
 
-    # COM nur pro Thread (STA) initialisieren — das genügt. Im headless Core /
-    # pywebview läuft die Konvertierung auf einem Worker-Thread (die js_api-Aufrufe
-    # sind nicht im Hauptthread); mit CoInitialize ist das zulässig, daher keine
-    # harte Hauptthread-Beschränkung mehr.
+    # Verschlüsselte Dateien VOR dem Start von Office ablehnen (Office würde nach dem Kennwort fragen).
+    if office_password_protected(path, ext):
+        logger.warning("Office-Import abgelehnt, kennwortgeschützt: %s", os.path.basename(path))
+        raise ValueError(PASSWORD_REFUSAL)
+
+    buffer = _convert_with_watchdog(ext, path)
+    if not buffer.getvalue().startswith(b"%PDF"):
+        raise ValueError(f"Konvertiertes Dokument scheint kein gültiges PDF zu sein: {path}")
+
+    return ConvertedPDF(name=base_name + ".pdf", data=buffer)
+
+
+def _wait_for(done: threading.Event, timeout: float) -> bool:
+    return done.wait(timeout)
+
+
+def _duration(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 60} Minuten" if s >= 120 and s % 60 == 0 else f"{s} Sekunden"
+
+
+def _remove_tmp(tmp_dir: str) -> bool:
+    """Best effort; True when the directory is gone."""
+    try:
+        out_path = os.path.join(tmp_dir, "out.pdf")
+        if os.path.exists(out_path):
+            os.remove(out_path)
+        if os.path.isdir(tmp_dir):
+            os.rmdir(tmp_dir)
+        return True
+    except Exception as cleanup_err:
+        logger.warning("Office-Temp-Datei konnte nicht gelöscht werden: %s", cleanup_err)
+        return False
+
+
+def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
+    """Runs the conversion on its own thread (own COM apartment) and waits at most
+    ``OFFICE_TIMEOUT_S``. On timeout only an Office process THIS call provably started is ended
+    (``_Tracker``); the import is refused with a reason that also says what became of Office, and the
+    temp directory is removed as far as possible (the worker removes it again when it returns)."""
+    serial = _PPT_SERIAL if _KIND_OF_EXT.get(ext) == "powerpoint" else None
+    if serial is not None:
+        with _PPT_STATE:
+            if _ppt_hung[0]:
+                raise ValueError(PPT_HUNG)
+    box, done, tracker = {}, threading.Event(), _Tracker()
+    finished = [False]
+    # Sicheres temporäres Verzeichnis statt eines vorhersagbaren Pfads in %TEMP%; W17 (r9): fester
+    # kurzer Name — Office-COM scheitert bei ~259 Zeichen; der Dokumentname steht in ConvertedPDF.name.
+    tmp_dir = tempfile.mkdtemp(prefix="belegtool_office_")
+    out_path = os.path.join(tmp_dir, "out.pdf")
+
+    def work():
+        try:
+            box["data"] = _convert_in_apartment(ext, path, out_path, tracker)
+        except BaseException as e:  # handed to the waiting caller
+            box["error"] = e
+        finally:
+            tracker.close()  # the handles: a late terminate can no longer hit anything
+            _remove_tmp(tmp_dir)
+            if serial is not None:
+                with _PPT_STATE:
+                    finished[0] = True
+                    _ppt_hung[0] = False
+                serial.release()
+            done.set()
+
+    if serial is not None and not serial.acquire(timeout=OFFICE_TIMEOUT_S):
+        _remove_tmp(tmp_dir)
+        raise ValueError(PPT_BUSY)
+    try:
+        threading.Thread(target=work, name="belegtool-office", daemon=True).start()
+    except BaseException:
+        if serial is not None:
+            serial.release()
+        _remove_tmp(tmp_dir)
+        raise
+    if not _wait_for(done, OFFICE_TIMEOUT_S) and not done.is_set():
+        ended = any([p.terminate() for p in list(tracker.procs)])
+        if ended:
+            done.wait(10)  # the worker sees the dead server and cleans up itself
+        if not done.is_set():
+            _remove_tmp(tmp_dir)
+        if serial is not None:
+            with _PPT_STATE:
+                if not finished[0]:
+                    _ppt_hung[0] = True
+        logger.warning("Office-Konvertierung nach %s s abgebrochen (%s), beendet: %s, fremd: %s",
+                       OFFICE_TIMEOUT_S, os.path.basename(path), ended, tracker.foreign)
+        raise ValueError(TIMEOUT_REFUSAL.format(dauer=_duration(OFFICE_TIMEOUT_S)) + tracker.outcome(ended))
+    done.wait()
+    if "error" in box:
+        raise box.pop("error")
+    return box["data"]
+
+
+def _convert_in_apartment(ext: str, path: str, out_path: str, tracker) -> io.BytesIO:
+    # COM nur pro Thread (STA) initialisieren — das genügt; die Konvertierung läuft auf
+    # ihrem eigenen Watchdog-Thread.
     # W2 (r9): CoUninitialize nur, wenn CoInitialize auch gelungen ist (Balance).
     inited = False
     try:
@@ -777,27 +1084,13 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
     except pythoncom.com_error:
         pass  # COM war bereits initialisiert – kein Problem
 
-    # Sicheres temporäres Verzeichnis mit garantiertem Cleanup verwenden,
-    # statt eines vorhersagbaren Pfads in %TEMP%.
-    tmp_dir = tempfile.mkdtemp(prefix="belegtool_office_")
-    # W17 (r9): fester kurzer Name — Office-COM scheitert bei ~259 Zeichen; der
-    # Dokumentname steht separat in ConvertedPDF.name.
-    out_path = os.path.join(tmp_dir, "out.pdf")
-
     try:
-        _run_office(ext, path, out_path)
+        _run_office(ext, path, out_path, tracker)
 
         with open(out_path, "rb") as f:
-            buffer = io.BytesIO(f.read())
+            return io.BytesIO(f.read())
 
     finally:
-        # Temp-Datei und Verzeichnis immer bereinigen
-        try:
-            if os.path.exists(out_path):
-                os.remove(out_path)
-            os.rmdir(tmp_dir)
-        except Exception as cleanup_err:
-            logger.warning("Office-Temp-Datei konnte nicht gelöscht werden: %s", cleanup_err)
         # W1 (r9): COM-Proxys (Locals von _run_office sind bereits None bzw. mit dem
         # Frame weg) VOR dem Apartment-Abbau endgültig freigeben, auch Zyklen.
         gc.collect()
@@ -808,8 +1101,3 @@ def office_via_com(path: str, ext: str) -> ConvertedPDF:
                 pythoncom.CoUninitialize()
             except Exception:
                 pass
-
-    if not buffer.getvalue().startswith(b"%PDF"):
-        raise ValueError(f"Konvertiertes Dokument scheint kein gültiges PDF zu sein: {path}")
-
-    return ConvertedPDF(name=base_name + ".pdf", data=buffer)

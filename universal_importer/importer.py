@@ -67,8 +67,11 @@ class UniversalImporter:
         ".doc":  [_OLE_MAGIC], ".xls":  [_OLE_MAGIC], ".ppt":  [_OLE_MAGIC],
     }
 
+    _OOXML_EXTENSIONS = (".docx", ".xlsx", ".pptx")
+
     @classmethod
-    def verify_content_matches_extension(cls, data: bytes, ext: str, name: str) -> None:
+    def verify_content_matches_extension(cls, data: bytes, ext: str, name: str,
+                                         path: Optional[str] = None) -> None:
         """Reject dangerous content and obvious magic-byte/extension mismatches.
 
         Raises ValueError with a user-readable reason; routes by real content
@@ -88,6 +91,11 @@ class UniversalImporter:
                 raise ValueError(f"'{name}' sieht aus wie {label}, nicht wie {ext} – abgelehnt.")
 
         expected = cls._EXPECTED_MAGIC.get(ext)
+        if ext in cls._OOXML_EXTENSIONS and head.startswith(_OLE_MAGIC) \
+                and converters.encrypted_ooxml_container(path if path is not None else data):
+            # a .docx/.xlsx/.pptx with a password to open: still refused (no `.rels` scan possible),
+            # but with the reason the user can act on instead of "unexpected content"
+            raise ValueError(converters.PASSWORD_REFUSAL)
         if expected and not any(head.startswith(sig) for sig in expected):
             raise ValueError(
                 f"Unerwarteter Inhalt für '{name}': die Datei beginnt nicht wie ein {ext}.")
@@ -130,7 +138,7 @@ class UniversalImporter:
                     head = f.read(4096)  # Q-1: the R-12 NUL gate inspects up to 4 KB
             except OSError:
                 head = b""
-            cls.verify_content_matches_extension(head, ext, os.path.basename(path))
+            cls.verify_content_matches_extension(head, ext, os.path.basename(path), path=path)
         else:
             # Bytes oder BytesIO: Temporäre Datei erzeugen
             if isinstance(source, io.BytesIO):

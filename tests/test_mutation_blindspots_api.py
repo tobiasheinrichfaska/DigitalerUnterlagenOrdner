@@ -7,6 +7,7 @@ import os
 import pytest
 
 from core.api import _friendly_import_error
+from universal_importer import converters
 
 
 class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name__
@@ -25,7 +26,23 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
      "a.docx: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert"),
     ("a.pdf", Exception("file is Encrypted"), "a.pdf: Datei ist passwortgeschützt"),
     ("a.pdf", Exception("Passwort falsch"), "a.pdf: Datei ist passwortgeschützt"),
+    ("e", Exception("file is encrypted"), "e: Datei ist passwortgeschützt"),
     ("a.pdf", Exception("keine lesbaren Seiten"), "a.pdf: Datei enthält keine lesbaren Seiten"),
+    # PR #81 audit 3: Excel's refusal of the dummy password is a com_error naming the password
+    ("a.xls", com_error(-2147352567, "Ausnahmefehler", (0, "Microsoft Excel",
+                                                         "Das eingegebene Kennwort ist ungültig.", None, 0, 0), None),
+     "a.xls: Datei ist passwortgeschützt"),
+    ("a.xlsx", com_error("The password you supplied is not correct."), "a.xlsx: Datei ist passwortgeschützt"),
+    ("a.docx", ValueError("ist kennwortgeschützt – bitte ohne Kennwort speichern und erneut importieren"),
+     "a.docx: ist kennwortgeschützt – bitte ohne Kennwort speichern und erneut importieren"),
+    # the converter's own texts mention a password prompt as a possible cause: shown as written
+    *[("a.docx", ValueError(t), "a.docx: " + t) for t in (
+        converters.TIMEOUT_REFUSAL.format(dauer="5 Minuten") + converters.TIMEOUT_OUTCOME["ended"],
+        converters.TIMEOUT_REFUSAL.format(dauer="5 Minuten") + converters.TIMEOUT_OUTCOME["shared"],
+        converters.PPT_BUSY, converters.PPT_HUNG, converters.PASSWORD_REFUSAL)],
+    # a file NAME with "Passwort" in an Office error is no password hint
+    ("C:/x/Passwortliste.xlsx", com_error("'C:\\x\\Passwortliste.xlsx' konnte nicht geöffnet werden"),
+     "Passwortliste.xlsx: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"),
     ("a.ZIP", Exception("x" * 100), "a.ZIP: Archiv/E-Mail konnte nicht gelesen werden (" + "x" * 80 + ")"),
     ("m.msg", Exception("kaputt"), "m.msg: Archiv/E-Mail konnte nicht gelesen werden (kaputt)"),
     ("a.belegtool", Exception("Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),

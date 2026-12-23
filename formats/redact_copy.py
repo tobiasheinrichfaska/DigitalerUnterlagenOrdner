@@ -303,34 +303,43 @@ class PagePlan:
 
 class _UsageCache:
     """Result cache of the tokeniser keyed by the SHA-256 of the data (never the bytes themselves). The same resource
-    streams are analysed again by the planner, the dry run, the copy and the proof (measured: ~5x per stream)."""
+    streams are analysed again by the planner, the dry run, the copy and the proof (measured: ~5x per stream).
+    Shared by every thread (two windows may redact at once, a purge clears it): every access to the dict holds
+    ``_lock`` (audit 2026-12-21 #13: an eviction raced a ``cache_clear`` into ``StopIteration``)."""
 
     def __init__(self, maxsize=4096):
         self._d, self._max = {}, maxsize
+        self._lock = threading.Lock()
 
     def __call__(self, data: bytes) -> tuple:
         key = hashlib.sha256(data).hexdigest()
-        hit = self._d.get(key)
+        with self._lock:
+            hit = self._d.get(key)
         if hit is not None:
             return hit
         _work.tokenised = getattr(_work, "tokenised", 0) + len(data)
         if _work.tokenised > _TOKENISE_TOTAL:
             raise TooLarge("tokeniser budget")
         out = tuple((c, frozenset(n)) for c, n in rcont.used_resources(data).items())
-        if len(self._d) >= self._max:
-            self._d.pop(next(iter(self._d)))
-        self._d[key] = out
+        with self._lock:
+            while self._d and len(self._d) >= self._max:
+                self._d.pop(next(iter(self._d)))
+            self._d[key] = out
         return out
 
     def cache_clear(self):
-        self._d.clear()
+        with self._lock:
+            self._d.clear()
 
     def cache_info(self):
         from collections import namedtuple
-        return namedtuple("CacheInfo", "hits misses maxsize currsize")(0, 0, self._max, len(self._d))
+        with self._lock:
+            size = len(self._d)
+        return namedtuple("CacheInfo", "hits misses maxsize currsize")(0, 0, self._max, size)
 
     def keys(self):
-        return list(self._d)
+        with self._lock:
+            return list(self._d)
 
 
 _tokenised_usage = _UsageCache()

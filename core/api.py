@@ -115,14 +115,25 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     ext = os.path.splitext(path)[1].lower() or "?"
     msg = str(exc)
     low = msg.lower()
+    # the converter's own texts (watchdog, PowerPoint, password refusal with its hint) are shown as
+    # written; the watchdog ones name a password prompt only as one possible cause
+    if "nicht innerhalb von" in low or "powerpnt.exe" in low or "ohne kennwort speichern" in low:
+        return f"{name}: {msg}"
+    # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
+    # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
+    # the file's own name ("Passwortliste.xlsx") is often part of an Office error: not a password hint
+    probe = low
+    for part in (path, name):
+        if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
+            probe = probe.replace(part.lower(), "")
+    if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:
+        return f"{name}: Datei ist passwortgeschützt"
     if type(exc).__name__ == "com_error" or "dispatch" in low or "klasse" in low or "class not registered" in low:
         return f"{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"
     if "nicht unterstützt" in low or "unsupported" in low:
         return f"{name}: Dateityp {ext} wird nicht unterstützt"
     if "externe vorlage/quelle" in low:  # OOXML .rels pre-scan refusal (converters.py)
         return f"{name}: Dokument verweist auf eine externe Vorlage/Quelle und wird aus Sicherheitsgründen nicht importiert"
-    if "passwort" in low or "password" in low or "encrypted" in low:
-        return f"{name}: Datei ist passwortgeschützt"
     if "keine lesbaren seiten" in low:  # IM-1: plain PDF without a readable page
         return f"{name}: Datei enthält keine lesbaren Seiten"
     if name.lower().endswith((".zip", ".tar", ".tgz", ".tar.gz", ".eml", ".msg")):
@@ -910,9 +921,10 @@ class CoreApi:
             cmd = command_from_dict(command)
         except Exception as e:
             return {"ok": False, "error": f"Ungültiger Befehl: {e}"}
-        if isinstance(cmd, Redact) and cmd.in_place:
-            return {"ok": False, "error": "Das Schwärzen im Original ist unwiderruflich und läuft "
-                                          "nur über den eigenen Schwärzen-Aufruf."}
+        if isinstance(cmd, Redact):
+            # Both modes only through ``redact``: it holds the session lock, cancels in-flight work of the
+            # old bytes and takes no caller-made markers (audit 2026-12-21 #14: a wire copy skipped that).
+            return {"ok": False, "error": "Schwärzen läuft nur über den eigenen Schwärzen-Aufruf."}
         if isinstance(cmd, Compress):  # SEC-4: untrusted dpi
             try:
                 cmd = dataclasses.replace(

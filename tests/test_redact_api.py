@@ -142,8 +142,24 @@ def test_wire_dispatch_refuses_in_place_redact(setup):
     api, sid, nid, *_ = setup
     r = api.dispatch(sid, {"type": "Redact", "node_id": nid, "regions": [BOX], "in_place": True})
     assert r["ok"] is False
-    r = api.dispatch(sid, {"type": "Redact", "node_id": nid, "regions": [[0, -1, -1, 2, 0.3]], "in_place": False})
-    assert r["ok"] and len(r["tree"]["children"]) == 2
+
+
+def test_wire_dispatch_refuses_copy_redact_too(setup, monkeypatch):
+    """Audit 2026-12-21 #14: a wire ``Redact`` in copy mode ran ``session.dispatch`` directly — without the
+    session lock, without cancelling in-flight work and with caller-made ``markers``. Only ``redact`` may."""
+    api, sid, nid, *_ = setup
+    before = api.get_state(sid)["tree"]
+    worked = []
+    real = api._engine.redact
+    monkeypatch.setattr(api._engine, "redact", lambda *a, **k: worked.append(1) or real(*a, **k))
+    for wire in ({"type": "Redact", "node_id": nid, "regions": [[0, -1, -1, 2, 0.3]], "in_place": False},
+                 {"type": "Redact", "node_id": nid, "regions": [BOX], "markers": ["x"]}):
+        r = api.dispatch(sid, wire)
+        assert r["ok"] is False and "Schwärzen-Aufruf" in r["error"], r
+    assert worked == []                                          # no redaction work started at all
+    assert api.get_state(sid)["tree"] == before
+    r = rd(api, sid, nid, [BOX], mode="copy")                    # the real entry point still works
+    assert r["ok"] and len(r["tree"]["children"]) == 2 and worked
 
 
 def test_warnings_list_is_visible(setup):

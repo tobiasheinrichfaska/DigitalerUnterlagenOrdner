@@ -21,6 +21,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   const none = summary.count === 0
 
   const copy = () => {
+    if (working) return // the draft is frozen while a redaction runs (Enter in the field has no disabled state)
     const r = rd.copyToRange(range, pageCount)
     setRangeMsg(r.ok ? t('{count} Balken auf weiteren Seiten angelegt.', { count: r.count }) : t(RANGE_ERRORS[r.error] ?? RANGE_ERRORS.syntax))
   }

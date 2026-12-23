@@ -597,6 +597,23 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
   })
 
+  it('Enter in the page-range field does nothing while „Als Kopie schwärzen“ runs (no misleading „Zuerst einen Balken auswählen“)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({
+      redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '2-3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    expect(summary()).toContain('1 Balken')
+    expect(summary()).not.toContain('Zuerst einen Balken auswählen')
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+  })
+
   it('focus lands on the panel after the result of „Auf Original anwenden…“ is closed, not on <body>', async () => {
     await startMode()
     draw(overlay(0), [40, 80], [200, 160])

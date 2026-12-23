@@ -108,7 +108,7 @@
  "manual_tests/testpakete/11_schwaerzen/MT-S14_IBAN-mit-ungewoehnlichen-Trennzeichen/11_MT-S14_IBAN-mit-ungewoehnlichen-Trennzeichen.pdf": "f161a95219dd5ad54b2b9fffaa5712334bcb87c048ef0a1b72729f59d99a36b3",
  "manual_tests/testpakete/11_schwaerzen/MT-S15_Treffer-ausserhalb-der-sichtbaren-Seitenflaeche/11_MT-S15_Treffer-ausserhalb-der-sichtbaren-Seitenflaeche.pdf": "a97e325696f6a85b06b223cc71f9d930791afb8a3e10fb317c8f8706033285fd",
  "manual_tests/testpakete/11_schwaerzen/MT-S16_Grenzen-der-Suche/11_MT-S16_Grenzen-der-Suche.pdf": "dadd487c47099a125957b41aad5ca2707b7f6fc35e48f3a2c20eec748b6cded1",
- "manual_tests/testpakete/11_schwaerzen/MT-S17_Ausgefuelltes-Formular-und-Textanmerkung/11_MT-S17_Ausgefuelltes-Formular-und-Textanmerkung.pdf": "c4d3a26e74a35b48389673a0866ff749cd6147a91125d1580df9a4146a866150",
+ "manual_tests/testpakete/11_schwaerzen/MT-S17_Ausgefuelltes-Formular-und-Textanmerkung/11_MT-S17_Ausgefuelltes-Formular-und-Textanmerkung.pdf": "11349af6af279027c6c9acd97664d88f5d54ff7ae885bc0fdfada4b8b24f894d",
  "manual_tests/testpakete/11_schwaerzen/MT-S18_Scan-mit-Seitenzahl-Stempel/11_MT-S18_Scan-mit-Seitenzahl-Stempel.pdf": "f1bfecef4f02aca2197e51ca8f3a3bd71045476b7be83069cc31cd28705447e5",
  "manual_tests/testpakete/11_schwaerzen/MT-S19_Beschriftung-neben-einem-Formularfeld/11_MT-S19_Beschriftung-neben-einem-Formularfeld.pdf": "f4d93bb0e4453c31324e69055f80dd0fd1465639bacdd3c3173b1db5599c1306",
  "manual_tests/testpakete/11_schwaerzen/MT-S1_Im-Original-schwaerzen/11_MT-S1_Im-Original-schwaerzen.pdf": "125b8eed424a1daf6a478d4747e854b0016e9f8fde3d2ce3962cc07525cdeccc",
@@ -123,7 +123,7 @@
  "manual_tests/testpakete/11_schwaerzen/MT-S3_Ungueltige-Auswahl/11_MT-S3_Ungueltige-Auswahl.pdf": "bc179fd7b94aba3aaf74c504e4847f9e337c4ed0ae316f90e253adc1f56c685e",
  "manual_tests/testpakete/11_schwaerzen/MT-S4_Eintrag-wird-gerade-im-PDF-Tool-bearbeitet/11_MT-S4_Eintrag-wird-gerade-im-PDF-Tool-bearbeitet.pdf": "1aa41692448c2d0b478b36165a7921d4f46087a068f94ae159321e61a7de4321",
  "manual_tests/testpakete/11_schwaerzen/MT-S5_Ganze-Datei-rastern/11_MT-S5_Ganze-Datei-rastern.pdf": "785674133bf07be1c81e27ecb4ea9ad6452a9eaf5984b06e83a67dd527afa9aa",
- "manual_tests/testpakete/11_schwaerzen/MT-S6_Sicherungskopie-der-Originaldatei-nach-dem/11_MT-S6_Sicherungskopie-der-Originaldatei-nach-dem.pdf": "a3102bff592c89ff5da5b85dcdf4d62590d59cb0d4dd3ac6744275f8be86fc87",
+ "manual_tests/testpakete/11_schwaerzen/MT-S6_Sicherungskopie-der-Originaldatei-nach-dem/11_MT-S6_Sicherungskopie-der-Originaldatei-nach-dem.pdf": "9cc46836ebb97a5093e7094a687a7179500108babb7ceb38d6282ea40ede2be9",
  "manual_tests/testpakete/11_schwaerzen/MT-S7_Beschaedigter-Seitenbaum/11_MT-S7_Beschaedigter-Seitenbaum.pdf": "c2933ad6031fbe6729a5a7d91e27b4dcb137111b40502dabf252df347a17817d",
  "manual_tests/testpakete/11_schwaerzen/MT-S9_Mehrseitiges-PDF-direkt-geoeffnet-dann/11_MT-S9_Mehrseitiges-PDF-direkt-geoeffnet-dann.pdf": "b5632b4922ccdbf637ba87c0451a3bda13cacf95d538b2fc7323b34c53002702"
 }

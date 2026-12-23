@@ -449,11 +449,17 @@ export default function App() {
   const redactWorkingRef = useRef(false) // a redaction call runs: the selection must not move under it
   const confirmDiscard = useCallback(
     () => window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?')), [t])
+  // a running redaction call finishes on this entry first; a refused click says so (never silently)
+  const refuseWhileRedacting = useCallback(() => {
+    if (!redactWorkingRef.current) return false
+    setError(t('Schwärzen läuft – bitte warten.'))
+    return true
+  }, [t])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
     const { ctrl = false, shift = false, draftSpent = false } = mods
     if (draftSpent) redactDraftRef.current = null // the draft was applied: nothing left to discard
-    else if (redactWorkingRef.current) return false // the running copy selects its result itself
+    else if (refuseWhileRedacting()) return false // the running copy selects its result itself
     // leaving the draft's entry: another entry, or Ctrl-deselecting the entry itself
     const leavesDraft = redactDraftRef.current
       && (node.id !== redactDraftRef.current || (ctrl && selectedIds.includes(node.id)))
@@ -485,7 +491,7 @@ export default function App() {
     setAnchorId(node.id)
     setPages(null)
     setPreviewReq(null) // PreviewControls re-sets it on mount for a leaf
-  }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId, confirmDiscard])
+  }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
 
   // --- redaction ("Schwärzen"): draft bars live only in the UI until the user confirms ---
   const redaction = useRedaction({
@@ -544,7 +550,7 @@ export default function App() {
   const deleteSelection = useCallback((idsOverride) => {
     const tree = state?.tree
     if (viewActive) return // a filtered folder may hide non-matching children → deleting it would remove them silently
-    if (redactWorkingRef.current) return // a running redaction finishes on this entry first
+    if (refuseWhileRedacting()) return // a running redaction finishes on this entry first
     const ids = Array.isArray(idsOverride) ? idsOverride : (selectedIds.length ? selectedIds : (selected ? [selected.id] : []))
     if (!ids.length || !tree) return
     const toDelete = resolveSel(ids, { warnNone: true })  // data layer rejects mixed
@@ -577,7 +583,7 @@ export default function App() {
         setPreviewReq(null)
       }
     })
-  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, setSelected, setSelectedIds, confirmDiscard])
+  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, setSelected, setSelectedIds, confirmDiscard, refuseWhileRedacting])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in
@@ -635,7 +641,7 @@ export default function App() {
 
   const openFile = () => {
     if (refuseWhileFiling()) return
-    if (redactWorkingRef.current) return // a running redaction finishes on this document first
+    if (refuseWhileRedacting()) return // a running redaction finishes on this document first
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
     if (redactDraftRef.current && !confirmDiscard()) return // opening another file ends the redaction mode
     const opened = run(core.openFile(session)).then((resp) => { adoptOpened(resp); return resp })
@@ -922,7 +928,7 @@ export default function App() {
           // undo is Ctrl+Z / the panel buttons; the document's waits until they are applied or dropped
           canUndo={state?.can_undo && !draftNodeId} canRedo={state?.can_redo && !draftNodeId}
           tagsOn={tagsOn} busy={busy} editLocked={viewActive}
-          onRedact={toggleRedaction} redactEnabled={redactable || redaction.active} redactActive={redaction.active}
+          onRedact={toggleRedaction} redactEnabled={(redactable || redaction.active) && !redaction.working} redactActive={redaction.active}
         />
         <DatevBar
           datevMode={datevMode} connected={datevConnected}

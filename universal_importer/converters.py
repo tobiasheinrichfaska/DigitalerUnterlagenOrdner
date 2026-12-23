@@ -745,7 +745,8 @@ def _ole_encrypted(path: str) -> bool:
 def encrypted_ooxml_container(source) -> bool:
     """True if ``source`` (path or the file's bytes) is an OLE compound file holding an encrypted OOXML
     package (what Office writes for a .docx/.xlsx/.pptx with a password to open). Such a file passes no
-    `.rels` scan, so it is refused for every app (PR #81 audit 4); anything unreadable is False."""
+    `.rels` scan, so it is refused under every Office name, .xls included (audit 2026-12-23); anything
+    unreadable is False."""
     try:
         import olefile
         # bytes go in as a stream: olefile reads short bytes as a FILE NAME

@@ -67,8 +67,6 @@ class UniversalImporter:
         ".doc":  [_OLE_MAGIC], ".xls":  [_OLE_MAGIC], ".ppt":  [_OLE_MAGIC],
     }
 
-    _OOXML_EXTENSIONS = (".docx", ".xlsx", ".pptx")
-
     @classmethod
     def verify_content_matches_extension(cls, data: bytes, ext: str, name: str,
                                          path: Optional[str] = None) -> None:
@@ -91,10 +89,11 @@ class UniversalImporter:
                 raise ValueError(f"'{name}' sieht aus wie {label}, nicht wie {ext} – abgelehnt.")
 
         expected = cls._EXPECTED_MAGIC.get(ext)
-        if ext in cls._OOXML_EXTENSIONS and head.startswith(_OLE_MAGIC) \
+        if ext in cls.OFFICE_EXTENSIONS and head.startswith(_OLE_MAGIC) \
                 and converters.encrypted_ooxml_container(path if path is not None else data):
-            # a .docx/.xlsx/.pptx with a password to open: still refused (no `.rels` scan possible),
-            # but with the reason the user can act on instead of "unexpected content"
+            # an encrypted OOXML package (password to open) under ANY Office name: no `.rels` scan is
+            # possible, and Excel would open one renamed to .xls with the public dummy password
+            # (audit 2026-12-23) — refused with the reason the user can act on
             raise ValueError(converters.PASSWORD_REFUSAL)
         if expected and not any(head.startswith(sig) for sig in expected):
             raise ValueError(

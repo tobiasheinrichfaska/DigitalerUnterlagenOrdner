@@ -651,3 +651,102 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     expect(summary()).toContain('1 Balken')
   })
 })
+
+describe('audit 2026-12-23: no silent loss of the draft', () => {
+  const gated = () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    return { release, redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })) }
+  }
+
+  it('Ctrl+click on the entry being redacted (deselecting it) asks; declining keeps mode and bars', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByText('alpha'), { ctrlKey: true })
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toContain('noch nicht angewendet')
+    confirm.mockRestore()
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('context menu „Löschen“ of ANOTHER entry keeps the entry being redacted selected and its bars', async () => {
+    // a third entry after beta: the old code moved the selection to it (the next row after the deleted one)
+    const gamma = { id: 'C', name: 'gamma', is_folder: false, pdf_length: 1, has_source: true, children: [] }
+    const three = { ...TREE, children: [...TREE.children, gamma] }
+    const calls = await startMode({
+      open: () => ({ ok: true, session: 's', tree: three, can_undo: false, can_redo: false }),
+      dispatch: () => ({ ok: true, session: 's', tree: { ...TREE, children: [TREE.children[0], gamma] }, can_undo: true, can_redo: false }),
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.contextMenu(screen.getByText('beta'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    await waitFor(() => expect(callsOf(calls, 'dispatch')).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByText('beta')).toBeNull())
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('context menu „Löschen“ of the entry being redacted asks; declining deletes nothing', async () => {
+    const calls = await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.contextMenu(screen.getByText('alpha'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    confirm.mockRestore()
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(callsOf(calls, 'dispatch')).toHaveLength(0)
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('Ctrl+Z / Ctrl+Y outside a bar undo and redo the bars, never a document step', async () => {
+    const calls = await startMode({ open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: true }) })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(summary()).toContain('Noch kein Balken gezogen.')
+    fireEvent.keyDown(document.body, { key: 'y', ctrlKey: true })
+    expect(summary()).toContain('1 Balken')
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(callsOf(calls, 'undo')).toHaveLength(0)
+    expect(callsOf(calls, 'redo')).toHaveLength(0)
+  })
+
+  it('the failure after dropped bars does not claim the bars are still there', async () => {
+    const fresh = { current: null }
+    await startMode({ get_state: () => fresh.current })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog', { name: 'Im Original schwärzen?' })
+    ver = 2
+    fresh.current = { ok: true, session: 's', tree: { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }, can_undo: false, can_redo: false }
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    expect(res.textContent).toContain('Balken neu ziehen')
+    expect(res.textContent).not.toContain('Die Balken bleiben stehen')
+  })
+
+  it('while „Als Kopie schwärzen“ runs, clicking another entry and Ctrl+O do nothing (no misleading question)', async () => {
+    const g = gated()
+    const calls = await startMode({ redact: g.redact })
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    fireEvent.click(screen.getByText('beta'))
+    fireEvent.keyDown(document.body, { key: 'o', ctrlKey: true })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: /alpha/ })).toBeInTheDocument()
+    g.release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    await waitFor(() => expect(screen.getByText('alpha (geschwärzt)').closest('[aria-selected]')).toHaveAttribute('aria-selected', 'true'))
+    confirm.mockRestore()
+    expect(callsOf(calls, 'open_file')).toHaveLength(0)
+  })
+})

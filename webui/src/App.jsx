@@ -446,13 +446,18 @@ export default function App() {
   // Entry whose unapplied redaction draft must not be dropped without asking (set below, once the
   // redaction hook exists); `select` answers false when the user keeps the draft.
   const redactDraftRef = useRef(null)
+  const redactWorkingRef = useRef(false) // a redaction call runs: the selection must not move under it
   const confirmDiscard = useCallback(
     () => window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?')), [t])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
     const { ctrl = false, shift = false, draftSpent = false } = mods
     if (draftSpent) redactDraftRef.current = null // the draft was applied: nothing left to discard
-    if (redactDraftRef.current && node.id !== redactDraftRef.current && !confirmDiscard()) return false
+    else if (redactWorkingRef.current) return false // the running copy selects its result itself
+    // leaving the draft's entry: another entry, or Ctrl-deselecting the entry itself
+    const leavesDraft = redactDraftRef.current
+      && (node.id !== redactDraftRef.current || (ctrl && selectedIds.includes(node.id)))
+    if (leavesDraft && !confirmDiscard()) return false
     if (shift && anchorId && state?.tree) {
       // In an active tag-filter view the displayed rows come from treeForView, not
       // the full tree — use it so the range only covers VISIBLE (non-hidden) rows.
@@ -490,6 +495,7 @@ export default function App() {
   })
   const draftNodeId = redaction.hasDraft ? redaction.mode.nodeId : null
   useLayoutEffect(() => { redactDraftRef.current = draftNodeId }, [draftNodeId])
+  useLayoutEffect(() => { redactWorkingRef.current = redaction.working }, [redaction.working])
   const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
   const startRedaction = (node) => {
     if (!node || node.is_folder || viewActive) return
@@ -553,17 +559,24 @@ export default function App() {
     const firstIdx = order.findIndex((e) => gone(e.id))
     const nextId = (order.slice(firstIdx + 1).find((e) => !gone(e.id))
       || order.slice(0, Math.max(0, firstIdx)).reverse().find((e) => !gone(e.id)))?.id || null
+    // redaction draft: deleting its entry drops it (ask first); deleting another entry (context
+    // menu) keeps the draft's entry selected instead of moving the selection away
+    const draftId = redactDraftRef.current
+    if (redactWorkingRef.current) return
+    if (draftId && gone(draftId) && !confirmDiscard()) return
+    const keepId = draftId && !gone(draftId) ? draftId : null
     run(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete })).then((resp) => {
       apply(resp)
       if (resp?.ok) {
         setDirty(true)
-        setSelectedIds(nextId ? [nextId] : [])
-        setSelected(nextId ? findNode(resp.tree, nextId) : null)
+        const focusId = keepId || nextId
+        setSelectedIds(focusId ? [focusId] : [])
+        setSelected(focusId ? findNode(resp.tree, focusId) : null)
         setPages(null)
         setPreviewReq(null)
       }
     })
-  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, setSelected, setSelectedIds])
+  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, setSelected, setSelectedIds, confirmDiscard])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in
@@ -621,6 +634,7 @@ export default function App() {
 
   const openFile = () => {
     if (refuseWhileFiling()) return
+    if (redactWorkingRef.current) return // a running redaction finishes on this document first
     if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
     if (redactDraftRef.current && !confirmDiscard()) return // opening another file ends the redaction mode
     const opened = run(core.openFile(session)).then((resp) => { adoptOpened(resp); return resp })
@@ -875,6 +889,7 @@ export default function App() {
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
     datevFileOpen: !!datevFileDialog?.open, overwriteAskOpen: !!overwriteAsk,
     redactDialogOpen: !!(redaction.ask || redaction.result), redactionActive: redaction.active,
+    redactionUndo: redaction.undo, redactionRedo: redaction.redo,
   })
 
   if (!state && !error) {

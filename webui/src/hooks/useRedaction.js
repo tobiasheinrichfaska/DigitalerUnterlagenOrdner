@@ -64,12 +64,15 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     }
   }, [mode])
 
+  // While a redaction runs the draft is frozen: a bar drawn now would vanish silently when the call ends.
   const add = useCallback((page, rect) => {
+    if (working) return
     dispatchDraft({ type: 'add', rect: { page, ...rect } })
     setHint('')
-  }, [])
+  }, [working])
 
   const addDefaultBar = useCallback((page) => {
+    if (working) return
     const onPage = draft.regions.filter((r) => r.page === page).length
     const y0 = Math.min(0.9, 0.1 + 0.07 * (onPage % 12))
     const x0 = (1 - DEFAULT_BAR.w) / 2
@@ -77,20 +80,22 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     setFocusBar(`r${draft.nextId}`)
     setSelectedBar(`r${draft.nextId}`)
     setHint('')
-  }, [draft])
+  }, [draft, working])
 
   const tooSmall = useCallback(() => setHint('small'), [])
-  const update = useCallback((id, rect) => dispatchDraft({ type: 'update', id, rect }), [])
+  const update = useCallback((id, rect) => { if (!working) dispatchDraft({ type: 'update', id, rect }) }, [working])
   const remove = useCallback((id) => {
+    if (working) return
     dispatchDraft({ type: 'remove', id })
     setSelectedBar((cur) => (cur === id ? null : cur))
-  }, [])
-  const undo = useCallback(() => dispatchDraft({ type: 'undo' }), [])
-  const redo = useCallback(() => dispatchDraft({ type: 'redo' }), [])
-  const clear = useCallback(() => { dispatchDraft({ type: 'clear' }); setSelectedBar(null) }, [])
+  }, [working])
+  const undo = useCallback(() => { if (!working) dispatchDraft({ type: 'undo' }) }, [working])
+  const redo = useCallback(() => { if (!working) dispatchDraft({ type: 'redo' }) }, [working])
+  const clear = useCallback(() => { if (working) return; dispatchDraft({ type: 'clear' }); setSelectedBar(null) }, [working])
 
   // the selected bar is copied onto the pages of `text` ("1-3, 5"); the answer is a hint code
   const copyToRange = useCallback((text, pageCount) => {
+    if (working) return { ok: false, error: 'nobar' }
     const bar = draft.regions.find((r) => r.id === selectedBar)
     if (!bar) return { ok: false, error: 'nobar' }
     const parsed = parsePageRange(text, pageCount)
@@ -98,7 +103,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     const rects = copyToPages(bar, parsed.pages)
     dispatchDraft({ type: 'addMany', rects, source: 'manual' }) // the user's decision: a new search keeps them
     return { ok: true, count: rects.length }
-  }, [draft, selectedBar])
+  }, [draft, selectedBar, working])
 
   // The answer enters the draft only if neither the mode nor the pages changed meanwhile (reducer).
   const chosen = catalog.chosen
@@ -115,13 +120,15 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
   }, [active, session, selected, working, searching, chosen])
 
   const toggleHit = useCallback((hit, on) => {
+    if (working) return
     dispatchDraft(on ? { type: 'tickHits', hits: [hit] } : { type: 'setMatches', items: [{ match: hit.key, rects: [] }] })
     setSelectedBar(null)
-  }, [])
+  }, [working])
   const toggleAllHits = useCallback((on) => {
+    if (working) return
     dispatchDraft(on ? { type: 'tickHits', hits: search.hits } : { type: 'replaceSource', source: 'pattern', rects: [] })
     setSelectedBar(null)
-  }, [search.hits])
+  }, [search.hits, working])
   const showBar = useCallback((id) => { setSelectedBar(id); setFocusBar(id) }, [])
 
   const finish = useCallback((resp, how) => {

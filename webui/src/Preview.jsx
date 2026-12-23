@@ -277,7 +277,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
               : <div className="win-skeleton">{t('Seite {n}', { n: i + 1 })}</div>}
             {redaction?.active && (
               <RedactionOverlay page={i} regions={redaction.regions.filter((r) => r.page === i)} allRegions={redaction.regions}
-                selectedId={redaction.selectedId} focusId={redaction.focusId} ops={redaction.ops} drawable={!!url} />
+                selectedId={redaction.selectedId} focusId={redaction.focusId} ops={redaction.ops} drawable={!!url && !redaction.working} />
             )}
           </div>
         )

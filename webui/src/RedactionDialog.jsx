@@ -23,10 +23,17 @@ function Warnings({ warnings }) {
   )
 }
 
+// Where focus goes when the opener (a panel button) is disabled or gone after the dialog closed: the
+// redaction panel while it is still open, otherwise the selected tree row (the copy was selected).
+function redactionFocusTarget() {
+  return document.querySelector('[data-testid="redact-panel"]')
+    ?? document.querySelector('[role="tree"] [role="treeitem"][aria-selected="true"]')
+}
+
 export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, searchWarnings, working, onConfirm, onCancel }) {
   const { t } = useT()
   const titleId = useId()
-  const dialogRef = useModal({ onClose: working ? () => {} : onCancel })
+  const dialogRef = useModal({ onClose: working ? () => {} : onCancel, restoreFocus: redactionFocusTarget })
   return (
     <div className="modal-backdrop" onClick={working ? undefined : onCancel}>
       <div ref={dialogRef} className="modal redact-modal" role="alertdialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
@@ -76,7 +83,7 @@ export function CopyKeepsOriginal() {
 }
 
 const FAIL_TITLES = {
-  expired: 'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden“ klicken.',
+  expired: 'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden…“ klicken.',
   node_locked: 'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
   content_changed: 'Der Eintrag hat sich seit der Rückfrage geändert – es wurde nichts geschwärzt. Bitte erneut auf „Auf Original anwenden…“ klicken.',
   draft_gone: 'Der Beleg hat sich geändert, die Balken wurden verworfen – es wurde nichts geschwärzt. Bitte die Balken neu ziehen.',
@@ -85,7 +92,7 @@ const FAIL_TITLES = {
 export function RedactionResultDialog({ result, name, canForgoBackup, forgoBusy, onForgoBackup, onClose }) {
   const { t } = useT()
   const titleId = useId()
-  const dialogRef = useModal({ onClose })
+  const dialogRef = useModal({ onClose, restoreFocus: redactionFocusTarget })
   const ok = !!result.ok
   const reason = result.code && FAIL_TITLES[result.code] ? t(FAIL_TITLES[result.code]) : (result.message ? localizeMessage(t, result.message) : '')
   return (

@@ -84,6 +84,7 @@ export function RedactionOverlay({ page, regions, allRegions, selectedId, focusI
   const startMove = (e, region) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     e.stopPropagation()
+    if (ops.locked) return // the draft is frozen while a redaction runs
     ops.select(region.id)
     setGesture(begin(e, { kind: 'move', id: region.id, start: region }))
   }

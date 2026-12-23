@@ -21,12 +21,13 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   const none = summary.count === 0
 
   const copy = () => {
+    if (working) return // the draft is frozen while a redaction runs (Enter in the field has no disabled state)
     const r = rd.copyToRange(range, pageCount)
     setRangeMsg(r.ok ? t('{count} Balken auf weiteren Seiten angelegt.', { count: r.count }) : t(RANGE_ERRORS[r.error] ?? RANGE_ERRORS.syntax))
   }
 
   return (
-    <section className="redact-panel" aria-label={t('Schwärzen')} data-testid="redact-panel">
+    <section className="redact-panel" tabIndex={-1} aria-label={t('Schwärzen')} data-testid="redact-panel">
       <h3>{t('Schwärzen: {name}', { name })}</h3>
       <p className="redact-help">
         {t('Mit gedrückter Maustaste Balken über die Vorschau ziehen. Ein Balken lässt sich verschieben (ziehen oder Pfeiltasten), mit Umschalt+Pfeiltasten vergrößern und mit Entf löschen. Nichts wird verändert, bis Sie unten bestätigen.')}

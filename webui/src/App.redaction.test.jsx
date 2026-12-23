@@ -358,6 +358,8 @@ describe('redacting as a copy', () => {
     expect(callsOf(calls, 'redact')).toHaveLength(1)
     expect(callsOf(calls, 'redact')[0].args.slice(3)).toEqual(['copy', false, null])
     expect(res.textContent).toContain('Das Original ist unverändert')
+    // audit round 4: the copy is selected in the same batch; the text names the ORIGINAL it sits under
+    expect(res.textContent).toContain('Unter „alpha“ steht jetzt die geschwärzte Kopie')
     expect(screen.queryByTestId('redact-panel')).toBeNull() // the mode ended
   })
 })

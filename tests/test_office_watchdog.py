@@ -3,8 +3,9 @@
 """Audit 2026-12-21 #4: the Office COM conversion had no time limit and no password argument. A
 password-protected legacy .doc/.xls/.ppt (or an encrypted ODF / OOXML in its OLE container) made
 Office wait on an invisible password dialog: the import hung for good. Now
-  * recognisably encrypted files for Word/PowerPoint are refused BEFORE Office starts (readable
-    reason); Excel files never (Excel's built-in default password, see the FILEPASS test),
+  * recognisably encrypted files for Word/PowerPoint, and encrypted ODF for every app, are refused
+    BEFORE Office starts (readable reason); other Excel files never (Excel's built-in default
+    password, see the FILEPASS test),
   * Word and Excel get a dummy password (a wrong password fails at once instead of asking),
   * a watchdog refuses the import after ``OFFICE_TIMEOUT_S``, ends ONLY an Office process this call
     provably started (never the user's PowerPoint that DispatchEx attached to) and says what happened.
@@ -109,8 +110,8 @@ def _ppt(encrypted: bool) -> bytes:
     return _ole(streams)
 
 
-def _odf(tmp_path, encrypted: bool) -> str:
-    p = tmp_path / ("enc.odt" if encrypted else "plain.odt")
+def _odf(tmp_path, encrypted: bool, ext: str = ".odt") -> str:
+    p = tmp_path / (("enc" if encrypted else "plain") + ext)
     entry = ('<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml">'
              + ('<manifest:encryption-data manifest:checksum-type="SHA1/1K"/>' if encrypted else "")
              + "</manifest:file-entry>")
@@ -134,20 +135,28 @@ class _App:
         if self.state.block is not None:
             self.state.block.wait(30)  # Office sits on its (invisible) dialog
             raise RuntimeError("RPC server unavailable")  # what COM reports once the process is gone
-        return _Doc()
+        return _Doc(self.state)
 
     def Quit(self, *a, **k):
         self.state.log.append(("Quit", self.kind))
 
     @property
     def Count(self):  # Presentations.Count: what else is open in the (single) PowerPoint instance
+        if self.state.open_names is not None:
+            return len(self.state.open_names)
         if self.state.ppt_count is None:
             raise RuntimeError("RPC call rejected")
         return self.state.ppt_count
 
+    def Item(self, i):  # 1-based, like the Office collections
+        return types.SimpleNamespace(FullName=self.state.open_names[i - 1])
+
 
 class _Doc:
     Saved = False
+
+    def __init__(self, state=None):
+        self.state = state
 
     def SaveAs(self, out, *a, **k):
         open(out, "wb").write(_PDF)
@@ -156,7 +165,8 @@ class _Doc:
         open(out, "wb").write(_PDF)
 
     def Close(self, *a, **k):
-        pass
+        if self.state is not None and self.state.close_fails:
+            raise RuntimeError("Close rejected")
 
 
 class _Proc:
@@ -184,7 +194,8 @@ def com(monkeypatch):
     already runs (single instance: DispatchEx attaches to it). ``com.block`` makes Open hang."""
     state = types.SimpleNamespace(log=[], block=None, killed=[], started=[], running={100: "explorer.exe"},
                                   next_pid=[5000], table_ok=True, hint=None, tmp_dirs=[],
-                                  ppt_count=0, visible=set())
+                                  ppt_count=0, visible=set(), window_unknown=False, close_fails=False,
+                                  open_names=None)
 
     def dispatch_ex(prog):
         kind = {"Word.Application": "word", "Excel.Application": "excel",
@@ -212,8 +223,8 @@ def com(monkeypatch):
     monkeypatch.setattr(converters, "_kill_process", lambda pid: _Proc(state, pid).terminate(), raising=False)
     monkeypatch.setattr(office_process, "process_table", lambda: dict(state.running) if state.table_ok else None)
     monkeypatch.setattr(office_process, "open_process", lambda pid, image: _Proc(state, pid))
-    monkeypatch.setattr(office_process, "main_window_visible", lambda pid, kind: pid in state.visible,
-                        raising=False)
+    monkeypatch.setattr(office_process, "main_window_visible",
+                        lambda pid, kind: None if state.window_unknown else pid in state.visible, raising=False)
     monkeypatch.setattr(converters.tempfile, "mkdtemp", mkdtemp)
     yield state
     if state.block is not None:
@@ -263,10 +274,14 @@ def test_encrypted_legacy_file_is_refused_before_office_starts(tmp_path, com, na
     assert com.started == []                                     # Office never started
 
 
-def test_encrypted_odf_is_refused_before_office_starts(tmp_path, com):
-    box = _run_bounded(lambda: office_via_com(_odf(tmp_path, True), ".odt"), 10)
+@pytest.mark.parametrize("ext", [".odt", ".ods", ".odp"])
+def test_encrypted_odf_is_refused_before_office_starts(tmp_path, com, ext):
+    """Audit round 4: the Excel exception (default-password .xls) does not apply to ODF, which always
+    needs a real password; an encrypted .ods went to Excel and waited for the time limit."""
+    box = _run_bounded(lambda: office_via_com(_odf(tmp_path, True, ext), ext), 10)
     assert isinstance(box.get("error"), ValueError) and "kennwortgeschützt" in str(box["error"])
     assert com.started == []
+    assert not converters.office_password_protected(_odf(tmp_path, False, ext), ext)
 
 
 @pytest.mark.parametrize("ext,data,kind", [(".doc", _word_doc(False), "word"),
@@ -384,6 +399,30 @@ def test_word_and_excel_are_quit_only_when_they_hold_no_other_file(tmp_path, com
     com.ppt_count = count  # the fake's Documents/Workbooks.Count
     assert office_via_com(_write(tmp_path, "a" + ext, b"stub"), ext).data.getvalue().startswith(b"%PDF")
     assert (("Quit", kind) in com.log) is quit_expected
+
+
+@pytest.mark.parametrize("ext,kind", [(".docx", "word"), (".xlsx", "excel"), (".pptx", "powerpoint")])
+@pytest.mark.parametrize("others,quit_expected", [([], True), (["C:/Nutzer/eigene"], False)])
+def test_an_instance_whose_close_failed_is_quit_when_only_our_file_is_left(tmp_path, com, ext, kind,
+                                                                           others, quit_expected):
+    """Audit round 4: after a failed Close our own file still counts, so the quit guard kept a hidden
+    Office (holding the source file) running for good. Only our file left -> quit; anything else -> stays."""
+    path = _write(tmp_path, "zu" + ext, b"stub")
+    com.close_fails = True
+    com.open_names = [os.path.normpath(os.path.abspath(path)).upper()] + [o + ext for o in others]
+    with pytest.raises(Exception):
+        office_via_com(path, ext)
+    assert (("Quit", kind) in com.log) is quit_expected
+
+
+@pytest.mark.parametrize("ext", [".docx", ".xlsx"])
+def test_a_hanging_word_or_excel_is_not_ended_when_its_window_cannot_be_checked(tmp_path, com, monkeypatch, ext):
+    """Audit round 4: an unknown window answer counted as "no window" and the process was ended; the
+    check is the only guard against ending an instance the user joined, so unknown keeps it running."""
+    com.window_unknown = True
+    msg = _hang(tmp_path, com, monkeypatch, ext)
+    assert com.killed == []
+    assert "läuft eventuell unsichtbar weiter" in msg
 
 
 @pytest.mark.parametrize("ext,app", [(".docx", "Word"), (".xlsx", "Excel")])

@@ -89,8 +89,9 @@ const FAIL_TITLES = {
   draft_gone: 'Der Beleg hat sich geändert, die Balken wurden verworfen – es wurde nichts geschwärzt. Bitte die Balken neu ziehen.',
 }
 
-export function RedactionResultDialog({ result, name, canForgoBackup, forgoBusy, onForgoBackup, onClose }) {
+export function RedactionResultDialog({ result, name: current, canForgoBackup, forgoBusy, onForgoBackup, onClose }) {
   const { t } = useT()
+  const name = result.name ?? current
   const titleId = useId()
   const dialogRef = useModal({ onClose, restoreFocus: redactionFocusTarget })
   const ok = !!result.ok

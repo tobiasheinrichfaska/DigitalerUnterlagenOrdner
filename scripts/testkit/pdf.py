@@ -41,11 +41,12 @@ def _print(browser: Path, html_path: Path, pdf_path: Path, profile: Path) -> Non
                  html_path.as_uri()],
                 check=True, timeout=_TIMEOUT_S, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             break
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as err:  # hang or crash
             pdf_path.unlink(missing_ok=True)
             if attempt == _ATTEMPTS:
                 raise
-            print(f"Edge-Zeitueberschreitung, neuer Versuch: {pdf_path.name}")
+            what = "Zeitueberschreitung" if isinstance(err, subprocess.TimeoutExpired) else "Absturz"
+            print(f"Edge-{what}, neuer Versuch: {pdf_path.name}")
     if not pdf_path.is_file():
         raise RuntimeError(f"Edge hat kein PDF geschrieben: {pdf_path}")
 

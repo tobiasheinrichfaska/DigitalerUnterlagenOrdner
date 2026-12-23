@@ -137,7 +137,8 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
   const finish = useCallback((resp, how) => {
     if (how.kind === 'done') {
       afterChange(resp)
-      setResult({ ok: true, mode: how.mode, warnings: how.warnings })
+      // the entry's own name: a copy gets selected right after, the dialog must still name the original
+      setResult({ ok: true, mode: how.mode, warnings: how.warnings, name: selected?.name })
       setAsk(null)
       // the draft is spent: clear it BEFORE the copy is selected, so selecting it never asks to discard
       dispatchDraft({ type: 'reset' }); setSelectedBar(null)
@@ -145,9 +146,9 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
       if (how.mode === 'copy' && how.nodeId) onCopyDone?.(resp, how.nodeId)
     } else {
       setAsk(null)
-      setResult({ ok: false, mode: how.mode, code: how.code, message: how.message })
+      setResult({ ok: false, mode: how.mode, code: how.code, message: how.message, name: selected?.name })
     }
-  }, [afterChange, onCopyDone])
+  }, [afterChange, onCopyDone, selected])
 
   const call = useCallback(async (m, token) => {
     if (!active || !session || !selected || working) return

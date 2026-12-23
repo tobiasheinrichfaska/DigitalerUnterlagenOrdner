@@ -39,10 +39,11 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
 
   // Leaving by the user's own action: an unapplied draft is only dropped after asking.
   const leaveAsking = useCallback(() => {
+    if (working) return false // the running call ends the mode itself
     if (hasDraft && confirmDiscard && !confirmDiscard()) return false
     leave()
     return true
-  }, [hasDraft, confirmDiscard, leave])
+  }, [hasDraft, confirmDiscard, leave, working])
 
   const loadPatterns = catalog.load
   const enter = useCallback((node) => {

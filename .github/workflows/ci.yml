@@ -122,7 +122,18 @@ jobs:
         with:
           node-version: "24"
       - run: node --test scripts/zweigregel.test.mjs
-      - run: node scripts/zweigregel.mjs
+      # The verdict comes from the TARGET branch's copy of the rule, so a pull request cannot change the
+      # rule it is judged by. Until the target has the script (master before the first test -> master),
+      # the pull request's own copy is used.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref }}
+          path: zweigregel-ziel
+          persist-credentials: false
+      - run: |
+          if [ -f zweigregel-ziel/scripts/zweigregel.mjs ]; then regel=zweigregel-ziel/scripts/zweigregel.mjs
+          else echo "Zielzweig hat noch keine Zweigregel – die des Pull Requests gilt."; regel=scripts/zweigregel.mjs; fi
+          node "$regel"
         env:
           PR_ZIEL: ${{ github.base_ref }}
           PR_QUELLE: ${{ github.head_ref }}

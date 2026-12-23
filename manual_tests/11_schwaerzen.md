@@ -12,7 +12,7 @@
 
 **Schritte:**
 1. In der Werkzeugleiste **Schwärzen** klicken.
-   - Unter der Vorschau erscheint ein roter Streifen „Schwärzen“; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
+   - Über der Vorschau erscheint ein roter Streifen „Schwärzen“; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
 2. Auf Seite 1 mit der Maus ein Rechteck über den Text ziehen.
    - Ein schwarzer Balken liegt genau auf dem gezogenen Bereich; die Zusammenfassung nennt 1 Balken; beide Schaltflächen sind jetzt aktiv.
 3. Den Balken an eine andere Stelle ziehen.
@@ -50,7 +50,7 @@
 6. In der Werkzeugleiste **Schwärzen** klicken (der Schalter ist an).
    - Dieselbe Rückfrage. Mit **OK** endet der Modus, die Balken sind weg.
 7. Wieder **Schwärzen**, einen Balken ziehen, dann **📂 Öffnen** klicken.
-   - Dieselbe Rückfrage zu den Balken, **vor** dem Windows-Öffnen-Dialog.
+   - Ist das Dokument ungespeichert (z. B. gerade importiert), kommt zuerst „Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?“ – mit **OK** beantworten. Danach dieselbe Rückfrage zu den Balken, **vor** dem Windows-Öffnen-Dialog.
 8. Die Rückfrage mit **Abbrechen** beantworten.
    - Es öffnet sich kein Windows-Dialog; der Schwärzen-Modus und der Balken bleiben.
 
@@ -95,9 +95,9 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 **Voraussetzungen:** Das Beispiel-PDF ist als Eintrag importiert.
 
 **Schritte:**
-1. Eintrag anklicken, Vorschau auf Seite 1.
+1. Eintrag anklicken, Vorschau auf Seite 1, in der Werkzeugleiste **Schwärzen** klicken.
 2. Mit der Maus einen Balken über den vertraulichen Text ziehen.
-3. **Schwärzen** wählen und im Bestätigungsdialog **Unwiderruflich schwärzen** bestätigen.
+3. **Auf Original anwenden…** klicken und im Bestätigungsdialog **Unwiderruflich schwärzen** klicken.
 4. Auf **↶ Rückgängig** klicken.
 5. Die Datei speichern, wieder öffnen und Seite 1 ansehen.
 
@@ -141,7 +141,7 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 ## MT-S5: Ganze Datei rastern
 
 **Schritte:**
-1. Balken auf Seite 1 ziehen, den Schalter **Ganze Datei rastern** einschalten, schwärzen.
+1. **Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
 
 **Erwartet:** Auch Seite 2 ist jetzt ein Bild (Text nicht mehr markierbar); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
 

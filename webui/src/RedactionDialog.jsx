@@ -116,7 +116,9 @@ export function RedactionResultDialog({ result, name, canForgoBackup, forgoBusy,
         ) : (
           <>
             <p className="error" role="alert">⚠ {reason || t('Unbekannter Fehler – es wurde nichts geschwärzt.')}</p>
-            <p className="muted">{t('Das Dokument wurde nicht verändert. Die Balken bleiben stehen, Sie können es erneut versuchen.')}</p>
+            {result.code !== 'draft_gone' && (
+              <p className="muted">{t('Das Dokument wurde nicht verändert. Die Balken bleiben stehen, Sie können es erneut versuchen.')}</p>
+            )}
           </>
         )}
         <div className="modal-actions">

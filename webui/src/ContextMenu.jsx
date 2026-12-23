@@ -9,7 +9,7 @@ import { rovingFocusKeydown, tagMenuItems } from './hooks/useMenu'
 const STATUS_DE = { '': 'Kein Status', erfasst: 'Erfasst', 'zu erfassen': 'Zu erfassen', vorjahreswert: 'Vorjahr' }
 const statusLabel = (t, key) => t(STATUS_DE[key] ?? key)  // internal helper; not exported (keeps fast-refresh happy)
 
-export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport, onDelete, onGroup, onOpenInPdfTool, onRedact, selectedIds, onSetCollapsed, onExpandAll, onCollapseAll, statuses = [], editLocked = false }) {
+export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport, onDelete, onGroup, onOpenInPdfTool, onRedact, selectedIds, onSetCollapsed, onExpandAll, onCollapseAll, statuses = [], editLocked = false, draftId = null }) {
   const { t } = useT()
   const [splitOpen, setSplitOpen] = useState(false)
   const menuRef = useRef(null)
@@ -118,6 +118,10 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
   // Shared helper (#10).
   const onMenuKey = (e) => rovingFocusKeydown(menuRef.current, e)
 
+  // the entry under unapplied redaction bars: no command that would replace it (split, merge, group)
+  // or start its redaction again (the bars would be dropped); deleting it asks (App)
+  const onDraft = draftId != null && node.id === draftId
+  const draftHere = draftId != null && [...(mergeHere || []), ...(groupHere?.ids || [])].includes(draftId)
   return (
     <>
       <div
@@ -128,7 +132,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
       <div ref={menuRef} className="context-menu" role="menu" aria-label={t('Kontextmenü')}
         tabIndex={-1} onKeyDown={onMenuKey}
         style={{ left: pos ? pos.left : x, top: pos ? pos.top : y }}>
-        {!editLocked && (mergeHere || groupHere) && (
+        {!editLocked && !draftHere && (mergeHere || groupHere) && (
           <>
             {mergeHere && <button onClick={merge}>{t('Zusammenführen → 1 PDF ({count})', { count: mergeHere.length })}</button>}
             {groupHere && <button onClick={groupInto}>{t('In neuen Ordner ({count})', { count: groupHere.ids.length })}</button>}
@@ -139,10 +143,10 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
         {!editLocked && isLeaf && onOpenInPdfTool && (
           <button onClick={() => { onOpenInPdfTool(node); onClose() }}>{t('Im PDF-Tool öffnen')}</button>
         )}
-        {!editLocked && isLeaf && onRedact && node.pdf_length > 0 && (
+        {!editLocked && !onDraft && isLeaf && onRedact && node.pdf_length > 0 && (
           <button onClick={() => { onRedact(node); onClose() }}>{t('Schwärzen…')}</button>
         )}
-        {!editLocked && isLeaf && node.pdf_length > 1 && (
+        {!editLocked && !onDraft && isLeaf && node.pdf_length > 1 && (
           <div className="cm-haschild" onMouseEnter={() => setSplitOpen(true)} onMouseLeave={() => setSplitOpen(false)}>
             <button className="cm-trigger" onClick={() => setSplitOpen((v) => !v)}>
               {t('Aufteilen')}<span className="cm-arrow">▸</span>

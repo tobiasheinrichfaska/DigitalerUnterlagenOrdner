@@ -285,8 +285,7 @@ def test_xls_with_filepass_is_not_refused_up_front_but_opened_with_the_dummy_pas
     """Audit follow-up: Excel 97-2003 also writes FILEPASS for workbooks WITHOUT a password to open
     (write/structure protection under Excel's built-in default password) and opens them without asking.
     A refusal on FILEPASS alone refused those; Excel's ``Password`` argument decides instead."""
-    for name, data in (("schreibschutz.xls", _xls(True)),
-                       ("ooxml-verschluesselt.xls", _ole({"EncryptionInfo": b"\0", "EncryptedPackage": b"\0"}))):
+    for name, data in (("schreibschutz.xls", _xls(True)),):
         com.started.clear()
         res = office_via_com(_write(tmp_path, name, data), ".xls")
         assert res.data.getvalue().startswith(b"%PDF")
@@ -296,7 +295,7 @@ def test_xls_with_filepass_is_not_refused_up_front_but_opened_with_the_dummy_pas
     assert not converters.office_password_protected(_write(tmp_path, "x.xls", _word_doc(True)), ".xls")
 
 
-@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".pptx"])
+@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt"])
 def test_encrypted_ooxml_is_refused_with_the_password_reason_not_as_unexpected_content(tmp_path, com, ext):
     """PR #81 audit 4: Office stores a .docx/.xlsx/.pptx with a password to open in an OLE container.
     The magic gate refused it as "Unerwarteter Inhalt … beginnt nicht wie ein .docx", which tells the
@@ -309,8 +308,11 @@ def test_encrypted_ooxml_is_refused_with_the_password_reason_not_as_unexpected_c
             UniversalImporter.convert(source, name=name)
         assert str(err.value) == converters.PASSWORD_REFUSAL
     assert com.started == []
-    with pytest.raises(ValueError, match="Unerwarteter Inhalt"):   # any other OLE file keeps the old refusal
-        UniversalImporter.convert(_write(tmp_path, "falsch" + ext, _word_doc(False)))
+    # audit 2026-12-23: renamed to .xls it went to Excel, which opened it with the public dummy password
+    # and no `.rels` scan; any other OLE file under an OOXML name keeps the old refusal
+    if ext in (".docx", ".xlsx", ".pptx"):
+        with pytest.raises(ValueError, match="Unerwarteter Inhalt"):
+            UniversalImporter.convert(_write(tmp_path, "falsch" + ext, _word_doc(False)))
 
 
 def test_detection_is_by_content_and_tolerates_damaged_files(tmp_path):

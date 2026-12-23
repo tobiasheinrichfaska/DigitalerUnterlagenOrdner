@@ -556,6 +556,8 @@ export const en = {
   'Auf Seiten ohne Textebene (Scan) wurde kein Text gefunden. Es gibt keine Texterkennung (OCR): Diese Seiten müssen von Hand geschwärzt werden.': 'No text was found on pages without a text layer (scans). There is no text recognition (OCR): these pages must be redacted by hand.',
   'Nur ein Beleg kann durchsucht werden.': 'Only a document can be searched.',
   'Unbekanntes Suchmuster.': 'Unknown search pattern.',
+  'Schwärzen läuft nur über den eigenen Schwärzen-Aufruf.': 'Redaction only runs through its own redaction call.',
+  'Diese Sitzung gehört nicht zu diesem Fenster.': 'This session does not belong to this window.',
   'Ungültige Musterliste.': 'Invalid pattern list.',
   'Das PDF kann nicht gelesen werden (beschädigt oder verschlüsselt).': 'The PDF cannot be read (damaged or encrypted).',
   'Zu viele Seiten für die Mustersuche.': 'Too many pages for the pattern search.',

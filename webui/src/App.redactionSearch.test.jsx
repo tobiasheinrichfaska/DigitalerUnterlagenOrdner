@@ -212,7 +212,8 @@ describe('races', () => {
     await waitFor(() => expect(screen.getAllByAltText(/^Seite \d$/)).toHaveLength(2))
     find()
     version = 2 // e.g. rotated or undone: the core reports other bytes
-    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    // the toolbar undo (no bar drawn yet, so it is enabled); Ctrl+Z in the mode belongs to the bars
+    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
     await screen.findByText(/das Suchergebnis wurde verworfen/)
     d.resolve(RESULT)
     await Promise.resolve()

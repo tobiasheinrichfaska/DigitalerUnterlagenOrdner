@@ -153,7 +153,7 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).
 2. **Speichern** wählen, die Frage „Originaldatei überschreiben?“ bestätigen.
 3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
-4. Datei erneut öffnen, schwärzen, vor dem Speichern **Sicherungskopie weglassen** wählen und die Warnung bestätigen, dann speichern.
+4. Datei erneut öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern.
 
 **Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. Nach Schritt 4 entsteht keine neue Sicherungskopie; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
 

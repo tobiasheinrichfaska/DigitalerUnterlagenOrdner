@@ -1765,7 +1765,7 @@ class TestCompressionMarker:
         assert any(st[c["id"]]["compression_undecided"] for c in st[f]["children"])   # folder shows it
 
 
-# =========================================================================== 12. File lock
+# =========================================================================== 13. File lock
 class TestFileLock:
     @pytest.mark.skipif(sys.platform == "win32", reason="Windows runs the real handle tests in test_file_lock_integration")
     def test_lock_is_off_by_default_and_a_second_open_succeeds(self, tmp_path):
@@ -1836,6 +1836,6 @@ class TestFileLock:
 #              fixtures), pdftool/main.test.js.
 # 11. Red front dot rendering and the background "proactive sweep" of <=5-page leaves after load
 #              (App.jsx): vitest App.sweep tests, manual_tests/06 MT-44/MT-47.
-# 12. A real exclusive Win32 handle / "in use" message for a second user, locked in-place save and
+# 13. A real exclusive Win32 handle / "in use" message for a second user, locked in-place save and
 #              save-as re-lock: Windows-only -> tests/test_file_lock_integration.py (skipped on
 #              Linux), manual_tests/ (file lock case).

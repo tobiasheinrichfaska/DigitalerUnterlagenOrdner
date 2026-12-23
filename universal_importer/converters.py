@@ -697,6 +697,9 @@ TIMEOUT_OUTCOME = {
     # (single) instance, so ending it could destroy the user's unsaved work
     "shared": (" PowerPoint wurde nicht beendet, weil darin auch eigene Präsentationen offen sein können – "
                "bitte PowerPoint prüfen und bei Bedarf selbst schließen (Task-Manager: POWERPNT.EXE)."),
+    # our hidden Word/Excel shows a window: a file the user opened meanwhile may have landed in it
+    "joined": (" {app} wurde nicht beendet, weil darin inzwischen ein Fenster offen ist (vielleicht eine "
+               "eigene Datei) – bitte dort speichern und {app} selbst schließen (Task-Manager: {image})."),
 }
 PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch – Import abgebrochen. Bitte warten und erneut "
             "importieren; hängt PowerPoint, erst eigene Präsentationen speichern, dann PowerPoint im "
@@ -816,6 +819,7 @@ class _Tracker:
 
     def __init__(self):
         self.procs, self.foreign, self.kind = [], False, None
+        self.joined = False  # the user works in our instance (visible window): never end it
         self._before = None
 
     def before_start(self, kind):
@@ -839,12 +843,23 @@ class _Tracker:
     def outcome(self, ended: bool) -> str:
         if ended:
             return TIMEOUT_OUTCOME["ended"]
+        if self.joined:
+            return TIMEOUT_OUTCOME["joined"].format(app=_APP_NAMES.get(self.kind, "Office"),
+                                                    image=office_process.IMAGES.get(self.kind, "Office").upper())
         if self.foreign:
             return TIMEOUT_OUTCOME["foreign"].format(app=_APP_NAMES.get(self.kind, "Office"))
         if self.kind in _SINGLE_INSTANCE:
             return TIMEOUT_OUTCOME["shared"]
         image = office_process.IMAGES.get(self.kind, "Office").upper()
         return TIMEOUT_OUTCOME["unknown"].format(image=image)
+
+    def end(self) -> bool:
+        """Ends the processes this call started, unless one shows a window (then the user may work
+        in it; an unknown answer counts as not visible: our instance never shows one by itself)."""
+        if any(office_process.main_window_visible(p.pid, self.kind) for p in self.procs):
+            self.joined = True
+            return False
+        return any([p.terminate() for p in list(self.procs)])
 
     def close(self) -> None:
         for p in self.procs:
@@ -891,8 +906,10 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
                     doc.Close(SaveChanges=0)  # wdDoNotSaveChanges
             finally:
                 try:
-                    if word is not None:
-                        word.Quit(SaveChanges=0)  # immer — sonst leakt WINWORD
+                    # quit only an instance that holds nothing else: a document the user opened from
+                    # Explorer can land in our instance, Quit(SaveChanges=0) would discard it
+                    if word is not None and _holds_nothing_else(word, "word"):
+                        word.Quit(SaveChanges=0)  # sonst leakt WINWORD
                 finally:
                     doc = word = None
 
@@ -916,7 +933,7 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
                     wb.Close(False)
             finally:
                 try:
-                    if excel is not None:
+                    if excel is not None and _holds_nothing_else(excel, "excel"):
                         excel.Quit()
                 finally:
                     wb = excel = None
@@ -942,19 +959,26 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
                     # already had open (or the user opened one in it meanwhile) -> close only our
                     # presentation, quit only an instance that holds nothing else
                     if (powerpoint is not None and not (tracker is not None and tracker.foreign)
-                            and _holds_nothing_else(powerpoint)):
+                            and _holds_nothing_else(powerpoint, "powerpoint")):
                         powerpoint.Quit()
                 finally:
                     ppt = powerpoint = None
 
 
-def _holds_nothing_else(powerpoint) -> bool:
-    """True only when the instance provably has no presentation left; unreadable counts as busy."""
+_OPEN_COLLECTION = {"word": "Documents", "excel": "Workbooks", "powerpoint": "Presentations"}
+
+
+def _holds_nothing_else(app, kind: str) -> bool:
+    """True only when the instance provably has nothing open after our file was closed; unreadable
+    counts as busy (the instance then stays: better a hidden Office left over than a user's file lost)."""
     try:
-        return int(powerpoint.Presentations.Count) == 0
+        left = int(getattr(app, _OPEN_COLLECTION[kind]).Count)
     except Exception:
-        logger.warning("Office-COM: offene Präsentationen nicht lesbar – PowerPoint bleibt offen", exc_info=True)
+        logger.warning("Office-COM: offene Dateien nicht lesbar – %s bleibt offen", kind, exc_info=True)
         return False
+    if left:
+        logger.warning("Office-COM: %s hält noch %s weitere Datei(en) – bleibt offen", kind, left)
+    return left == 0
 
 
 def office_via_com(path: str, ext: str) -> ConvertedPDF:
@@ -1056,7 +1080,7 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
         _remove_tmp(tmp_dir)
         raise
     if not _wait_for(done, OFFICE_TIMEOUT_S) and not done.is_set():
-        ended = any([p.terminate() for p in list(tracker.procs)])
+        ended = tracker.end()
         if ended:
             done.wait(10)  # the worker sees the dead server and cleans up itself
         if not done.is_set():

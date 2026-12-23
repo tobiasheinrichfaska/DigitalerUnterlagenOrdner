@@ -50,7 +50,8 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
         <button onClick={copy} disabled={!rd.selectedBar || working}>{t('Übertragen')}</button>
       </div>
       <label className="redact-row">
-        <input type="checkbox" checked={rd.rasterizeAll} onChange={(e) => rd.setRasterizeAll(e.target.checked)} />
+        {/* frozen while a call runs: the confirmation token is bound to the value it was issued for */}
+        <input type="checkbox" checked={rd.rasterizeAll} disabled={working} onChange={(e) => rd.setRasterizeAll(e.target.checked)} />
         {t('Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)')}
       </label>
       <p className="redact-summary" aria-live="polite" data-testid="redact-summary">

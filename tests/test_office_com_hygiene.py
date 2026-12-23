@@ -73,6 +73,8 @@ class _Fake:
 
 
 class _Coll:
+    Count = 0  # what real Office reports once our file is closed (the quit guard reads it)
+
     def __init__(self, log, name, child_name, fail_save):
         self._args = (log, child_name, fail_save)
         self.log = log

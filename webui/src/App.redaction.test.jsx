@@ -790,3 +790,51 @@ describe('audit 2026-12-23: no silent loss of the draft', () => {
     expect(callsOf(calls, 'open_file')).toHaveLength(0)
   })
 })
+
+describe('audit 2026-12-23 round 3', () => {
+  it('„Ganze Datei rastern“ is frozen while a redaction call runs (the token is bound to it)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({
+      redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })),
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    const box = screen.getByRole('checkbox', { name: /Ganze Datei rastern/ })
+    expect(box).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(box).toBeDisabled())
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+  })
+
+  it('after „Unwiderruflich schwärzen“ the new bytes are no „page shape changed“ under bars', async () => {
+    await startMode({
+      redact: (s, id, regions, mode, all, tok) => {
+        if (!tok) return { ok: false, code: 'needs_confirmation', confirmation: 'tok1', error: 'x', warnings: [] }
+        ver = 2 // the redacted entry has a new content version
+        return { ok: true, session: 's', tree: { ...TREE, children: [{ ...TREE.children[0] }, TREE.children[1]] }, mode, node_id: id, warnings: [], can_undo: false, can_redo: false }
+      },
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    const res = await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    fireEvent.click(within(res).getByRole('button', { name: 'Schließen' }))
+    await waitFor(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
+    await new Promise((r) => { setTimeout(r, 100) }) // the preview re-reads the page geometry meanwhile
+    expect(summary()).not.toContain('Seitenform')
+  })
+
+  it('the context menu of the entry being redacted does not offer „Im PDF-Tool öffnen“', async () => {
+    await startMode()
+    fireEvent.contextMenu(screen.getByText('alpha'))
+    expect(await screen.findByRole('menuitem', { name: 'Im PDF-Tool öffnen' })).toBeInTheDocument() // no bars yet
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    fireEvent.click(document.querySelector('.cm-backdrop') || document.body)
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.contextMenu(screen.getByText('alpha'))
+    await screen.findByRole('menu')
+    expect(screen.queryByRole('menuitem', { name: 'Im PDF-Tool öffnen' })).toBeNull()
+  })
+})

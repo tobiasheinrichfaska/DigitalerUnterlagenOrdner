@@ -184,7 +184,7 @@ def com(monkeypatch):
     already runs (single instance: DispatchEx attaches to it). ``com.block`` makes Open hang."""
     state = types.SimpleNamespace(log=[], block=None, killed=[], started=[], running={100: "explorer.exe"},
                                   next_pid=[5000], table_ok=True, hint=None, tmp_dirs=[],
-                                  ppt_count=0)
+                                  ppt_count=0, visible=set())
 
     def dispatch_ex(prog):
         kind = {"Word.Application": "word", "Excel.Application": "excel",
@@ -212,6 +212,8 @@ def com(monkeypatch):
     monkeypatch.setattr(converters, "_kill_process", lambda pid: _Proc(state, pid).terminate(), raising=False)
     monkeypatch.setattr(office_process, "process_table", lambda: dict(state.running) if state.table_ok else None)
     monkeypatch.setattr(office_process, "open_process", lambda pid, image: _Proc(state, pid))
+    monkeypatch.setattr(office_process, "main_window_visible", lambda pid, kind: pid in state.visible,
+                        raising=False)
     monkeypatch.setattr(converters.tempfile, "mkdtemp", mkdtemp)
     yield state
     if state.block is not None:
@@ -374,6 +376,27 @@ def test_powerpoint_is_quit_only_when_it_holds_no_other_presentation(tmp_path, c
     assert (("Quit", "powerpoint") in com.log) is quit_expected
 
 
+@pytest.mark.parametrize("ext,kind", [(".docx", "word"), (".xlsx", "excel")])
+@pytest.mark.parametrize("count,quit_expected", [(0, True), (1, False), (None, False)])
+def test_word_and_excel_are_quit_only_when_they_hold_no_other_file(tmp_path, com, ext, kind, count, quit_expected):
+    """Audit round 3 (2026-12-23): a file the user opens from Explorer can land in our hidden
+    automation instance; Quit (no save) would close it and discard the user's changes."""
+    com.ppt_count = count  # the fake's Documents/Workbooks.Count
+    assert office_via_com(_write(tmp_path, "a" + ext, b"stub"), ext).data.getvalue().startswith(b"%PDF")
+    assert (("Quit", kind) in com.log) is quit_expected
+
+
+@pytest.mark.parametrize("ext,app", [(".docx", "Word"), (".xlsx", "Excel")])
+def test_a_hanging_word_or_excel_that_shows_a_window_is_not_ended(tmp_path, com, monkeypatch, ext, app):
+    """Our instance is hidden; a visible main window means the user works in it (a file opened
+    from Explorer landed there). Ending it would destroy that work — it stays, the message says so."""
+    com.visible = {5001}
+    msg = _hang(tmp_path, com, monkeypatch, ext)
+    assert com.killed == []
+    assert f"{app} wurde nicht beendet, weil darin inzwischen ein Fenster offen ist" in msg
+    assert app.upper().replace("WORD", "WINWORD") + ".EXE" in msg
+
+
 def test_powerpoint_conversions_run_one_after_another(tmp_path, com, monkeypatch):
     """Two imports would share the one PowerPoint instance and the first to finish would quit it under
     the other. After a conversion ran into the time limit and still hangs, every further PowerPoint
@@ -534,3 +557,12 @@ def test_open_process_checks_the_image_and_holds_the_process(tmp_path):
     finally:
         if child.poll() is None:
             child.kill()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows window list")
+def test_main_window_visible_reads_the_real_window_list():
+    """The real (un-faked) check: this test process shows no Word/Excel main window; an unknown app
+    kind cannot be answered."""
+    assert office_process.main_window_visible(os.getpid(), "word") is False
+    assert office_process.main_window_visible(os.getpid(), "excel") is False
+    assert office_process.main_window_visible(os.getpid(), "unbekannt") is None

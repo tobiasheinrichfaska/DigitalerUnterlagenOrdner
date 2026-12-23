@@ -60,10 +60,12 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     if (mode.geom === key) return
     setMode({ ...mode, geom: key })
     if (mode.geom !== null) {
+      // told only when bars were really dropped (after a replace the new bytes change it with none left)
+      const hadBars = draft.regions.length > 0
       dispatchDraft({ type: 'geometry' }); setSelectedBar(null)
-      setHint('geometry')
+      if (hadBars) setHint('geometry')
     }
-  }, [mode])
+  }, [mode, draft.regions.length])
 
   // While a redaction runs the draft is frozen: a bar drawn now would vanish silently when the call ends.
   const add = useCallback((page, rect) => {

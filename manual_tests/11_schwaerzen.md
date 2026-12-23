@@ -336,12 +336,14 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S21: Dokument ändert sich nach der Suche
 
-**Voraussetzungen:** wie MT-S10, Treffer stehen in der Liste.
+**Voraussetzungen:** wie MT-S10, aber den Eintrag **vor** dem Schwärzen-Modus einmal drehen (damit es einen Schritt zum Rückgängigmachen gibt); dann **Schwärzen**, **Treffer suchen**, Treffer stehen in der Liste.
 
 **Schritte:**
-1. In der Werkzeugleiste **↶ Rückgängig** oder **↷ Wiederholen** so verwenden, dass sich der Eintrag ändert (vorher z. B. den Eintrag drehen).
-   - Balken und Trefferliste sind weg; „Der Beleg wurde geändert – das Suchergebnis wurde verworfen. Bitte erneut suchen.“.
-2. Erneut **Treffer suchen**, dann sofort einen anderen Eintrag anklicken.
+1. **Alle Treffer abwählen** klicken.
+   - Die Balken sind weg, die Trefferliste bleibt; **↶ Rückgängig** in der Werkzeugleiste ist jetzt wieder anklickbar (solange Balken liegen, ist es grau).
+2. In der Werkzeugleiste **↶ Rückgängig** klicken.
+   - Der Eintrag dreht sich zurück; die Trefferliste ist weg; „Der Beleg wurde geändert – das Suchergebnis wurde verworfen. Bitte erneut suchen.“.
+3. Erneut **Treffer suchen**, dann sofort einen anderen Eintrag anklicken.
    - Der Schwärzen-Modus endet; beim anderen Eintrag erscheinen keine fremden Balken.
 
 **Erwartet:** Ein veralteter Suchlauf wird verworfen, nie auf ein geändertes Dokument angewendet.

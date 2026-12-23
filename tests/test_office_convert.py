@@ -80,6 +80,7 @@ def test_word_docx_readonly_no_linkupdate_pdf(tmp_path):
     src = tmp_path / "Rechnung.docx"
     src.write_bytes(b"stub")
     word = MagicMock()
+    word.Documents.Count = 0                                   # holds no other file -> may quit
     doc = word.Documents.Open.return_value
     doc.SaveAs.side_effect = lambda out, *a, **k: open(out, "wb").write(_PDF)
 
@@ -184,6 +185,7 @@ def test_nonpdf_output_rejected(tmp_path):
     src = tmp_path / "Rechnung.docx"
     src.write_bytes(b"stub")
     word = MagicMock()
+    word.Documents.Count = 0                                   # holds no other file -> may quit
     doc = word.Documents.Open.return_value
     doc.SaveAs.side_effect = lambda out, *a, **k: open(out, "wb").write(b"not a pdf")
 
@@ -336,6 +338,7 @@ def test_word_quit_runs_even_when_conversion_fails(tmp_path):
     src = tmp_path / "Rechnung.docx"
     src.write_bytes(b"stub")
     word = MagicMock()
+    word.Documents.Count = 0                                   # holds no other file -> may quit
     doc = word.Documents.Open.return_value
     doc.SaveAs.side_effect = RuntimeError("COM exploded")
 

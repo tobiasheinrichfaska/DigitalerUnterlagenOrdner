@@ -150,3 +150,32 @@ def open_process(pid: int, image: str) -> Optional[OfficeProcess]:
     except Exception:
         logger.warning("Office-Prozess %s nicht greifbar", pid, exc_info=True)
         return None
+
+
+# Main window class of each app: our hidden instance keeps it invisible, so a VISIBLE one means the
+# user works in that instance (a file opened from Explorer can land in our automation instance).
+MAIN_WINDOW_CLASSES = {"word": "OpusApp", "excel": "XLMAIN", "powerpoint": "PPTFrameClass"}
+
+
+def main_window_visible(pid: int, kind: str) -> Optional[bool]:
+    """True if process ``pid`` shows a visible main window of ``kind`` (no COM call: works while the
+    app hangs); None if that cannot be determined."""
+    cls = MAIN_WINDOW_CLASSES.get(kind)
+    if sys.platform != "win32" or not cls:
+        return None
+    try:
+        import win32gui
+        import win32process
+        found = []
+
+        def visit(hwnd, _):
+            if (win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == cls
+                    and win32process.GetWindowThreadProcessId(hwnd)[1] == pid):
+                found.append(hwnd)
+            return True
+
+        win32gui.EnumWindows(visit, None)
+        return bool(found)
+    except Exception:
+        logger.warning("Fenster des Office-Prozesses %s nicht prüfbar", pid, exc_info=True)
+        return None

@@ -697,6 +697,9 @@ TIMEOUT_OUTCOME = {
     # (single) instance, so ending it could destroy the user's unsaved work
     "shared": (" PowerPoint wurde nicht beendet, weil darin auch eigene Präsentationen offen sein können – "
                "bitte PowerPoint prüfen und bei Bedarf selbst schließen (Task-Manager: POWERPNT.EXE)."),
+    # our hidden Word/Excel shows a window: a file the user opened meanwhile may have landed in it
+    "joined": (" {app} wurde nicht beendet, weil darin inzwischen ein Fenster offen ist (vielleicht eine "
+               "eigene Datei) – bitte dort speichern und {app} selbst schließen (Task-Manager: {image})."),
 }
 PPT_BUSY = ("Eine andere PowerPoint-Umwandlung läuft noch – Import abgebrochen. Bitte warten und erneut "
             "importieren; hängt PowerPoint, erst eigene Präsentationen speichern, dann PowerPoint im "
@@ -720,6 +723,8 @@ _KIND_OF_EXT = {".doc": "word", ".docx": "word", ".odt": "word",
 # those apart needs the RC4/XOR verifiers. Excel's own ``Password`` argument refuses a real password
 # file without a dialog, the watchdog covers the rest.
 _PRECHECK_KINDS = ("word", "powerpoint")
+# ODF always needs a real password (no default-password encryption): checked for every app, .ods included
+_ODF_EXTS = (".odt", ".ods", ".odp")
 # DispatchEx starts a private Word/Excel, but attaches to a PowerPoint that is already open
 _SINGLE_INSTANCE = ("powerpoint",)
 
@@ -769,16 +774,18 @@ def _odf_encrypted(path: str) -> bool:
 
 def office_password_protected(path: str, ext: str = ".doc") -> bool:
     """True if a file that Word or PowerPoint would open is recognisably encrypted (legacy .doc/.ppt,
-    encrypted OOXML in its OLE container, encrypted ODF). Decided by CONTENT, like Office itself;
-    files for Excel are never refused here (see ``_PRECHECK_KINDS``). A file that cannot be read
-    here counts as not encrypted (the dummy password and the watchdog still apply)."""
-    if _KIND_OF_EXT.get(ext.lower()) not in _PRECHECK_KINDS:
+    encrypted OOXML in its OLE container) or any encrypted ODF (.ods too). Decided by CONTENT, like
+    Office itself; other Excel files are never refused here (see ``_PRECHECK_KINDS``). A file that
+    cannot be read here counts as not encrypted (the dummy password and the watchdog still apply)."""
+    ext = ext.lower()
+    ole_check = _KIND_OF_EXT.get(ext) in _PRECHECK_KINDS
+    if not ole_check and ext not in _ODF_EXTS:
         return False
     try:
         with open(path, "rb") as f:
             head = f.read(8)
         if head == _OLE_MAGIC:
-            return _ole_encrypted(path)
+            return ole_check and _ole_encrypted(path)
         if head.startswith(b"PK\x03\x04"):
             return _odf_encrypted(path)
     except Exception:
@@ -816,6 +823,7 @@ class _Tracker:
 
     def __init__(self):
         self.procs, self.foreign, self.kind = [], False, None
+        self.joined = False  # the user works in our instance (visible window): never end it
         self._before = None
 
     def before_start(self, kind):
@@ -839,12 +847,25 @@ class _Tracker:
     def outcome(self, ended: bool) -> str:
         if ended:
             return TIMEOUT_OUTCOME["ended"]
+        if self.joined:
+            return TIMEOUT_OUTCOME["joined"].format(app=_APP_NAMES.get(self.kind, "Office"),
+                                                    image=office_process.IMAGES.get(self.kind, "Office").upper())
         if self.foreign:
             return TIMEOUT_OUTCOME["foreign"].format(app=_APP_NAMES.get(self.kind, "Office"))
         if self.kind in _SINGLE_INSTANCE:
             return TIMEOUT_OUTCOME["shared"]
         image = office_process.IMAGES.get(self.kind, "Office").upper()
         return TIMEOUT_OUTCOME["unknown"].format(image=image)
+
+    def end(self) -> bool:
+        """Ends the processes this call started, unless one shows a window (then the user may work
+        in it). An unknown answer ends nothing either: it is the only guard against ending an instance
+        the user joined (the message then names the process for the Task Manager)."""
+        seen = [office_process.main_window_visible(p.pid, self.kind) for p in self.procs]
+        if any(v is not False for v in seen):
+            self.joined = any(v is True for v in seen)
+            return False
+        return any([p.terminate() for p in list(self.procs)])
 
     def close(self) -> None:
         for p in self.procs:
@@ -886,13 +907,17 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
             doc = word.Documents.Open(path, **_WORD_OPEN_KW)
             doc.SaveAs(out_path, FileFormat=17)  # 17 = PDF
         finally:
+            own = path  # our file counts as still open until its Close returned
             try:
                 if doc is not None:
                     doc.Close(SaveChanges=0)  # wdDoNotSaveChanges
+                own = None
             finally:
                 try:
-                    if word is not None:
-                        word.Quit(SaveChanges=0)  # immer — sonst leakt WINWORD
+                    # quit only an instance that holds nothing else: a document the user opened from
+                    # Explorer can land in our instance, Quit(SaveChanges=0) would discard it
+                    if word is not None and _holds_nothing_else(word, "word", own):
+                        word.Quit(SaveChanges=0)  # sonst leakt WINWORD
                 finally:
                     doc = word = None
 
@@ -911,12 +936,14 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
             wb = excel.Workbooks.Open(path, **_EXCEL_OPEN_KW)
             wb.ExportAsFixedFormat(0, out_path)  # 0 = PDF
         finally:
+            own = path
             try:
                 if wb is not None:
                     wb.Close(False)
+                own = None
             finally:
                 try:
-                    if excel is not None:
+                    if excel is not None and _holds_nothing_else(excel, "excel", own):
                         excel.Quit()
                 finally:
                     wb = excel = None
@@ -932,29 +959,47 @@ def _run_office(ext: str, path: str, out_path: str, tracker=None) -> None:
             ppt = powerpoint.Presentations.Open(path, ReadOnly=True, WithWindow=False)
             ppt.SaveAs(out_path, 32)  # 32 = PDF
         finally:
+            own = path
             try:
                 if ppt is not None:
                     _best_effort(lambda: setattr(ppt, "Saved", True), "Saved")
                     ppt.Close()
+                own = None
             finally:
                 try:
                     # PowerPoint is single-instance: DispatchEx attached to a PowerPoint the user
                     # already had open (or the user opened one in it meanwhile) -> close only our
                     # presentation, quit only an instance that holds nothing else
                     if (powerpoint is not None and not (tracker is not None and tracker.foreign)
-                            and _holds_nothing_else(powerpoint)):
+                            and _holds_nothing_else(powerpoint, "powerpoint", own)):
                         powerpoint.Quit()
                 finally:
                     ppt = powerpoint = None
 
 
-def _holds_nothing_else(powerpoint) -> bool:
-    """True only when the instance provably has no presentation left; unreadable counts as busy."""
+_OPEN_COLLECTION = {"word": "Documents", "excel": "Workbooks", "powerpoint": "Presentations"}
+
+
+_OWN_SCAN_MAX = 16
+
+
+def _holds_nothing_else(app, kind: str, own=None) -> bool:
+    """True only when the instance provably has nothing open but (if ``own`` is given: our Close
+    failed) our own file; unreadable counts as busy (the instance then stays: better a hidden Office
+    left over than a user's file lost)."""
     try:
-        return int(powerpoint.Presentations.Count) == 0
+        coll = getattr(app, _OPEN_COLLECTION[kind])
+        left = int(coll.Count)
+        if own is not None and 0 < left <= _OWN_SCAN_MAX:
+            mine = os.path.normcase(os.path.normpath(own))
+            left = sum(1 for i in range(1, left + 1)
+                       if os.path.normcase(os.path.normpath(str(coll.Item(i).FullName))) != mine)
     except Exception:
-        logger.warning("Office-COM: offene Präsentationen nicht lesbar – PowerPoint bleibt offen", exc_info=True)
+        logger.warning("Office-COM: offene Dateien nicht lesbar – %s bleibt offen", kind, exc_info=True)
         return False
+    if left:
+        logger.warning("Office-COM: %s hält noch %s weitere Datei(en) – bleibt offen", kind, left)
+    return left == 0
 
 
 def office_via_com(path: str, ext: str) -> ConvertedPDF:
@@ -1056,7 +1101,7 @@ def _convert_with_watchdog(ext: str, path: str) -> io.BytesIO:
         _remove_tmp(tmp_dir)
         raise
     if not _wait_for(done, OFFICE_TIMEOUT_S) and not done.is_set():
-        ended = any([p.terminate() for p in list(tracker.procs)])
+        ended = tracker.end()
         if ended:
             done.wait(10)  # the worker sees the dead server and cleans up itself
         if not done.is_set():

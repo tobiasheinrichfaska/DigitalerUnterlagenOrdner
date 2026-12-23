@@ -61,10 +61,12 @@
 **Voraussetzungen:** wie MT-S0, Schwärzen-Modus an, ein Balken auf Seite 1.
 
 **Schritte:**
-1. Im Feld für den Seitenbereich `2-3` eintragen und **Übertragen** klicken.
+1. Den Balken auf Seite 1 anklicken.
+   - Der Balken ist ausgewählt; **Übertragen** ist jetzt anklickbar (ohne ausgewählten Balken bleibt es grau – ein frisch gezogener Balken ist noch nicht ausgewählt).
+2. Im Feld „Ausgewählten Balken auch auf Seiten:“ `2-3` eintragen und **Übertragen** klicken.
    - Auf Seite 2 und 3 liegt derselbe Balken an gleicher Stelle; die Zusammenfassung nennt 3 Balken.
-2. Im Feld `9` eintragen und **Übertragen** klicken.
-   - Eine verständliche Fehlermeldung (Seite außerhalb des Dokuments); keine Balken kommen hinzu.
+3. Im Feld `9` eintragen und **Übertragen** klicken.
+   - Die Meldung „Seite außerhalb des Belegs.“; keine Balken kommen hinzu.
 
 **Erwartet:** *Nicht offensichtlich:* Der Seitenbereich kopiert nur den Balken, nichts wird geschwärzt, bevor Sie bestätigen.
 
@@ -74,11 +76,11 @@
 
 **Schritte:**
 1. **Auf Original anwenden…** klicken.
-   - Dialog „Im Original schwärzen?“ mit Liste der Hinweise (z. B. Sicherungskopie, DATEV, weitere Fenster, Name/Schlagwörter) und dem Satz, dass keine Texterkennung stattfindet. Fokus liegt auf **Abbrechen**.
+   - Dialog „Im Original schwärzen?“ mit Liste der Hinweise (z. B. Sicherungskopie, DATEV, weitere Fenster, Name/Schlagwörter) und dem Satz, dass keine Texterkennung stattfindet. Fokus liegt auf **Abbrechen**. Bei einer zuvor komprimierten Fassung nennt dieser Dialog „Ersetzen schwärzt die angezeigte komprimierte Fassung“.
 2. **Abbrechen** klicken.
    - Dialog zu; nichts geschwärzt, Balken bleiben im Entwurf.
 3. Erneut **Auf Original anwenden…**, dann **Unwiderruflich schwärzen**.
-   - Ergebnisdialog mit dem Text „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“; die Seite zeigt den schwarzen Balken, der Entwurf ist leer. Bei einer zuvor komprimierten Fassung nennt der Dialog „Ersetzen schwärzt die angezeigte komprimierte Fassung“.
+   - Ergebnisdialog mit dem Text „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“; die Seite zeigt den schwarzen Balken, der Entwurf ist leer.
 4. Falls der Ergebnisdialog **Sicherungskopie beim Speichern weglassen…** anbietet: anklicken.
    - Eine Rückfrage mit dem Warntext erscheint; nach **OK** gilt die Auswahl nur für dieses geöffnete Dokument.
 
@@ -336,13 +338,15 @@ Beispieldatei für alle Fälle: ein PDF mit 3 Seiten, auf Seite 1 ein vertraulic
 
 ## MT-S21: Dokument ändert sich nach der Suche
 
-**Voraussetzungen:** wie MT-S10, Treffer stehen in der Liste.
+**Voraussetzungen:** wie MT-S10, aber den Eintrag **vor** dem Schwärzen-Modus einmal drehen (damit es einen Schritt zum Rückgängigmachen gibt); dann **Schwärzen**, **Treffer suchen**, Treffer stehen in der Liste.
 
 **Schritte:**
-1. In der Werkzeugleiste **↶ Rückgängig** oder **↷ Wiederholen** so verwenden, dass sich der Eintrag ändert (vorher z. B. den Eintrag drehen).
-   - Balken und Trefferliste sind weg; „Der Beleg wurde geändert – das Suchergebnis wurde verworfen. Bitte erneut suchen.“.
-2. Erneut **Treffer suchen**, dann sofort einen anderen Eintrag anklicken.
-   - Der Schwärzen-Modus endet; beim anderen Eintrag erscheinen keine fremden Balken.
+1. **Alle Treffer abwählen** klicken.
+   - Die Balken sind weg, die Trefferliste bleibt; **↶ Rückgängig** in der Werkzeugleiste ist jetzt wieder anklickbar (solange Balken liegen, ist es grau).
+2. In der Werkzeugleiste **↶ Rückgängig** klicken.
+   - Der Eintrag dreht sich zurück; die Trefferliste ist weg; „Der Beleg wurde geändert – das Suchergebnis wurde verworfen. Bitte erneut suchen.“.
+3. Erneut **Treffer suchen**, dann sofort einen anderen Eintrag anklicken.
+   - Kommt die Rückfrage „… Trotzdem verwerfen?“ (die Suche war schon fertig, ihre Treffer liegen als Balken), mit **OK** beantworten. Der Schwärzen-Modus endet; beim anderen Eintrag erscheinen keine fremden Balken.
 
 **Erwartet:** Ein veralteter Suchlauf wird verworfen, nie auf ein geändertes Dokument angewendet.
 

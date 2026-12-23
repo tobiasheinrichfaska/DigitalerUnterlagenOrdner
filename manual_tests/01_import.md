@@ -152,7 +152,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 5. Die `.xls` mit **nur** einem Kennwort zum Ändern importieren.
    - Der Import **gelingt**, die Tabelle erscheint als Eintrag.
 
-**Erwartet:** Keine Kennwort-Datei lässt BelegTool hängen, und kein Office-Programm bleibt danach im Task-Manager zurück. *Nicht offensichtlich:* Bei Excel wird nicht vorab geprüft, weil Excel auch Dateien ohne Öffnen-Kennwort intern verschlüsselt; Excel bekommt ein falsches Kennwort mitgegeben und lehnt selbst ab. Wird die Datei aus Schritt 5 abgelehnt, bitte mit dem genauen Meldungstext melden.
+**Erwartet:** Keine Kennwort-Datei lässt BelegTool hängen, und kein Office-Programm bleibt danach im Task-Manager zurück. *Nicht offensichtlich:* Eine `.xls` (Excel 97–2003) wird nicht vorab geprüft, weil Excel auch Dateien ohne Öffnen-Kennwort intern verschlüsselt; Excel bekommt ein falsches Kennwort mitgegeben und lehnt selbst ab. Eine `.xlsx` mit Öffnen-Kennwort wird dagegen sofort abgelehnt (Schritt 4). Wird die Datei aus Schritt 5 abgelehnt, bitte mit dem genauen Meldungstext melden.
 
 ---
 

@@ -283,3 +283,24 @@ def test_corrupt_sample_reliably_degrades(built, tmp_path):
     storage = PDFStorage(str(path))
     warnings = list(storage.load_warnings)
     assert any("gekürzt" in w or "übersprungen" in w for w in warnings), warnings
+
+
+def test_edge_print_retries_after_a_crash(tmp_path, monkeypatch):
+    """2026-12-23: headless Edge crashed once (exit 0xC0000005) and the whole kit build stopped; only a
+    hang was retried. A crash now gets the same fresh-profile retry."""
+    import subprocess
+    from scripts.testkit import pdf
+    calls = []
+
+    def run(args, **kw):
+        calls.append(args)
+        if len(calls) == 1:
+            raise subprocess.CalledProcessError(3221225477, args)
+        out = next(a for a in args if a.startswith("--print-to-pdf=")).split("=", 1)[1]
+        open(out, "wb").write(b"%PDF-1.4\n")
+
+    monkeypatch.setattr(pdf.subprocess, "run", run)
+    target = tmp_path / "out" / "x.pdf"
+    pdf._print(tmp_path / "edge.exe", tmp_path / "x.html", target, tmp_path / "profile")
+    assert len(calls) == 2 and target.is_file()
+    assert any("profile-retry2" in a for a in calls[1])

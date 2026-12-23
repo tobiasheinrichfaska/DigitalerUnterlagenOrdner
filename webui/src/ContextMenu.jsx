@@ -140,7 +140,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
           </>
         )}
         <button onClick={rename}>{t('Umbenennen')}</button>
-        {!editLocked && isLeaf && onOpenInPdfTool && (
+        {!editLocked && !onDraft && isLeaf && onOpenInPdfTool && (
           <button onClick={() => { onOpenInPdfTool(node); onClose() }}>{t('Im PDF-Tool öffnen')}</button>
         )}
         {!editLocked && !onDraft && isLeaf && onRedact && node.pdf_length > 0 && (

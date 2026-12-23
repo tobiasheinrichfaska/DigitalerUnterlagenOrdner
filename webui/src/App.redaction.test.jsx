@@ -732,6 +732,46 @@ describe('audit 2026-12-23: no silent loss of the draft', () => {
     expect(res.textContent).not.toContain('Die Balken bleiben stehen')
   })
 
+  it('the context menu of the entry being redacted offers no command that would drop its bars', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.contextMenu(screen.getByText('alpha'))
+    await screen.findByRole('menu')
+    expect(screen.queryByRole('menuitem', { name: 'Schwärzen…' })).toBeNull()   // would start again, bars gone
+    expect(screen.queryByRole('menuitem', { name: /Aufteilen/ })).toBeNull()     // replaces the entry
+    expect(screen.getByRole('menuitem', { name: 'Löschen' })).toBeInTheDocument() // asks (test above)
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('the toolbar undo / redo of the document wait while bars are drawn', async () => {
+    await startMode({ open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: true }) })
+    expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeEnabled()
+    draw(overlay(0), [40, 80], [200, 160])
+    expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Wiederholen' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Balken löschen' }))
+    expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeEnabled()
+  })
+
+  it('while „Als Kopie schwärzen“ runs, the toolbar „Schwärzen“ switch and context menu „Löschen“ do nothing', async () => {
+    const g = gated()
+    const calls = await startMode({ redact: g.redact })
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Schwärzen' }))
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    fireEvent.contextMenu(screen.getByText('beta'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(callsOf(calls, 'dispatch')).toHaveLength(0)
+    expect(confirm).not.toHaveBeenCalled()
+    g.release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    confirm.mockRestore()
+  })
+
   it('while „Als Kopie schwärzen“ runs, clicking another entry and Ctrl+O do nothing (no misleading question)', async () => {
     const g = gated()
     const calls = await startMode({ redact: g.redact })

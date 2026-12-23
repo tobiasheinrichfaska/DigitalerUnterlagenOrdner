@@ -499,6 +499,7 @@ export default function App() {
   const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
   const startRedaction = (node) => {
     if (!node || node.is_folder || viewActive) return
+    if (redaction.active && redaction.mode?.nodeId === node.id) return // already on: entering again would drop the bars
     if ((selected?.id !== node.id || selectedIds.length !== 1) && select(node) === false) return
     setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
     redaction.enter(node)
@@ -543,6 +544,7 @@ export default function App() {
   const deleteSelection = useCallback((idsOverride) => {
     const tree = state?.tree
     if (viewActive) return // a filtered folder may hide non-matching children → deleting it would remove them silently
+    if (redactWorkingRef.current) return // a running redaction finishes on this entry first
     const ids = Array.isArray(idsOverride) ? idsOverride : (selectedIds.length ? selectedIds : (selected ? [selected.id] : []))
     if (!ids.length || !tree) return
     const toDelete = resolveSel(ids, { warnNone: true })  // data layer rejects mixed
@@ -562,7 +564,6 @@ export default function App() {
     // redaction draft: deleting its entry drops it (ask first); deleting another entry (context
     // menu) keeps the draft's entry selected instead of moving the selection away
     const draftId = redactDraftRef.current
-    if (redactWorkingRef.current) return
     if (draftId && gone(draftId) && !confirmDiscard()) return
     const keepId = draftId && !gone(draftId) ? draftId : null
     run(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete })).then((resp) => {
@@ -917,7 +918,9 @@ export default function App() {
           onHelp={() => setHelpOpen(true)}
           lang={lang} setLang={setLang}
           dirty={dirty} selectedCount={selectedIds.length}
-          canUndo={state?.can_undo} canRedo={state?.can_redo}
+          // a document step could replace or remove the entry under unapplied bars: the bars' own
+          // undo is Ctrl+Z / the panel buttons; the document's waits until they are applied or dropped
+          canUndo={state?.can_undo && !draftNodeId} canRedo={state?.can_redo && !draftNodeId}
           tagsOn={tagsOn} busy={busy} editLocked={viewActive}
           onRedact={toggleRedaction} redactEnabled={redactable || redaction.active} redactActive={redaction.active}
         />
@@ -983,7 +986,7 @@ export default function App() {
       </div>
 
       <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
-        onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} />
+        onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} draftId={draftNodeId} />
 
       {saveAsk && (
         <SaveDialog count={saveAsk.count}

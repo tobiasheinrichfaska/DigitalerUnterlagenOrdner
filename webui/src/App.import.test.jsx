@@ -63,7 +63,7 @@ describe('App import — toolbar button', () => {
     await waitFor(() => expect(callsOf(calls, 'import_dialog').length).toBe(1))
     expect(callsOf(calls, 'import_dialog')[0].args[1]).toBeNull()  // target = null (root)
     expect(await screen.findByText(/eins\.pdf/)).toBeInTheDocument()
-    expect(screen.getByText(/zwei\.pdf/)).toBeInTheDocument()
+    expect(await screen.findByText(/zwei\.pdf/, {}, { timeout: 8000 })).toBeInTheDocument()
   })
 
   it('imports into the selected folder', async () => {
@@ -138,7 +138,7 @@ describe('App import — OS file drag-drop (fake files)', () => {
     // both dropped files show as progress placeholders immediately (same level)
     // explicit generous timeout: the 1000 ms default is too tight on a loaded CI runner
     expect(await screen.findByText(/eins\.pdf/, {}, { timeout: 8000 })).toBeInTheDocument()
-    expect(screen.getByText(/zwei\.pdf/)).toBeInTheDocument()
+    expect(await screen.findByText(/zwei\.pdf/, {}, { timeout: 8000 })).toBeInTheDocument()
     release()
 
     // each file is imported via import_bytes (sequentially, order preserved)

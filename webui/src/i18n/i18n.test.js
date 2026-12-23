@@ -222,7 +222,7 @@ describe('full-coverage languages', () => {
     'Seite außerhalb des Belegs.',
     'Bereich rückwärts – von der kleineren zur größeren Seite.',
     'Zuerst einen Balken auswählen.',
-    'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden“ klicken.',
+    'Die Bestätigung ist abgelaufen – bitte noch einmal auf „Auf Original anwenden…“ klicken.',
     'Geschwärzt wird die angezeigte Fassung (die komprimierte, falls Sie komprimiert haben): Sie wird die neue Quelle, die unkomprimierte Qualität der übrigen Seiten ist danach nicht mehr verfügbar.',
     // another document opened during a write-back / import — de + en only, batch-translated later
     'Das Dokument wurde währenddessen gewechselt – nichts nach DATEV übertragen.',

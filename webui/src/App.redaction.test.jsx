@@ -300,6 +300,7 @@ describe('applying to the original', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
     expect(res.textContent).toContain('abgelaufen')
+    expect(res.textContent).toContain('„Auf Original anwenden…“') // same label as the button, with the ellipsis
     expect(callsOf(calls, 'redact')).toHaveLength(2)
   })
 
@@ -526,7 +527,7 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
   it('a token for older content is reported as such, not as „expired“', async () => {
     await startMode({
       redact: (s, id, regions, mode, all, tok) => (tok
-        ? { ok: false, code: 'content_changed', error: 'Der Eintrag hat sich seit der Rückfrage geändert – es wurde nichts geschwärzt. Bitte erneut auf „Auf Original anwenden…“ klicken.' }
+        ? { ok: false, code: 'content_changed', error: 'Fremdtext des Kerns, der nicht angezeigt werden darf.' }
         : { ok: false, code: 'needs_confirmation', confirmation: 't', warnings: [], error: 'x' }),
     })
     draw(overlay(0), [40, 80], [200, 160])
@@ -534,9 +535,107 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     await screen.findByRole('alertdialog')
     fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    // the mock's own text differs, so only the FAIL_TITLES entry for the code can produce this
     expect(res.textContent).toContain('seit der Rückfrage geändert')
+    expect(res.textContent).not.toContain('Fremdtext')
     expect(res.textContent).not.toContain('abgelaufen')
     expect(summary()).toContain('1 Balken')
+  })
+
+  it('Ctrl+O: discarding confirmed but the file dialog cancelled keeps mode and bars', async () => {
+    const calls = await startMode({ open_file: () => ({ ok: false, error: 'cancelled' }) })
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.keyDown(document.body, { key: 'o', ctrlKey: true })
+    await waitFor(() => expect(callsOf(calls, 'open_file')).toHaveLength(1))
+    confirm.mockRestore()
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
+    expect(summary()).toContain('1 Balken')
+  })
+
+  it('no bar can be drawn while „Als Kopie schwärzen“ runs (it would vanish silently)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({
+      redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })),
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    draw(overlay(1), [40, 80], [200, 160])
+    expect(summary()).toContain('1 Balken')
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+  })
+
+  it('an existing bar cannot be moved, deleted or undone while „Als Kopie schwärzen“ runs (the change would vanish silently)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({
+      redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })),
+    })
+    draw(overlay(0), [40, 80], [200, 160])
+    draw(overlay(0), [40, 200], [200, 260])
+    const place = () => screen.getAllByTestId('redact-bar').map((b) => `${b.style.left}/${b.style.top}/${b.style.width}`).join(' ')
+    const before = place()
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    const bar = screen.getAllByTestId('redact-bar')[0]
+    fireEvent.pointerDown(bar, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(bar, { clientX: 140, clientY: 180, pointerId: 1 })
+    fireEvent.pointerUp(bar, { clientX: 140, clientY: 180, pointerId: 1 })
+    expect(place()).toBe(before)
+    fireEvent.keyDown(screen.getAllByTestId('redact-bar')[0], { key: 'ArrowRight' })
+    expect(place()).toBe(before)
+    fireEvent.keyDown(screen.getAllByTestId('redact-bar')[0], { key: 'z', ctrlKey: true })
+    expect(screen.getAllByTestId('redact-bar')).toHaveLength(2)
+    fireEvent.keyDown(screen.getAllByTestId('redact-bar')[0], { key: 'Delete' })
+    expect(screen.getAllByTestId('redact-bar')).toHaveLength(2)
+    expect(place()).toBe(before)
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+  })
+
+  it('Enter in the page-range field does nothing while „Als Kopie schwärzen“ runs (no misleading „Zuerst einen Balken auswählen“)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({
+      redact: (s, id, regions, mode) => gate.then(() => ({ ok: true, session: 's', tree: TREE_COPY, mode, node_id: 'A2', warnings: [], can_undo: true, can_redo: false })),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '2-3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    expect(summary()).toContain('1 Balken')
+    expect(summary()).not.toContain('Zuerst einen Balken auswählen')
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+  })
+
+  it('focus lands on the panel after the result of „Auf Original anwenden…“ is closed, not on <body>', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const opener = screen.getByRole('button', { name: 'Auf Original anwenden…' })
+    opener.focus() // a real click focuses the button; fireEvent does not
+    fireEvent.click(opener)
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    const res = await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    fireEvent.click(within(res).getByRole('button', { name: 'Schließen' }))
+    await waitFor(() => expect(screen.getByTestId('redact-panel')).toHaveFocus())
+  })
+
+  it('focus lands on the selected copy after the „Als Kopie schwärzen“ result is closed', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const opener = screen.getByRole('button', { name: 'Als Kopie schwärzen' })
+    opener.focus()
+    fireEvent.click(opener)
+    const res = await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    fireEvent.click(within(res).getByRole('button', { name: 'Schließen' }))
+    await waitFor(() => expect(screen.getByText('alpha (geschwärzt)').closest('[role="treeitem"]')).toHaveFocus())
   })
 
   it('Ctrl+O with an unapplied draft asks first; declining opens nothing', async () => {

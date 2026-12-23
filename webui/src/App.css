@@ -465,3 +465,4 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
 .redact-warnings li { margin: 4px 0; }
 .redact-details { color: var(--muted); font-size: 0.9em; word-break: break-all; }
 .tb-btn.redact-toggle.on { background: #b4232c; color: #fff; }
+.redact-panel:focus:not(:focus-visible) { outline: none; }

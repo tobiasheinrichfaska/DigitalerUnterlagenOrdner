@@ -4,7 +4,9 @@
 //   - Focuses the first focusable element inside the dialog (or a supplied ref).
 //   - Traps Tab within the dialog (Shift+Tab wraps from first → last, Tab wraps last → first).
 //   - Closes on Escape by calling onClose().
-//   - Restores focus to the element that was active before the dialog opened.
+//   - Restores focus to the element that was active before the dialog opened. If that element is gone
+//     or disabled by then (e.g. the button that opened the dialog is spent), `restoreFocus()` names
+//     the element to focus instead, so focus never falls back to <body>.
 //
 // Usage:
 //   const dialogRef = useModal({ onClose })
@@ -16,14 +18,15 @@ const FOCUSABLE = [
   'input:not([disabled])', 'select:not([disabled])', '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
 
-export function useModal({ onClose }) {
+export function useModal({ onClose, restoreFocus }) {
   const dialogRef = useRef(null)
   const previousFocus = useRef(null)
   // Keep the latest onClose in a ref: callers pass inline arrows (new identity every
   // render), and an [onClose] dependency re-ran the effect on every parent render —
   // stealing focus back to the first control (F2, audit r1).
   const closeRef = useRef(onClose)
-  useEffect(() => { closeRef.current = onClose })
+  const restoreRef = useRef(restoreFocus)
+  useEffect(() => { closeRef.current = onClose; restoreRef.current = restoreFocus })
 
   useEffect(() => {
     // Remember who had focus before the dialog opened so we can restore it on unmount.
@@ -59,9 +62,10 @@ export function useModal({ onClose }) {
     return () => {
       window.removeEventListener('keydown', onKey)
       // Restore focus to whoever had it before the dialog opened.
-      if (previousFocus.current && typeof previousFocus.current.focus === 'function') {
-        previousFocus.current.focus()
-      }
+      const prev = previousFocus.current
+      const usable = prev && typeof prev.focus === 'function' && prev.isConnected && !prev.disabled
+      const target = usable ? prev : restoreRef.current?.()
+      target?.focus?.()
     }
   }, [])
 

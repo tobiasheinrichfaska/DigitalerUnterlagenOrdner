@@ -34,7 +34,7 @@
  "manual_tests/testpakete/04_export_persistence/MT-14_Export-als-PDF-mit-Inhaltsverzeichnis/04_MT-14_Export-als-PDF-mit-Inhaltsverzeichnis.pdf": "52e898bb9346ab674ed76acc6ded996e13695d01b09fea3241b84580c1a9b9e7",
  "manual_tests/testpakete/04_export_persistence/MT-15_Speichern-und-wieder-oeffnen/04_MT-15_Speichern-und-wieder-oeffnen.pdf": "1aab726f1c12c4deda7a3295db6328c5433f9947b098002930134b40afd8bc25",
  "manual_tests/testpakete/04_export_persistence/MT-15b_Datei-per-Doppelklick-oeffnen/04_MT-15b_Datei-per-Doppelklick-oeffnen.pdf": "d29f36c2c63a15eba9d6df4a22add5b92a431336c35e9164cd0f79a67ef2a336",
- "manual_tests/testpakete/04_export_persistence/MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden/04_MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden.pdf": "963acbcfe6b0d022c2d7f492ee1e67d2e8955348e2c1e1a1e6125f293f416171",
+ "manual_tests/testpakete/04_export_persistence/MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden/04_MT-15c_Ein-einzelnes-PDF-mit-Oeffnen-laden.pdf": "f929b3798fb755ed516783ef7f2c9e584a8e050885b11b179ce8a2032ee9c477",
  "manual_tests/testpakete/04_export_persistence/MT-15d_Beschaedigte-belegtool-Datei-oeffnen/04_MT-15d_Beschaedigte-belegtool-Datei-oeffnen.pdf": "38ae48ede6952daa00e506218f0df354564cdce06f0b1ec6c9f9e2fd30aa37e0",
  "manual_tests/testpakete/04_export_persistence/MT-15e_Speichern-bei-einem-PDF-Rueckfrage-und/04_MT-15e_Speichern-bei-einem-PDF-Rueckfrage-und.pdf": "7432d703bd22003920c17e6f03bf0f10689a1b79b93d5d48aaefbc85500ee6ee",
  "manual_tests/testpakete/04_export_persistence/MT-15f_Ein-PDF-per-Oeffnen-mit-an-BelegTool-uebergeben/04_MT-15f_Ein-PDF-per-Oeffnen-mit-an-BelegTool-uebergeben.pdf": "1c76b65fc305826a672c6592a32a81ec5396e76c4d9c982bd469ae74df09aaf2",
@@ -100,7 +100,7 @@
  "manual_tests/testpakete/11_schwaerzen/MT-S0_Balken-ziehen-und-bearbeiten/11_MT-S0_Balken-ziehen-und-bearbeiten.pdf": "e93c3ee50d802ab27a6186332ad836f08b7cfd832772a38d8d373bcf5b80dfcf",
  "manual_tests/testpakete/11_schwaerzen/MT-S0a_Entwurf-nicht-versehentlich-verwerfen/11_MT-S0a_Entwurf-nicht-versehentlich-verwerfen.pdf": "df8a851e5375ade50e1df73b810f4d9832bcd9fb7e5d24830ef89eda1c345c35",
  "manual_tests/testpakete/11_schwaerzen/MT-S0b_Seitenbereich/11_MT-S0b_Seitenbereich.pdf": "7287ac298effee4ad427d08024b9ac9ad5291e9fdf93a7c367ae8405fa9faf18",
- "manual_tests/testpakete/11_schwaerzen/MT-S0c_Bestaetigungsdialog-und-Fehleranzeige/11_MT-S0c_Bestaetigungsdialog-und-Fehleranzeige.pdf": "dcc7aba1f8b95a5344e95db2aa8447b2d8babc668a14a72bcfc01f9c0f1f7912",
+ "manual_tests/testpakete/11_schwaerzen/MT-S0c_Bestaetigungsdialog-und-Fehleranzeige/11_MT-S0c_Bestaetigungsdialog-und-Fehleranzeige.pdf": "e5f78734b7091af157c4c0f1ba36c388af6b9fd887338c6decfe49a34094edb5",
  "manual_tests/testpakete/11_schwaerzen/MT-S10_Mustersuche-findet-IBAN-E-Mail-Telefon-und/11_MT-S10_Mustersuche-findet-IBAN-E-Mail-Telefon-und.pdf": "2585dfafbab92de212e1999aa4b64811d3d9d821e95afa36b7837cc791f447f3",
  "manual_tests/testpakete/11_schwaerzen/MT-S11_Gedrehte-beschnittene-und-umbrochene-Seiten/11_MT-S11_Gedrehte-beschnittene-und-umbrochene-Seiten.pdf": "6b13bb8db4d9a205f70668ebc952da45234bee5cd947c97084dc64ba7fea926a",
  "manual_tests/testpakete/11_schwaerzen/MT-S12_Gescannte-Seiten/11_MT-S12_Gescannte-Seiten.pdf": "7bef48898e744b8f0217817c7a68f79a835f84407092db323412942cd73e00f4",
@@ -123,7 +123,7 @@
  "manual_tests/testpakete/11_schwaerzen/MT-S3_Ungueltige-Auswahl/11_MT-S3_Ungueltige-Auswahl.pdf": "bc179fd7b94aba3aaf74c504e4847f9e337c4ed0ae316f90e253adc1f56c685e",
  "manual_tests/testpakete/11_schwaerzen/MT-S4_Eintrag-wird-gerade-im-PDF-Tool-bearbeitet/11_MT-S4_Eintrag-wird-gerade-im-PDF-Tool-bearbeitet.pdf": "1aa41692448c2d0b478b36165a7921d4f46087a068f94ae159321e61a7de4321",
  "manual_tests/testpakete/11_schwaerzen/MT-S5_Ganze-Datei-rastern/11_MT-S5_Ganze-Datei-rastern.pdf": "785674133bf07be1c81e27ecb4ea9ad6452a9eaf5984b06e83a67dd527afa9aa",
- "manual_tests/testpakete/11_schwaerzen/MT-S6_Sicherungskopie-der-Originaldatei-nach-dem/11_MT-S6_Sicherungskopie-der-Originaldatei-nach-dem.pdf": "918d19d5afcd47601a7c05590a7d205b22ec965566a562e05147e42ae1db8fcd",
+ "manual_tests/testpakete/11_schwaerzen/MT-S6_Sicherungskopie-der-Originaldatei-nach-dem/11_MT-S6_Sicherungskopie-der-Originaldatei-nach-dem.pdf": "5c7497c153830b360802b10fc67683ad0a9ef5696d55ed58d55baccb5b9afe18",
  "manual_tests/testpakete/11_schwaerzen/MT-S7_Beschaedigter-Seitenbaum/11_MT-S7_Beschaedigter-Seitenbaum.pdf": "c2933ad6031fbe6729a5a7d91e27b4dcb137111b40502dabf252df347a17817d",
  "manual_tests/testpakete/11_schwaerzen/MT-S9_Mehrseitiges-PDF-direkt-geoeffnet-dann/11_MT-S9_Mehrseitiges-PDF-direkt-geoeffnet-dann.pdf": "b5632b4922ccdbf637ba87c0451a3bda13cacf95d538b2fc7323b34c53002702"
 }

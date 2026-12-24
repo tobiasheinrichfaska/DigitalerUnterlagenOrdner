@@ -119,12 +119,33 @@ def _text_leaves(value, depth: int = 0) -> list[str]:
     return []
 
 
+def _path_free_text(path: str, exc: Exception) -> str:
+    """The exception's text, lower-case, with the file's own path and name cut out.
+
+    Paths are quoted in error texts and their folder/file names must never decide the message ("Passwort-Ordner",
+    "Klasse 7a"). Only the WHOLE path (any separator spelling) and the file name are cut, as whole pieces: cutting
+    single folder names cut "password" apart (folder "Word", round 6) or swallowed the keyword itself (folder
+    "Kennwort", round 7). The text is the exception's own string pieces, not str(exc): str(com_error) is a repr
+    (doubled backslashes, "\\r" glued to the path, round 8); str(OSError) adds the file name."""
+    name = os.path.basename(path)
+    probe = (" ".join(_text_leaves(exc.args)) or str(exc)).lower()
+    back = path.replace("/", "\\")
+    spellings = {path, back, back.replace("\\", "/")}
+    # Pillow (and other %r messages) quote the path as a repr inside the text: doubled backslashes (round 9)
+    spellings |= {repr(p)[1:-1] for p in spellings}
+    for part in sorted(spellings | {name}, key=len, reverse=True):
+        if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
+            probe = re.sub(r"(?<!\w)" + re.escape(part.lower()) + r"(?!\w)", " ", probe)
+    return probe
+
+
 def _friendly_import_error(path: str, exc: Exception) -> str:
     """Map a raw import exception to a clear, per-file German message."""
     name = os.path.basename(path)
     ext = os.path.splitext(path)[1].lower() or "?"
     msg = str(exc)
-    low = msg.lower()
+    # every keyword below is looked for in the text WITHOUT the path (round 12: "Klasse 7a" read as missing Office)
+    low = _path_free_text(path, exc)
     # the converter's own texts (watchdog, PowerPoint, password refusal with its hint) are shown as
     # written; the watchdog ones name a password prompt only as one possible cause
     if "nicht innerhalb von" in low or "powerpnt.exe" in low or "ohne kennwort speichern" in low:
@@ -136,20 +157,7 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
         return f"{name}: Datei beschädigt – nicht importiert: {tail}"
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
-    # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often quoted in an Office error:
-    # not a password hint. Only the WHOLE path (any separator spelling) and the file name are cut out, as
-    # whole pieces: cutting single folder names cut "password" apart (folder "Word", round 6) or swallowed
-    # the keyword itself (folder "Kennwort", round 7). The probe is the exception's own text pieces, not
-    # str(exc): str(com_error) is a repr (doubled backslashes, "\\r" glued to the path, round 8)
-    probe = (" ".join(_text_leaves(exc.args)) or msg).lower()
-    back = path.replace("/", "\\")
-    spellings = {path, back, back.replace("\\", "/")}
-    # Pillow (and other %r messages) quote the path as a repr inside the text: doubled backslashes (round 9)
-    spellings |= {repr(p)[1:-1] for p in spellings}
-    for part in sorted(spellings | {name}, key=len, reverse=True):
-        if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
-            probe = re.sub(r"(?<!\w)" + re.escape(part.lower()) + r"(?!\w)", " ", probe)
-    if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:
+    if "passwort" in low or "password" in low or "encrypted" in low or "kennwort" in low:
         return f"{name}: Datei ist passwortgeschützt"
     if type(exc).__name__ == "com_error" or "dispatch" in low or "klasse" in low or "class not registered" in low:
         return f"{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"
@@ -798,7 +806,8 @@ class CoreApi:
             logger.warning("repair failed for %s", name, exc_info=True)
             if view_dir:
                 shutil.rmtree(view_dir, ignore_errors=True)
-            reason = "Datei ist passwortgeschützt" if "passwor" in str(e).lower() else str(e)[:120]
+            # the file name ("Passwortliste.pdf") is in str(OSError): never let it decide (audit round 12)
+            reason = "Datei ist passwortgeschützt" if "passwor" in _path_free_text(name, e) else str(e)[:120]
             return {"ok": False, "error": f"{name}: Reparatur fehlgeschlagen ({reason})"}
         with self._lock:
             self._pending_view_dirs.add(view_dir)

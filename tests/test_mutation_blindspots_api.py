@@ -75,6 +75,12 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
                                                 "Fehler beim Öffnen.\rC:\\Daten\\Kennwort-Ablage\\Liste.docx",
                                                 None, 0, 0), None),
      "Liste.docx: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"),
+    # audit round 12: EVERY keyword check looks at the text without the path, not only the password one
+    ("C:\\Schule\\Klasse 7a\\Arbeitsblatt.pdf",
+     ValueError("Die Datei scheint kein gültiges PDF zu sein: C:\\Schule\\Klasse 7a\\Arbeitsblatt.pdf"),
+     "Arbeitsblatt.pdf: beschädigte oder ungültige Datei"),
+    ("C:/Ablage/Dispatch/Liste.pdf", ValueError("Kein gültiges PDF: C:/Ablage/Dispatch/Liste.pdf"),
+     "Liste.pdf: beschädigte oder ungültige Datei"),
     ("a.ZIP", Exception("x" * 100), "a.ZIP: Archiv/E-Mail konnte nicht gelesen werden (" + "x" * 80 + ")"),
     ("m.msg", Exception("kaputt"), "m.msg: Archiv/E-Mail konnte nicht gelesen werden (kaputt)"),
     ("a.belegtool", Exception("Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),
@@ -291,3 +297,32 @@ def test_a_password_folder_in_a_real_pillow_error_is_no_password_hint(tmp_path):
     out = _friendly_import_error(str(bad), info.value)
     assert "passwortgeschützt" not in out
     assert out.startswith("Scan.png: ")
+
+
+def test_a_class_folder_in_a_real_pillow_error_is_no_missing_office(tmp_path):
+    # audit round 12: "Klasse" in the quoted path made a broken photo "Office-Programm … nicht verfügbar"
+    from PIL import Image, UnidentifiedImageError
+    folder = tmp_path / "Klasse 7a"
+    folder.mkdir()
+    bad = folder / "Klassenfoto.png"
+    bad.write_bytes(b"kein Bild " * 20)
+    with pytest.raises(UnidentifiedImageError) as info:
+        Image.open(str(bad))
+    out = _friendly_import_error(str(bad), info.value)
+    assert "Office-Programm" not in out
+    assert out.startswith("Klassenfoto.png: ")
+
+
+def test_a_failed_repair_names_no_password_for_a_password_file_name(monkeypatch):
+    # audit round 12: str(OSError) carries the target path, which holds the file name "Passwortliste…"
+    from core.api import CoreApi
+    api = CoreApi()
+
+    def boom(*_a, **_k):
+        raise OSError(28, "No space left on device", "C:\\Temp\\beleg_view_x\\Passwortliste.pdf")
+    monkeypatch.setattr(api, "_write_repaired", boom)
+    token = api._offer_repair("Passwortliste.pdf", b"%PDF-1.4 kaputt")["token"]
+    out = api.repair(token)
+    assert out["ok"] is False
+    assert "passwortgeschützt" not in out["error"]
+    assert "No space left on device" in out["error"]

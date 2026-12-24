@@ -114,7 +114,7 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 4. Auf **📂 Öffnen** klicken und `Teil_A_1_Seite.pdf` wählen.
 
 **Erwartet:**
-- Schritt 1: Das PDF wird als **neues Dokument** geöffnet. Der Dokumenttitel ist der Dateiname („Rechnung_5_Seiten“); im Baum steht ein Eintrag mit 5 Seiten. Das **„•“** (ungespeichert) steht sofort da, und unten erscheint der Hinweis „Mehrseitiges PDF als neues, noch nicht gespeichertes Dokument geöffnet …“.
+- Schritt 1: Das PDF wird als **neues Dokument** geöffnet. Der Dokumenttitel ist der Dateiname („Rechnung_5_Seiten“); im Baum steht ein Eintrag mit 5 Seiten. Das **„•“** (ungespeichert) steht sofort da, und oben, direkt unter der Werkzeugleiste, erscheint der Hinweis „✓ Mehrseitiges PDF als neues, noch nicht gespeichertes Dokument geöffnet …“.
 - Schritt 3: **💾 Speichern** fragt nach einem Namen (vorgeschlagen: `Rechnung_5_Seiten.belegtool`). Es entsteht eine `.belegtool`-Datei; die ursprüngliche PDF-Datei bleibt unverändert, das „•“ verschwindet.
 - Schritt 4: Das einseitige PDF öffnet ohne „•“ und ohne Hinweis.
 - *Nicht offensichtlich:* Wird das mehrseitige PDF ohne Änderung wieder geschlossen (Fenster-X oder **📂 Öffnen** einer anderen Datei), fragt BelegTool trotzdem nach dem Verwerfen – das neue Dokument ist ja noch nirgends gespeichert.

@@ -140,6 +140,10 @@ def test_validate_accepts_a_complete_case():
     ("**Erwartet (A):**", "**Erwartet(A):**", "Feld 'Erwartet' nicht lesbar"),
     ("**Erwartet (A):**", "**Erwartet**:", "Feld 'Erwartet' nicht lesbar"),
     ("**Hinweis:** Nur", "**Hinweis:** Nur.\n\n**Hinwies**: Nur", "unbekanntes Feld 'Hinwies'"),
+    # audit round 13: any line that STARTS like a known label but was not read as one
+    ("**Erwartet (A):**", "**Erwartet** (A):", "Feld 'Erwartet' nicht lesbar"),
+    ("**Erwartet (A):**", "   **Erwartet (A):**", "Feld 'Erwartet' nicht lesbar"),
+    ("**Erwartet (A):**", "**Erwartet.**", "Feld 'Erwartet' nicht lesbar"),
 ])
 def test_validate_reports(old, new, expected):
     problems = cases.validate([_area(CASE.replace(old, new))], {"a.pdf", "b.zip"})

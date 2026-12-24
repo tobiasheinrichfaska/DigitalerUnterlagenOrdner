@@ -214,7 +214,7 @@ build-time only (the prod build is static assets under `webui/dist/`).
 | `webui/src/SaveSplitButton.jsx` | Save split-button: main part saves in place (dirty „•"), caret opens „Speichern unter…" via `hooks/useMenu.js`. |
 | `webui/src/DatevBar.jsx` | **The v3.10 in-app DATEV UI** — header „DATEV" toggle (`set_datev_mode`), „von DATEV" badge, write-back / „nach DATEV ablegen" actions. |
 | `webui/src/Preview.jsx`, `PreviewPane.jsx` | Virtualized windowed preview (IntersectionObserver + aspect placeholders + ±5 prefetch + per-node scroll memory + zoom anchor via `lib/zoomAnchor.js`); `PreviewPane` is its container. |
-| `webui/src/StatusBar.jsx` | Bottom status/notice bar (dirty, page position, notices/errors). |
+| `webui/src/StatusBar.jsx` | Bottom status bar: background activity (compression / preview / cache prefetch) and the render-cache size with −/＋ buttons. Errors and notices are the two live regions directly under the header (`App.jsx`); the unsaved „•“ sits in the title. |
 | `webui/src/ExportDialog.jsx`, `SaveDialog.jsx` | Export-options dialog (TOC / tag index / bookmarks / split + „Nach DATEV ablegen"); save/embed-variants prompt. |
 | `webui/src/TagEditor.jsx`, `TagViewBar.jsx` | Tag editor (favourites, multi-select union via `TagMany`) + the search/group view bar. |
 | `webui/src/hooks/` | UI hooks: `useKeyboard`, `useSelection`, `useOsFileDrop`, `useDialogs`, `useTagView`, `useResizablePane`, `useModal`, `useMenu` (shared roving-focus/dismiss menu). |

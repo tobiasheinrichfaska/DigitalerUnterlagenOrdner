@@ -43,6 +43,10 @@ _FIELD = re.compile(
     r"(?: \(([^)]*)\))?:\*\*\s*(.*)$")
 # anything that looks like a label line, also near misses: "**Label (…):**", "**Label(…):**", "**Label**:"
 _ANY_FIELD = re.compile(r"^\*\*\s*([^*():]+?)\s*(?:\(.*\))?\s*(?::\*\*|\*\*\s*:)")
+# a line that STARTS like a known label (also indented, "**Erwartet** (A):", "**Erwartet.**") but that _FIELD
+# did not read: it would silently become text of the previous section
+_LOOKALIKE = re.compile(
+    r"^\s*\*{1,2}\s*(" + "|".join(map(re.escape, [*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL])) + r")\b")
 _RULE = re.compile(r"^-{3,}\s*$")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _BACKTICKED = re.compile(r"`([^`]+)`")
@@ -115,7 +119,7 @@ def _parse_case(area_number: str, case_id: str, title: str, lines: List[str]) ->
     for line in lines:
         field = _FIELD.match(line)
         if not field:
-            look = _ANY_FIELD.match(line)  # a misspelt label would become unlabelled text in the PDF
+            look = _LOOKALIKE.match(line) or _ANY_FIELD.match(line)  # would become unlabelled text in the PDF
             if look:
                 stray.append(look.group(1))
             (sections[-1][2] if sections else intro).append(line)

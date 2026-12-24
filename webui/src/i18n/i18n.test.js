@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'fs'
+import { readdirSync, readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { translate, resolveInitialLang, SUPPORTED, LANGUAGE_NAMES, DEFAULT_LANG, TRANSLATIONS } from './index'
@@ -528,25 +528,29 @@ describe('language registry', () => {
 describe('translation coverage', () => {
   // Scan the components for literal t('…') / t("…") calls and require an English
   // entry for each — so a newly-added German string can't ship untranslated.
-  const files = ['App.jsx', 'Tree.jsx', 'ContextMenu.jsx', 'PreviewControls.jsx', 'Preview.jsx',
-                 'Toolbar.jsx', 'SaveSplitButton.jsx', 'TagEditor.jsx', 'TagViewBar.jsx', 'ExportDialog.jsx',
-                 'HelpModal.jsx', 'PreviewPane.jsx', 'SaveDialog.jsx', 'OverwriteDialog.jsx', 'StatusBar.jsx', 'DatevBar.jsx',
-                 'DatevFileDialog.jsx', 'lib/status.js']
-  const re = /\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
-
-  // Resolve from THIS file's location (src/i18n/) → src/, not process.cwd(), so the
-  // scan is invocation-independent (F-6).
+  // Every non-test source file under src/ (outside i18n/) is scanned — a fixed list missed the
+  // redaction components (audit 2026-12-24 round 15).
   const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const sources = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = resolve(dir, e.name)
+    if (e.isDirectory()) return e.name === 'i18n' ? [] : sources(p)
+    return /\.jsx?$/.test(e.name) && !/\.test\.jsx?$/.test(e.name) ? [p] : []
+  })
+  const files = sources(srcDir)
+  const re = /\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
   const used = new Set()
   for (const f of files) {
-    try {
-      const src = readFileSync(resolve(srcDir, f), 'utf8')
-      let m
-      while ((m = re.exec(src))) used.add(m[2])
-    } catch {
-      // file not found — skip silently (keeps the list optional)
-    }
+    const src = readFileSync(f, 'utf8')
+    let m
+    while ((m = re.exec(src))) used.add(m[2])
   }
+
+  it('scans the redaction components too', () => {
+    const names = files.map((f) => f.replace(/\\/g, '/').split('/').pop())
+    for (const f of ['RedactionPanel.jsx', 'RedactionDialog.jsx', 'RedactionOverlay.jsx', 'PatternSearch.jsx', 'App.jsx', 'status.js']) {
+      expect(names).toContain(f)
+    }
+  })
 
   it('found a meaningful number of literal t() calls', () => {
     expect(used.size).toBeGreaterThan(30)

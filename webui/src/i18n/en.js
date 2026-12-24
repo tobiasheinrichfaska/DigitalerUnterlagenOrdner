@@ -330,6 +330,7 @@ export const en = {
   // audit r7 (D1/D2/D3/D5/D7) DATEV filing
   'Dokument ist bereits mit DATEV verknüpft.': 'Document is already linked to DATEV.',
   'DATEV-Ablage läuft bereits.': 'A DATEV filing is already running.',
+  'Schwärzen läuft – bitte warten.': 'Redaction in progress – please wait.',
   'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.':
     'The document was switched while filing – link not adopted.',
   // another document was opened while a write-back / filing / import ran

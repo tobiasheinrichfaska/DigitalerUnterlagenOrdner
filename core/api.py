@@ -16,6 +16,7 @@ import dataclasses
 import functools
 import hashlib
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -122,11 +123,12 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
     # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often part of an Office error:
-    # not a password hint. str(com_error) doubles every backslash, so the path is cut out per part
+    # not a password hint. str(com_error) doubles every backslash, so the path is cut out per part, and
+    # only as a whole piece: a folder "Word" must not cut "password" down to "pass" (audit round 6)
     probe = low.replace("\\\\", "\\")
     for part in sorted({path, path.replace("/", "\\"), *path.replace("/", "\\").split("\\")}, key=len, reverse=True):
         if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
-            probe = probe.replace(part.lower(), "")
+            probe = re.sub(r"(?<!\w)" + re.escape(part.lower()) + r"(?!\w)", " ", probe)
     if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:
         return f"{name}: Datei ist passwortgeschützt"
     if type(exc).__name__ == "com_error" or "dispatch" in low or "klasse" in low or "class not registered" in low:

@@ -169,13 +169,13 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 
 **Beispieldateien:** `Teil_A_1_Seite.pdf`
 
-**Vorbedingung:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde direkt geöffnet (nicht als .belegtool) und im Original geschwärzt (MT-S1).
+**Vorbedingung:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde im Hauptfenster über **📂 Öffnen** geöffnet (nicht als .belegtool, nicht per Doppelklick – ein einseitiges PDF öffnet dann im PDF-Tool, das nicht schwärzt) und im Original geschwärzt (MT-S1).
 
 **Schritte:**
 1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).
 2. **Speichern** wählen, die Frage „Originaldatei überschreiben?“ bestätigen.
 3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
-4. Datei erneut öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern.
+4. Datei erneut über **📂 Öffnen** öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern.
 
 **Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. Nach Schritt 4 entsteht keine neue Sicherungskopie; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
 
@@ -325,10 +325,10 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 
 **Beispieldateien:** `Schwaerzen_Formular_IBAN.pdf`, `Teil_A_1_Seite.pdf`
 
-**Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (`Schwaerzen_Formular_IBAN.pdf`, erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde (dazu `Teil_A_1_Seite.pdf` importieren, per Rechtsklick **Im PDF-Tool öffnen**, mit „✎ Text“ „IBAN DE89 3704 0044 0532 0130 00“ schreiben und speichern).
+**Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (`Schwaerzen_Formular_IBAN.pdf`, erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde (dazu `Teil_A_1_Seite.pdf` importieren, per Rechtsklick **Im PDF-Tool öffnen**, mit „✎ Text“ „IBAN DE89 3704 0044 0532 0130 00“ schreiben, speichern und **das PDF-Tool-Fenster schließen** – solange es offen ist, lehnt das Hauptfenster das Schwärzen ab, siehe MT-S4).
 
 **Schritte:**
-1. Jedes PDF importieren und die Mustersuche starten.
+1. `Schwaerzen_Formular_IBAN.pdf` importieren (`Teil_A_1_Seite.pdf` ist schon da); bei jedem der beiden Einträge die Mustersuche starten.
 2. Die Treffer übernehmen und im Original schwärzen.
 
 **Erwartet:**

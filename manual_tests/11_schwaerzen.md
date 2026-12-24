@@ -2,6 +2,8 @@
 
 > **Einstieg:** Eintrag wählen, in der Werkzeugleiste **▮** (Schwärzen) klicken (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen.
 >
+> **Text markierbar?** Die Vorschau zeigt jede Seite als Bild – ob sich Text markieren oder ein Formularfeld anklicken lässt, prüfen Sie per Rechtsklick auf den Eintrag → **Im PDF-Tool öffnen**. Danach das PDF-Tool-Fenster wieder schließen: Solange es offen ist, ist der Eintrag gesperrt (siehe MT-S4).
+>
 > **Beispiel-PDF:** Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Schwaerzen_Beispiel_3_Seiten.pdf`: auf Seite 1 ein vertraulicher Text, ein Bild und ein ausgefülltes Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll („Seitenzwei-Merktext“), Seite 3 ein gewöhnlicher Beleg.
 >
 > **Mustersuche (MT-S10 bis MT-S23):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
@@ -115,7 +117,7 @@
 **Erwartet:**
 - Schritt 3: Seite 1 zeigt an der Stelle einen schwarzen Balken; der Rest der Seite sieht aus wie vorher. Eine Liste mit **Hinweisen** nennt, wo noch ungeschwärzte Kopien liegen können (Sicherungsdateien, DATEV, weitere Fenster, Name und Schlagwörter).
 - Schritt 4: *Nicht offensichtlich:* **Rückgängig** ist ausgegraut bzw. ändert nichts – die Schwärzung lässt sich nicht zurücknehmen, und frühere Schritte des Dokuments ebenfalls nicht.
-- Schritt 5: Der Balken ist noch da. In der Seite lässt sich kein Text mehr markieren oder suchen (Seite 1 ist ein Bild). Seite 2 behält ihren auswählbaren Text.
+- Schritt 5: Der Balken ist noch da. Im PDF-Tool (siehe Einleitung) lässt sich auf Seite 1 kein Text mehr markieren oder suchen (Seite 1 ist ein Bild); Seite 2 behält ihren auswählbaren Text.
 
 ## MT-S2: Als Kopie schwärzen
 
@@ -162,17 +164,17 @@
 **Schritte:**
 1. **▮ Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
 
-**Erwartet:** Auch Seite 2 ist jetzt ein Bild (Text nicht mehr markierbar); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
+**Erwartet:** Auch Seite 2 ist jetzt ein Bild (im PDF-Tool kein Text mehr markierbar, siehe Einleitung); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
 
 ## MT-S6: Sicherungskopie der Originaldatei nach dem Schwärzen
 
 **Beispieldateien:** `Teil_A_1_Seite.pdf`
 
-**Voraussetzungen:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde im Hauptfenster über **📂 Öffnen** geöffnet (nicht als .belegtool, nicht per Doppelklick – ein einseitiges PDF öffnet dann im PDF-Tool, das nicht schwärzt) und im Original geschwärzt (MT-S1).
+**Voraussetzungen:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde im Hauptfenster über **📂 Öffnen** geöffnet (nicht als .belegtool, nicht per Doppelklick – ein einseitiges PDF öffnet dann im PDF-Tool, das nicht schwärzt) und darin wie in MT-S1 Schritte 1–3 im Original geschwärzt; der Ergebnisdialog ist noch offen (MT-S1 Schritte 4–5 hier nicht ausführen – sonst ist schon gespeichert).
 
 **Schritte:**
 1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).
-2. **Speichern** wählen, die Frage „Originaldatei überschreiben?“ bestätigen.
+2. Den Ergebnisdialog mit **Schließen** schließen, dann **💾 Speichern** wählen und die Frage „Originaldatei überschreiben?“ bestätigen.
 3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
 4. Datei erneut über **📂 Öffnen** öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern.
 
@@ -198,7 +200,7 @@
 **Schritte:**
 1. Auf Seite 1 einen Balken über den Text ziehen und im Original schwärzen.
 2. Die Hinweisliste lesen.
-3. **Speichern** wählen, als Namen die Originaldatei wählen und das Überschreiben bestätigen.
+3. Den Ergebnisdialog mit **Schließen** schließen, dann **💾 Speichern** wählen, als Namen die Originaldatei wählen und das Überschreiben bestätigen.
 4. Im Ordner der Datei nachsehen.
 
 **Erwartet:**
@@ -332,7 +334,7 @@
 
 **Erwartet:**
 - Die IBAN wird in beiden Fällen gefunden, der Balken liegt über dem Feld bzw. dem Text.
-- Nach dem Schwärzen ist der Wert weg (Seite ist ein Bild, das Feld lässt sich nicht mehr anklicken).
+- Nach dem Schwärzen ist der Wert weg (die Seite ist ein Bild; im PDF-Tool lässt sich das Feld nicht mehr anklicken, siehe Einleitung).
 
 ## MT-S18: Scan mit Seitenzahl, Stempel
 

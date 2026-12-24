@@ -138,7 +138,10 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     # str(exc): str(com_error) is a repr (doubled backslashes, "\\r" glued to the path, round 8)
     probe = (" ".join(_text_leaves(exc.args)) or msg).lower()
     back = path.replace("/", "\\")
-    for part in sorted({path, back, back.replace("\\", "/"), name}, key=len, reverse=True):
+    spellings = {path, back, back.replace("\\", "/")}
+    # Pillow (and other %r messages) quote the path as a repr inside the text: doubled backslashes (round 9)
+    spellings |= {repr(p)[1:-1] for p in spellings}
+    for part in sorted(spellings | {name}, key=len, reverse=True):
         if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
             probe = re.sub(r"(?<!\w)" + re.escape(part.lower()) + r"(?!\w)", " ", probe)
     if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:

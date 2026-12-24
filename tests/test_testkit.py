@@ -199,6 +199,11 @@ def _steps_left_behind_an_open_result_dialog(area):
                 if (any(k in step for k in _OPENS_RESULT) and "Schließen" not in step
                         and not any(k in following for k in _STAYS_IN_RESULT)):
                     bad.append(f"{case.id}: {following[:50]}")
+            # round 20: the LAST step leaves the dialog open while "Erwartet" sends the tester to the PDF tool
+            expected = " ".join(s.body for s in case.sections if s.kind == "erwartet")
+            if (steps and any(k in steps[-1] for k in _OPENS_RESULT) and "Schließen" not in steps[-1]
+                    and "PDF-Tool" in expected):
+                bad.append(f"{case.id}: letzter Schritt, Prüfung im PDF-Tool hinter dem Dialog")
     return bad
 
 
@@ -212,6 +217,13 @@ def test_the_open_result_check_catches_a_step_behind_the_dialog():
             "2. Auf **↶ Rückgängig** klicken.\n\n**Erwartet:** Y\n")
     assert _steps_left_behind_an_open_result_dialog(cases.parse_area("11_schwaerzen.md", text)) == [
         "MT-S9: 2. Auf **↶ Rückgängig** klicken."]
+
+
+def test_the_open_result_check_catches_a_pdf_tool_check_behind_the_dialog():
+    text = ("# 11 — Schwärzen\n\n## MT-S5: X\n\n**Schritte:**\n1. **Unwiderruflich schwärzen** klicken.\n\n"
+            "**Erwartet:** Im PDF-Tool ist kein Text markierbar.\n")
+    assert _steps_left_behind_an_open_result_dialog(cases.parse_area("11_schwaerzen.md", text)) == [
+        "MT-S5: letzter Schritt, Prüfung im PDF-Tool hinter dem Dialog"]
 
 
 def test_the_open_result_check_catches_a_step_after_reading_the_notice_list():

@@ -41,7 +41,7 @@ _CASE_HEADING = re.compile(r"^## (MT-[A-Za-z0-9-]+): (.+)$")
 _FIELD = re.compile(
     r"^\*\*(" + "|".join([*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL]) + r")"
     r"(?: \(([^)]*)\))?:\*\*\s*(.*)$")
-_ANY_FIELD = re.compile(r"^\*\*([^*()]+?)(?: \([^)]*\))?:\*\*", re.M)  # any "**Label:**" line
+_ANY_FIELD = re.compile(r"^\*\*([^*()]+?)(?: \(.*\))?:\*\*")  # any "**Label (…):**" line start
 _RULE = re.compile(r"^-{3,}\s*$")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _BACKTICKED = re.compile(r"`([^`]+)`")
@@ -64,6 +64,7 @@ class Case:
     samples: Tuple[str, ...]
     intro: str  # Markdown before the first section
     sections: Tuple[Section, ...]
+    stray_labels: Tuple[str, ...] = ()  # "**Label:**" lines the parser did not take as a field
 
     @property
     def folder_name(self) -> str:
@@ -109,9 +110,13 @@ def _parse_case(area_number: str, case_id: str, title: str, lines: List[str]) ->
     samples: Tuple[str, ...] = ()
     intro: List[str] = []
     sections: List[Tuple[str, str, List[str]]] = []
+    stray: List[str] = []
     for line in lines:
         field = _FIELD.match(line)
         if not field:
+            look = _ANY_FIELD.match(line)  # a misspelt label would become unlabelled text in the PDF
+            if look:
+                stray.append(look.group(1))
             (sections[-1][2] if sections else intro).append(line)
             continue
         label, qualifier, rest = field.group(1), field.group(2) or "", field.group(3)
@@ -124,7 +129,8 @@ def _parse_case(area_number: str, case_id: str, title: str, lines: List[str]) ->
     return Case(
         area_number=area_number, id=case_id, title=title.strip(), since=since, samples=samples,
         intro=_strip_rules(intro),
-        sections=tuple(Section(kind, qualifier, _strip_rules(body)) for kind, qualifier, body in sections))
+        sections=tuple(Section(kind, qualifier, _strip_rules(body)) for kind, qualifier, body in sections),
+        stray_labels=tuple(stray))
 
 
 def parse_area(filename: str, text: str) -> Area:
@@ -183,13 +189,13 @@ def validate(areas: Iterable[Area], known_samples: Iterable[str]) -> List[str]:
             for section in case.sections:
                 if not section.body:
                     problems.append(f"{ref}: Abschnitt '{section.kind}' ist leer")
-            # a misspelt label (e.g. "Vorbedingung") would silently become unlabelled text in the PDF
+            # only whole lines count: "**Hinweis:** **Bekannte Einschränkung:** …" is emphasis after a label
             known_labels = {*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL}
-            # (the first body line shares its line with the real label: "**Hinweis:** **Bekannt:** …" is emphasis)
-            for text in (case.intro, *(s.body.partition("\n")[2] for s in case.sections)):
-                for label in _ANY_FIELD.findall(text):
-                    if label not in known_labels:
-                        problems.append(f"{ref}: unbekanntes Feld '{label}'")
+            for label in case.stray_labels:
+                if label in known_labels:  # e.g. a qualifier with brackets in it: "(Variante (b))"
+                    problems.append(f"{ref}: Feld '{label}' nicht lesbar (Klammern im Zusatz?)")
+                else:
+                    problems.append(f"{ref}: unbekanntes Feld '{label}'")
             if case.since is not None and not _VERSION.match(case.since):
                 problems.append(f"{ref}: 'Ab Version' ist keine Version X.Y.Z ({case.since!r})")
             for sample in case.samples:

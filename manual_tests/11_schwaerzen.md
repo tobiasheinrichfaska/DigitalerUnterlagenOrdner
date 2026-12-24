@@ -91,6 +91,7 @@
    - Ergebnisdialog mit dem Text „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“; die Seite zeigt den schwarzen Balken, der Entwurf ist leer.
 4. Falls der Ergebnisdialog **Sicherungskopie beim Speichern weglassen…** anbietet: anklicken.
    - Eine Rückfrage mit dem Warntext erscheint; nach **OK** gilt die Auswahl nur für dieses geöffnete Dokument.
+   - *Nicht offensichtlich:* Nach **OK** schließt sich der Ergebnisdialog samt Hinweisliste; unten erscheint „Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“
 
 **Erwartet:** Schlägt die Selbstprüfung fehl, erscheint „Schwärzen fehlgeschlagen“ mit Grund – nie stilles Scheitern. *Nicht offensichtlich:* „Selbstprüfung bestanden“ heißt nur, dass der **Aufbau** stimmt (Seitenzahl, geschwärzte Seiten ohne Text); ob jede vertrauliche Stelle von einem Balken getroffen wurde, sehen nur Sie – schauen Sie das Ergebnis an.
 
@@ -177,7 +178,7 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
 4. Datei erneut über **📂 Öffnen** öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern.
 
-**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. Nach Schritt 4 entsteht keine neue Sicherungskopie; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
+**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. In Schritt 4 schließt sich der Ergebnisdialog nach dem Bestätigen, unten erscheint „Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“ Nach dem Speichern entsteht keine neue Sicherungskopie; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
 
 ## MT-S7: Beschädigter Seitenbaum
 

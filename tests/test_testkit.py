@@ -133,6 +133,9 @@ def test_validate_accepts_a_complete_case():
     # audit round 10: MT-S6 used "**Vorbedingung:**", which silently became unlabelled intro text
     ("**Voraussetzungen:** Beide", "**Vorbedingung:** Beide", "unbekanntes Feld 'Vorbedingung'"),
     ("**Hinweis:** Nur", "**Hinweis:** Nur.\n\n**Achtung (neu):** Nur", "unbekanntes Feld 'Achtung'"),
+    # audit round 11: a label alone on its line, the misspelt one directly below (was skipped as "first line")
+    ("**Erwartet (A):**\n- Beide", "**Erwartet (A):**\n**Hinwies:** Nur so.\n- Beide", "unbekanntes Feld 'Hinwies'"),
+    ("**Erwartet (A):**", "**Erwartet (Variante (b)):**", "Feld 'Erwartet' nicht lesbar"),
 ])
 def test_validate_reports(old, new, expected):
     problems = cases.validate([_area(CASE.replace(old, new))], {"a.pdf", "b.zip"})

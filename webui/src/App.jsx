@@ -1036,7 +1036,7 @@ export default function App() {
       )}
       {redaction.result && (
         <RedactionResultDialog result={redaction.result} name={selected?.name || ''} canForgoBackup
-          onForgoBackup={forgoBackup} onClose={redaction.closeResult} />
+          forgoBusy={!!busy} onForgoBackup={forgoBackup} onClose={redaction.closeResult} />
       )}
 
       {helpOpen && (

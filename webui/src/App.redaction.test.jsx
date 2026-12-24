@@ -866,6 +866,28 @@ describe('audit 2026-12-24 round 10', () => {
   })
 })
 
+describe('audit 2026-12-24 round 14', () => {
+  it('„Sicherungskopie weglassen“ is locked while its call runs, so a second click sends nothing', async () => {
+    let settle
+    const calls = await startMode({ forgo_original_backup: () => new Promise((r) => { settle = r }) })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    const forgo = screen.getByRole('button', { name: /Sicherungskopie beim Speichern weglassen/ })
+    fireEvent.click(forgo)
+    await waitFor(() => expect(forgo).toBeDisabled())
+    fireEvent.click(forgo)
+    expect(callsOf(calls, 'forgo_original_backup')).toHaveLength(1)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    settle({ ok: true })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Geschwärzt' })).toBeNull())
+    confirm.mockRestore()
+  })
+})
+
 describe('audit 2026-12-24 round 8', () => {
   it('starting the mode ends a keyboard carry (Insert) instead of leaving it stuck', async () => {
     installApi()

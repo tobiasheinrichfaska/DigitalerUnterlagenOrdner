@@ -271,3 +271,19 @@ def test_a_password_folder_in_a_real_com_error_is_no_password_hint():
                                (0, "Microsoft Excel", f"'{path}' ist beschädigt.", None, 0, 0), None)
     assert "\\\\" in str(exc)                                  # the doubled form the probe has to handle
     assert _friendly_import_error(path, exc) != "Liste.xlsx: Datei ist passwortgeschützt"
+
+
+def test_a_password_folder_in_a_real_pillow_error_is_no_password_hint(tmp_path):
+    # audit round 9: Pillow quotes the path as a repr INSIDE its message (doubled backslashes), so the
+    # plain path spellings did not match and a broken image in a "Kennwort" folder read as password refusal
+    from PIL import Image, UnidentifiedImageError
+    folder = tmp_path / "Kennwort-Ablage"
+    folder.mkdir()
+    bad = folder / "Scan.png"
+    bad.write_bytes(b"kein Bild " * 20)
+    with pytest.raises(UnidentifiedImageError) as info:
+        Image.open(str(bad))
+    assert repr(str(bad))[1:-1] in str(info.value)  # the premise: the repr spelling is in the text
+    out = _friendly_import_error(str(bad), info.value)
+    assert "passwortgeschützt" not in out
+    assert out.startswith("Scan.png: ")

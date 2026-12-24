@@ -827,6 +827,24 @@ describe('audit 2026-12-24 round 7', () => {
   })
 })
 
+describe('audit 2026-12-24 round 10', () => {
+  it('a refused „Sicherungskopie weglassen“ is no failed redaction: the page IS redacted', async () => {
+    const refusal = 'Die Sicherungskopie kann nur nach einer Schwärzung in diesem Fenster weggelassen werden.'
+    await startMode({ forgo_original_backup: () => Promise.resolve({ ok: false, error: refusal }) })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    fireEvent.click(screen.getByRole('button', { name: /Sicherungskopie beim Speichern weglassen/ }))
+    expect(await screen.findByText(new RegExp(refusal))).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })).toBeNull()
+    expect(screen.queryByText(/Das Dokument wurde nicht verändert/)).toBeNull()
+    confirm.mockRestore()
+  })
+})
+
 describe('audit 2026-12-24 round 8', () => {
   it('starting the mode ends a keyboard carry (Insert) instead of leaving it stuck', async () => {
     installApi()

@@ -130,6 +130,9 @@ def test_validate_accepts_a_complete_case():
     ("3.10.0", "3.10", "'Ab Version' ist keine Version X.Y.Z"),
     ("Zwei Dokumente zusammenführen", "Zwei `Dokumente`", "Titel enthält Markdown-Zeichen"),
     ("- Beide sind markiert.", "", "Abschnitt 'erwartet' ist leer"),
+    # audit round 10: MT-S6 used "**Vorbedingung:**", which silently became unlabelled intro text
+    ("**Voraussetzungen:** Beide", "**Vorbedingung:** Beide", "unbekanntes Feld 'Vorbedingung'"),
+    ("**Hinweis:** Nur", "**Hinweis:** Nur.\n\n**Achtung (neu):** Nur", "unbekanntes Feld 'Achtung'"),
 ])
 def test_validate_reports(old, new, expected):
     problems = cases.validate([_area(CASE.replace(old, new))], {"a.pdf", "b.zip"})

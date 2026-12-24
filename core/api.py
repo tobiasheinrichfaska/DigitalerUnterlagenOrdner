@@ -129,6 +129,11 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     # written; the watchdog ones name a password prompt only as one possible cause
     if "nicht innerhalb von" in low or "powerpnt.exe" in low or "ohne kennwort speichern" in low:
         return f"{name}: {msg}"
+    if "beschädigt – nicht importiert" in low:
+        # degraded .belegtool/PDF refused by _import_path — keep the detail tail; checked before the password
+        # words because the tail names NODES (a node "Kennwort ELSTER", audit round 10)
+        tail = msg.split("nicht importiert: ", 1)[-1]
+        return f"{name}: Datei beschädigt – nicht importiert: {tail}"
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
     # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often quoted in an Office error:
@@ -156,10 +161,6 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
         return f"{name}: Datei enthält keine lesbaren Seiten"
     if name.lower().endswith((".zip", ".tar", ".tgz", ".tar.gz", ".eml", ".msg")):
         return f"{name}: Archiv/E-Mail konnte nicht gelesen werden ({msg[:80]})"
-    if "beschädigt – nicht importiert" in low:
-        # degraded .belegtool/PDF refused by _import_path — keep the detail tail
-        tail = msg.split("nicht importiert: ", 1)[-1]
-        return f"{name}: Datei beschädigt – nicht importiert: {tail}"
     if "kein gültiges pdf" in low or "not a pdf" in low or "eof marker" in low or "startxref" in low:
         return f"{name}: beschädigte oder ungültige Datei"
     return f"{name}: {msg}"

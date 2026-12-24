@@ -41,6 +41,7 @@ _CASE_HEADING = re.compile(r"^## (MT-[A-Za-z0-9-]+): (.+)$")
 _FIELD = re.compile(
     r"^\*\*(" + "|".join([*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL]) + r")"
     r"(?: \(([^)]*)\))?:\*\*\s*(.*)$")
+_ANY_FIELD = re.compile(r"^\*\*([^*()]+?)(?: \([^)]*\))?:\*\*", re.M)  # any "**Label:**" line
 _RULE = re.compile(r"^-{3,}\s*$")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _BACKTICKED = re.compile(r"`([^`]+)`")
@@ -182,6 +183,13 @@ def validate(areas: Iterable[Area], known_samples: Iterable[str]) -> List[str]:
             for section in case.sections:
                 if not section.body:
                     problems.append(f"{ref}: Abschnitt '{section.kind}' ist leer")
+            # a misspelt label (e.g. "Vorbedingung") would silently become unlabelled text in the PDF
+            known_labels = {*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL}
+            # (the first body line shares its line with the real label: "**Hinweis:** **Bekannt:** …" is emphasis)
+            for text in (case.intro, *(s.body.partition("\n")[2] for s in case.sections)):
+                for label in _ANY_FIELD.findall(text):
+                    if label not in known_labels:
+                        problems.append(f"{ref}: unbekanntes Feld '{label}'")
             if case.since is not None and not _VERSION.match(case.since):
                 problems.append(f"{ref}: 'Ab Version' ist keine Version X.Y.Z ({case.since!r})")
             for sample in case.samples:

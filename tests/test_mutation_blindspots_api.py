@@ -79,6 +79,10 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
     ("m.msg", Exception("kaputt"), "m.msg: Archiv/E-Mail konnte nicht gelesen werden (kaputt)"),
     ("a.belegtool", Exception("Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),
      "a.belegtool: Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),
+    # audit round 10: our own load warning names NODES; a node "Kennwort ELSTER" made it a password refusal
+    ("C:\\Daten\\Mappe 2025.belegtool",
+     ValueError("Datei beschädigt – nicht importiert: Kennwort ELSTER: ragt über das Seitenende hinaus – gekürzt"),
+     "Mappe 2025.belegtool: Datei beschädigt – nicht importiert: Kennwort ELSTER: ragt über das Seitenende hinaus – gekürzt"),
     ("b.belegtool", Exception("foo – Datei beschädigt – nicht importiert: z"),
      "b.belegtool: Datei beschädigt – nicht importiert: z"),
     ("a.pdf", Exception("No /Root object! - Is this really a PDF? EOF marker not found"),

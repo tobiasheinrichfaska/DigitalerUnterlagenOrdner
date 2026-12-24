@@ -11,7 +11,7 @@ import {
 } from '../lib/redaction'
 
 // `confirmDiscard()` asks the user before a draft that was never applied is thrown away (true = discard).
-export function useRedaction({ session, selected, run, afterChange, onCopyDone, confirmDiscard }) {
+export function useRedaction({ session, selected, run, afterChange, onCopyDone, confirmDiscard, onSettled }) {
   const [mode, setMode] = useState(null) // { nodeId } while the mode is on
   const [{ draft, search }, dispatchDraft] = useReducer(redactionReducer, undefined, emptyState)
   const catalog = usePatternCatalog()
@@ -169,8 +169,9 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
       else finish(resp, { ...how, mode: how.mode ?? m })
     } finally {
       setWorking(false)
+      onSettled?.() // also after a failure: a „bitte warten“ refusal is no longer true
     }
-  }, [active, session, selected, working, draft.regions, rasterizeAll, run, finish])
+  }, [active, session, selected, working, draft.regions, rasterizeAll, run, finish, onSettled])
 
   const start = useCallback((m) => call(m, null), [call])
   const confirm = useCallback(() => (ask ? call(ask.mode, ask.token) : undefined), [ask, call])

@@ -58,6 +58,13 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
      "Angebot.docx: Datei ist passwortgeschützt"),
     ("C:/Kenn/Wort/Liste.xls", com_error("Das eingegebene Kennwort ist ungültig."),
      "Liste.xls: Datei ist passwortgeschützt"),
+    # audit round 7: a folder named exactly like the keyword must not swallow Excel's real refusal
+    ("C:\\Daten\\Kennwort\\Gehalt.xlsx",
+     com_error(-2147352567, "Ausnahmefehler", (0, "Microsoft Excel", "Das eingegebene Kennwort ist ungültig.",
+                                                None, 0, 0), None),
+     "Gehalt.xlsx: Datei ist passwortgeschützt"),
+    ("C:/Daten/Password/Report.xlsx", com_error("The password you supplied is not correct."),
+     "Report.xlsx: Datei ist passwortgeschützt"),
     ("a.ZIP", Exception("x" * 100), "a.ZIP: Archiv/E-Mail konnte nicht gelesen werden (" + "x" * 80 + ")"),
     ("m.msg", Exception("kaputt"), "m.msg: Archiv/E-Mail konnte nicht gelesen werden (kaputt)"),
     ("a.belegtool", Exception("Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),

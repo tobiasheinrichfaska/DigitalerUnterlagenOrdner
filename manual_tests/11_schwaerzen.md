@@ -1,6 +1,8 @@
 # 11 — Schwärzen
 
-> **Oberfläche vorhanden.** Schwärzen-Modus: Eintrag wählen, Werkzeugleiste **Schwärzen** (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen. Die Datei gehört seit 2026-12-22 zur nummerierten Struktur (vorher `vorab_schwaerzen.md`); das Testpaket `testpakete/` muss auf Windows mit Edge und kurzem Checkout-Pfad neu erzeugt werden (`scripts\build_testkit.py`).
+> **Einstieg:** Eintrag wählen, in der Werkzeugleiste **▮** (Schwärzen) klicken (oder Rechtsklick **Schwärzen…**), Balken über die Vorschau ziehen.
+>
+> **Beispiel-PDF:** Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Schwaerzen_Beispiel_3_Seiten.pdf`: auf Seite 1 ein vertraulicher Text, ein Bild und ein ausgefülltes Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll („Seitenzwei-Merktext“), Seite 3 ein gewöhnlicher Beleg.
 >
 > **Mustersuche (MT-S10 bis MT-S23):** im Schwärzen-Modus unter „Text suchen nach“. „Mustersuche starten“ heißt in den Fällen: alle Muster angehakt lassen und **Treffer suchen** klicken.
 >
@@ -14,7 +16,7 @@
 
 **Schritte:**
 1. In der Werkzeugleiste **Schwärzen** klicken.
-   - Über der Vorschau erscheint ein hell hinterlegter Bereich mit der Überschrift „Schwärzen: ‹Name des Eintrags›“, die Seiten sind rot gestrichelt umrandet und die Schaltfläche ▮ in der Werkzeugleiste ist rot; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
+   - Über der Vorschau erscheint ein hell hinterlegter Bereich mit der Überschrift „Schwärzen: ‹Name des Eintrags›“, die Seiten sind rot gestrichelt umrandet und die Schaltfläche ▮ in der Werkzeugleiste ist rot; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind blass dargestellt und nicht anklickbar; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
 2. Auf Seite 1 mit der Maus ein Rechteck über den Text ziehen.
    - Ein schwarzer Balken liegt genau auf dem gezogenen Bereich; die Zusammenfassung nennt 1 Balken; beide Schaltflächen sind jetzt aktiv.
 3. Den Balken an eine andere Stelle ziehen.
@@ -97,10 +99,6 @@
 
 ---
 
-Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Schwaerzen_Beispiel_3_Seiten.pdf`: auf Seite 1 ein vertraulicher Text, ein Bild und ein ausgefülltes Formularfeld, auf Seite 2 ein Text, der erhalten bleiben soll („Seitenzwei-Merktext“), Seite 3 ein gewöhnlicher Beleg.
-
----
-
 ## MT-S1: Im Original schwärzen (unwiderruflich)
 
 **Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
@@ -144,7 +142,7 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 2. Einen Balken so klein ziehen, dass er kaum sichtbar ist.
 
 **Erwartet:**
-- Schritt 1: Die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau (ohne Balken nicht anklickbar); nichts wird verändert.
+- Schritt 1: Die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind blass dargestellt und ohne Balken nicht anklickbar (**Auf Original anwenden…** bleibt dabei blassrot); nichts wird verändert.
 - Schritt 2: Der zu kleine Balken wird nicht angelegt; Hinweis „Der Balken war zu klein und wurde nicht angelegt.“ (siehe MT-S0).
 
 ## MT-S4: Eintrag wird gerade im PDF-Tool bearbeitet

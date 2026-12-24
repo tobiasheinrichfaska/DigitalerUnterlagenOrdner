@@ -7,6 +7,7 @@ import { useModal } from './hooks/useModal'
 import { localizeMessage } from './lib/messages'
 import { hasWarning } from './lib/redaction'
 import { SearchNotes } from './PatternSearch'
+import { redactionFocusTarget } from './lib/redactionFocus'
 
 function Warnings({ warnings }) {
   const { t } = useT()
@@ -21,13 +22,6 @@ function Warnings({ warnings }) {
       ))}
     </ul>
   )
-}
-
-// Where focus goes when the opener (a panel button) is disabled or gone after the dialog closed: the
-// redaction panel while it is still open, otherwise the selected tree row (the copy was selected).
-function redactionFocusTarget() {
-  return document.querySelector('[data-testid="redact-panel"]')
-    ?? document.querySelector('[role="tree"] [role="treeitem"][aria-selected="true"]')
 }
 
 export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, searchWarnings, working, onConfirm, onCancel }) {

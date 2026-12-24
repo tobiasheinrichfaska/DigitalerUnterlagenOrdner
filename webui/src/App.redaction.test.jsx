@@ -3,6 +3,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import App from './App'
+import { redactionFocusTarget } from './lib/redactionFocus'
 
 const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const TREE = {
@@ -648,6 +649,8 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     await waitFor(() => expect(screen.getByTestId('redact-panel')).toHaveFocus())
   })
 
+  // behaviour only: the new tree row takes focus itself before the dialog mounts, so this passes even
+  // without restoreFocus; the fallback order is pinned by the redactionFocusTarget tests (round 15)
   it('focus lands on the selected copy after the „Als Kopie schwärzen“ result is closed', async () => {
     await startMode()
     draw(overlay(0), [40, 80], [200, 160])
@@ -949,5 +952,24 @@ describe('audit 2026-12-23 round 3', () => {
     fireEvent.contextMenu(screen.getByText('alpha'))
     await screen.findByRole('menu')
     expect(screen.queryByRole('menuitem', { name: 'Im PDF-Tool öffnen' })).toBeNull()
+  })
+})
+
+describe('audit 2026-12-24 round 15: redactionFocusTarget', () => {
+  const mount = (html) => { const box = document.createElement('div'); box.innerHTML = html; document.body.append(box); return box }
+  it('prefers the open redaction panel', () => {
+    const box = mount('<div data-testid="redact-panel" tabindex="-1"></div><div role="tree"><div role="treeitem" aria-selected="true"></div></div>')
+    expect(redactionFocusTarget()).toBe(box.querySelector('[data-testid="redact-panel"]'))
+    box.remove()
+  })
+  it('falls back to the selected tree row once the panel is gone (the copy is selected)', () => {
+    const box = mount('<div role="tree"><div role="treeitem" aria-selected="false"></div><div role="treeitem" aria-selected="true" id="sel"></div></div>')
+    expect(redactionFocusTarget()).toBe(box.querySelector('#sel'))
+    box.remove()
+  })
+  it('answers null without panel or selected row', () => {
+    const box = mount('<div role="tree"><div role="treeitem" aria-selected="false"></div></div>')
+    expect(redactionFocusTarget()).toBeNull()
+    box.remove()
   })
 })

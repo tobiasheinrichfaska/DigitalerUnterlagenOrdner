@@ -181,7 +181,8 @@ def test_real_sources_are_valid_and_use_every_sample(areas):
     assert cases.unused_samples(areas, SAMPLES) == []
 
 
-_OPENS_RESULT = ("**Als Kopie schwärzen**", "**Unwiderruflich schwärzen**")
+_OPENS_RESULT = ("**Als Kopie schwärzen**", "**Unwiderruflich schwärzen**", "im Original schwärzen", "Hinweisliste")
+_STAYS_IN_RESULT = ("Schließen", "Ergebnisdialog", "Hinweisliste")
 
 
 def _steps_left_behind_an_open_result_dialog(area):
@@ -194,7 +195,9 @@ def _steps_left_behind_an_open_result_dialog(area):
                 continue
             steps = re.findall(r"^\d+\.\s.*$", section.body, flags=re.M)
             for step, following in zip(steps, steps[1:]):
-                if any(k in step for k in _OPENS_RESULT) and "Schließen" not in step and "Ergebnisdialog" not in following:
+                # round 19: reading the result's notice list also means the dialog is still open
+                if (any(k in step for k in _OPENS_RESULT) and "Schließen" not in step
+                        and not any(k in following for k in _STAYS_IN_RESULT)):
                     bad.append(f"{case.id}: {following[:50]}")
     return bad
 
@@ -209,6 +212,13 @@ def test_the_open_result_check_catches_a_step_behind_the_dialog():
             "2. Auf **↶ Rückgängig** klicken.\n\n**Erwartet:** Y\n")
     assert _steps_left_behind_an_open_result_dialog(cases.parse_area("11_schwaerzen.md", text)) == [
         "MT-S9: 2. Auf **↶ Rückgängig** klicken."]
+
+
+def test_the_open_result_check_catches_a_step_after_reading_the_notice_list():
+    text = ("# 11 — Schwärzen\n\n## MT-S9: X\n\n**Schritte:**\n1. Einen Balken ziehen und im Original schwärzen.\n"
+            "2. Die Hinweisliste lesen.\n3. **💾 Speichern** wählen.\n\n**Erwartet:** Y\n")
+    assert _steps_left_behind_an_open_result_dialog(cases.parse_area("11_schwaerzen.md", text)) == [
+        "MT-S9: 3. **💾 Speichern** wählen."]
 
 
 def test_every_case_gets_its_own_pdf(areas):

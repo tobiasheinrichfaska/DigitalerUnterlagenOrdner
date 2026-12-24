@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Guards for the TEST-ONLY HTTP shim (tests/e2e_host): never shipped, never reachable
 from the product, locked down while it runs."""
+import ast
 import http.client
 import json
 import os
@@ -28,9 +29,15 @@ def _product_files():
 def test_shim_listen_backlog_survives_a_stalled_accept_loop():
     # Regression: the default backlog of 5 overflowed while a CPU-bound call held the GIL, and
     # Windows then refused new connections (ECONNREFUSED in the Playwright fixture, flaky CI).
-    src = SERVER.read_text(encoding="utf-8")
-    m = re.search(r"request_queue_size\s*=\s*(\d+)", src)
-    assert m and int(m.group(1)) >= 128
+    # Audit round 19: the class alone is not enough - the server must also be BUILT from it.
+    tree = ast.parse(SERVER.read_text(encoding="utf-8"))
+    (cls,) = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "_Server"]
+    sizes = [n.value.value for n in cls.body if isinstance(n, ast.Assign)
+             and any(getattr(t, "id", None) == "request_queue_size" for t in n.targets)]
+    assert sizes and sizes[0] >= 128
+    built = [getattr(n.func, "id", getattr(n.func, "attr", None)) for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    assert "_Server" in built
+    assert not {"HTTPServer", "ThreadingHTTPServer"} & set(built)  # a server with the default backlog of 5
 
 
 def test_product_code_never_references_the_shim():

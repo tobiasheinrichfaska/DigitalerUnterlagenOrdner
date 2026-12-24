@@ -49,6 +49,7 @@ Oben liegt die **Symbolleiste**, links der **Baum** mit Ordnern und Dokumenten, 
 | ⬇ | Export PDF | als ein PDF mit Inhaltsverzeichnis exportieren |
 | ＋ | Ordner | einen neuen Ordner anlegen |
 | ↶ ↷ | Rückgängig / Wiederholen | den letzten Schritt zurücknehmen oder wiederherstellen |
+| ▮ | Schwärzen | Balken über die Vorschau ziehen und den Beleg schwärzen |
 | 🏷️ | Tags | Schlagwörter ein- und ausschalten |
 | 🌐 | Sprache | die Sprache der Oberfläche wählen |
 | ❓ | Hilfe | Kurzanleitung im Programm |

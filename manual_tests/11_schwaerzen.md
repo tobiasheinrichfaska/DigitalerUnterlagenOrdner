@@ -15,7 +15,7 @@
 **Voraussetzungen:** `Schwaerzen_Beispiel_3_Seiten.pdf` und `Teil_A_1_Seite.pdf` sind als zwei Einträge importiert; `Schwaerzen_Beispiel_3_Seiten.pdf` ist angeklickt (Vorschau zeigt Seite 1).
 
 **Schritte:**
-1. In der Werkzeugleiste **Schwärzen** klicken.
+1. In der Werkzeugleiste **▮ Schwärzen** klicken.
    - Über der Vorschau erscheint ein hell hinterlegter Bereich mit der Überschrift „Schwärzen: ‹Name des Eintrags›“, die Seiten sind rot gestrichelt umrandet und die Schaltfläche ▮ in der Werkzeugleiste ist rot; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind blass dargestellt und nicht anklickbar; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
 2. Auf Seite 1 mit der Maus ein Rechteck über den Text ziehen.
    - Ein schwarzer Balken liegt genau auf dem gezogenen Bereich; die Zusammenfassung nennt 1 Balken; beide Schaltflächen sind jetzt aktiv.
@@ -53,9 +53,9 @@
    - Rückfrage „Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?“.
 5. **Abbrechen** klicken.
    - Der Schwärzen-Modus bleibt an, der Balken bleibt.
-6. In der Werkzeugleiste **Schwärzen** klicken (der Schalter ist an).
+6. In der Werkzeugleiste **▮ Schwärzen** klicken (der Schalter ist an).
    - Dieselbe Rückfrage. Mit **OK** endet der Modus, die Balken sind weg.
-7. Wieder **Schwärzen**, einen Balken ziehen, dann **📂 Öffnen** klicken.
+7. Wieder **▮ Schwärzen**, einen Balken ziehen, dann **📂 Öffnen** klicken.
    - Ist das Dokument ungespeichert (z. B. gerade importiert), kommt zuerst „Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?“ – mit **OK** beantworten. Danach dieselbe Rückfrage zu den Balken, **vor** dem Windows-Öffnen-Dialog.
 8. Die Rückfrage mit **Abbrechen** beantworten.
    - Es öffnet sich kein Windows-Dialog; der Schwärzen-Modus und der Balken bleiben.
@@ -106,10 +106,10 @@
 **Voraussetzungen:** Das Beispiel-PDF ist als Eintrag importiert.
 
 **Schritte:**
-1. Eintrag anklicken, Vorschau auf Seite 1, in der Werkzeugleiste **Schwärzen** klicken.
+1. Eintrag anklicken, Vorschau auf Seite 1, in der Werkzeugleiste **▮ Schwärzen** klicken.
 2. Mit der Maus einen Balken über den vertraulichen Text ziehen.
 3. **Auf Original anwenden…** klicken und im Bestätigungsdialog **Unwiderruflich schwärzen** klicken.
-4. Auf **↶ Rückgängig** klicken.
+4. Den Ergebnisdialog mit **Schließen** schließen, dann auf **↶ Rückgängig** klicken.
 5. Die Datei speichern, wieder öffnen und Seite 1 ansehen.
 
 **Erwartet:**
@@ -125,7 +125,7 @@
 
 **Schritte:**
 1. Balken ziehen. Im Bereich „Schwärzen: …“ über der Vorschau den Hinweis mit „⚠ „Als Kopie schwärzen“: …“ lesen (er steht schon vor dem Klick dort), dann **Als Kopie schwärzen** wählen.
-2. Auf **↶ Rückgängig** klicken, danach auf **↷ Wiederholen**.
+2. Den Ergebnisdialog mit **Schließen** schließen, dann auf **↶ Rückgängig** klicken, danach auf **↷ Wiederholen**.
 
 **Erwartet:**
 - Schritt 1: Direkt unter dem Original erscheint ein neuer Eintrag „… (geschwärzt)“, er ist angeklickt und der Schwärzen-Modus ist beendet – **ohne** Rückfrage „Trotzdem verwerfen?“ (die Balken sind ja angewendet). Ein Ergebnisdialog sagt „Unter „…“ steht jetzt die geschwärzte Kopie. Das Original ist unverändert.“ und enthält den Hinweis „⚠ „Als Kopie schwärzen“: Das ungeschwärzte Original bleibt im Dokument und geht beim Speichern, beim Export und bei der Ablage nach DATEV mit, solange Sie es nicht löschen.“ Das Original ist unverändert und zeigt den Text noch.
@@ -138,7 +138,7 @@
 **Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
 
 **Schritte:**
-1. **Schwärzen** wählen, ohne einen Balken gezogen zu haben.
+1. **▮ Schwärzen** wählen, ohne einen Balken gezogen zu haben.
 2. Einen Balken so klein ziehen, dass er kaum sichtbar ist.
 
 **Erwartet:**
@@ -160,7 +160,7 @@
 **Beispieldateien:** `Schwaerzen_Beispiel_3_Seiten.pdf`
 
 **Schritte:**
-1. **Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
+1. **▮ Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
 
 **Erwartet:** Auch Seite 2 ist jetzt ein Bild (Text nicht mehr markierbar); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
 
@@ -217,7 +217,7 @@
 **Voraussetzungen:** `Schwaerzen_Mustersuche.pdf` (ein Text-PDF, kein Scan, mit erfundenen Daten) ist als Eintrag importiert: „IBAN DE89 3704 0044 0532 0130 00“, eine E-Mail-Adresse, „Telefon (0721) 1234-0 / (0721) 1234-99“ und „geb. 12.03.1980“. Zusätzlich eine Rechnungsnummer und ein Rechnungsdatum ohne „geb.“.
 
 **Schritte:**
-1. Den Eintrag anklicken, dann **Schwärzen**.
+1. Den Eintrag anklicken, dann **▮ Schwärzen**.
    - Im Bereich „Schwärzen: …“ über der Vorschau steht „Text suchen nach“ mit angehakten Mustern und der Satz „Treffer sind Vorschläge ohne Gewähr auf Vollständigkeit …“.
 2. **Treffer suchen** klicken.
    - Liste mit IBAN, E-Mail, Telefonnummer (**ein** Treffer über beide Nummern, vollständig bis „-99“) und Geburtsdatum, alle angehakt. Rechnungsnummer und Rechnungsdatum stehen **nicht** darin.
@@ -233,7 +233,7 @@
    - Der Dialog nennt „Balken aus der Mustersuche: … Die Suche kann Stellen übersehen haben.“. Noch ist nichts geschwärzt.
 8. **Unwiderruflich schwärzen** klicken.
    - An allen angehakten Stellen ist ein schwarzer Balken; die Seite ist ein Bild.
-9. **Treffer suchen** erneut klicken.
+9. Den Ergebnisdialog mit **Schließen** schließen, dann **Treffer suchen** erneut klicken.
    - „Keine Treffer gefunden.“ und der Hinweis, dass die Seite keinen Text hat (keine Texterkennung). Das ist richtig.
 
 **Erwartet:** Die Mustersuche liefert Vorschläge; erst die Bestätigung schwärzt. *Nicht offensichtlich:* Nach dem Schwärzen ist die Seite ein Bild, deshalb findet eine zweite Suche nichts mehr.
@@ -383,7 +383,7 @@
 
 **Beispieldateien:** `Schwaerzen_Mustersuche.pdf`, `Teil_A_1_Seite.pdf`
 
-**Voraussetzungen:** wie MT-S10, zusätzlich ist `Teil_A_1_Seite.pdf` als zweiter Eintrag importiert; den Eintrag `Schwaerzen_Mustersuche.pdf` **vor** dem Schwärzen-Modus einmal drehen (damit es einen Schritt zum Rückgängigmachen gibt); dann **Schwärzen**, **Treffer suchen**, Treffer stehen in der Liste.
+**Voraussetzungen:** wie MT-S10, zusätzlich ist `Teil_A_1_Seite.pdf` als zweiter Eintrag importiert; den Eintrag `Schwaerzen_Mustersuche.pdf` **vor** dem Schwärzen-Modus einmal drehen (damit es einen Schritt zum Rückgängigmachen gibt); dann **▮ Schwärzen**, **Treffer suchen**, Treffer stehen in der Liste.
 
 **Schritte:**
 1. **Alle Treffer abwählen** klicken.
@@ -465,7 +465,7 @@
 1. Einen Balken über den vertraulichen Text ziehen, aber **absichtlich daneben** (der Text bleibt zum Teil sichtbar).
 2. **Auf Original anwenden…**, dann **Unwiderruflich schwärzen** klicken.
    - Die Meldung lautet „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“
-3. Seite 1 ansehen.
+3. Den Ergebnisdialog mit **Schließen** schließen, dann Seite 1 ansehen.
    - Der danebenliegende Teil des Textes ist weiterhin lesbar.
 
 **Erwartet:** *Nicht offensichtlich:* Die Meldung „Selbstprüfung bestanden“ erscheint trotzdem. Die Selbstprüfung prüft nur die Struktur der Ergebnisdatei (Seitenzahl, Bildseiten ohne Text), nicht, ob ein bestimmter Inhalt weg ist. Der Text darf nicht den Eindruck einer inhaltlichen Prüfung erwecken.

@@ -10,6 +10,7 @@ the importer happily opens, would send a tester looking for a bug that is not th
 
 import io
 import json
+import re
 
 import pytest
 
@@ -178,6 +179,36 @@ def areas():
 def test_real_sources_are_valid_and_use_every_sample(areas):
     assert cases.validate(areas, SAMPLES) == []
     assert cases.unused_samples(areas, SAMPLES) == []
+
+
+_OPENS_RESULT = ("**Als Kopie schwärzen**", "**Unwiderruflich schwärzen**")
+
+
+def _steps_left_behind_an_open_result_dialog(area):
+    """Steps that follow a click opening the redaction result dialog without closing it first: the
+    dialog's backdrop covers the window, so the step's click only closes the dialog (audit round 18)."""
+    bad = []
+    for case in area.cases:
+        for section in case.sections:
+            if section.kind != "schritte":
+                continue
+            steps = re.findall(r"^\d+\.\s.*$", section.body, flags=re.M)
+            for step, following in zip(steps, steps[1:]):
+                if any(k in step for k in _OPENS_RESULT) and "Schließen" not in step and "Ergebnisdialog" not in following:
+                    bad.append(f"{case.id}: {following[:50]}")
+    return bad
+
+
+def test_no_step_clicks_past_an_open_redaction_result(areas):
+    (area,) = [a for a in areas if a.slug == "schwaerzen"]
+    assert _steps_left_behind_an_open_result_dialog(area) == []
+
+
+def test_the_open_result_check_catches_a_step_behind_the_dialog():
+    text = ("# 11 — Schwärzen\n\n## MT-S9: X\n\n**Schritte:**\n1. **Als Kopie schwärzen** klicken.\n"
+            "2. Auf **↶ Rückgängig** klicken.\n\n**Erwartet:** Y\n")
+    assert _steps_left_behind_an_open_result_dialog(cases.parse_area("11_schwaerzen.md", text)) == [
+        "MT-S9: 2. Auf **↶ Rückgängig** klicken."]
 
 
 def test_every_case_gets_its_own_pdf(areas):

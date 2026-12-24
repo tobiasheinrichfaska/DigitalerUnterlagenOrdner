@@ -97,6 +97,24 @@ test.describe('redaction bars', () => {
     await expect(bar).toHaveCount(0)
   })
 
+  test('a real click on a bar focuses it, so Delete removes exactly that bar (MT-S0 step 4)', async ({ page }) => {
+    await startMode(page)
+    const overlay = page.getByTestId('redact-overlay').first()
+    await drag(page, overlay, [0.1, 0.1], [0.4, 0.2])
+    await drag(page, overlay, [0.5, 0.5], [0.8, 0.6])
+    const bars = page.getByTestId('redact-bar')
+    await expect(bars).toHaveCount(2)
+    const ids = await bars.evaluateAll((els) => els.map((el) => el.dataset.regionId))
+    const first = bars.nth(0)
+    const box = await first.boundingBox()
+    await page.locator('h3').first().click() // focus elsewhere first
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(first).toBeFocused()
+    await page.keyboard.press('Delete')
+    await expect(bars).toHaveCount(1)
+    expect(await bars.first().getAttribute('data-region-id')).toBe(ids[1])
+  })
+
   test('the confirmation dialog lists the core warnings and the token round trip burns nothing before the click', async ({ page }) => {
     await startMode(page)
     await drag(page, page.getByTestId('redact-overlay').first(), [0.2, 0.3], [0.6, 0.4])

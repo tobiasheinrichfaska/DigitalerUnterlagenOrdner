@@ -115,7 +115,7 @@
 5. Die Datei speichern, wieder öffnen und Seite 1 ansehen.
 
 **Erwartet:**
-- Schritt 3: Seite 1 zeigt an der Stelle einen schwarzen Balken; der Rest der Seite sieht aus wie vorher. Eine Liste mit **Hinweisen** nennt, wo noch ungeschwärzte Kopien liegen können (Sicherungsdateien, DATEV, weitere Fenster, Name und Schlagwörter).
+- Schritt 3: Seite 1 zeigt an der Stelle einen schwarzen Balken; der Rest der Seite sieht aus wie vorher. Eine Liste mit **Hinweisen** nennt, wo noch ungeschwärzte Fassungen liegen können – hier mindestens „Name und Schlagwörter des Eintrags werden nicht geschwärzt …“. *Nicht offensichtlich:* Sicherungsdateien, DATEV oder weitere Fenster stehen nur dort, wenn sie zutreffen; in diesem Aufbau (ein Fenster, kein DATEV, noch nicht gespeichert) fehlen sie zu Recht.
 - Schritt 4: *Nicht offensichtlich:* **Rückgängig** ist ausgegraut bzw. ändert nichts – die Schwärzung lässt sich nicht zurücknehmen, und frühere Schritte des Dokuments ebenfalls nicht.
 - Schritt 5: Der Balken ist noch da. Im PDF-Tool (siehe Einleitung) lässt sich auf Seite 1 kein Text mehr markieren oder suchen (Seite 1 ist ein Bild); Seite 2 behält ihren auswählbaren Text.
 
@@ -163,6 +163,7 @@
 
 **Schritte:**
 1. **▮ Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
+2. Den Ergebnisdialog mit **Schließen** schließen, dann Seite 2 im PDF-Tool prüfen (siehe Einleitung).
 
 **Erwartet:** Auch Seite 2 ist jetzt ein Bild (im PDF-Tool kein Text mehr markierbar, siehe Einleitung); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
 
@@ -329,8 +330,10 @@
 **Voraussetzungen:** Ein PDF mit ausgefülltem Formularfeld (`Schwaerzen_Formular_IBAN.pdf`, erfundene IBAN) und eines mit einer IBAN, die im PDF-Tool mit „✎ Text“ hinzugefügt wurde (dazu `Teil_A_1_Seite.pdf` importieren, per Rechtsklick **Im PDF-Tool öffnen**, mit „✎ Text“ „IBAN DE89 3704 0044 0532 0130 00“ schreiben, speichern und **das PDF-Tool-Fenster schließen** – solange es offen ist, lehnt das Hauptfenster das Schwärzen ab, siehe MT-S4).
 
 **Schritte:**
-1. `Schwaerzen_Formular_IBAN.pdf` importieren (`Teil_A_1_Seite.pdf` ist schon da); bei jedem der beiden Einträge die Mustersuche starten.
-2. Die Treffer übernehmen und im Original schwärzen.
+1. `Schwaerzen_Formular_IBAN.pdf` importieren (`Teil_A_1_Seite.pdf` ist schon da).
+2. Den Eintrag `Schwaerzen_Formular_IBAN.pdf` anklicken, **▮ Schwärzen**, **Treffer suchen**, dann **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
+3. Den Ergebnisdialog mit **Schließen** schließen, dann den Eintrag `Teil_A_1_Seite.pdf` anklicken und dort dieselben Klicks wiederholen: **▮ Schwärzen**, **Treffer suchen**, **Auf Original anwenden…**, **Unwiderruflich schwärzen**.
+4. Den Ergebnisdialog mit **Schließen** schließen.
 
 **Erwartet:**
 - Die IBAN wird in beiden Fällen gefunden, der Balken liegt über dem Feld bzw. dem Text.

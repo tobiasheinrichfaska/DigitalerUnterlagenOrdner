@@ -13,15 +13,26 @@ describe('help content', () => {
   })
 
   it('section count per language is pinned (R9) — shrinking OR growing must be a conscious change', () => {
-    // Snapshot of the EXPECTED count. de + en are authoritative (13); the other languages lag
+    // Snapshot of the EXPECTED count. de + en are authoritative (14); the other languages lag
     // (DATEV / PDF-Tool / Rechtsklick sections not translated yet, R8N-4). Translating a language
     // raises its number HERE; a silent drop (section deleted by accident) turns this red.
     const counts = Object.fromEntries(Object.keys(HELP).map((l) => [l, HELP[l].length]))
     expect(counts).toEqual({
-      de: 13, en: 13, 'en-US': 13, 'en-GB': 13, fr: 10, es: 10,
+      de: 14, en: 14, 'en-US': 14, 'en-GB': 14, fr: 10, es: 10,
       ca: 9, ru: 9, uk: 9, hr: 9, ko: 9, la: 9, bar: 9, nds: 9, vie: 9, cy: 9, ga: 9, gd: 9, yi: 9, tlh: 9, mnn: 9,
       qya: 8, sjn: 5,
     })
+  })
+
+  it('explains redaction in both authoritative languages (audit 2026-12-24 round 17)', () => {
+    const text = (l, title) => HELP[l].find((s) => s.t === title)?.items.join(' ') || ''
+    for (const [l, title, menu, word] of [['de', 'Schwärzen', 'Rechtsklick-Menü', 'Schwärzen'], ['en', 'Redaction', 'Right-click menu', 'redact']]) {
+      const body = text(l, title)
+      expect(body, l).toContain('▮')
+      expect(body, l).toMatch(l === 'de' ? /Als Kopie schwärzen/ : /Redact as copy/)
+      expect(body, l).toMatch(l === 'de' ? /Auf Original anwenden/ : /Apply to original/)
+      expect(text(l, menu).toLowerCase(), l).toContain(word.toLowerCase())
+    }
   })
 
   it('every section has a title and at least one item', () => {

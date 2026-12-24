@@ -70,6 +70,7 @@ class Case:
     intro: str  # Markdown before the first section
     sections: Tuple[Section, ...]
     stray_labels: Tuple[str, ...] = ()  # "**Label:**" lines the parser did not take as a field
+    after_rule: Tuple[str, ...] = ()  # text after a "---" rule: it would join the last section
 
     @property
     def folder_name(self) -> str:
@@ -116,7 +117,14 @@ def _parse_case(area_number: str, case_id: str, title: str, lines: List[str]) ->
     intro: List[str] = []
     sections: List[Tuple[str, str, List[str]]] = []
     stray: List[str] = []
+    after_rule: List[str] = []
+    ruled = False
     for line in lines:
+        if _RULE.match(line):
+            ruled = True
+            continue
+        if ruled and line.strip():
+            after_rule.append(line.strip()[:60])
         field = _FIELD.match(line)
         if not field:
             look = _LOOKALIKE.match(line) or _ANY_FIELD.match(line)  # would become unlabelled text in the PDF
@@ -135,7 +143,7 @@ def _parse_case(area_number: str, case_id: str, title: str, lines: List[str]) ->
         area_number=area_number, id=case_id, title=title.strip(), since=since, samples=samples,
         intro=_strip_rules(intro),
         sections=tuple(Section(kind, qualifier, _strip_rules(body)) for kind, qualifier, body in sections),
-        stray_labels=tuple(stray))
+        stray_labels=tuple(stray), after_rule=tuple(after_rule))
 
 
 def parse_area(filename: str, text: str) -> Area:
@@ -201,6 +209,9 @@ def validate(areas: Iterable[Area], known_samples: Iterable[str]) -> List[str]:
                     problems.append(f"{ref}: Feld '{label}' nicht lesbar (Schreibweise: **{label} (Zusatz):**)")
                 else:
                     problems.append(f"{ref}: unbekanntes Feld '{label}'")
+            for text in case.after_rule[:1]:
+                problems.append(f"{ref}: Text nach einer Trennlinie (---) gehört zu keinem Fall und landet im "
+                                f"letzten Abschnitt: {text!r} – in die Einleitung des Bereichs verschieben")
             if case.since is not None and not _VERSION.match(case.since):
                 problems.append(f"{ref}: 'Ab Version' ist keine Version X.Y.Z ({case.since!r})")
             for sample in case.samples:

@@ -58,7 +58,7 @@ const de = [
     'Beim Aufteilen erhält jede Datei ein eigenes Inhaltsverzeichnis; Stichwortverzeichnis und Lesezeichen gelten nur für den Export in eine Datei.',
   ] },
   { t: 'Rechtsklick-Menü', items: [
-    'Aufteilen (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, Drehen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen.',
+    'Aufteilen (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, Drehen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen, Schwärzen….',
     'Mehrere markierte Tags lassen sich gemeinsam setzen.',
   ] },
   { t: 'DATEV-Modus', items: [
@@ -71,6 +71,13 @@ const de = [
     'Rechtsklick auf einen Beleg → „Im PDF-Tool öffnen" öffnet ihn in einem eigenen Fenster: Text markieren, Formulare ausfüllen, mit „✎ Text" Text hinzufügen, „💾 Speichern" schreibt zurück in den Eintrag.',
     'Das PDF-Tool bearbeitet nur einen einzelnen Beleg; mehrblättrige Dateien oder Dateien mit Baumstruktur öffnen Sie im Organizer.',
     'Solange der Eintrag im PDF-Tool offen ist, ist er gesperrt: Ändern, Rückgängig und Wiederholen werden mit „Dieser Eintrag wird gerade im PDF-Tool bearbeitet …" abgelehnt. Schließen Sie zuerst das PDF-Tool.',
+  ] },
+  { t: 'Schwärzen', items: [
+    '▮ in der Werkzeugleiste (oder Rechtsklick → Schwärzen…) schaltet für den gewählten Beleg den Schwärzen-Modus ein. Balken über die Vorschau ziehen; einen Balken ziehen verschiebt ihn.',
+    'Auf einem Balken: Pfeile verschieben (mit Alt fein), Umschalt+Pfeile ändern die Größe, Entf löscht, Esc hebt die Auswahl auf. Strg+Z/Y machen im Modus die Balken rückgängig bzw. wiederholen sie; Entf, Pfeile und Einfg wirken dann nicht auf den Baum, und ↶/↷ der Werkzeugleiste sind gesperrt, solange Balken liegen.',
+    '„Als Kopie schwärzen“ legt daneben „<Name> (geschwärzt)“ an – das ungeschwärzte Original bleibt im Dokument und geht beim Speichern, beim Export und bei der Ablage nach DATEV mit, solange Sie es nicht löschen.',
+    '„Auf Original anwenden…“ fragt vorher nach und ist unwiderruflich, auch frühere Schritte lassen sich danach nicht mehr rückgängig machen. Nur Seiten mit Balken werden zu Bildern (Text, Suche und Formularfelder gehen dort verloren), außer Sie wählen „Ganze Datei rastern“.',
+    'Unter „Text suchen nach“ schlägt „Treffer suchen“ Balken für IBAN, E-Mail, Telefon u. a. vor – ohne Gewähr auf Vollständigkeit. Es gibt keine Texterkennung: Gescannte Seiten ohne Textebene werden nicht durchsucht.',
   ] },
   { t: 'Lizenz & Quelltext', items: [
     'BelegTool ist freie Software unter der AGPL-3.0-or-later. Quelltext: https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner',
@@ -129,7 +136,7 @@ const en = [
     'When splitting, each file gets its own table of contents; the tag index and bookmarks apply to single-file export only.',
   ] },
   { t: 'Right-click menu', items: [
-    'Split (per page or every N pages, optionally into a new folder), merge, rotate, group into a new folder, status, open in PDF tool.',
+    'Split (per page or every N pages, optionally into a new folder), merge, rotate, group into a new folder, status, open in PDF tool, redact….',
     'Tags can be set on several selected nodes at once.',
   ] },
   { t: 'DATEV mode', items: [
@@ -142,6 +149,13 @@ const en = [
     'Right-click a document → "Open in PDF tool" opens it in its own window: select text, fill in forms, add text with "✎ Text"; "💾 Save" writes back into the node.',
     'The PDF tool edits a single document only; multi-sheet files or files with a tree structure belong in the organizer.',
     'While the node is open in the PDF tool it is locked: changing it, undo and redo are refused with "This node is currently being edited in the PDF tool …". Close the PDF tool first.',
+  ] },
+  { t: 'Redaction', items: [
+    '▮ in the toolbar (or right-click → Redact…) turns on redaction mode for the selected document. Drag bars over the preview; dragging a bar moves it.',
+    'On a bar: arrows move it (Alt = fine), Shift+arrows resize it, Del removes it, Esc deselects. In the mode Ctrl+Z/Y undo/redo the bars; Del, the arrows and Insert do not act on the tree then, and the toolbar ↶/↷ are locked while bars are drawn.',
+    '"Redact as copy" adds "<name> (geschwärzt)" next to the node – the unredacted original stays in the document and goes along when saving, exporting and filing to DATEV until you delete it.',
+    '"Apply to original…" asks first and cannot be undone, nor can earlier steps afterwards. Only pages with bars become images (text, search and form fields are lost there) unless you choose "Rasterize the whole file".',
+    'Under "Search the text for", "Find hits" proposes bars for IBAN, e-mail, phone and more – with no guarantee of completeness. There is no OCR: scanned pages without a text layer are not searched.',
   ] },
   { t: 'License & source code', items: [
     'BelegTool is free software under the AGPL-3.0-or-later. Source code: https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner',

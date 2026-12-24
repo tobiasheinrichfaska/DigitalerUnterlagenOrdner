@@ -144,10 +144,19 @@ def test_validate_accepts_a_complete_case():
     ("**Erwartet (A):**", "**Erwartet** (A):", "Feld 'Erwartet' nicht lesbar"),
     ("**Erwartet (A):**", "   **Erwartet (A):**", "Feld 'Erwartet' nicht lesbar"),
     ("**Erwartet (A):**", "**Erwartet.**", "Feld 'Erwartet' nicht lesbar"),
+    # audit round 17: a paragraph after "---" between two cases was appended to the previous case's last section
+    ("**Hinweis:** Nur", "**Hinweis:** Nur.\n\n---\n\nEin Absatz zwischen zwei Fällen.\n\n**Hinweis:** Nur",
+     "Text nach einer Trennlinie"),
 ])
+
 def test_validate_reports(old, new, expected):
     problems = cases.validate([_area(CASE.replace(old, new))], {"a.pdf", "b.zip"})
     assert any(expected in problem for problem in problems), problems
+
+
+def test_a_rule_followed_only_by_the_next_case_is_fine():
+    assert cases.validate([_area(CASE + "\n---\n\n" + CASE.replace("MT-07", "MT-08"))], {"a.pdf", "b.zip"}) == []
+    assert cases.validate([_area(CASE + "\n---\n")], {"a.pdf", "b.zip"}) == []
 
 
 def test_validate_reports_a_duplicate_id_within_an_area():

@@ -527,10 +527,11 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     const next = { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }
     fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
     await refocusUntil(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
-    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    // audit round 12: the open question closes at once (it read „0 Balken auf den Seiten  …“) and says why
     const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    expect(screen.queryByRole('alertdialog', { name: 'Im Original schwärzen?' })).toBeNull()
     expect(res.textContent).toContain('nichts geschwärzt')
-    expect(callsOf(calls, 'redact')).toHaveLength(1)
+    expect(callsOf(calls, 'redact')).toHaveLength(1) // only the first round trip that asked
   })
 
   it('after „Als Kopie schwärzen“ the copy is selected without any discard question', async () => {
@@ -745,7 +746,6 @@ describe('audit 2026-12-23: no silent loss of the draft', () => {
     ver = 2
     fresh.current = { ok: true, session: 's', tree: { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }, can_undo: false, can_redo: false }
     await refocusUntil(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
-    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
     expect(res.textContent).toContain('Balken neu ziehen')
     expect(res.textContent).not.toContain('Die Balken bleiben stehen')
@@ -825,6 +825,24 @@ describe('audit 2026-12-24 round 7', () => {
     release()
     await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
     await waitFor(() => expect(screen.queryByText(/Schwärzen läuft – bitte warten/)).toBeNull())
+  })
+})
+
+describe('audit 2026-12-24 round 12', () => {
+  it('„Ganze Datei rastern“ does not carry over into the next mode after „Als Kopie schwärzen“', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('checkbox', { name: /Ganze Datei rastern/ }))
+    expect(screen.getByRole('checkbox', { name: /Ganze Datei rastern/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))
+    await waitFor(() => expect(screen.getByText('alpha (geschwärzt)').closest('[aria-selected]')).toHaveAttribute('aria-selected', 'true'))
+    const btn = screen.getByRole('button', { name: 'Schwärzen' })
+    await waitFor(() => expect(btn).toBeEnabled())
+    fireEvent.click(btn)
+    await screen.findByTestId('redact-panel')
+    expect(screen.getByRole('checkbox', { name: /Ganze Datei rastern/ })).not.toBeChecked()
   })
 })
 

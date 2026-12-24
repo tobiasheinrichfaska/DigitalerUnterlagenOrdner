@@ -50,6 +50,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     if (!node || node.is_folder) return
     dispatchDraft({ type: 'reset' })
     setMode({ nodeId: node.id, geom: null }); setSelectedBar(null); setFocusBar(null); setHint(''); setResult(null)
+    setRasterizeAll(false) // a copy ends the mode without leave(): the box must not carry over (audit round 12)
     loadPatterns()
   }, [loadPatterns])
 
@@ -64,8 +65,13 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
       const hadBars = draft.regions.length > 0
       dispatchDraft({ type: 'geometry' }); setSelectedBar(null)
       if (hadBars) setHint('geometry')
+      // an open question about these bars would read „0 Balken …“: close it and say why (audit round 12)
+      if (hadBars && ask) {
+        setAsk(null)
+        setResult({ ok: false, mode: ask.mode, code: 'draft_gone', message: '', name: selected?.name })
+      }
     }
-  }, [mode, draft.regions.length])
+  }, [mode, draft.regions.length, ask, selected])
 
   // While a redaction runs the draft is frozen: a bar drawn now would vanish silently when the call ends.
   const add = useCallback((page, rect) => {

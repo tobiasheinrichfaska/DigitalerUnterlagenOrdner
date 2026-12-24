@@ -41,7 +41,8 @@ _CASE_HEADING = re.compile(r"^## (MT-[A-Za-z0-9-]+): (.+)$")
 _FIELD = re.compile(
     r"^\*\*(" + "|".join([*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL]) + r")"
     r"(?: \(([^)]*)\))?:\*\*\s*(.*)$")
-_ANY_FIELD = re.compile(r"^\*\*([^*()]+?)(?: \(.*\))?:\*\*")  # any "**Label (…):**" line start
+# anything that looks like a label line, also near misses: "**Label (…):**", "**Label(…):**", "**Label**:"
+_ANY_FIELD = re.compile(r"^\*\*\s*([^*():]+?)\s*(?:\(.*\))?\s*(?::\*\*|\*\*\s*:)")
 _RULE = re.compile(r"^-{3,}\s*$")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _BACKTICKED = re.compile(r"`([^`]+)`")
@@ -193,7 +194,7 @@ def validate(areas: Iterable[Area], known_samples: Iterable[str]) -> List[str]:
             known_labels = {*SECTION_LABELS, SINCE_LABEL, SAMPLES_LABEL}
             for label in case.stray_labels:
                 if label in known_labels:  # e.g. a qualifier with brackets in it: "(Variante (b))"
-                    problems.append(f"{ref}: Feld '{label}' nicht lesbar (Klammern im Zusatz?)")
+                    problems.append(f"{ref}: Feld '{label}' nicht lesbar (Schreibweise: **{label} (Zusatz):**)")
                 else:
                     problems.append(f"{ref}: unbekanntes Feld '{label}'")
             if case.since is not None and not _VERSION.match(case.since):

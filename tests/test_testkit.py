@@ -136,6 +136,10 @@ def test_validate_accepts_a_complete_case():
     # audit round 11: a label alone on its line, the misspelt one directly below (was skipped as "first line")
     ("**Erwartet (A):**\n- Beide", "**Erwartet (A):**\n**Hinwies:** Nur so.\n- Beide", "unbekanntes Feld 'Hinwies'"),
     ("**Erwartet (A):**", "**Erwartet (Variante (b)):**", "Feld 'Erwartet' nicht lesbar"),
+    # audit round 12: other near-miss spellings of a label line
+    ("**Erwartet (A):**", "**Erwartet(A):**", "Feld 'Erwartet' nicht lesbar"),
+    ("**Erwartet (A):**", "**Erwartet**:", "Feld 'Erwartet' nicht lesbar"),
+    ("**Hinweis:** Nur", "**Hinweis:** Nur.\n\n**Hinwies**: Nur", "unbekanntes Feld 'Hinwies'"),
 ])
 def test_validate_reports(old, new, expected):
     problems = cases.validate([_area(CASE.replace(old, new))], {"a.pdf", "b.zip"})

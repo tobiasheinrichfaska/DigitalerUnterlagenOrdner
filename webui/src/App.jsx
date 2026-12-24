@@ -513,6 +513,7 @@ export default function App() {
     if (redaction.active && redaction.mode?.nodeId === node.id) return // already on: entering again would drop the bars
     if ((selected?.id !== node.id || selectedIds.length !== 1) && select(node) === false) return
     setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
+    setGrab(null) // the mode swallows Insert/arrows: an open keyboard carry is cancelled like Esc
     redaction.enter(node)
   }
   const toggleRedaction = () => { if (redaction.active) redaction.leaveAsking(); else if (redactable) startRedaction(selected) }

@@ -110,6 +110,15 @@ def sweep_old_datev_backups(dirs=None, max_age_s=DATEV_BACKUP_MAX_AGE_S, now=Non
 # are translation KEYS — the React UI localizes them via t()/localizeMessage
 # (webui/src/lib/messages.js mirrors the dynamic templates). Changing the wording
 # here requires updating en.js + every full-coverage language file.
+def _text_leaves(value, depth: int = 0) -> list[str]:
+    """Every string inside an exception's args (com_error nests its texts in tuples)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (tuple, list)) and depth < 4:
+        return [t for v in value for t in _text_leaves(v, depth + 1)]
+    return []
+
+
 def _friendly_import_error(path: str, exc: Exception) -> str:
     """Map a raw import exception to a clear, per-file German message."""
     name = os.path.basename(path)
@@ -123,10 +132,11 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
     # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often quoted in an Office error:
-    # not a password hint. Only the WHOLE path (any separator spelling; str(com_error) doubles every
-    # backslash) and the file name are cut out, as whole pieces: cutting single folder names cut
-    # "password" apart (folder "Word", round 6) or swallowed the keyword itself (folder "Kennwort", round 7)
-    probe = low.replace("\\\\", "\\")
+    # not a password hint. Only the WHOLE path (any separator spelling) and the file name are cut out, as
+    # whole pieces: cutting single folder names cut "password" apart (folder "Word", round 6) or swallowed
+    # the keyword itself (folder "Kennwort", round 7). The probe is the exception's own text pieces, not
+    # str(exc): str(com_error) is a repr (doubled backslashes, "\\r" glued to the path, round 8)
+    probe = (" ".join(_text_leaves(exc.args)) or msg).lower()
     back = path.replace("/", "\\")
     for part in sorted({path, back, back.replace("\\", "/"), name}, key=len, reverse=True):
         if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"

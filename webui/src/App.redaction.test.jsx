@@ -74,6 +74,11 @@ async function startMode(overrides) {
   if (!overrides?.render_window) await waitFor(() => expect(screen.getAllByAltText(/^Seite \d$/)).toHaveLength(3))
   return calls
 }
+// App ignores a focus while another bridge call is still running (it refreshes on the next focus); a
+// single focus event was therefore lost now and then on a slow CI runner: repeat it until the check holds
+async function refocusUntil(check) {
+  await waitFor(() => { window.dispatchEvent(new Event('focus')); check() }, { timeout: 3000 })
+}
 const overlay = (page = 0) => screen.getAllByTestId('redact-overlay')[page]
 function draw(el, a, b) {
   fireEvent.pointerDown(el, { clientX: a[0], clientY: a[1], button: 0, pointerId: 1 })
@@ -374,8 +379,7 @@ describe('geometry changes', () => {
     // the preview refetches geometry when the node object changes (any edit): simulate via the focus refresh
     const next = { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }
     fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
-    window.dispatchEvent(new Event('focus'))
-    await waitFor(() => expect(summary()).toContain('Seitenform hat sich geändert'))
+    await refocusUntil(() => expect(summary()).toContain('Seitenform hat sich geändert'))
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })
 
@@ -387,8 +391,7 @@ describe('geometry changes', () => {
     ver = 2 // same dims, other bytes
     const next = { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }
     fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
-    window.dispatchEvent(new Event('focus'))
-    await waitFor(() => expect(summary()).toContain('Seitenform hat sich geändert'))
+    await refocusUntil(() => expect(summary()).toContain('Seitenform hat sich geändert'))
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })
 })
@@ -523,8 +526,7 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
     ver = 2 // e.g. the PDF tool saved the entry back meanwhile
     const next = { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }
     fresh.current = { ok: true, session: 's', tree: next, can_undo: false, can_redo: false }
-    window.dispatchEvent(new Event('focus'))
-    await waitFor(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
+    await refocusUntil(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
     fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
     expect(res.textContent).toContain('nichts geschwärzt')
@@ -742,8 +744,7 @@ describe('audit 2026-12-23: no silent loss of the draft', () => {
     await screen.findByRole('alertdialog', { name: 'Im Original schwärzen?' })
     ver = 2
     fresh.current = { ok: true, session: 's', tree: { ...TREE, children: [{ ...TREE.children[0], status: 'erfasst' }, TREE.children[1]] }, can_undo: false, can_redo: false }
-    window.dispatchEvent(new Event('focus'))
-    await waitFor(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
+    await refocusUntil(() => expect(summary()).toContain('Noch kein Balken gezogen.'))
     fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     const res = await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
     expect(res.textContent).toContain('Balken neu ziehen')
@@ -824,6 +825,24 @@ describe('audit 2026-12-24 round 7', () => {
     release()
     await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
     await waitFor(() => expect(screen.queryByText(/Schwärzen läuft – bitte warten/)).toBeNull())
+  })
+})
+
+describe('audit 2026-12-24 round 10', () => {
+  it('a refused „Sicherungskopie weglassen“ is no failed redaction: the page IS redacted', async () => {
+    const refusal = 'Die Sicherungskopie kann nur nach einer Schwärzung in diesem Fenster weggelassen werden.'
+    await startMode({ forgo_original_backup: () => Promise.resolve({ ok: false, error: refusal }) })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    fireEvent.click(screen.getByRole('button', { name: /Sicherungskopie beim Speichern weglassen/ }))
+    expect(await screen.findByText(new RegExp(refusal))).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })).toBeNull()
+    expect(screen.queryByText(/Das Dokument wurde nicht verändert/)).toBeNull()
+    confirm.mockRestore()
   })
 })
 

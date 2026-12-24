@@ -169,7 +169,7 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 
 **Beispieldateien:** `Teil_A_1_Seite.pdf`
 
-**Vorbedingung:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde im Hauptfenster über **📂 Öffnen** geöffnet (nicht als .belegtool, nicht per Doppelklick – ein einseitiges PDF öffnet dann im PDF-Tool, das nicht schwärzt) und im Original geschwärzt (MT-S1).
+**Voraussetzungen:** Eine einseitige PDF-Datei (`Teil_A_1_Seite.pdf`) wurde im Hauptfenster über **📂 Öffnen** geöffnet (nicht als .belegtool, nicht per Doppelklick – ein einseitiges PDF öffnet dann im PDF-Tool, das nicht schwärzt) und im Original geschwärzt (MT-S1).
 
 **Schritte:**
 1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).

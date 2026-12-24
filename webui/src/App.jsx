@@ -521,7 +521,9 @@ export default function App() {
     if (!window.confirm(t('Ohne Sicherungskopie ist die ungeschwärzte Fassung nach dem Speichern unwiederbringlich verloren – bitte bestätigen.'))) return
     const resp = await run(core.forgoOriginalBackup(session, true))
     if (resp?.ok) { setNotice(t('Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.')); redaction.closeResult() }
-    else if (resp?.error) redaction.setResult({ ok: false, mode: 'replace', message: resp.error })
+    // the redaction itself is done: a refused forgo must not read as „Schwärzen fehlgeschlagen … nicht
+    // verändert“ (audit round 10); the backup will be made, the error line says why
+    else if (resp?.error) { redaction.closeResult(); setError(resp.error) }
   }
 
   // --- folder collapse/expand (persisted: SetCollapsed / SetAllCollapsed) ---

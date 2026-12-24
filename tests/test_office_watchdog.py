@@ -217,10 +217,6 @@ def com(monkeypatch):
     monkeypatch.setattr(converters.pythoncom, "CoInitialize", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(converters.pythoncom, "CoUninitialize", lambda *a, **k: None, raising=False)
     monkeypatch.setattr(converters, "_window_pid", lambda app, kind: state.hint, raising=False)
-    # the names of the first watchdog version (pid from the window, os.kill): with them the same tests
-    # show what that version did, e.g. ending the user's PowerPoint
-    monkeypatch.setattr(converters, "_office_pid", lambda app, kind: state.hint, raising=False)
-    monkeypatch.setattr(converters, "_kill_process", lambda pid: _Proc(state, pid).terminate(), raising=False)
     monkeypatch.setattr(office_process, "process_table", lambda: dict(state.running) if state.table_ok else None)
     monkeypatch.setattr(office_process, "open_process", lambda pid, image: _Proc(state, pid))
     monkeypatch.setattr(office_process, "main_window_visible",

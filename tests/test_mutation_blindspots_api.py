@@ -65,6 +65,16 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
      "Gehalt.xlsx: Datei ist passwortgeschützt"),
     ("C:/Daten/Password/Report.xlsx", com_error("The password you supplied is not correct."),
      "Report.xlsx: Datei ist passwortgeschützt"),
+    # audit round 8: a UNC path quoted in plain text was folded to one backslash and no longer cut out;
+    # a path right after a line break in a com_error had "\\r" before it in the repr and kept its folders
+    ("\\\\srv\\Daten\\Kennwort-Ablage\\Liste.pdf",
+     ValueError("Die Datei scheint kein gültiges PDF zu sein: \\\\srv\\Daten\\Kennwort-Ablage\\Liste.pdf"),
+     "Liste.pdf: beschädigte oder ungültige Datei"),
+    ("C:\\Daten\\Kennwort-Ablage\\Liste.docx",
+     com_error(-2147352567, "Ausnahmefehler", (0, "Microsoft Word",
+                                                "Fehler beim Öffnen.\rC:\\Daten\\Kennwort-Ablage\\Liste.docx",
+                                                None, 0, 0), None),
+     "Liste.docx: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)"),
     ("a.ZIP", Exception("x" * 100), "a.ZIP: Archiv/E-Mail konnte nicht gelesen werden (" + "x" * 80 + ")"),
     ("m.msg", Exception("kaputt"), "m.msg: Archiv/E-Mail konnte nicht gelesen werden (kaputt)"),
     ("a.belegtool", Exception("Datei beschädigt – nicht importiert: Dokumentstruktur fehlt"),

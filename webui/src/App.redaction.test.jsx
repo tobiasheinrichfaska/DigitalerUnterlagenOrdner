@@ -827,6 +827,22 @@ describe('audit 2026-12-24 round 7', () => {
   })
 })
 
+describe('audit 2026-12-24 round 8', () => {
+  it('starting the mode ends a keyboard carry (Insert) instead of leaving it stuck', async () => {
+    installApi()
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    fireEvent.keyDown(document.body, { key: 'Insert' })
+    await waitFor(() => expect(document.querySelector('.grabbed')).not.toBeNull())
+    const btn = screen.getByRole('button', { name: 'Schwärzen' })
+    await waitFor(() => expect(btn).toBeEnabled())
+    fireEvent.click(btn)
+    await screen.findByTestId('redact-panel')
+    // the mode swallows Insert/arrows, so a carry left open could only be ended by Esc
+    expect(document.querySelector('.grabbed')).toBeNull()
+  })
+})
+
 describe('audit 2026-12-23 round 3', () => {
   it('„Ganze Datei rastern“ is frozen while a redaction call runs (the token is bound to it)', async () => {
     let release

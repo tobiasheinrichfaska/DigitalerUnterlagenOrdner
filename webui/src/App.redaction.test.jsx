@@ -418,11 +418,27 @@ describe('audit 2026-12-21: the draft is never lost or misapplied by accident', 
   it('Delete outside a bar does not delete the entry being redacted', async () => {
     const calls = await startMode()
     draw(overlay(0), [40, 80], [200, 160])
+    // audit round 7: a user who answers the discard question with OK must still not delete it; without
+    // the spy jsdom's confirm answers undefined and the test passed even without the key guard
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.keyDown(document.body, { key: 'Delete' })
     await new Promise((r) => { setTimeout(r, 50) }) // the delete would go out asynchronously
+    expect(confirm).not.toHaveBeenCalled()
     expect(callsOf(calls, 'dispatch')).toHaveLength(0)
     expect(screen.getByTestId('redact-panel')).toBeInTheDocument()
     expect(summary()).toContain('1 Balken')
+    confirm.mockRestore()
+  })
+
+  it('Insert outside a bar does not grab the entry being redacted', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.keyDown(document.body, { key: 'Insert' })
+    expect(document.querySelector('.grabbed')).toBeNull()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(summary()).toContain('1 Balken')
+    confirm.mockRestore()
   })
 
   it('arrow keys outside a bar do not switch the entry (the draft stays)', async () => {
@@ -792,6 +808,22 @@ describe('audit 2026-12-23: no silent loss of the draft', () => {
     await waitFor(() => expect(screen.getByText('alpha (geschwärzt)').closest('[aria-selected]')).toHaveAttribute('aria-selected', 'true'))
     confirm.mockRestore()
     expect(callsOf(calls, 'open_file')).toHaveLength(0)
+  })
+})
+
+describe('audit 2026-12-24 round 7', () => {
+  it('the „Schwärzen läuft“ refusal goes away when the call ends, also when it fails', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({ redact: () => gate.then(() => ({ ok: false, code: 'node_locked', message: 'gesperrt' })) })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Schwärzen beenden' })).toBeDisabled())
+    fireEvent.click(screen.getByText('beta'))
+    expect(await screen.findByText(/Schwärzen läuft – bitte warten/)).toBeInTheDocument()
+    release()
+    await screen.findByRole('alertdialog', { name: 'Schwärzen fehlgeschlagen' })
+    await waitFor(() => expect(screen.queryByText(/Schwärzen läuft – bitte warten/)).toBeNull())
   })
 })
 

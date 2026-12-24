@@ -122,11 +122,13 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
         return f"{name}: {msg}"
     # before the COM branch: Excel refuses the dummy password with a com_error whose text names the
     # password ("Kennwort"/"password"); that is no missing Office (audit PR #81)
-    # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often part of an Office error:
-    # not a password hint. str(com_error) doubles every backslash, so the path is cut out per part, and
-    # only as a whole piece: a folder "Word" must not cut "password" down to "pass" (audit round 6)
+    # the file's own path (".../Passwort-Ordner/Passwortliste.xlsx") is often quoted in an Office error:
+    # not a password hint. Only the WHOLE path (any separator spelling; str(com_error) doubles every
+    # backslash) and the file name are cut out, as whole pieces: cutting single folder names cut
+    # "password" apart (folder "Word", round 6) or swallowed the keyword itself (folder "Kennwort", round 7)
     probe = low.replace("\\\\", "\\")
-    for part in sorted({path, path.replace("/", "\\"), *path.replace("/", "\\").split("\\")}, key=len, reverse=True):
+    back = path.replace("/", "\\")
+    for part in sorted({path, back, back.replace("\\", "/"), name}, key=len, reverse=True):
         if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
             probe = re.sub(r"(?<!\w)" + re.escape(part.lower()) + r"(?!\w)", " ", probe)
     if "passwort" in probe or "password" in probe or "encrypted" in probe or "kennwort" in probe:

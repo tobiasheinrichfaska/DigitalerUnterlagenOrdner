@@ -455,6 +455,10 @@ export default function App() {
     setError(t('Schwärzen läuft – bitte warten.'))
     return true
   }, [t])
+  const clearRedactionBusy = useCallback(() => {
+    const busy = t('Schwärzen läuft – bitte warten.')
+    setError((e) => (e === busy ? null : e))
+  }, [t])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
     const { ctrl = false, shift = false, draftSpent = false } = mods
@@ -498,6 +502,7 @@ export default function App() {
     session, selected, run, afterChange,
     onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n, { draftSpent: true }) },
     confirmDiscard,
+    onSettled: clearRedactionBusy,
   })
   const draftNodeId = redaction.hasDraft ? redaction.mode.nodeId : null
   useLayoutEffect(() => { redactDraftRef.current = draftNodeId }, [draftNodeId])

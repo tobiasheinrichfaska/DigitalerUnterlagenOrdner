@@ -14,7 +14,7 @@
 
 **Schritte:**
 1. In der Werkzeugleiste **Schwärzen** klicken.
-   - Über der Vorschau erscheint ein roter Streifen „Schwärzen“; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
+   - Über der Vorschau erscheint ein hell hinterlegter Bereich mit der Überschrift „Schwärzen: ‹Name des Eintrags›“, die Seiten sind rot gestrichelt umrandet und die Schaltfläche ▮ in der Werkzeugleiste ist rot; die Schaltflächen **Auf Original anwenden…** und **Als Kopie schwärzen** sind grau; die Komprimierungs-/Drehen-Leiste ist ausgeblendet.
 2. Auf Seite 1 mit der Maus ein Rechteck über den Text ziehen.
    - Ein schwarzer Balken liegt genau auf dem gezogenen Bereich; die Zusammenfassung nennt 1 Balken; beide Schaltflächen sind jetzt aktiv.
 3. Den Balken an eine andere Stelle ziehen.
@@ -126,7 +126,7 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 **Voraussetzungen:** wie MT-S1.
 
 **Schritte:**
-1. Balken ziehen. Im roten Streifen den Hinweis mit „⚠ „Als Kopie schwärzen“: …“ lesen (er steht schon vor dem Klick dort), dann **Als Kopie schwärzen** wählen.
+1. Balken ziehen. Im Bereich „Schwärzen: …“ über der Vorschau den Hinweis mit „⚠ „Als Kopie schwärzen“: …“ lesen (er steht schon vor dem Klick dort), dann **Als Kopie schwärzen** wählen.
 2. Auf **↶ Rückgängig** klicken, danach auf **↷ Wiederholen**.
 
 **Erwartet:**
@@ -220,7 +220,7 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 
 **Schritte:**
 1. Den Eintrag anklicken, dann **Schwärzen**.
-   - Im roten Streifen steht „Text suchen nach“ mit angehakten Mustern und der Satz „Treffer sind Vorschläge ohne Gewähr auf Vollständigkeit …“.
+   - Im Bereich „Schwärzen: …“ über der Vorschau steht „Text suchen nach“ mit angehakten Mustern und der Satz „Treffer sind Vorschläge ohne Gewähr auf Vollständigkeit …“.
 2. **Treffer suchen** klicken.
    - Liste mit IBAN, E-Mail, Telefonnummer (**ein** Treffer über beide Nummern, vollständig bis „-99“) und Geburtsdatum, alle angehakt. Rechnungsnummer und Rechnungsdatum stehen **nicht** darin.
 3. Die Vorschau ansehen.
@@ -450,7 +450,7 @@ Das „Beispiel-PDF“ der Fälle MT-S0 bis MT-S9 und MT-S24 bis MT-S26 ist `Sch
 **Voraussetzungen:** wie MT-S1, ein Balken liegt auf Seite 1.
 
 **Schritte:**
-1. Im roten Streifen den Hinweis mit „⚠“ lesen.
+1. Im Bereich „Schwärzen: …“ über der Vorschau den Hinweis mit „⚠“ lesen.
    - Er sagt, dass das ungeschwärzte **Original im Dokument bleibt**, auch beim Speichern, beim Export und bei der Ablage nach DATEV.
 2. **Als Kopie schwärzen** wählen.
    - Der Ergebnisdialog zeigt denselben Hinweis noch einmal.

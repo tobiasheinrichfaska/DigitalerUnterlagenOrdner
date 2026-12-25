@@ -364,8 +364,15 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 - *`.belegtool` inside an archive or mail* keeps folders, names, status and tags
   (`formats/pdf_storage._expand_belegtool_members`, after the package's extraction). The container limits (entries,
   bytes, folder depth) apply across all members; over a limit or damaged → one leaf with its pages, plus warning.
-- *Decomposed (NFD) umlauts* are composed (NFC) where the base-14 fonts draw them (`converters._printable`,
-  `toc_export._pdf_safe`).
+- *Decomposed (NFD) umlauts* are composed (NFC) where the base-14 fonts draw them; other characters get a readable
+  stand-in (− → -, Ş → S), what is left becomes „?“ with a warning if it was a letter, digit or sign
+  (`infra/latin_text.py`, used by text, HTML and the table of contents).
+- *HTML layout* (audit rounds 37/38, `tests/test_import_audit37.py`): lines that cannot be broken (`<pre>`, `nowrap`,
+  long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
+  being shrunk; a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
+  Two names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_inline_picture`). A row
+  held by a `rowspan` is still shrunk. `_unseen_text` checks every result (beyond the right/lower edge, shrunk below
+  4 pt, more than half of the letters missing) and gives a warning.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)
@@ -1597,11 +1604,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**571 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**574 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
-AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, and the refusal to send an incomplete document to DATEV (2026-12-25); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 571`), which also asserts every full-coverage language's
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV and the three notes about text an import could not show (2026-12-25); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 574`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

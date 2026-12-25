@@ -18,6 +18,7 @@ from PIL import ImageChops
 from core.redaction import RedactionError, redaction_warnings
 from formats import redact_pdf as rp
 from formats.redact_pdf import redact_pdf
+from tests.helpers import pdfium_locked
 
 BOX = [(0, 0.0, 0.0, 1.0, 0.2)]
 
@@ -35,6 +36,7 @@ def _pages(n=3):
     return pdf
 
 
+@pdfium_locked
 def _render(data, i):
     d = pdfium.PdfDocument(data)
     try:

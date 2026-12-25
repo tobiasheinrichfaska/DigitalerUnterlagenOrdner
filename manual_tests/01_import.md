@@ -107,7 +107,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
 - Jede Datei wird in ein PDF umgewandelt und erscheint als eigener Eintrag (`Notiz.pdf`, `Liesmich.pdf`, `Bestellbestaetigung.pdf`).
 - Die Vorschau zeigt den Text lesbar, **Umlaute** eingeschlossen.
 - Bei der HTML-Datei ist die Überschrift „Bestellbestätigung“ als Überschrift gesetzt.
-- *Nicht offensichtlich:* Zeichen außerhalb des Windows-Zeichensatzes (z. B. kyrillische Buchstaben, Emoji, „→“) erscheinen als **?**; Tabulatoren werden zu vier Leerzeichen.
+- *Nicht offensichtlich:* Zeichen außerhalb des Windows-Zeichensatzes (z. B. kyrillische Buchstaben, Emoji) erscheinen als **?**. Gehen dabei Buchstaben oder Ziffern verloren, nennt eine Meldung die Datei; bei Emoji allein nicht. Für manche Zeichen gibt es einen lesbaren Ersatz („→“ wird zu „->“, „Ş“ zu „S“); Tabulatoren werden zu vier Leerzeichen.
 - *Nicht offensichtlich:* Eine Markdown-Datei wird als **reiner Text** übernommen – die Zeichen `#`, `*` und `-` bleiben sichtbar und werden nicht als Formatierung umgesetzt.
 
 **Hinweis (nach 3.11.4):** Manche HTML-Seiten (auch Mailtexte) lassen sich nicht darstellen. Dann wird **nur der Text** ohne Formatierung und Bilder übernommen, und eine Meldung nennt Datei und Grund. Enthält die Seite gar keinen Text, wird sie mit Meldung abgelehnt.

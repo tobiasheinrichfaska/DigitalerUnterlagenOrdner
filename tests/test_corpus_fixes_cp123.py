@@ -5,13 +5,13 @@ CP-3 (dead link annotations in page-level split export)."""
 import io
 
 import pikepdf
-import pypdfium2 as pdfium
 from reportlab.pdfgen import canvas
 
 from core.engine import RealEngine
 from formats.pdf_node import PDFNode
 from formats.toc_export import _slice_leaf
 from infra.tools import sanitize_pdf
+from tests.helpers import pdfium_page_texts
 
 
 def _pdf(pages=5):
@@ -35,8 +35,7 @@ def test_cp1_rotate_on_repaired_truncated_pdf():
 def test_cp2_junk_before_header_is_normalised():
     data = b"JUNK" * 375 + _pdf(3)
     out = sanitize_pdf(data)
-    doc = pdfium.PdfDocument(out)
-    assert len(doc) == 3
+    assert len(pdfium_page_texts(out)) == 3
 
 
 def test_cp3_slice_leaf_drops_dead_internal_links():

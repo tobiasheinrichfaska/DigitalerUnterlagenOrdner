@@ -17,7 +17,6 @@ import random
 import zlib
 
 import pikepdf
-import pypdfium2 as pdfium
 import pytest
 from pikepdf import Array, Dictionary, Name, Stream, String
 
@@ -26,6 +25,7 @@ from formats import redact_content as rcont
 from formats import redact_copy as rc
 from formats.redact_pdf import _assemble, redact_pdf
 from tests.redact_support import leaks
+from tests.helpers import pdfium_page_texts
 
 TOP = [(0, 0.0, 0.0, 1.0, 0.3)]
 KEEP = "KEEPTEXT-5Q"
@@ -67,7 +67,7 @@ def _rand_image(pdf, kind, size=120):
 
 
 def _text_of(data, page):
-    return pdfium.PdfDocument(data)[page].get_textpage().get_text_range()
+    return pdfium_page_texts(data)[page]
 
 
 # --- F1 ---------------------------------------------------------------------------------------------

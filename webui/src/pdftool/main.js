@@ -79,7 +79,7 @@ let datevConnected = false   // the open .pdf is a DATEV checkout (provenance fr
 let datevCheckedOut = false  // the DATEV doc is checked out at open → no API write-back (use Speichern)
 let datevSourceName = ''     // the linked DATEV source file name (for the "verknüpft" badge)
 const dirtyRep = createDirtyReporter(() => bridge)  // unsaved-edit flag for the host's close guard
-let suggestedName = ''       // default Bezeichnung for the filing dialog (the source file name)
+let suggestedName = ''       // default Bezeichnung for the filing dialog (name of the file or entry)
 
 const textBtn = document.getElementById('btn-text')
 const saveBtn = document.getElementById('btn-save')
@@ -465,6 +465,7 @@ async function setupDatevUi() {
 // lib/core.js guards for the organizer). The old getBridge() bailed to null the
 // instant window.pywebview was missing, so a fresh window lost the bridge and fell
 // through to the dev sample PDF (the "SPIKE" form) for BOTH node and .pdf opens.
+const withoutPdf = (name) => String(name || '').replace(/\.pdf$/i, '')
 const BRIDGE_METHODS = ['config', 'get_pdf_bytes', 'open']
 
 // The live api iff window.pywebview.api exists AND every method we need is bound.
@@ -509,6 +510,7 @@ async function resolveDocumentArgs() {
   if (src.mode === 'session') {
     boundSession = src.session
     const res = await api.get_pdf_bytes(src.session)
+    suggestedName = withoutPdf(res?.name)
     if (res?.ok) return { data: base64ToUint8(res.data_b64) }
     throw new Error(toolT('Beleg konnte nicht geladen werden: {error}', { error: te((res && res.error) || toolT('unbekannt')) }))
   }
@@ -519,7 +521,7 @@ async function resolveDocumentArgs() {
     }
     boundSession = opened.session
     // default Bezeichnung for a file-anew = the source file's name (without the .pdf extension)
-    suggestedName = String(src.path).split(/[\\/]/).pop().replace(/\.pdf$/i, '')
+    suggestedName = withoutPdf(String(src.path).split(/[\\/]/).pop())
     // a DATEV checkout path captures provenance on open → the open response flags it
     datevConnected = !!(opened.datev && opened.datev.connected)
     datevCheckedOut = !!(opened.datev && opened.datev.checked_out_at_open)

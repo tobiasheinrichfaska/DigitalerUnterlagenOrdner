@@ -25,27 +25,12 @@ from reportlab.lib.units import cm
 from formats.pdf_forms import Splitter, any_form, concat_pages, has_form
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
+from infra.latin_text import to_cp1252
 
 def _pdf_safe(text: str) -> str:
     """Y-4: the base-14 fonts only cover cp1252; anything else (and tabs/newlines)
     rendered as black boxes. Expand tabs, fold accents where possible, else '?'."""
-    out = []
-    # NFC first: a decomposed umlaut (macOS names) would lose its combining mark to '?'
-    for ch in unicodedata.normalize("NFC", str(text)).replace("\t", "    ").replace("\r", " ").replace("\n", " "):
-        try:
-            ch.encode("cp1252")
-            out.append(ch)
-            continue
-        except UnicodeEncodeError:
-            pass
-        base = "".join(c for c in unicodedata.normalize("NFKD", ch)
-                       if not unicodedata.combining(c))
-        try:
-            base.encode("cp1252")
-            out.append(base or "?")
-        except UnicodeEncodeError:
-            out.append("?")
-    return "".join(out)
+    return to_cp1252(str(text).replace("\t", "    ").replace("\r", " ").replace("\n", " "))[0]
 
 
 # Seitenabmessungen A4 in Punkten
@@ -759,7 +744,7 @@ def _split_at_boundaries(nodes: List[PDFNode], max_pages: int) -> List[List[PDFN
 
     for node in nodes:
         n = count_node_pages(node)
-        if current and current_count + n > max_pages:
+        if current_count and current_count + n > max_pages:
             groups.append(current)
             current = []
             current_count = 0
@@ -777,7 +762,7 @@ def _pack_units(units, max_pages):
     grouped: ``List[List[ref]]``. Shared by every break level (#13)."""
     groups, cur, cur_n = [], [], 0
     for ref, n in units:
-        if cur and cur_n + n > max_pages:
+        if cur_n and cur_n + n > max_pages:  # never a part of empty folders only
             groups.append(cur)
             cur, cur_n = [], 0
         cur.append(ref)

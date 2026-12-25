@@ -21,6 +21,7 @@ from core.redaction import RedactionError
 from formats import redact_copy as rc
 from formats.redact_pdf import redact_pdf
 from tests.redact_support import leaks
+from tests.helpers import pdfium_locked, pdfium_page_texts
 
 SEC = "ZQSECRETZQ"
 TOP = [(0, 0.05, 0.05, 0.6, 0.12)]
@@ -54,6 +55,7 @@ def _text_doc(n=3):
     return _save(pdf)
 
 
+@pdfium_locked
 def _render(data, i, scale=1):
     d = pdfium.PdfDocument(data)
     try:
@@ -85,9 +87,8 @@ def test_three_redactions_in_a_row():
     data = _text_doc()
     for box in ((0, .2, .3, .4, .4), (0, .5, .5, .6, .6), (0, .1, .7, .2, .8)):
         data = redact_pdf(data, [box])
-    d = pdfium.PdfDocument(data)
-    assert d[0].get_textpage().get_text_range().strip() == "" and "PAGE-1" in d[1].get_textpage().get_text_range()
-    d.close()
+    first, second = pdfium_page_texts(data)[:2]
+    assert first.strip() == "" and "PAGE-1" in second
 
 
 def test_the_proof_still_refuses_an_original_stream_that_survives_in_the_output(monkeypatch):
@@ -131,9 +132,7 @@ def test_shared_form_resources_keep_only_what_the_form_uses():
     src, _ = _shared_form_doc()
     out = redact_pdf(src, TOP)
     assert leaks(out, [SEC]) == {}
-    d = pdfium.PdfDocument(out)
-    assert "kept form" in d[1].get_textpage().get_text_range()
-    d.close()
+    assert "kept form" in pdfium_page_texts(out)[1]
 
 
 def test_the_proof_refuses_a_form_that_kept_all_its_resources(monkeypatch):

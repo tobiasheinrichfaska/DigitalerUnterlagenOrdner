@@ -120,7 +120,7 @@ contents and bookmarks), and **save & reload** a `.belegtool` file.
    the option shows *"bereits komprimiert (keine Quelle)"*. This is by design.
 2. **TIFF and RTF import is limited.** A multi-page TIFF imports only its first page (no warning); `.rtf` is imported as plain text.
 3. **A node open in the PDF tool is locked.** Changing it, undo and redo are refused ("Dieser Eintrag wird gerade im PDF-Tool bearbeitet …") until you close the PDF tool. The PDF tool refuses multi-sheet or structured documents (open them in the organizer).
-4. **"Save as…" breaks the DATEV link** (the copy is unlinked, the original stays linked), and "Write back to DATEV" is hidden for a checked-out document (save locally, check in via DATEV).
+4. **"Save as…" breaks the DATEV link** (the copy is unlinked, the original stays linked), and the PDF tool hides "Write back to DATEV" for a checked-out document (save locally, check in via DATEV). The main window keeps the button; for a checked-out document it only saves the local working copy and says so.
 5. **Save in a tag-view window, an unsaved document or a file opened damaged always asks for a name** (Save as).
 6. **Open + Save on a plain `.pdf`** asks before it replaces that file and first writes a backup copy next to it (`<file>.original.bak`; after a redaction you can skip the backup). A `.pdf` with more than one page opens as a new, unsaved document, so Save asks for a name.
 

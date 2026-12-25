@@ -1778,7 +1778,9 @@ class CoreApi:
         was_untitled = bound is None and session not in self._degraded
         is_save_as = not (self._same_path(path, bound)
                           or (lock is not None and self._same_path(path, getattr(lock, "path", None))))
-        drop_datev = breaks_link or (is_save_as and document.root.datev is not None)
+        # The first save of a document filed before it was ever saved writes THAT document: no copy.
+        first_save = is_save_as and was_untitled and session not in self._view_dirs
+        drop_datev = breaks_link or (is_save_as and not first_save and document.root.datev is not None)
         if drop_datev and document.root.datev is not None:
             document = document.update_node(document.root.id, datev=None)
         in_place_locked = lock is not None and (
@@ -1816,7 +1818,7 @@ class CoreApi:
             if drop_datev:
                 self._datev_set_provenance(session, None)
                 self._datev_baseline.pop(session, None)
-            if is_save_as:
+            if is_save_as and not first_save:
                 self._datev_created_unlinked.pop(session, None)  # R2-2: the new file is a new document
         stale = False
         renamed = False
@@ -2122,11 +2124,9 @@ class CoreApi:
             return {"ok": False, "error": str(e)}
         result = {"ok": True, "session": session, "path": paths[0],
                   "paths": paths, "count": len(nodes)}
-        warn_parts = []
-        if skipped:
+        warn_parts = list(problems)
+        if skipped:  # last: the UI reads everything after it as names
             warn_parts.append("Ohne Seiten übersprungen: " + ", ".join(skipped))
-        if problems:
-            warn_parts.extend(problems)
         if warn_parts:
             result["warning"] = "; ".join(warn_parts)
         return result
@@ -2333,7 +2333,7 @@ class CoreApi:
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
         if not data:
             return {"ok": False, "error": "no pdf bytes in session"}
-        return {"ok": True, "data_b64": base64.b64encode(data).decode("ascii")}
+        return {"ok": True, "name": leaves[0].name, "data_b64": base64.b64encode(data).decode("ascii")}
 
     # --- PDF-Tool node binding (lock + save-back) --------------------------
     @staticmethod

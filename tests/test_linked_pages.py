@@ -10,26 +10,16 @@ import io
 import re
 
 import pikepdf
-import pypdfium2 as pdfium
 import pytest
-from belegtool_compress import raster
 from pikepdf import Array, Dictionary, Name
 
 from core.api import CoreApi
 from core.engine import RealEngine
 from infra.pdf_pages import copy_pages
 from tests.pdf_synth import make_pdf
+from tests.helpers import pdfium_page_texts
 
 N = 300
-
-
-def _texts(data):
-    with raster._pdfium_call(False):  # pdfium is not thread safe; the prefetch threads use it too
-        doc = pdfium.PdfDocument(data)
-        try:
-            return [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
-        finally:
-            doc.close()
 
 
 def _link_targets(data):
@@ -90,7 +80,7 @@ def test_export_keeps_every_page_and_the_links(tmp_path, how):
     res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
     assert res["ok"] and not res.get("warning")
     data = out.read_bytes()
-    assert _texts(data) == _texts(_chained()) + _texts(make_pdf(pages=2))
+    assert pdfium_page_texts(data) == pdfium_page_texts(_chained()) + pdfium_page_texts(make_pdf(pages=2))
     targets = _link_targets(data)
     assert targets == {i: [(i + 1) % N] for i in range(N)}
 
@@ -104,8 +94,8 @@ def test_save_and_reopen_keep_every_page_and_the_links(tmp_path):
     res = again.open(path=str(path))
     assert res["ok"] and not res.get("warning")
     leaves = [n for n in again._sessions[res["session"]].document.root.iter() if not n.is_folder]
-    assert [len(_texts(n.original_data)) for n in leaves] == [N, 2]
-    assert _texts(leaves[0].original_data) == _texts(data)
+    assert [len(pdfium_page_texts(n.original_data)) for n in leaves] == [N, 2]
+    assert pdfium_page_texts(leaves[0].original_data) == pdfium_page_texts(data)
     assert _link_targets(leaves[0].original_data) == {i: [(i + 1) % N] for i in range(N)}
 
 
@@ -114,15 +104,15 @@ def test_page_level_split_export_has_all_pages(tmp_path, split_pages):
     api, sid = _session(tmp_path, ("Handbuch.pdf", _chained()))
     res = api.export(sid, str(tmp_path / "out.pdf"), options={"split_pages": split_pages, "split_level": "page"})
     assert res["ok"] and not res.get("warning")
-    texts = [t for p in res["paths"] for t in _texts(open(p, "rb").read())]
-    for wanted in _texts(_chained()):
+    texts = [t for p in res["paths"] for t in pdfium_page_texts(open(p, "rb").read())]
+    for wanted in pdfium_page_texts(_chained()):
         assert wanted in texts
 
 
 def test_split_per_page_carries_only_the_own_page():
     data = make_pdf(pages=20, link_uri=True, link_goto=True, payload=20000)
     parts = RealEngine().split(data)
-    assert [_texts(p) for p in parts] == [[t] for t in _texts(data)]
+    assert [pdfium_page_texts(p) for p in parts] == [[t] for t in pdfium_page_texts(data)]
     assert sum(map(len, parts)) < 1.3 * len(data)
     assert all(len(p) < 30000 for p in parts)
 
@@ -132,7 +122,7 @@ def test_split_and_merge_of_a_long_linked_document():
     parts = RealEngine().split(data)
     assert len(parts) == N
     merged = RealEngine().merge([data, make_pdf(pages=1)])
-    assert _texts(merged) == _texts(data) + _texts(make_pdf(pages=1))
+    assert pdfium_page_texts(merged) == pdfium_page_texts(data) + pdfium_page_texts(make_pdf(pages=1))
     assert _link_targets(merged)[0] == [1]
 
 
@@ -142,7 +132,7 @@ def test_a_page_selection_leaves_out_links_to_other_pages():
     copy_pages(writer, PdfReader(io.BytesIO(_chained(6))), [0, 1, 4])
     buf = io.BytesIO()
     writer.write(buf)
-    assert _texts(buf.getvalue()) == [_texts(_chained(6))[i] for i in (0, 1, 4)]
+    assert pdfium_page_texts(buf.getvalue()) == [pdfium_page_texts(_chained(6))[i] for i in (0, 1, 4)]
     assert _link_targets(buf.getvalue()) == {0: [1]}
     with pikepdf.open(io.BytesIO(buf.getvalue())) as pdf:
         assert sum(1 for o in pdf.objects if isinstance(o, Dictionary) and o.get("/Type") == Name.Page) == 3
@@ -240,7 +230,7 @@ def test_pages_chained_by_open_actions_are_complete(tmp_path):
     out = tmp_path / "x.pdf"
     res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
     assert res["ok"] and not res.get("warning")
-    assert len(_texts(out.read_bytes())) == N + 2
+    assert len(pdfium_page_texts(out.read_bytes())) == N + 2
 
 
 def _named_links(kind, n=4, size=(595, 842), form=False):
@@ -308,7 +298,7 @@ def test_an_unknown_name_and_a_page_number_are_harmless(form):
         pdf.save(buf)
     merged = RealEngine().merge([_named_links("dest", 2, form=form), buf.getvalue()])
     assert _link_targets(merged)[3] == [4]  # „page 3“ of the own document, not of the merged one
-    assert len(_texts(merged)) == 5
+    assert len(pdfium_page_texts(merged)) == 5
 
 
 @pytest.mark.parametrize("how", ["dest", "goto"])
@@ -344,7 +334,7 @@ def _odd_page_tree(kind):
         "root is a page": (rb"/Pages \d+ 0 R", b"/Pages %d 0 R" % first),
     }[kind]
     out, n = re.subn(old, new, data, count=1)
-    assert n == 1 and len(_texts(buf.getvalue())) == 3
+    assert n == 1 and len(pdfium_page_texts(buf.getvalue())) == 3
     return out
 
 
@@ -354,21 +344,21 @@ def test_an_odd_page_tree_shifts_no_pages(tmp_path, kind, form):
     """Audit round 35: the second entry got the last page of the first one after reopening."""
     odd, good = _odd_page_tree(kind), _named_links("dest", n=2, form=form, size=(300, 300))
     api, sid = _session(tmp_path, ("odd.pdf", odd), ("good.pdf", good))
-    want = _texts(make_pdf(pages=3)) + _texts(good)
+    want = pdfium_page_texts(make_pdf(pages=3)) + pdfium_page_texts(good)
     data, error = api._datev_upload_bytes(sid)
-    assert not error and _texts(data) == want
+    assert not error and pdfium_page_texts(data) == want
     out = tmp_path / "x.pdf"
     res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
     assert res["ok"] and not res.get("warning")
-    assert _texts(out.read_bytes()) == want
-    assert _texts(RealEngine().merge([odd, good])) == want
+    assert pdfium_page_texts(out.read_bytes()) == want
+    assert pdfium_page_texts(RealEngine().merge([odd, good])) == want
     path = tmp_path / "x.belegtool"
     assert api.save(sid, str(path))["ok"]
     again = CoreApi()
     res = again.open(path=str(path))
     assert res["ok"] and not res.get("warning")
     leaves = [n.original_data for n in again._sessions[res["session"]].document.root.iter() if not n.is_folder]
-    assert [len(_texts(d)) for d in leaves] == [3, 2]
+    assert [len(pdfium_page_texts(d)) for d in leaves] == [3, 2]
 
 
 def test_an_unreadable_annotation_list_costs_only_the_annotations():
@@ -385,7 +375,7 @@ def test_an_unreadable_annotation_list_costs_only_the_annotations():
     copy_pages(writer, PdfReader(io.BytesIO(data)))
     out = io.BytesIO()
     writer.write(out)
-    assert _texts(out.getvalue()) == _texts(make_pdf(pages=2))
+    assert pdfium_page_texts(out.getvalue()) == pdfium_page_texts(make_pdf(pages=2))
     assert _kinds(out.getvalue()) == [[], ["/Link"]]
 
 
@@ -393,3 +383,13 @@ def test_an_unreadable_annotation_list_costs_only_the_annotations():
 def test_page_count_is_the_one_the_preview_goes_by(kind):
     """A count of its own made the engine refuse every compressed version of such a document."""
     assert RealEngine().page_count(_odd_page_tree(kind)) == 3
+
+
+def test_a_name_that_stands_for_a_page_number_means_the_own_document():
+    """Audit round 36: next to a form it led to that page of the merged document."""
+    with pikepdf.open(io.BytesIO(_named_links("dest", 3))) as pdf:
+        pdf.Root.Names.Dests.Names = Array([pikepdf.String("k1"), Array([2, Name.Fit])])
+        buf = io.BytesIO()
+        pdf.save(buf)
+    merged = RealEngine().merge([_named_links("dest", 2, form=True), buf.getvalue()])
+    assert _link_targets(merged)[2] == [4]

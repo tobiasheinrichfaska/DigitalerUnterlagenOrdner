@@ -25,7 +25,7 @@ function installBridge(page, { connected, datevMode, serviceConnected = true, ki
       open: () => ({ ok: true, session: 's1', datev: { connected, source_name: '9085411.pdf' } }),
       get_pdf_bytes: async () => {
         const buf = await (await fetch('/spike-form.pdf')).arrayBuffer()
-        return { ok: true, data_b64: toB64(new Uint8Array(buf)) }
+        return { ok: true, name: 'Rechnung 7.PDF', data_b64: toB64(new Uint8Array(buf)) }
       },
       // SERVICE connection is independent of whether the OPEN document is a checkout:
       // a live service (serviceConnected) can still open a not-yet-filed .pdf (connected:false).
@@ -43,6 +43,15 @@ function installBridge(page, { connected, datevMode, serviceConnected = true, ki
 }
 
 test.describe('PDF-Tool DATEV', () => {
+  for (const [kind, name] of [['node', 'Rechnung 7'], ['pdf', 'x']]) {
+    test(`filing suggests the name of the document (${kind})`, async ({ page }) => {
+      await installBridge(page, { connected: false, datevMode: true, kind })
+      await page.goto('/pdf-tool.html')
+      await page.locator('#btn-datev').click({ timeout: 20000 })
+      await expect(page.getByLabel(/Bezeichnung/)).toHaveValue(name)
+    })
+  }
+
   test('a connected checkout shows write-back; click bakes edits THEN writes back', async ({ page }) => {
     await installBridge(page, { connected: true, datevMode: true })
     await page.goto('/pdf-tool.html')

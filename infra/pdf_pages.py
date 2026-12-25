@@ -78,19 +78,20 @@ def resolve_links(pdf) -> bool:
                 if "/Dest" not in link and isinstance(action, pikepdf.Dictionary) and action.get("/S") == "/GoTo":
                     holder, key = action, "/D"
                 dest = holder.get(key)
-                if isinstance(dest, pikepdf.Array) and len(dest) and isinstance(dest[0], int):
-                    if 0 <= dest[0] < len(pages):
-                        holder[key] = pikepdf.Array([pages[dest[0]], *list(dest)[1:]])
-                        changed = True
-                    continue
                 name = _named(dest)
-                if name is None:
+                if name is not None:
+                    if table is None:
+                        table = _destination_table(pdf)
+                    dest = table.get(name)
+                if not isinstance(dest, pikepdf.Array) or not len(dest):
                     continue
-                if table is None:
-                    table = _destination_table(pdf)
-                if name in table:
-                    holder[key] = pikepdf.Array(list(table[name]))
-                    changed = True
+                target, *position = list(dest)
+                if isinstance(target, int) and 0 <= target < len(pages):
+                    target = pages[target]
+                elif name is None:
+                    continue  # leads to the page itself already
+                holder[key] = pikepdf.Array([target, *position])
+                changed = True
         except Exception as e:  # the links of one page must not cost the document
             logger.warning("Links einer Seite nicht aufgelöst: %s", type(e).__name__)
     return changed

@@ -109,6 +109,17 @@ describe('App keyboard — folder collapse via ←', () => {
 })
 
 describe('App keyboard — optical carry-move', () => {
+  it('while an entry is carried the rows cannot be dragged: their places are a preview (audit round 37)', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByText(/beta/))
+    const rows = () => screen.getAllByRole('treeitem')
+    expect(rows().some((r) => r.draggable)).toBe(true)
+    fireEvent.keyDown(window, { key: 'Insert' })
+    expect(rows().some((r) => r.draggable)).toBe(false)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(rows().some((r) => r.draggable)).toBe(true)
+  })
+
   it('Insert → ArrowUp → Insert commits a single Move; nothing before the drop', async () => {
     const calls = await renderApp()
     fireEvent.click(screen.getByText(/beta/))          // select leaf b (index 1 under root)

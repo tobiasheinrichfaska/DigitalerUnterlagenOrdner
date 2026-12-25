@@ -283,6 +283,7 @@ Ein großes PDF soll seine Vorschau **sofort** zeigen (nur die ersten Seiten) un
 - Die gefilterte Ansicht ist für die **Struktur schreibgeschützt**: Zeilen lassen sich nicht ziehen, Einfg und Entf bewirken nichts, **Importieren** und **＋ Ordner** sind ausgegraut, eine abgelegte Datei wird ignoriert, und im Kontextmenü fehlen **Löschen**, **Zusammenführen**, **In neuen Ordner**, **Aufteilen** und **Ordner anlegen**.
 - *Warum:* Ein gefilterter Ordner kann nicht passende Inhalte verbergen. Löschen oder Verschieben würde unbemerkt Zeilen treffen, die gerade nicht zu sehen sind.
 - **Inhaltliche Änderungen bleiben möglich**: Umbenennen, Status und Komprimierung funktionieren an den sichtbaren Zeilen.
+- *Nicht offensichtlich:* Ein Ordner steht auch in der gefilterten Ansicht für seinen **gesamten** Inhalt. Wer am Ordner einen Status setzt oder ihn (oder das ganze Dokument) exportiert, wird deshalb **gefragt**, sobald ausgeblendete Belege betroffen sind; die Frage nennt ihre Anzahl. **Abbrechen** ändert nichts.
 
 **Schritte (D – mehrere Dokumente gleichzeitig taggen, ab Version 3.10.0):**
 12. Die Ansicht zurücksetzen. `Telefon_2025-01.pdf` und `Strom_Abschlag_2025-01.pdf` tragen beide `Betriebsausgabe`, dazu je ein eigenes Tag. Beide mit **Strg+Klick** markieren.

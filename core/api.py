@@ -2959,6 +2959,7 @@ class CoreApi:
             with self._lock:
                 _b = self._pdftool_bindings.get(session)
             # R-1: owner's per-session lock first (order _slock -> _lock), then re-read.
+            changed = None
             with (self._slock(_b[0]) if _b else threading.RLock()), self._lock:
                 binding = self._pdftool_bindings.get(session)
                 owner = self._sessions.get(binding[0]) if binding else None
@@ -2974,9 +2975,13 @@ class CoreApi:
                         return {"local_saved": node_id, "local_error": None, "local_kind": "node"}
                     try:
                         owner.dispatch(SetNodeBytes(node_id, raw or edited or b""))
-                        return {"local_saved": node_id, "local_error": None, "local_kind": "node"}
                     except CommandError as e:
                         return {"local_saved": None, "local_error": str(e), "local_kind": "node"}
+                    changed = binding[0]
+            if changed is not None:
+                self._after_mutate(changed, {"ok": True})  # as in save_node_back, outside the locks
+                # ``owner``: the host tells that window to re-read its document
+                return {"local_saved": node_id, "local_error": None, "local_kind": "node", "owner": changed}
             logger.warning("[datev] no local path bound; local save skipped")
             return {"local_saved": None, "local_error": "Kein lokaler Speicherort gebunden.",
                     "local_kind": None}

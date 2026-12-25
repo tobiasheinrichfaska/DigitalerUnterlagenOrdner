@@ -15,8 +15,8 @@ import { RedactionConfirmDialog, RedactionResultDialog } from './RedactionDialog
 import { useRedaction } from './hooks/useRedaction'
 import { displayName } from './lib/displayName'
 import { isDatevConnected, datevVerdictKey, datevSavedNotice } from './lib/datev'
-import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds } from './lib/tags'
-import { findNode, findParent, buildIndex, afterLevels, newFolderTarget } from './lib/tree'
+import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds, countHiddenLeaves } from './lib/tags'
+import { findNode, findParent, buildIndex, afterLevels, newFolderTarget, isAncestorOf } from './lib/tree'
 import { sweepCandidates } from './lib/status'
 import { useResizablePane } from './hooks/useResizablePane'
 import { useOsFileDrop } from './hooks/useOsFileDrop'
@@ -165,6 +165,7 @@ export default function App() {
     fileDlgTok.current += 1
     setGrab(null)
     setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(!!resp.dirty)
+    setTagSearch(''); setGroupBy(false) // a search for the previous file's tags could hide everything
     setDatevOpen(resp.datev || null) // DATEV provenance/checked-out hint captured at open
     if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
     // degraded load (corrupt file): the backend refused to bind the path — tell
@@ -284,9 +285,14 @@ export default function App() {
 
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
+  const liveRef = useRef({ state: null, dirty: false, busy: 0 })
   const afterChange = useCallback(
-    (resp) => {
-      apply(resp)
+    (resp, { sync = false } = {}) => {
+      if (sync) { // nobody acted in this window: what the user has not read yet stays
+        if (!resp?.ok) return
+        setState(resp)
+        if ((resp.dirty ?? true) && !liveRef.current.dirty) setNotice(null) // „Gespeichert“ is no longer true
+      } else apply(resp)
       if (resp?.ok) {
         // the backend knows whether we are back at the saved state (undo to the last
         // save → clean, I-6); older responses without the field keep the safe default
@@ -305,7 +311,6 @@ export default function App() {
   // back. The organizer's React state only follows its own call responses, so re-read the
   // session when the window regains focus and adopt it if it differs. A host without
   // `get_state` (or any failure) is ignored.
-  const liveRef = useRef({ state: null, dirty: false, busy: 0 })
   useEffect(() => { liveRef.current = { state, dirty, busy } })
   useEffect(() => {
     if (!session) return undefined
@@ -318,7 +323,7 @@ export default function App() {
         const cur = liveRef.current
         const same = JSON.stringify(resp.tree) === JSON.stringify(cur.state?.tree)
         if (same && (resp.dirty ?? cur.dirty) === cur.dirty) return
-        afterChange(resp)
+        afterChange(resp, { sync: true })
       }).catch(() => {}).finally(() => { inflight = false })
     }
     window.addEventListener('focus', onFocus)
@@ -333,7 +338,7 @@ export default function App() {
   // re-read the document (tree, dirty flag; the new `selected` identity re-renders the preview).
   useEffect(() => {
     if (!session) return undefined
-    window.__belegRefresh = () => { core.docState(session).then(afterChange).catch(() => {}) }
+    window.__belegRefresh = () => { core.docState(session).then((resp) => afterChange(resp, { sync: true })).catch(() => {}) }
     return () => { delete window.__belegRefresh }
   }, [session, afterChange])
   const undo = () => run(core.undo(session)).then(afterChange)
@@ -720,10 +725,18 @@ export default function App() {
       .then((s) => { if (s?.ok) setDatevMode(!!s.datev_mode) })
       .finally(() => { datevToggling.current = false })
   }
+  // Drawn bars exist only in this window. Whoever hands the document on (save, export, DATEV) must
+  // know that it leaves unredacted; `ids` limits the question to an export that holds the entry.
+  const confirmUnapplied = (ids = null) => {
+    const draft = redactDraftRef.current
+    if (!draft || (ids && !ids.some((id) => id === draft || isAncestorOf(state?.tree, id, draft)))) return true
+    return window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet: Die Datei enthält den Beleg ungeschwärzt. Trotzdem fortfahren?'))
+  }
   const saveToDatev = () => {
     if (datevServiceConnected !== true) {  // never attempt a write-back without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht zurückgeschrieben.')); return undefined
     }
+    if (!confirmUnapplied()) return undefined
     const epoch = docEpoch.current
     return run(core.saveToDatev(session)).then(async (res) => {
     await openingRef.current
@@ -780,6 +793,7 @@ export default function App() {
     if (datevServiceConnected !== true) {  // never attempt filing without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht abgelegt.')); return
     }
+    if (!confirmUnapplied()) return
     if (refuseWhileFiling()) return
     const tok = ++fileDlgTok.current
     setDatevFileDialog({ open: true, loading: true, clients: [], placements: [], error: null })
@@ -886,16 +900,24 @@ export default function App() {
     if (r && r.ok === false && r.error && r.error !== 'cancelled') setError(r.error)
   })
   const saveFileAs = () => preflightSave('as')
+  const askedSave = () => (confirmUnapplied() ? saveFile() : undefined)
+  const askedSaveAs = () => (confirmUnapplied() ? saveFileAs() : undefined)
 
   // export to a TOC PDF. nodeIds = null → the WHOLE document (toolbar button);
   // the context menu passes specific ids for an explicit selection export.
-  const exportPdf = (nodeIds = null) => {
+  // a tag view hides entries, but a folder (or the document) still stands for all of them
+  const confirmHidden = (ids, row = null) => {
+    const n = viewActive ? countHiddenLeaves(state?.tree, row ?? treeForView, ids) : 0
+    return !n || window.confirm(t('Das betrifft auch in dieser Tag-Ansicht nicht sichtbare Belege: {n}. Trotzdem fortfahren?', { n }))
+  }
+  const exportPdf = (nodeIds = null, row = null) => {
     if (refuseWhileFiling()) return undefined
     let ids = nodeIds
     if (Array.isArray(nodeIds)) {  // a selection → resolve folder/child overlaps first
       ids = resolveSel(nodeIds)
       if (!ids || !ids.length) return undefined
     }
+    if (!confirmHidden(ids, row) || !confirmUnapplied(ids)) return undefined
     setExportAsk({ ids })  // ask TOC/index/bookmarks options, then the native save dialog
     return undefined
   }
@@ -952,7 +974,7 @@ export default function App() {
     enabled: !!session, reorderEnabled: !viewActive, viewActive, skipId: isGroupNode, tree: viewActive ? treeForView : state?.tree, selected, selectedIds, grab, setGrab,
     select, dispatch, moveMany: onMoveMany,
     // synthetic group folders don't exist in the core → no collapse/expand there (W-8)
-    setCollapsedFor: viewActive && groupBy ? noop : setCollapsedFor, saveFile, openFile, exportPdf,
+    setCollapsedFor: viewActive && groupBy ? noop : setCollapsedFor, saveFile: askedSave, openFile, exportPdf,
     newWindow, undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,
     saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
@@ -978,8 +1000,8 @@ export default function App() {
           onOpen={openFile}
           onNewWindow={newWindow}
           onImport={() => handleImport(core.importDialog(session, importTarget()))}
-          onSave={saveFile}
-          onSaveAs={saveFileAs}
+          onSave={askedSave}
+          onSaveAs={askedSaveAs}
           onExport={() => exportPdf(selectedIds.length ? selectedIds : null)}
           onAddFolder={addFolderAtSelection}
           onUndo={undo} onRedo={redo} onToggleTags={toggleTags}
@@ -1053,7 +1075,7 @@ export default function App() {
         />
       </div>
 
-      <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
+      <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} confirmHidden={confirmHidden} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
         onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} draftId={draftNodeId} />
 
       {saveAsk && (

@@ -1029,3 +1029,59 @@ describe('audit round 26: the message about copied bars', () => {
     expect(document.querySelector('.redact-range').value).toBe('')
   })
 })
+
+describe('audit round 29: a file is never written unredacted without a word while bars are only drawn', () => {
+  const question = /noch nicht angewendet.*ungeschwärzt/
+  const withBar = async (answer, overrides) => {
+    const calls = await startMode(overrides)
+    draw(overlay(0), [40, 80], [200, 120])
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(answer)
+    return { calls, confirm }
+  }
+  const tick = () => new Promise((resolve) => { setTimeout(resolve, 20) })
+
+  it.each([
+    ['export', () => fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))],
+    ['save', () => fireEvent.keyDown(window, { key: 's', ctrlKey: true })],
+  ])('%s asks; „Abbrechen“ writes nothing and keeps the bar', async (_name, act) => {
+    const { calls, confirm } = await withBar(false)
+    act()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toMatch(question)
+    await tick()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(callsOf(calls, 'save_info')).toHaveLength(0)
+    expect(summary()).toContain('1 Balken')
+    confirm.mockRestore()
+  })
+
+  it.each([
+    ['write-back', { doc_guid: 'g', file_id: 1 }, 'Nach DATEV zurückschreiben', 'save_to_datev'],
+    ['filing', null, 'Nach DATEV ablegen', 'datev_clients'],
+  ])('DATEV %s asks too', async (_name, datev, label, method) => {
+    const { calls, confirm } = await withBar(false, {
+      open: () => ({ ok: true, session: 's', tree: { ...TREE, datev }, can_undo: false, can_redo: false }),
+      datev_status: () => ({ ok: true, datev_mode: true, connected: true }) })
+    const button = await screen.findByText(label)
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toMatch(question)
+    await tick()
+    expect(callsOf(calls, method)).toHaveLength(0)
+    confirm.mockRestore()
+  })
+
+  it('goes on after „OK“, and exporting only another entry needs no question', async () => {
+    const { calls, confirm } = await withBar(true)
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(callsOf(calls, 'save_file')).toHaveLength(1))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled())
+    fireEvent.contextMenu(screen.getByText(/beta/))
+    fireEvent.click(await screen.findByText('Als PDF exportieren'))
+    await screen.findByRole('dialog')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    confirm.mockRestore()
+  })
+})

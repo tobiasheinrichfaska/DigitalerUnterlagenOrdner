@@ -158,3 +158,111 @@ describe('input right after the document appears', () => {
     await waitFor(() => expect(nth(calls, 'import_bytes')).toBe(1), { timeout: 1500 })
   })
 })
+
+describe('a sync with the core in the background keeps the message (audit round 28)', () => {
+  it('returning to the window after a silent change does not wipe the warning', async () => {
+    let tree = [leaf('A', 'eins')]
+    const calls = installApi({ open: () => doc(tree, { dirty: false, warning: 'x: ungültige Tags verworfen' }),
+      get_state: () => doc(tree, { dirty: false }) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    await waitFor(() => expect(error()).toContain('Datei beschädigt geladen'))
+    tree = [leaf('A', 'umbenannt', { compression_no_gain: true })]
+    await waitFor(() => {
+      if (!nth(calls, 'get_state')) window.dispatchEvent(new Event('focus'))
+      expect(screen.getByText(/umbenannt/)).toBeInTheDocument()
+    })
+    expect(error()).toContain('Datei beschädigt geladen')
+  })
+
+  it('the notice of a new, unsaved document stays as well', async () => {
+    let tree = [leaf('A', 'eins')]
+    const calls = installApi({ open: () => doc(tree, { dirty: true, notice: 'Hinweis zum Dokument' }), get_state: () => doc(tree, { dirty: true }) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    await waitFor(() => expect(notice()).toContain('Hinweis zum Dokument'))
+    tree = [leaf('A', 'umbenannt')]
+    await waitFor(() => {
+      if (!nth(calls, 'get_state')) window.dispatchEvent(new Event('focus'))
+      expect(screen.getByText(/umbenannt/)).toBeInTheDocument()
+    })
+    expect(notice()).toContain('Hinweis zum Dokument')
+  })
+
+  it('but „Gespeichert“ goes when the document has unsaved changes again', async () => {
+    let answer = null
+    const calls = installApi({ save_file: () => ({ ok: true, dirty: false }), get_state: () => answer })
+    render(<App />)
+    await screen.findByText(/eins/)
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(notice()).toContain('Gespeichert'))
+    answer = doc([leaf('A', 'geändert')], { dirty: true })
+    await waitFor(() => {
+      if (!nth(calls, 'get_state')) window.dispatchEvent(new Event('focus'))
+      expect(screen.getByText(/geändert/)).toBeInTheDocument()
+    })
+    expect(notice()).toBe('')
+  })
+})
+
+describe('tag view: entries it hides are never touched unasked (audit round 28)', () => {
+  const folder = { id: 'F', name: 'Belege', is_folder: true, tags: [],
+    children: [leaf('A', 'eins', { tags: ['Steuer'] }), leaf('B', 'zwei'), leaf('C', 'drei')] }
+  const openFiltered = async (answer) => {
+    window.confirm.mockReturnValue(answer)
+    const calls = installApi({ config: () => ({ ok: true, default_dpi: 150, statuses: ['', 'erfasst'] }), open: () => doc([folder]), dispatch: () => doc([folder]) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    fireEvent.change(await screen.findByLabelText('Tags suchen…'), { target: { value: 'steuer' } })
+    await waitFor(() => expect(screen.queryByText(/zwei/)).toBeNull())
+    return calls
+  }
+  const menuOn = (text) => fireEvent.contextMenu(screen.getByText(text).closest('.row'), { clientX: 5, clientY: 5 })
+
+  it('status of a folder: asks with the number, „Abbrechen“ changes nothing', async () => {
+    const calls = await openFiltered(false)
+    menuOn(/Belege/)
+    fireEvent.click(screen.getByText('Erfasst'))
+    expect(window.confirm).toHaveBeenCalledTimes(1)
+    expect(window.confirm.mock.calls[0][0]).toContain('nicht sichtbare Belege: 2')
+    expect(nth(calls, 'dispatch')).toBe(0)
+  })
+
+  it('status of a folder: done after the confirmation', async () => {
+    const calls = await openFiltered(true)
+    menuOn(/Belege/)
+    fireEvent.click(screen.getByText('Erfasst'))
+    await waitFor(() => expect(nth(calls, 'dispatch')).toBe(1))
+  })
+
+  it('export of a folder and of the whole document asks too', async () => {
+    await openFiltered(false)
+    menuOn(/Belege/)
+    fireEvent.click(screen.getByText('Als PDF exportieren'))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    expect(window.confirm).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a visible entry is changed without a question', async () => {
+    const calls = await openFiltered(false)
+    menuOn(/eins/)
+    fireEvent.click(screen.getByText('Erfasst'))
+    await waitFor(() => expect(nth(calls, 'dispatch')).toBe(1))
+    expect(window.confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('opening another file (audit round 29)', () => {
+  it('ends the tag search of the previous one', async () => {
+    installApi({ open: () => doc([leaf('A', 'eins', { tags: ['Steuer'] })]), open_file: () => doc([leaf('N', 'neu', { tags: ['Miete'] })]) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    fireEvent.change(await screen.findByLabelText('Tags suchen…'), { target: { value: 'steuer' } })
+    fireEvent.click(screen.getByLabelText('Nach Tag gruppieren'))
+    fireEvent.click(screen.getByRole('button', { name: /^Öffnen/ }))
+    await screen.findByText(/neu/)
+    expect(screen.getByLabelText('Tags suchen…').value).toBe('')
+    expect(screen.getByLabelText('Nach Tag gruppieren')).not.toBeChecked()
+  })
+})

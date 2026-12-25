@@ -12,7 +12,7 @@ import os
 import unicodedata
 import shutil
 from infra.log_config import logger
-from infra.pdf_pages import copy_pages, open_reader
+from infra.pdf_pages import append_document, copy_pages, open_reader
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
@@ -156,7 +156,7 @@ def _export_nodes_to_bytes(nodes: List[PDFNode], problems: list = None) -> bytes
     writer = PdfWriter()
     for i, (_, data) in enumerate(leaves):
         try:
-            copy_pages(writer, open_reader(data))
+            append_document(writer, data)
         except Exception as e:
             _failed(i, e)
 
@@ -875,8 +875,14 @@ def _page_cutter(data):
     reader = open_reader(data)
 
     def cut(indices):
+        nonlocal reader
         writer = PdfWriter()
-        copy_pages(writer, reader, indices)
+        try:
+            copy_pages(writer, reader, indices)
+        except Exception as e:  # damage only pypdf stumbles over, see append_document
+            logger.warning("Seiten nicht kopierbar – Datei neu geschrieben: %s", type(e).__name__)
+            reader, writer = open_reader(data, rewrite=True), PdfWriter()
+            copy_pages(writer, reader, indices)
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue(), len(writer.pages)

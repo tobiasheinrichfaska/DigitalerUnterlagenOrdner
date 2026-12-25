@@ -106,14 +106,23 @@ def _same_pages(reader, pdf) -> bool:
         return False
 
 
-def open_reader(data: bytes) -> PdfReader:
-    """A pypdf reader for copying every page of ``data``."""
+def _reader_as_is(data, pdf):
+    """The reader of the unchanged bytes, or None when pypdf sees other pages (or cannot read them)."""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+    except Exception:
+        return None
+    return reader if _same_pages(reader, pdf) else None
+
+
+def open_reader(data: bytes, rewrite: bool = False) -> PdfReader:
+    """A pypdf reader for copying every page of ``data``; ``rewrite`` = always from bytes written anew."""
     try:
         with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pdf:
             changed = resolve_links(pdf)
-            if not changed:
-                reader = PdfReader(io.BytesIO(data))
-                if _same_pages(reader, pdf):
+            if not changed and not rewrite:
+                reader = _reader_as_is(data, pdf)
+                if reader is not None:
                     return reader
                 logger.warning("Seitenbaum ungewöhnlich – vor dem Kopieren neu geschrieben")
             buf = io.BytesIO()
@@ -227,3 +236,42 @@ def copy_pages(writer, reader, indices=None) -> None:
                 kept.append(new)
         if kept:
             copy[NameObject("/Annots")] = kept
+
+
+def append_document(writer, data) -> PdfReader:
+    """Append every page of ``data``; returns the reader used. pypdf reads an object only when it
+    copies it and stops at damage every viewer copes with (a missing ``endstream``): then the file
+    is written anew by pikepdf and copied once more. A failed copy leaves nothing in ``writer``."""
+    pages, objects = len(writer.pages), len(writer._objects)
+    for rewrite in (False, True):
+        reader = open_reader(data, rewrite)
+        try:
+            copy_pages(writer, reader)
+            return reader
+        except Exception as e:
+            while len(writer.pages) > pages:
+                del writer.pages[len(writer.pages) - 1]
+            del writer._objects[objects:]
+            writer._id_translated.pop(id(reader), None)
+            if rewrite:
+                raise
+            logger.warning("Seiten nicht kopierbar – Datei neu geschrieben: %s", type(e).__name__)
+
+
+def missing_pages(pdf) -> int:
+    """Entries of the page tree that hold no page any more. Open with
+    ``inherit_page_attributes=False`` and ask before ``pdf.pages``: both drop them silently."""
+    lost, seen, todo = 0, set(), [pdf.Root.get("/Pages")]
+    while todo:
+        node = todo.pop()
+        if not isinstance(node, pikepdf.Dictionary):
+            lost += 1
+            continue
+        if node.is_indirect:
+            if node.objgen in seen:
+                continue
+            seen.add(node.objgen)
+        kids = node.get("/Kids")
+        if isinstance(kids, pikepdf.Array):
+            todo.extend(kids)
+    return lost

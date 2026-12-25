@@ -22,7 +22,7 @@ import pikepdf
 from pypdf import PdfReader, PdfWriter
 
 from formats.pdf_forms import any_form, concat_pages, has_form, split_every
-from infra.pdf_pages import copy_pages, open_reader
+from infra.pdf_pages import append_document
 
 
 @runtime_checkable
@@ -598,7 +598,7 @@ class RealEngine:
             return concat_pages([(part, None) for part in parts])
         writer = PdfWriter()
         for part in parts:
-            copy_pages(writer, open_reader(part))
+            append_document(writer, part)
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()

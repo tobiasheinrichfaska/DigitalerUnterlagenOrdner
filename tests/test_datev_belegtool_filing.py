@@ -232,13 +232,13 @@ def test_nothing_is_sent_when_pages_would_be_missing(tmp_path, monkeypatch, way,
             return _pdf(1)
         monkeypatch.setattr(pdf_node, "concat_pages", concat)
     else:
-        real = pdf_node.copy_pages
+        real = pdf_node.append_document
 
-        def copy(writer, reader, indices=None):
-            if len(reader.pages) == 2:
+        def copy(writer, data):
+            if data == extra.read_bytes():
                 raise RecursionError("x")
-            real(writer, reader, indices)
-        monkeypatch.setattr(pdf_node, "copy_pages", copy)
+            return real(writer, data)
+        monkeypatch.setattr(pdf_node, "append_document", copy)
     res = core.datev_file(sid, client_guid="c") if way == "file" else core.datev_save_back(sid, confirmed=True)
     assert res == {"ok": False,
                    "error": "Nicht alle Seiten konnten übernommen werden – nichts nach DATEV gesendet."}

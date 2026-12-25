@@ -5,7 +5,7 @@ but must never touch the /JSONStructure (.belegtool) path."""
 
 import pytest
 
-from formats import pdf_storage
+from infra import tools
 from formats.pdf_storage import PDFStorage
 from core.bridge import save_belegtool, load_belegtool
 from core.model import Document, Node
@@ -28,7 +28,7 @@ def test_plain_pdf_import_routes_through_sanitize(tmp_path, monkeypatch):
         called["n"] += 1
         return replacement
 
-    monkeypatch.setattr(pdf_storage, "sanitize_pdf", fake_sanitize)
+    monkeypatch.setattr(tools, "sanitize_pdf", fake_sanitize)
 
     storage = PDFStorage(_write(tmp_path, create_valid_pdf(pages=1)))
     leaf = storage.root.children[0]
@@ -62,7 +62,7 @@ def test_belegtool_reload_never_sanitizes(tmp_path, monkeypatch):
     def boom(data):
         raise AssertionError("sanitize_pdf must not run on the .belegtool path")
 
-    monkeypatch.setattr(pdf_storage, "sanitize_pdf", boom)
+    monkeypatch.setattr(tools, "sanitize_pdf", boom)
 
     loaded = load_belegtool(path)  # would raise via boom if it sanitized
     names = [c.name for c in loaded.root.children]

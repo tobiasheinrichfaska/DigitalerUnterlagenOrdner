@@ -60,6 +60,12 @@ describe('App — DATEV mode', () => {
     expect(screen.getByText('Nach DATEV zurückschreiben')).toBeInTheDocument()
   })
 
+  it('says why the DATEV mode could not be switched', async () => {
+    await renderApp({ set_datev_mode: () => ({ ok: false, error: 'DATEV-Einstellung konnte nicht gespeichert werden.' }) })
+    fireEvent.click(screen.getByTitle('DATEV-Modus ein-/ausschalten'))
+    expect(await screen.findByText(/DATEV-Einstellung konnte nicht gespeichert werden/)).toBeInTheDocument()
+  })
+
   it('the DATEV toggle calls set_datev_mode', async () => {
     const calls = await renderApp()
     fireEvent.click(screen.getByTitle('DATEV-Modus ein-/ausschalten'))

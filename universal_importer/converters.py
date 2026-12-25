@@ -611,7 +611,13 @@ class _Table(PmlTable):
 
     def _splitInsideRow(self, availWidth, availHeight) -> list:  # noqa: N802,N803
         cut = self._getFirstPossibleSplitRowPosition(availHeight, ignoreSpans=1)
-        parts = super()._splitInsideRow(availWidth, availHeight)
+        by_row, self.splitByRow = self.splitByRow, 0  # else it splits before the row: a second head on this page
+        try:
+            parts = super()._splitInsideRow(availWidth, availHeight)
+        finally:
+            self.splitByRow = by_row
+        for part in parts:
+            part.splitByRow = by_row
         if len(parts) == 2:  # every row was aligned at the top, not only the one that is cut
             repeated = self._repeatCount()
             rest = [*range(repeated), *range(cut, self._nrows)]

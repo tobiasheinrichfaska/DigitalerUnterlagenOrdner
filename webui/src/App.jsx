@@ -729,7 +729,7 @@ export default function App() {
     if (datevToggling.current) return undefined
     datevToggling.current = true
     return run(core.setDatevMode(!datevMode))
-      .then((s) => { if (s?.ok) setDatevMode(!!s.datev_mode) })
+      .then((s) => { if (s?.ok) setDatevMode(!!s.datev_mode); else if (s?.error) setError(s.error) })
       .finally(() => { datevToggling.current = false })
   }
   // Drawn bars exist only in this window. Whoever hands the document on (save, export, DATEV) must

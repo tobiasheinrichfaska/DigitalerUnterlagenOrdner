@@ -129,9 +129,9 @@ def test_export_scales_linearly(tmp_path):
         nodes = [PDFNode(name=f"d{i}", pdf_data=pdf) for i in range(n)]
         for x in nodes:
             x.pdf_length = 1
-        t = time.perf_counter()
+        t = time.process_time()  # CPU time: other processes on the machine do not count
         export_pdf(nodes, str(tmp_path / f"b{n}.pdf"))
-        return time.perf_counter() - t
+        return time.process_time() - t
 
     run(100)
     n = 1000

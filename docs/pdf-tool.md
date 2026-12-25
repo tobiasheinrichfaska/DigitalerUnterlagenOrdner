@@ -101,9 +101,9 @@ Rules:
      does not touch content;
    - if the organizer tries to **change the node's content** (compress / split / rotate /
      merge / delete) → *(original design: warn + offer cancel / break the binding)*.
-     **Current behaviour:** there is no "break the binding" option. While the node is open in the PDF-Tool it is locked (`node_locked`, api.py): moving/reordering stays possible, but any content change, delete, **undo and redo** (`_history_locked`) is refused with "Dieser Knoten wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden." The user closes the PDF-Tool first. Closing the main window while a PDF-Tool is open asks for confirmation. After a save-back the organizer window is refreshed (`window.__belegRefresh` → `CoreApi.doc_state`); the PDF-Tool reports its dirty state to the close guard.
-3. **Save-back on close** — closing a node-bound PDF-Tool with unsaved edits **prompts
-   "zurück in den Knoten speichern?"**. Saving writes the edited bytes into the node (a
+     **Current behaviour:** there is no "break the binding" option. While the node is open in the PDF-Tool it is locked (`node_locked`, api.py): moving/reordering stays possible, but any content change, delete, **undo and redo** (`_history_locked`) is refused with "Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden." The user closes the PDF-Tool first. Closing the main window while a PDF-Tool is open asks for confirmation. After a save-back the organizer window is refreshed (`window.__belegRefresh` → `CoreApi.doc_state`); the PDF-Tool reports its dirty state to the close guard.
+3. **Save-back** — **Current behaviour:** closing a node-bound PDF-Tool with unsaved edits only asks
+   whether to discard them; saving is done with 💾 beforehand. Saving writes the edited bytes into the node (a
    content change → marks the belegtool dirty; the user persists it with the normal save).
 
 ### OCR × compression (decided 2026-06-26)
@@ -240,7 +240,7 @@ state, like rotate does today). Confirm in step 3/4.
 ## Host routing
 
 - **`.pdf` on the command line / association** → extend
-  [`host._startup_path_from_argv`](../host.py) to accept an existing `.pdf` and launch the
+  [`host._startup_target_from_argv`](../host.py) to accept an existing `.pdf` and launch the
   PDF-Tool bound to it. (Today it only honours `.belegtool`.)
 - **From the tree** → "Im PDF-Tool öffnen" opens the PDF-Tool for a node in a **new window**
   (reusing the `new_window` / `open_view_in_new_window` plumbing), locking the node.

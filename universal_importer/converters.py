@@ -111,11 +111,15 @@ _UPRIGHT = (1, 0, 0, 1, 0, 0)
 def _jpeg_bytes(path: str, img: Image.Image) -> bytes:
     """The file; of one with several pictures (MPO, written by many phones) the first."""
     with open(path, "rb") as f:
-        try:
-            size = int(img.mpinfo[0xB002][0]["Size"]) if img.format == "MPO" else -1
-        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-            size = -1
-        return f.read(size if size > 0 else -1)
+        data = f.read()
+    if img.format != "MPO":
+        return data
+    try:
+        first = data[:int(img.mpinfo[0xB002][0]["Size"])]
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+        return data
+    # the size is stale once a program added metadata: never cut inside the picture
+    return first if first.rstrip(b"\0").endswith(b"\xff\xd9") else data
 
 
 def _image_to_a4_pdf(path: str) -> io.BytesIO:

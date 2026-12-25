@@ -65,6 +65,21 @@ def test_a_photo_with_a_second_picture_inside_keeps_the_first_as_it_is(tmp_path)
         assert first.convert("RGB").getpixel((100, 50))[0] > 200
 
 
+def test_such_a_photo_with_a_comment_added_later_keeps_its_lower_edge(tmp_path):
+    """Audit round 68: a tool that writes metadata leaves the size named in the file as it was."""
+    path = tmp_path / "foto.jpg"
+    _quarters().save(path, format="MPO", save_all=True, append_images=[Image.new("RGB", (640, 320))], quality=90)
+    data = path.read_bytes()
+    note = b"\xff\xfe" + (6002).to_bytes(2, "big") + b"x" * 6000
+    path.write_bytes(data[:2] + note + data[2:])
+    with Image.open(path) as check:
+        assert check.format == "MPO"
+    _kind, raw = _picture(standard_image(str(path)).data.getvalue())
+    with Image.open(io.BytesIO(raw)) as first:
+        first.load()  # raises when cut off
+        assert max(abs(a - b) for a, b in zip(first.convert("RGB").getpixel((500, 310)), _COLOURS[1, 1])) < 25
+
+
 def test_a_document_larger_than_the_limit_of_shared_data_opens_completely(tmp_path, monkeypatch):
     """The limit is there against small files that unfold; everything a save writes must open again."""
     files = []

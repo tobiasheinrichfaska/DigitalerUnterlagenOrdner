@@ -680,5 +680,6 @@ export const en = {
   'Gefundene Treffer': 'Hits found',
   'Mehr als {max} Balken sind nicht möglich – nicht alle Treffer sind angehakt. Bitte zuerst schwärzen oder Balken entfernen.': 'More than {max} bars are not possible – not every hit is ticked. Please redact first or remove bars.',
   'Hinweise der Mustersuche': 'Notes of the pattern search',
+  'Die gezogenen Schwärzbalken sind noch nicht angewendet: Die Datei enthält den Beleg ungeschwärzt. Trotzdem fortfahren?': 'The drawn redaction bars have not been applied yet: the file contains the document unredacted. Continue anyway?',
   'Das betrifft auch in dieser Tag-Ansicht nicht sichtbare Belege: {n}. Trotzdem fortfahren?': 'This also affects documents not visible in this tag view: {n}. Continue anyway?',
 }

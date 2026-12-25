@@ -175,6 +175,20 @@ describe('a sync with the core in the background keeps the message (audit round 
     expect(error()).toContain('Datei beschädigt geladen')
   })
 
+  it('the notice of a new, unsaved document stays as well', async () => {
+    let tree = [leaf('A', 'eins')]
+    const calls = installApi({ open: () => doc(tree, { dirty: true, notice: 'Hinweis zum Dokument' }), get_state: () => doc(tree, { dirty: true }) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    await waitFor(() => expect(notice()).toContain('Hinweis zum Dokument'))
+    tree = [leaf('A', 'umbenannt')]
+    await waitFor(() => {
+      if (!nth(calls, 'get_state')) window.dispatchEvent(new Event('focus'))
+      expect(screen.getByText(/umbenannt/)).toBeInTheDocument()
+    })
+    expect(notice()).toContain('Hinweis zum Dokument')
+  })
+
   it('but „Gespeichert“ goes when the document has unsaved changes again', async () => {
     let answer = null
     const calls = installApi({ save_file: () => ({ ok: true, dirty: false }), get_state: () => answer })
@@ -236,5 +250,19 @@ describe('tag view: entries it hides are never touched unasked (audit round 28)'
     fireEvent.click(screen.getByText('Erfasst'))
     await waitFor(() => expect(nth(calls, 'dispatch')).toBe(1))
     expect(window.confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('opening another file (audit round 29)', () => {
+  it('ends the tag search of the previous one', async () => {
+    installApi({ open: () => doc([leaf('A', 'eins', { tags: ['Steuer'] })]), open_file: () => doc([leaf('N', 'neu', { tags: ['Miete'] })]) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    fireEvent.change(await screen.findByLabelText('Tags suchen…'), { target: { value: 'steuer' } })
+    fireEvent.click(screen.getByLabelText('Nach Tag gruppieren'))
+    fireEvent.click(screen.getByRole('button', { name: /^Öffnen/ }))
+    await screen.findByText(/neu/)
+    expect(screen.getByLabelText('Tags suchen…').value).toBe('')
+    expect(screen.getByLabelText('Nach Tag gruppieren')).not.toBeChecked()
   })
 })

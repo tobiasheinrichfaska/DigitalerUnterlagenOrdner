@@ -61,6 +61,8 @@
    - Ist das Dokument ungespeichert (z. B. gerade importiert), kommt zuerst „Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?“ – mit **OK** beantworten. Danach dieselbe Rückfrage zu den Balken, **vor** dem Windows-Öffnen-Dialog.
 8. Die Rückfrage mit **Abbrechen** beantworten.
    - Es öffnet sich kein Windows-Dialog; der Schwärzen-Modus und der Balken bleiben.
+9. **⬇ Export PDF** klicken, danach **Strg+S** drücken.
+   - Beide Male kommt die Rückfrage „Die gezogenen Schwärzbalken sind noch nicht angewendet: Die Datei enthält den Beleg ungeschwärzt. Trotzdem fortfahren?“. Mit **Abbrechen** wird keine Datei geschrieben, der Balken bleibt. (Dieselbe Frage kommt vor „Speichern unter…“ und den DATEV-Schaltflächen.)
 
 **Erwartet:** *Nicht offensichtlich:* Solange der Schwärzen-Modus an ist, wirken Entf, Pfeiltasten und Einfg nicht auf den Baum (vorher löschte Entf außerhalb eines Balkens den Eintrag, den man gerade schwärzt). Ein Balken lässt sich nur löschen, wenn er selbst angeklickt ist (MT-S0 Schritt 4). Ohne Balken endet der Modus ohne Rückfrage.
 

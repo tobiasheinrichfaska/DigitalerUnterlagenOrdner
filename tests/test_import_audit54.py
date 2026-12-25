@@ -119,10 +119,17 @@ def test_a_list_without_an_answer_shows_none(field):
         assert "/AcroForm" not in pdf.Root  # a PDF list would show its first entry as chosen
 
 
-@pytest.mark.parametrize("field", [
-    '<input type="text" class="hidden" value="INTERN">', '<textarea class="hidden">INTERN</textarea>',
-    '<select class="hidden"><option>INTERN</option></select>',
+@pytest.mark.parametrize("sheet, attributes", [
+    ("<style>.dialog .f{display:none}</style>", 'class="f"'),  # another part of the page
+    ("<style>.dialog input, .dialog > select, .dialog textarea{display:none}</style>", ""),
+    ("<style>.f{display:none}</style>", 'class="f" style="display: inline-block"'),  # shown by a script
+    ("<style>.f{display:none} .f.an{display:block}</style>", 'class="f an"'),
+    ("<style>.f{display:none} @media (min-width:768px){.g{display:block}}</style>", 'class="f g"'),
+    ('<style media="print">.f{display:none}</style>', 'class="f"'),
 ])
-def test_fields_hidden_by_the_style_sheet_stay_hidden(field):
-    assert _shown(f"<style>.hidden{{display:none}}</style><p>Antrag {field}</p>") == "Antrag"
-    assert "INTERN" in _shown(f"<style>div.hidden{{display:none}}</style><p>Antrag {field}</p>")
+def test_an_answer_is_never_dropped_because_of_a_style_sheet(sheet, attributes):
+    """Audit round 57: whether a rule really hides a field needs the whole cascade; a hidden value
+    too many does no harm, a lost answer does."""
+    for field in (f'<input {attributes} value="Umzug">', f"<textarea {attributes}>Umzug</textarea>",
+                  f"<select {attributes}><option>Umzug</option></select>"):
+        assert _shown(f"{sheet}<p>Grund {field}</p>") == "Grund Umzug"

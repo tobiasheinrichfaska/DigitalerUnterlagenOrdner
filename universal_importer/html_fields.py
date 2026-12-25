@@ -21,7 +21,7 @@ _RULE = re.compile(r"(?:^|(?<=[{}]))([^{}]*)\{([^{}]*)\}")
 _NOT_SHOWN = re.compile(r"display\s*:\s*none", re.I)
 _SIMPLE = re.compile(r"""([a-z]\w*)?((?:[.#][\w-]+|\[type\s*=\s*["']?\w+["']?\])*)$""", re.I)
 _PART = re.compile(r"""([.#])([\w-]+)|\[type\s*=\s*["']?(\w+)""", re.I)
-_MAX_RULES = 1000  # each is compared with every field
+_MAX_RULES = 1000  # each is compared with every check box
 _NO_TEXT = frozenset(("hidden", "submit", "button", "reset", "image", "file", "color"))
 
 
@@ -72,7 +72,7 @@ def _hiding_selectors(html: str) -> list:
                     found.append(((match[1] or "").lower(), frozenset(v for k, v, _t in parts if k == "#"),
                                   frozenset(v for k, v, _t in parts if k == "."),
                                   frozenset(t.lower() for _k, _v, t in parts if t)))
-    usable = [rule for rule in dict.fromkeys(found) if rule[0] in ("", "input", "select", "textarea")]
+    usable = [rule for rule in dict.fromkeys(found) if rule[0] in ("", "input")]
     return usable[:_MAX_RULES]
 
 
@@ -83,13 +83,13 @@ def show_fields(html: str) -> str:
     def hidden(found) -> bool:
         return "hidden" in found or bool(_NOT_SHOWN.search(found.get("style", "")))
 
-    def hidden_by_sheet(found, tag, kind="") -> bool:
+    def hidden_by_sheet(found, kind) -> bool:
         nonlocal hiding
         if hiding is None:
             hiding = _hiding_selectors(html)
         classes = set(found.get("class", "").split())
-        return any(only in ("", tag) and ids <= {found.get("id")} and wanted <= classes and types <= {kind}
-                   for only, ids, wanted, types in hiding)
+        return any(ids <= {found.get("id")} and wanted <= classes and types <= {kind}
+                   for _tag, ids, wanted, types in hiding)
 
     def text(value: str) -> str:
         # the spaces: a page often has none between a label and its fields
@@ -104,27 +104,25 @@ def show_fields(html: str) -> str:
             return ""
         if kind in ("checkbox", "radio"):
             ticked = "checked" in found
-            # a menu switch; a ticked one is more likely a box the page draws itself: keep the answer
-            if not ticked and hidden_by_sheet(found, "input", kind):
+            # a menu switch. Only here the style sheet is asked, and only roughly (no cascade): an
+            # answer (a tick, a value) is always shown, one too many does less harm than one lost
+            if not ticked and hidden_by_sheet(found, kind):
                 return ""
             ends = "[]" if kind == "checkbox" else "()"
             return f" <span>{ends[0]}{'x' if ticked else '&nbsp;'}{ends[1]}</span> "
-        if hidden_by_sheet(found, "input", kind or "text"):
-            return ""
         value = found.get("value", "")
         if kind == "password" and value:
             value = "*****"
         return text(value) if value.strip() else match[0]
 
     def for_textarea(match) -> str:
-        found = _Attributes(match[1]).found
-        if hidden(found) or hidden_by_sheet(found, "textarea"):
+        if hidden(_Attributes(match[1]).found):
             return ""
         return text(unescape(match[2])) if match[2].strip() else match[0]
 
     def for_select(match) -> str:
         found = _Attributes(match[1]).found
-        if hidden(found) or hidden_by_sheet(found, "select"):
+        if hidden(found):
             return ""
         options = _Options(match[2]).options
         chosen = [" ".join(label.split()) for label, picked in options if picked]

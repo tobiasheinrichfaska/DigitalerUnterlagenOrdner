@@ -90,6 +90,46 @@ def test_a_form_without_appearances_leaves_the_other_forms_as_they_are(order):
         assert all("/AP" in p.Annots[0] for p in pdf.pages)
 
 
+def _changed(data, change):
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        change(pdf, pdf.pages[0].Annots[0])
+        out = io.BytesIO()
+        pdf.save(out)
+    return out.getvalue()
+
+
+def _filled_by_a_program(pdf, field):  # new value next to the old look
+    look = pdf.make_stream(b"/Tx BMC BT /Helv 16 Tf 0 g 4 8 Td (alt) Tj ET EMC")
+    look.Type, look.Subtype, look.BBox = Name.XObject, Name.Form, Array([0, 0, 360, 30])
+    look.Resources = pdf.Root.AcroForm.DR
+    field.AP = Dictionary(N=look)
+
+
+def _polish(_pdf, field):
+    field.V = String("Łódź Şahin")
+
+
+def _choice(_pdf, field):
+    field.FT, field.Ff, field.V = Name.Ch, 1 << 17, String("1")
+    field.Opt = Array([Array([String("1"), String("Österreich")]), Array([String("2"), String("Schweiz")])])
+
+
+@pytest.mark.parametrize("change", [_filled_by_a_program, _polish, _choice])
+def test_the_saved_look_is_the_one_the_preview_shows(change):
+    """Audit round 51: pdfium's plain annotation drawing keeps an old look and drops letters."""
+    asks, other = _changed(_form(True), change), _form(False)
+    assert _pixels(RealEngine().merge([asks, other])) == _pixels(asks) + _pixels(other)
+
+
+@pytest.mark.parametrize("change", [lambda pdf, _f: pdf.Root.AcroForm.__setitem__("/Fields", Array()),
+                                    lambda pdf, _f: pdf.Root.__delitem__("/AcroForm")])
+def test_fields_nobody_lists_keep_their_look_too(change):
+    """Audit round 51: pages taken out by other tools bring widgets without a field list."""
+    other = _changed(_form(False), change)
+    # what the page itself brings, never the value of an equally named field of the other form
+    assert _pixels(RealEngine().merge([other, _form(True)]))[0] == _pixels(_form(False))[0]
+
+
 def test_forms_that_all_ask_for_it_keep_the_flag():
     merged = RealEngine().merge([_form(True), _form(True)])
     with pikepdf.open(io.BytesIO(merged)) as pdf:

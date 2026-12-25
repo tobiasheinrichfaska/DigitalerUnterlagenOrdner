@@ -166,11 +166,15 @@ def _same_resource(a, b) -> bool:
 
 
 def _asks_for_redraw(pdf):
-    """``/NeedAppearances`` of a source with form fields; None without fields."""
+    """``/NeedAppearances`` of a source with form fields (listed or only on a page); None without."""
     form = pdf.Root.get("/AcroForm")
-    if not isinstance(form, Dictionary) or not len(form.get("/Fields", [])):
-        return None
-    return bool(form.get("/NeedAppearances", False))
+    if isinstance(form, Dictionary) and form.get("/NeedAppearances", False):
+        return True
+    fields = isinstance(form, Dictionary) and len(form.get("/Fields", []))
+    if fields or any(a.get("/Subtype") == Name.Widget for page in pdf.pages
+                     for a in page.obj.get("/Annots", []) if isinstance(a, Dictionary)):
+        return False
+    return None
 
 
 def _keep_drawn(data, pdf):
@@ -186,11 +190,13 @@ def _keep_drawn(data, pdf):
         with raster._pdfium_call(cpu.is_background_thread()):
             doc = pypdfium2.PdfDocument(data)
             try:
+                doc.init_forms()
                 for i in range(len(doc)):
                     page = doc[i]
                     bitmap = pypdfium2.PdfBitmap.new_native(8, 8, pdfium_c.FPDFBitmap_BGRA)
-                    try:  # drawing the annotations makes pdfium write the looks into the document
-                        pdfium_c.FPDF_RenderPageBitmap(bitmap, page, 0, 0, 8, 8, 0, pdfium_c.FPDF_ANNOT)
+                    try:  # the preview's own way: pdfium writes the looks it draws into the document
+                        if doc.formenv is not None:
+                            pdfium_c.FPDF_FFLDraw(doc.formenv, bitmap, page, 0, 0, 8, 8, 0, pdfium_c.FPDF_ANNOT)
                     finally:
                         bitmap.close()
                         page.close()

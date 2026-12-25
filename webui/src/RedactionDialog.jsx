@@ -3,7 +3,7 @@
 // (success with the warnings that still apply, or the failure WITH its reason — never silent).
 import { useId } from 'react'
 import { useT } from './i18n/LanguageProvider'
-import { useModal } from './hooks/useModal'
+import { useBackdrop, useModal } from './hooks/useModal'
 import { localizeMessage } from './lib/messages'
 import { hasWarning } from './lib/redaction'
 import { SearchNotes } from './PatternSearch'
@@ -28,8 +28,9 @@ export function RedactionConfirmDialog({ name, summary, rasterizeAll, warnings, 
   const { t } = useT()
   const titleId = useId()
   const dialogRef = useModal({ onClose: working ? () => {} : onCancel, restoreFocus: redactionFocusTarget })
+  const backdrop = useBackdrop(working ? undefined : onCancel)
   return (
-    <div className="modal-backdrop" onClick={working ? undefined : onCancel}>
+    <div className="modal-backdrop" {...backdrop}>
       <div ref={dialogRef} className="modal redact-modal" role="alertdialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Im Original schwärzen?')}</h2>
         <p>
@@ -89,10 +90,11 @@ export function RedactionResultDialog({ result, name: current, canForgoBackup, f
   const name = result.name ?? current
   const titleId = useId()
   const dialogRef = useModal({ onClose, restoreFocus: redactionFocusTarget })
+  const backdrop = useBackdrop(onClose)
   const ok = !!result.ok
   const reason = result.code && FAIL_TITLES[result.code] ? t(FAIL_TITLES[result.code]) : (result.message ? localizeMessage(t, result.message) : '')
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" {...backdrop}>
       <div ref={dialogRef} className="modal redact-modal" role={ok ? 'dialog' : 'alertdialog'} aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{ok ? (result.mode === 'copy' ? t('Geschwärzte Kopie angelegt') : t('Geschwärzt')) : t('Schwärzen fehlgeschlagen')}</h2>
         {ok ? (

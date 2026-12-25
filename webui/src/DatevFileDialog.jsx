@@ -3,9 +3,9 @@
 // the bridge calls (datev_clients/datev_placements/datev_file) live in the caller — so it
 // renders deterministically in tests. No client data ⇒ filing is disabled (the user's rule:
 // without a connection / client list there is no safe DATEV target).
-import { useId, useMemo, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
-import { useModal } from './hooks/useModal'
+import { useBackdrop, useModal } from './hooks/useModal'
 import { localizeMessage } from './lib/messages'
 import { filterClients, registersFor, MONTHS, yearChoices, validateFiling, buildFileOpts, soleClientGuid } from './lib/datevFiling'
 
@@ -14,6 +14,7 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
   const { t } = useT()
   const titleId = useId()
   const dialogRef = useModal({ onClose: onCancel })
+  const backdrop = useBackdrop(onCancel)
   const [query, setQuery] = useState('')
   const [clientGuid, setClientGuid] = useState('')
   const [description, setDescription] = useState(defaultName)  // the DATEV document NAME
@@ -30,6 +31,12 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
   // past the current pick drops it instead of submitting a hidden client.
   const effectiveClientGuid = filtered.some((c) => c.guid === clientGuid)
     ? clientGuid : (soleClientGuid(filtered) || '')
+  // Without a choice a browser listbox must show none: React marks the first client, and a click on an
+  // already marked one is no change, so the first client could not be chosen.
+  const clientList = useRef(null)
+  useLayoutEffect(() => {
+    if (!effectiveClientGuid && clientList.current) clientList.current.selectedIndex = -1
+  })
   const registers = useMemo(() => registersFor(placements, folderId), [placements, folderId])
   const years = useMemo(() => yearChoices(currentYear), [currentYear])
   const state = { clientGuid: effectiveClientGuid, description, folderId, registerId, documentDate, fiscalYear, fiscalMonth }
@@ -38,7 +45,7 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
   const canSubmit = !loading && !error && !noClients && valid.ok
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
+    <div className="modal-backdrop" {...backdrop}>
       <div ref={dialogRef} className="modal datev-file-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Nach DATEV ablegen')}</h2>
@@ -53,7 +60,7 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
               <span className="field-label">{t('Mandant')}</span>
               <input type="search" value={query} placeholder={t('Suchen (Nummer oder Name)…')}
                 onChange={(e) => setQuery(e.target.value)} aria-label={t('Mandant suchen')} />
-              <select className="datev-client-list" size={6} value={effectiveClientGuid}
+              <select ref={clientList} className="datev-client-list" size={6} value={effectiveClientGuid}
                 onChange={(e) => setClientGuid(e.target.value)} aria-label={t('Mandant')}>
                 {filtered.map((c) => (
                   <option key={c.guid} value={c.guid} title={`${c.number ? `${c.number} — ` : ''}${c.name}`}>

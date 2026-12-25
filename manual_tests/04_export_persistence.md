@@ -24,7 +24,7 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 - Schritt 5: Das PDF enthält nur die markierten Einträge. Solange etwas markiert ist, zeigt **⬇** die Anzahl als kleine Zahl am Symbol.
 
 **Schritte (Aufteilen in mehrere Dateien – ab Version 3.10.0):**
-6. Erneut exportieren. Im Dialog **In mehrere Dateien aufteilen** anhaken, bei **max. Seiten pro Datei** `6` eintragen, bei **Trennen bei:** eine Stufe wählen und exportieren. Mit jeder der drei Stufen wiederholen:
+6. Die Markierung mit **Strg+Klick** wieder aufheben, bis an **⬇** keine Zahl mehr steht. Dann erneut exportieren. Im Dialog **In mehrere Dateien aufteilen** anhaken, bei **max. Seiten pro Datei** `6` eintragen, bei **Trennen bei:** eine Stufe wählen und exportieren. Mit jeder der drei Stufen wiederholen:
    - **oberste Ordner** – ein Ordner der obersten Ebene bleibt zusammen, auch wenn er die Grenze überschreitet;
    - **jeder Ordnergrenze** – ein großer Ordner wird auf mehrere Dateien verteilt, jedes Dokument bleibt aber ganz;
    - **mitten im Dokument** – auch ein einzelnes Dokument darf an der Seitengrenze geteilt werden.
@@ -224,8 +224,8 @@ Die Rückfrage erscheint nur, wenn es **berechnete, aber noch nicht übernommene
 
 **Schritte:**
 1. Den Eintrag anklicken und warten, bis in der Auswahlliste die Verfahren mit Größen stehen.
-2. **💾 Speichern** (Strg+S) und einen Speicherort wählen.
-3. Den erscheinenden Dialog lesen und auf **Wie geplant speichern** klicken. Die Dateigröße im Explorer notieren.
+2. Auf **💾 Speichern** (Strg+S) klicken und den erscheinenden Dialog lesen.
+3. Auf **Wie geplant speichern** klicken und dann einen Speicherort wählen. Die Dateigröße im Explorer notieren.
 4. Über **▾ → Speichern unter…** in eine zweite Datei speichern, diesmal mit **Original speichern**. Größen vergleichen.
 
 **Erwartet:**

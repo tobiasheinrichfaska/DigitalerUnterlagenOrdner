@@ -38,8 +38,9 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
       // auto-select the sole match (a 1-option listbox doesn't fire change on click in WebView2);
       // if the current selection scrolled out of the filtered set, drop it so a stale guid can't submit.
       const sole = soleClientGuid(matches)
-      if (sole) { clientSel.value = sole; state.clientGuid = sole }
-      else if (!matches.some((c) => c.guid === state.clientGuid)) { state.clientGuid = ''; clientSel.value = '' }
+      if (sole) state.clientGuid = sole
+      else if (!matches.some((c) => c.guid === state.clientGuid)) state.clientGuid = ''
+      clientSel.value = state.clientGuid   // the refilled list always marks the client that is filed to
       refresh()
     }
     const fillRegisters = () => {
@@ -99,7 +100,10 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     }
     const onKey = (e) => { if (e.key === 'Escape') close(null) }
     cancelBtn.onclick = () => close(null)
-    backdrop.onclick = (e) => { if (e.target === backdrop) close(null) }
+    // not when the press began inside (selecting text and letting go beside the dialog)
+    let pressedInside = false
+    backdrop.onmousedown = (e) => { pressedInside = e.target !== backdrop }
+    backdrop.onclick = (e) => { if (e.target === backdrop && !pressedInside) close(null) }
     fileBtn.onclick = () => { if (validateFiling(state).ok) close(buildFileOpts(state)) }
     document.addEventListener('keydown', onKey)
     document.body.append(backdrop)

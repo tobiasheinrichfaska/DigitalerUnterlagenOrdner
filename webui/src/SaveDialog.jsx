@@ -4,15 +4,16 @@
 // nodes have no alternatives, so this only appears when there's something to embed.
 import { useId } from 'react'
 import { useT } from './i18n/LanguageProvider'
-import { useModal } from './hooks/useModal'
+import { useBackdrop, useModal } from './hooks/useModal'
 
 export function SaveDialog({ count, onChoose, onCancel }) {
   const { t } = useT()
   const titleId = useId()
   // Focus management: focus first element on open, trap Tab, close on Esc, restore focus on unmount.
   const dialogRef = useModal({ onClose: onCancel })
+  const backdrop = useBackdrop(onCancel)
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
+    <div className="modal-backdrop" {...backdrop}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Komprimierungs-Alternativen speichern?')}</h2>
         <p>{t('{n} Beleg(e) haben berechnete Komprimierungs-Alternativen.', { n: count })}</p>

@@ -1,0 +1,87 @@
+// The DATEV filing dialog in a real browser (audit round 35): which client is marked, and a text
+// selection that ends beside the dialog. jsdom has neither listbox clicks nor drags.
+import { test, expect } from '@playwright/test'
+import { installBridge } from './bridge.js'
+
+test.use({ locale: 'de-DE' })
+
+const CLIENTS = ['Adler', 'Baum', 'Clas', 'Zorn'].map((name, i) => ({ guid: `g-${name}`, number: `${i + 1}`, name }))
+
+async function openOrganizer(page) {
+  await installBridge(page)
+  await page.addInitScript((clients) => {
+    const api = window.pywebview.api
+    const extra = {
+      datev_status: () => ({ ok: true, datev_mode: true, connected: true }),
+      datev_clients: () => ({ ok: true, clients }), datev_placements: () => ({ ok: true, folders: [] }),
+    }
+    window.pywebview.api = new Proxy({}, { get: (_t, p) => (typeof p === 'string' && extra[p] ? async (...a) => extra[p](...a) : api[p]) })
+  }, CLIENTS)
+  await page.goto('/')
+  await page.getByRole('button', { name: /DATEV ablegen/ }).click()
+  return page.locator('.datev-file-dialog')
+}
+
+async function openPdfTool(page) {
+  await page.addInitScript((clients) => {
+    window.pywebview = { api: {
+      config: () => ({ ok: true, dev: false, default_dpi: 150, startup_kind: 'pdf', startup_path: 'C:/x.pdf' }),
+      open: () => ({ ok: true, session: 's1', datev: { connected: false, source_name: 'x.pdf' } }),
+      get_pdf_bytes: async () => {
+        const bytes = new Uint8Array(await (await fetch('/spike-form.pdf')).arrayBuffer())
+        let s = ''
+        for (const c of bytes) s += String.fromCharCode(c)
+        return { ok: true, data_b64: btoa(s) }
+      },
+      datev_status: () => ({ ok: true, datev_mode: true, connected: true }),
+      datev_clients: () => ({ ok: true, clients }), datev_placements: () => ({ ok: true, folders: [] }),
+    } }
+  }, CLIENTS)
+  await page.goto('/pdf-tool.html')
+  await page.locator('#btn-datev').click()
+  return page.locator('.pdftool-modal-backdrop [role=dialog]')
+}
+
+for (const [name, open] of [['organizer', openOrganizer], ['PDF tool', openPdfTool]]) {
+  test.describe(name, () => {
+    test('no client is marked until one is chosen, and the first one can be clicked', async ({ page }) => {
+      const dialog = await open(page)
+      const list = dialog.getByRole('listbox', { name: 'Mandant' })
+      const file = dialog.getByRole('button', { name: 'Ablegen', exact: true })
+      await dialog.getByRole('textbox', { name: 'Bezeichnung' }).fill('Beleg')
+      expect(await list.evaluate((e) => e.selectedIndex)).toBe(-1)
+      await expect(file).toBeDisabled()
+      await list.click({ position: { x: 30, y: 10 } })
+      await expect(list).toHaveValue('g-Adler')
+      await expect(file).toBeEnabled()
+    })
+
+    test('the marked client is always the one that is filed to', async ({ page }) => {
+      const dialog = await open(page)
+      const list = dialog.getByRole('listbox', { name: 'Mandant' })
+      const file = dialog.getByRole('button', { name: 'Ablegen', exact: true })
+      const search = dialog.getByRole('searchbox')
+      await dialog.getByRole('textbox', { name: 'Bezeichnung' }).fill('Beleg')
+      for (const text of ['zorn', '', 'a', '']) {
+        await search.fill(text)
+        const marked = await list.evaluate((e) => e.selectedIndex >= 0)
+        expect(await file.isEnabled(), `search „${text}“`).toBe(marked)
+      }
+    })
+
+    test('selecting text and letting go beside the dialog keeps it open', async ({ page }) => {
+      const dialog = await open(page)
+      const field = dialog.getByRole('textbox', { name: 'Bezeichnung' })
+      await field.fill('Ein langer Name')
+      const f = await field.boundingBox()
+      const d = await dialog.boundingBox()
+      await page.mouse.move(f.x + 100, f.y + f.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(d.x - 20, f.y + f.height / 2, { steps: 5 })
+      await page.mouse.up()
+      await expect(field).toHaveValue('Ein langer Name')
+      await page.mouse.click(d.x - 20, f.y) // a real click beside it still closes
+      await expect(dialog).toHaveCount(0)
+    })
+  })
+}

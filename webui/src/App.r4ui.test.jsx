@@ -82,6 +82,22 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     press('ArrowDown'); await waitFor(() => {})
     expect(selText(container)).toMatch(/Zulu/)
   })
+  it('Shift+click marks the rows between, starting at the row that was clicked (audit round 49)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const second = screen.getAllByText(/Xray/)[1]
+    fireEvent.mouseDown(second); fireEvent.click(second)
+    fireEvent.click(screen.getByText(/Zulu/), { shiftKey: true })
+    expect(selText(container)).toMatch(/Zulu/)
+    expect(selText(container)).not.toMatch(/Yankee/)
+    // the same from the keyboard's position, upwards into the first group
+    press('ArrowUp'); await waitFor(() => {})
+    fireEvent.click(screen.getByText(/Yankee/), { shiftKey: true })
+    expect(selText(container)).toMatch(/Yankee/)
+    expect(selText(container)).not.toMatch(/Zulu/)
+  })
   it('← and → stay in the group they start in (audit round 48)', async () => {
     const folder = { id: 'f', name: 'Folder', is_folder: true, tags: ['A', 'B'], children: [leaf('x', 'Xray', [])] }
     installApi(root([folder]))

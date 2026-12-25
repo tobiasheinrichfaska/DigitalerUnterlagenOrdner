@@ -384,7 +384,7 @@ export default function App() {
   }
 
   // read each dropped file's content and import it under parentId at index (null =
-  // append). Multiple files keep their order (index bumps per file).
+  // append). Multiple files keep their order: each goes behind what the one before it added.
   // Several drops can run at once: they share one list, so no answer wipes another one's refusal.
   const dropRun = useRef({ epoch: -1, running: 0, batch: [] })
   const problemsOf = (batch) => batch.map(({ resp }) => resp?.error || resp?.warning).filter(Boolean)
@@ -395,9 +395,8 @@ export default function App() {
     const target = parentId || state?.tree?.id
     const list = Array.from(files || [])
     const stamp = Date.now()
-    // a single file may keep its exact drop index; multiple files append (a fixed
-    // index would collide once one file expands into several nodes).
-    const useIndex = list.length === 1 ? index : null
+    let at = index
+    let known = new Set(findNode(state?.tree, target)?.children?.map((c) => c.id))
     const items = list.map((file, i) => ({ key: `pending-${stamp}-${i}`, file, name: file.name }))
     // show ALL dropped files in the tree immediately as progress placeholders
     setPending((p) => [...p, ...items.map(({ key, name }) => ({ key, name, parentId: target }))])
@@ -421,7 +420,7 @@ export default function App() {
         await openingRef.current
         aborted = epoch !== docEpoch.current
           || await handleImport(
-            core.importBytes(session, it.name, data, parentId, useIndex)
+            core.importBytes(session, it.name, data, parentId, at)
               .catch((err) => ({ ok: false, error: `${it.name}: ${err?.message || err}` })), it.name, batch)
       } catch (err) { // the file itself could not be read
         batch.push({ name: it.name, resp: { ok: false, error: `${it.name}: ${err?.message || err}` } })
@@ -436,6 +435,11 @@ export default function App() {
         return
       }
       showBatch()
+      const now = at !== null && findNode(batch.at(-1)?.resp?.tree, target)?.children
+      if (now) { // one file can become several entries
+        while (now[at] && !known.has(now[at].id)) at += 1
+        known = new Set(now.map((c) => c.id))
+      }
     }
     shared.running -= 1
     if (shared.running) return // the last drop offers the repairs of all
@@ -522,9 +526,10 @@ export default function App() {
     setSelected(n)
     if (n?.id !== primaryId) { setPages(null); setPreviewFor(null) }
   }, [primaryId, setSelected])
+  const anchorPath = useRef(null) // the anchor's row: grouped by tag an entry has several
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
-    const { ctrl = false, shift = false, draftSpent = false } = mods
+    const { ctrl = false, shift = false, draftSpent = false, path = null } = mods
     if (draftSpent) redactDraftRef.current = null // the draft was applied: nothing left to discard
     else if (refuseWhileRedacting()) return false // the running copy selects its result itself
     // leaving the draft's entry: another entry, or Ctrl-deselecting the entry itself
@@ -537,7 +542,8 @@ export default function App() {
       // Group mode already bails on synthetic nodes via isGroupNode above.
       const rangeTree = viewActive ? treeForView : state.tree
       // visible rows only — a collapsed folder's hidden children must not be swept in
-      const range = rangeTree && rangeIds(rangeTree, anchorId, node.id, { ignoreCollapsed: viewActive })
+      const range = rangeTree && rangeIds(rangeTree, anchorId, node.id,
+        { ignoreCollapsed: viewActive, anchorKey: anchorPath.current, targetKey: path })
       if (range) {
         // In a group-by-tag view the range crosses synthetic group rows and can repeat
         // a real leaf under several tags — keep only real, unique ids so the selection
@@ -556,6 +562,7 @@ export default function App() {
       showPrimary(node)
     }
     setAnchorId(node.id)
+    anchorPath.current = path
   }, [showPrimary, selectedIds, state, anchorId, viewActive, treeForView, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
 
   const watchDocument = useCallback(() => {

@@ -114,7 +114,7 @@ export function useKeyboard({
         if (!node) return
         navRow.current = { id: row.id, key: row.key }
         ;[...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path === row.key)?.focus()
-        select(node)
+        select(node, { path: row.key })
       }
       const here = (order) => order.find((r) => r.key === fromKey) ?? order.find((r) => r.id === selected?.id)
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && tree) {

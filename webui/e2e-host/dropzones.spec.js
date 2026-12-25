@@ -245,3 +245,21 @@ test('02 MT-09: below the header of an open folder the line and the entry are in
   const folder = names.findIndex((n) => n.includes('02 Bank'))
   expect(names[folder + 1]).toContain('Deckblatt') // exactly where the line was
 })
+
+test('05 MT-31: several files dropped between two rows land there, in order (audit round 49)', async ({ host }) => {
+  const page = await openMappe(host)
+  const names = [RECHNUNG, 'Belege_mit_Unterordnern.zip', 'Notiz.txt']
+  const transfer = await fileDrag(host, page, names)
+  const spot = await point(page, '02 Bank', 'before')
+  await over(page, '02 Bank', transfer, spot)
+  await drop(page, '02 Bank', transfer, spot)
+  await expect(row(page, 'Notiz')).toBeVisible()
+  await saveDocument(page)
+  const top = (await tree(host)).filter((p) => !p.replace(/\/$/, '').includes('/'))
+  const bank = top.indexOf(BANK)
+  const first = at(top, 'Rechnung_5_Seiten')
+  expect(top[0]).not.toContain('Rechnung')
+  expect(first).toBeGreaterThan(top.indexOf(EIN))
+  expect(at(top, 'Notiz')).toBe(bank - 1)
+  expect(top.slice(first, bank).length).toBeGreaterThanOrEqual(3)
+})

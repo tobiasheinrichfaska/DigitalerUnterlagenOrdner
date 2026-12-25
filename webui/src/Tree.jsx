@@ -167,7 +167,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(null) }}
         onDrop={handleDrop}
         onClick={(e) => {
-          const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }
+          const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, path }
           clearTimeout(renameTimerRef.current)
           // click an already-selected single node again → inline rename (Explorer-style);
           // a double-click cancels the pending rename.

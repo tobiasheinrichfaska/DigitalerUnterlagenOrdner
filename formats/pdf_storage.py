@@ -945,8 +945,9 @@ class PDFStorage:
             return None
         try:
             with pikepdf.open(io.BytesIO(concat_pages([(data, None) for data in leaves]))) as pdf:
-                with pdf.open_outline() as outline:
-                    if self._outline_entries(outline.root, self.root, 0) != len(pdf.pages):
+                pages = len(pdf.pages)
+                with pdf.open_outline(max_depth=_MAX_TREE_DEPTH) as outline:
+                    if self._outline_entries(outline.root, self.root, 0, pages) != pages:
                         raise ValueError("Seitenzahl weicht ab")
                 pdf.docinfo["/JSONStructure"] = pikepdf.String(structure_json)
                 out = io.BytesIO()
@@ -956,17 +957,18 @@ class PDFStorage:
             logger.warning("[save] Formularfelder: Ersatzweg nach Fehler: %s", e)
             return None
 
-    def _outline_entries(self, siblings: list, node: PDFNode, page: int) -> int:
+    def _outline_entries(self, siblings: list, node: PDFNode, page: int, pages: int) -> int:
         """The outline of ``node`` appended to ``siblings``; returns the page after it."""
         if node is not self.root or not node.is_folder:
-            entry = pikepdf.OutlineItem(_outline_title(node), page)
+            # an empty folder at the end has no page of its own: it points to the last one
+            entry = pikepdf.OutlineItem(_outline_title(node), min(page, pages - 1))
             siblings.append(entry)
             siblings = entry.children
         if not node.is_folder and node.current_pdf_data:  # copied with pikepdf, so counted with it
             with pikepdf.open(io.BytesIO(node.current_pdf_data), suppress_warnings=True) as pdf:
                 page += len(pdf.pages)
         for child in node.children:
-            page = self._outline_entries(siblings, child, page)
+            page = self._outline_entries(siblings, child, page, pages)
         return page
 
     def to_bytes(self) -> bytes:
@@ -998,12 +1000,11 @@ class PDFStorage:
                     optimized,
                     compress_streams=True,
                     recompress_flate=True,
-                    linearize=True  # optional: besser strukturierte Ausgabe
+                    linearize=True
                 )
+                # always linearized, even if a few bytes larger: the page table stands at the
+                # front as well, so a copy that was cut off can still be repaired
                 final_pdf = optimized.getvalue()
-
-                if len(final_pdf) >= len(raw_pdf):
-                    final_pdf = raw_pdf
         except Exception as e:
             logger.warning("[save] pikepdf-Komprimierung fehlgeschlagen: %s", e)
             final_pdf = raw_pdf

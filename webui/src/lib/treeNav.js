@@ -48,10 +48,16 @@ export function visibleOrder(root, { ignoreCollapsed = false } = {}) {
 // either direction). Collapsed folders' descendants are hidden rows and must NOT
 // be swept into the range (they'd silently inflate "{n} Einträge" / DeleteMany).
 // Returns null when either end isn't currently visible (caller falls back).
-export function rangeIds(root, anchorId, targetId, opts) {
-  const order = visibleOrder(root, opts).map((e) => e.id)
-  const a = order.indexOf(anchorId)
-  const b = order.indexOf(targetId)
+// `anchorKey` / `targetKey` (optional) pick the exact ROWS when an id occurs several times (group view).
+export function rangeIds(root, anchorId, targetId, { anchorKey = null, targetKey = null, ...opts } = {}) {
+  const rows = visibleOrder(root, opts)
+  const order = rows.map((e) => e.id)
+  const at = (id, key) => {
+    const i = key ? rows.findIndex((e) => e.key === key && e.id === id) : -1
+    return i === -1 ? order.indexOf(id) : i
+  }
+  const a = at(anchorId, anchorKey)
+  const b = at(targetId, targetKey)
   if (a === -1 || b === -1) return null
   const [lo, hi] = a <= b ? [a, b] : [b, a]
   return order.slice(lo, hi + 1)

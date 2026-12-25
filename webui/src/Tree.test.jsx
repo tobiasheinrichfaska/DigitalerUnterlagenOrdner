@@ -44,11 +44,11 @@ describe('Tree', () => {
   it('click selects with modifier flags', () => {
     const { onSelect } = renderTree()
     fireEvent.click(screen.getByText(/doc2/))
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'L2' }), { ctrl: false, shift: false })
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'L2' }), expect.objectContaining({ ctrl: false, shift: false }))
     fireEvent.click(screen.getByText(/doc1/), { ctrlKey: true })
-    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'L1' }), { ctrl: true, shift: false })
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'L1' }), expect.objectContaining({ ctrl: true, shift: false }))
     fireEvent.click(screen.getByText(/doc2/), { shiftKey: true })
-    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'L2' }), { ctrl: false, shift: true })
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'L2' }), expect.objectContaining({ ctrl: false, shift: true }))
   })
 
   it('chevron toggles collapse without selecting', () => {

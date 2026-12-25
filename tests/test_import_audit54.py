@@ -2,6 +2,9 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Audit round 54: ticks of a saved form, and pictures with one transparent colour."""
 
+from io import BytesIO
+
+import pikepdf
 import pytest
 from PIL import Image, ImageDraw
 
@@ -93,3 +96,40 @@ def test_a_styled_box_stands_before_its_label(style):
             "<label>Einverstanden</label></div>")
     assert _shown(page).replace("] ", "]") == "[x]Einverstanden"
     assert not html_to_pdf(page, "x.html").warning
+
+
+# --- audit round 56 ------------------------------------------------------------------
+
+def test_neighbouring_values_stay_apart():
+    """Pages without a space between label and field: 19,99 and 2 were read as 19,992."""
+    assert _shown('<p><span>Preis 19,99</span><input value="2"><span>Stück</span></p>') == "Preis 19,99 2 Stück"
+    assert _shown('<p><label>Zeit</label><input value="1"><input value="30"><select><option>Uhr</select></p>') \
+        == "Zeit 1 30 Uhr"
+    assert _shown('<p>Ja<input type="checkbox" checked>AGB</p>') == "Ja [x] AGB"
+
+
+@pytest.mark.parametrize("field", [
+    '<select name="x"><option value=""></option><option>Herr</option><option>Frau</option></select>',
+    '<select name="x" multiple><option>Herr</option><option>Frau</option></select>',
+])
+def test_a_list_without_an_answer_shows_none(field):
+    data = html_to_pdf(f"<p>Anrede: {field}</p>", "x.html").data.getvalue()
+    assert "Herr" not in "".join(pdfium_page_texts(data))
+    with pikepdf.open(BytesIO(data)) as pdf:
+        assert "/AcroForm" not in pdf.Root  # a PDF list would show its first entry as chosen
+
+
+@pytest.mark.parametrize("sheet, attributes", [
+    ("<style>.dialog .f{display:none}</style>", 'class="f"'),  # another part of the page
+    ("<style>.dialog input, .dialog > select, .dialog textarea{display:none}</style>", ""),
+    ("<style>.f{display:none}</style>", 'class="f" style="display: inline-block"'),  # shown by a script
+    ("<style>.f{display:none} .f.an{display:block}</style>", 'class="f an"'),
+    ("<style>.f{display:none} @media (min-width:768px){.g{display:block}}</style>", 'class="f g"'),
+    ('<style media="print">.f{display:none}</style>', 'class="f"'),
+])
+def test_an_answer_is_never_dropped_because_of_a_style_sheet(sheet, attributes):
+    """Audit round 57: whether a rule really hides a field needs the whole cascade; a hidden value
+    too many does no harm, a lost answer does."""
+    for field in (f'<input {attributes} value="Umzug">', f"<textarea {attributes}>Umzug</textarea>",
+                  f"<select {attributes}><option>Umzug</option></select>"):
+        assert _shown(f"{sheet}<p>Grund {field}</p>") == "Grund Umzug"

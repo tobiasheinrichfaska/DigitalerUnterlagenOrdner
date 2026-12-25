@@ -4,6 +4,7 @@
 the existing path-based save/embed (so the locked single-write path is faithful)."""
 
 import io
+import re
 
 import fitz
 import pikepdf
@@ -22,6 +23,10 @@ def _pdf(n=1):
     return b
 
 
+def _without_id(data: bytes) -> bytes:
+    return re.sub(rb"/ID \[<[0-9a-f]{32}><[0-9a-f]{32}>\]", b"", data)
+
+
 def test_to_bytes_matches_save_on_disk(tmp_path):
     api = CoreApi()
     sid = api.open()["session"]
@@ -34,7 +39,9 @@ def test_to_bytes_matches_save_on_disk(tmp_path):
     on_disk = str(tmp_path / "viaSave.belegtool")
     storage.save(on_disk)
     with open(on_disk, "rb") as f:
-        assert f.read() == storage.to_bytes()  # save() writes exactly to_bytes()
+        saved = f.read()
+    # exactly to_bytes(), but for the /ID: it depends on the second the file is written in
+    assert _without_id(saved) == _without_id(storage.to_bytes()) != saved
 
 
 def _structure_and_attachments(data: bytes):

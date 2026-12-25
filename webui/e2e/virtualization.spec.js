@@ -96,4 +96,32 @@ test.describe('windowed preview virtualization', () => {
       expect(await page.locator('.win-preview').evaluate((el) => el.scrollTop)).toBe(0)
     })
   }
+
+  // Audit round 57: a page wider than the preview was centred over its left edge, where no
+  // scrolling leads: the first letters of every line could not be read.
+  test('the whole width of an enlarged page can be reached', async ({ page }) => {
+    await installBridge(page, { pageCount: 3 })
+    await page.setViewportSize({ width: 900, height: 600 })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    await expect(page.locator('.win-page img').first()).toBeVisible()
+    const edges = () => page.locator('.win-preview').evaluate((el) => {
+      const sheet = el.querySelector('.win-page')
+      const box = () => [sheet.getBoundingClientRect(), el.getBoundingClientRect()]
+      el.scrollLeft = 0
+      const [a, view] = box()
+      el.scrollLeft = el.scrollWidth
+      const [b] = box()
+      return { left: a.left - view.left, right: view.right - b.right, wider: a.width > view.width }
+    })
+    for (let i = 0; i < 4; i += 1) await page.getByRole('button', { name: /^(größer|larger|zoom in)$/i }).click()
+    const wide = await edges()
+    expect(wide.wider).toBe(true)
+    expect(wide.left).toBeGreaterThanOrEqual(0)
+    expect(wide.right).toBeGreaterThanOrEqual(0)
+    for (let i = 0; i < 7; i += 1) await page.getByRole('button', { name: /^(kleiner|smaller|zoom out)$/i }).click()
+    const small = await edges()
+    expect(small.wider).toBe(false)
+    expect(Math.abs(small.left - small.right)).toBeLessThan(20) // still in the middle (scroll bar aside)
+  })
 })

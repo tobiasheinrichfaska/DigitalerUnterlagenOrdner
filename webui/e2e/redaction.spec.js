@@ -159,6 +159,25 @@ test.describe('redaction bars', () => {
     expect(calls[1].args[5]).toBe('tok-e2e')
   })
 
+  test('the buttons of the confirmation dialog stay reachable in a small window (audit round 56)', async ({ page }) => {
+    await startMode(page)
+    await drag(page, page.getByTestId('redact-overlay').first(), [0.2, 0.3], [0.6, 0.4])
+    await page.getByRole('button', { name: /Auf Original anwenden/ }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toBeVisible()
+    await page.setViewportSize({ width: 884, height: 300 })
+    await expect(dialog.getByRole('button', { name: 'Unwiderruflich schwärzen' })).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeInViewport({ ratio: 1 })
+    const box = await dialog.boundingBox()
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(300)
+    // the last line of the text is not hidden behind them
+    const last = dialog.locator('li, p').last()
+    await dialog.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    const [text, buttons] = [await last.boundingBox(), await dialog.locator('.modal-actions').boundingBox()]
+    expect(text.y + text.height).toBeLessThanOrEqual(buttons.y + 1)
+  })
+
   test('a search proposal sits on its place, "Anzeigen" scrolls to it and the list unticks it (keyboard)', async ({ page }) => {
     await startMode(page, 3)
     await page.setViewportSize({ width: 1400, height: 900 })

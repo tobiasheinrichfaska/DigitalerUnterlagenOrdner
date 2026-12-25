@@ -92,7 +92,8 @@ def show_fields(html: str) -> str:
                    for _tag, ids, wanted, types in hiding)
 
     def text(value: str) -> str:
-        return f"<u>{'<br>'.join(escape(line) for line in value.strip().splitlines())}</u>"
+        # the spaces: a page often has none between a label and its fields
+        return f" <u>{'<br>'.join(escape(line) for line in value.strip().splitlines())}</u> "
 
     def for_input(match) -> str:
         found = _Attributes(match[0]).found
@@ -103,11 +104,12 @@ def show_fields(html: str) -> str:
             return ""
         if kind in ("checkbox", "radio"):
             ticked = "checked" in found
-            # a menu switch; a ticked one is more likely a box the page draws itself: keep the answer
+            # a menu switch. Only here the style sheet is asked, and only roughly (no cascade): an
+            # answer (a tick, a value) is always shown, one too many does less harm than one lost
             if not ticked and hidden_by_sheet(found, kind):
                 return ""
             ends = "[]" if kind == "checkbox" else "()"
-            return f"<span>{ends[0]}{'x' if ticked else '&nbsp;'}{ends[1]}</span>"
+            return f" <span>{ends[0]}{'x' if ticked else '&nbsp;'}{ends[1]}</span> "
         value = found.get("value", "")
         if kind == "password" and value:
             value = "*****"
@@ -126,7 +128,7 @@ def show_fields(html: str) -> str:
         chosen = [" ".join(label.split()) for label, picked in options if picked]
         if "multiple" not in found:  # a browser shows the last chosen one, else the first
             chosen = chosen[-1:] or [" ".join(label.split()) for label, _picked in options[:1]]
-        return text(", ".join(chosen)) if any(chosen) else match[0]
+        return text(", ".join(chosen)) if any(chosen) else f" <u>{'&nbsp;' * 10}</u> "
 
     shown = _SELECT.sub(for_select, _TEXTAREA.sub(for_textarea, html))
     return _INPUT.sub(for_input, shown)

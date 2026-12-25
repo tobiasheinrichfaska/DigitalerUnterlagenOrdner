@@ -2122,11 +2122,9 @@ class CoreApi:
             return {"ok": False, "error": str(e)}
         result = {"ok": True, "session": session, "path": paths[0],
                   "paths": paths, "count": len(nodes)}
-        warn_parts = []
-        if skipped:
+        warn_parts = list(problems)
+        if skipped:  # last: the UI reads everything after it as names
             warn_parts.append("Ohne Seiten übersprungen: " + ", ".join(skipped))
-        if problems:
-            warn_parts.extend(problems)
         if warn_parts:
             result["warning"] = "; ".join(warn_parts)
         return result
@@ -2333,7 +2331,7 @@ class CoreApi:
             data = (leaves[0].current_data or leaves[0].original_data) if leaves else None
         if not data:
             return {"ok": False, "error": "no pdf bytes in session"}
-        return {"ok": True, "data_b64": base64.b64encode(data).decode("ascii")}
+        return {"ok": True, "name": leaves[0].name, "data_b64": base64.b64encode(data).decode("ascii")}
 
     # --- PDF-Tool node binding (lock + save-back) --------------------------
     @staticmethod

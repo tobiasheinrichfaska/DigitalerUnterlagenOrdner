@@ -125,6 +125,10 @@ describe('localizeMessage — tails with "; " stay verbatim for whole templates 
       .toBe(t('Ohne Seiten übersprungen: {names}', { names }))
     expect(localizeMessage(t, `Ohne Seiten übersprungen: ${names}`)).not.toContain('password-protected')
   })
+  it('an export warning with both kinds of notes is translated completely (audit round 38)', () => {
+    expect(localizeMessage(t, 'X: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch); Ohne Seiten übersprungen: a; b'))
+      .toBe(`${t('{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)', { name: 'X' })}; ${t('Ohne Seiten übersprungen: {names}', { names: 'a; b' })}`)
+  })
   it('non-string / empty input is returned untouched and never throws', () => {
     expect(localizeMessage(t, 42)).toBe(42)
     expect(localizeMessage(t, null)).toBe(null)

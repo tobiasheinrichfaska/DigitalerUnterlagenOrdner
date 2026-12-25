@@ -19,7 +19,7 @@ export function PreviewPane({
       {redaction?.active && (
         <RedactionPanel key={selected.id} rd={redaction} pageCount={selected.pdf_length} currentPage={pageInfo?.page} name={selected.name} onClose={redaction.leaveAsking} />
       )}
-      {selected && !redaction?.active && <PreviewControls key={selected.id} node={selected} session={session} dispatch={dispatch} onPreview={onPreview} defaultDpi={defaultDpi} onResolved={onCompressionResolved} />}
+      {selected && !selected.is_folder && !redaction?.active && <PreviewControls key={selected.id} node={selected} session={session} dispatch={dispatch} onPreview={onPreview} defaultDpi={defaultDpi} onResolved={onCompressionResolved} />}
       {selected && (windowed || pages?.length > 0) && (
         <div className="zoom-bar">
           {(() => {

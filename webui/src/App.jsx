@@ -69,6 +69,7 @@ export default function App() {
   const [dirty, setDirty] = useState(false) // unsaved changes since last open/save
   const [pending, setPending] = useState([]) // optimistic import placeholders in the tree
   const [grab, setGrab] = useState(null) // keyboard carry: { id, tree } (optical preview until drop)
+  if (grab && viewActive) setGrab(null) // a search/group view has no positions to drop at: it ends the carry
   const [datevMode, setDatevMode] = useState(false) // DATEV mode on (per-user host setting)
   // SERVICE connection: null = off/unknown, true = connected, false = mode on but no connection.
   // Gates the DATEV write actions — never attempt a save/file when there is no connection.
@@ -289,7 +290,7 @@ export default function App() {
 
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
-  const liveRef = useRef({ state: null, dirty: false, busy: 0 })
+  const liveRef = useRef({ state: null, dirty: false, busy: 0, selectedIds: [] })
   const afterChange = useCallback(
     (resp, { sync = false } = {}) => {
       if (sync) { // nobody acted in this window: what the user has not read yet stays
@@ -302,10 +303,13 @@ export default function App() {
         // save → clean, I-6); older responses without the field keep the safe default
         setDirty(resp.dirty ?? true)
         setGrab(null) // a whole-document change invalidates any keyboard-carry snapshot (AP-1)
-        setSelectedIds((ids) => { const ix = buildIndex(resp.tree); return ids.filter((id) => ix.has(id)) }) // drop vanished ids
+        const ix = buildIndex(resp.tree)
+        setSelectedIds((ids) => ids.filter((id) => ix.has(id))) // drop vanished ids
+        const heir = ix.get(liveRef.current.selectedIds.find((id) => ix.has(id)))?.node || null
         // functional update: a late response (e.g. a slow import) must refresh the CURRENT
-        // primary selection, not the one captured when the call started (W-3)
-        setSelected((cur) => (cur ? findNode(resp.tree, cur.id) : cur))
+        // primary selection, not the one captured when the call started (W-3). If it vanished,
+        // an entry that is still selected takes over: never a marked row without a preview.
+        setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
       }
     },
     [apply, setSelected, setSelectedIds],
@@ -315,7 +319,7 @@ export default function App() {
   // back. The organizer's React state only follows its own call responses, so re-read the
   // session when the window regains focus and adopt it if it differs. A host without
   // `get_state` (or any failure) is ignored.
-  useEffect(() => { liveRef.current = { state, dirty, busy } })
+  useEffect(() => { liveRef.current = { state, dirty, busy, selectedIds } })
   useEffect(() => {
     if (!session) return undefined
     let inflight = false
@@ -646,6 +650,7 @@ export default function App() {
       apply(resp)
       if (resp?.ok) {
         setDirty(true)
+        setGrab(null) // the carry's tree still holds the deleted entries
         const focusId = keepId || nextId
         setSelectedIds(focusId ? [focusId] : [])
         showPrimary(focusId ? findNode(resp.tree, focusId) : null)

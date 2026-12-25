@@ -58,8 +58,9 @@ const de = [
     'Beim Aufteilen erhält jede Datei ein eigenes Inhaltsverzeichnis; Stichwortverzeichnis und Lesezeichen gelten nur für den Export in eine Datei.',
   ] },
   { t: 'Rechtsklick-Menü', items: [
-    'Aufteilen (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, Drehen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen, Schwärzen….',
+    'Aufteilen (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen, Schwärzen….',
     'Mehrere markierte Tags lassen sich gemeinsam setzen.',
+    'Drehen geht nicht über das Rechtsklick-Menü, sondern mit ↺ / ↻ in der Leiste über der Vorschau.',
   ] },
   { t: 'DATEV-Modus', items: [
     'Der Schalter „DATEV" oben aktiviert die Anbindung an die DATEV-Dokumentenablage (nur für Ihr Benutzerkonto, standardmäßig aus).',
@@ -136,8 +137,9 @@ const en = [
     'When splitting, each file gets its own table of contents; the tag index and bookmarks apply to single-file export only.',
   ] },
   { t: 'Right-click menu', items: [
-    'Split (per page or every N pages, optionally into a new folder), merge, rotate, group into a new folder, status, open in PDF tool, redact….',
+    'Split (per page or every N pages, optionally into a new folder), merge, group into a new folder, status, open in PDF tool, redact….',
     'Tags can be set on several selected nodes at once.',
+    'Rotating is not in the right-click menu; use ↺ / ↻ in the bar above the preview.',
   ] },
   { t: 'DATEV mode', items: [
     'The "DATEV" toggle at the top enables the connection to the DATEV document filing (per user account, off by default).',

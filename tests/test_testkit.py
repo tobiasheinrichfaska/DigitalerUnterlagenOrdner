@@ -233,6 +233,33 @@ def test_the_open_result_check_catches_a_step_after_reading_the_notice_list():
         "MT-S9: 3. **💾 Speichern** wählen."]
 
 
+_SIZE_CLAIM = re.compile(r"Datei (?:ist|wird) (?:deutlich |etwas )?(?:größer|kleiner) als", re.I)
+
+
+def _size_claims_without_a_measurement(area):
+    """An "Erwartet" that compares a file size the steps never let the tester read (audit round 21:
+    MT-S5 claimed a bigger file than a version it never produced)."""
+    bad = []
+    for case in area.cases:
+        expected = " ".join(s.body for s in case.sections if s.kind == "erwartet")
+        steps = " ".join(s.body for s in case.sections if s.kind == "schritte")
+        if _SIZE_CLAIM.search(expected) and "Größe" not in steps:
+            bad.append(case.id)
+    return bad
+
+
+def test_no_case_expects_a_file_size_it_never_measures(areas):
+    assert [c for a in areas for c in _size_claims_without_a_measurement(a)] == []
+
+
+def test_the_size_check_catches_a_comparison_without_a_measurement():
+    text = ("# 11 — Schwärzen\n\n## MT-S5: X\n\n**Schritte:**\n1. **Unwiderruflich schwärzen** klicken.\n\n"
+            "**Erwartet:** Die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.\n")
+    assert _size_claims_without_a_measurement(cases.parse_area("11_schwaerzen.md", text)) == ["MT-S5"]
+    measured = text.replace("klicken.\n", "klicken, dann die Größe im Explorer ablesen.\n", 1)
+    assert _size_claims_without_a_measurement(cases.parse_area("11_schwaerzen.md", measured)) == []
+
+
 def test_every_case_gets_its_own_pdf(areas):
     names = [case.pdf_name for area in areas for case in area.cases]
     assert len(names) == len(set(names))  # test ids repeat across areas — PDF names must not

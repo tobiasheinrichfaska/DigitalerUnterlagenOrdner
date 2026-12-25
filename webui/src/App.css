@@ -327,7 +327,7 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
 }
 .modal h2 { margin: 0 0 8px; font-size: 1.05rem; }
-.modal p { margin: 0 0 8px; }
+.modal p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .modal .muted { color: var(--muted); font-size: 0.9em; }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
 .modal-actions .primary { font-weight: 600; }

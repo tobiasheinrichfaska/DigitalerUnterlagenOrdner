@@ -275,3 +275,9 @@ def missing_pages(pdf) -> int:
         if isinstance(kids, pikepdf.Array):
             todo.extend(kids)
     return lost
+
+
+def dropped_pages(warnings) -> int:
+    """Pages qpdf dropped from the tree itself. With a broken cross-reference table it does so while
+    opening, and ``missing_pages`` then sees a tidy tree; only its warnings still tell."""
+    return sum("Pages tree includes non-dictionary object" in str(w) for w in warnings)

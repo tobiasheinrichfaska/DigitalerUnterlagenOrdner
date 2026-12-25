@@ -64,3 +64,27 @@ test('cancelling writes nothing and keeps the document dirty', async ({ page }) 
   expect(await page.evaluate(() => window.__calls)).toEqual(['save_pdf_bytes'])
   expect(await page.evaluate(() => window.__belegDirty)).toBe(true)
 })
+
+test('a file opened with damage says so and is saved under a new name (audit round 47)', async ({ page }) => {
+  await installBridge(page)
+  await page.addInitScript(() => {
+    const { api } = window.pywebview
+    api.open = () => ({ ok: true, session: 'pt1', warning: 'scan.pdf: In der Datei beschädigte Seiten fehlen (Anzahl: 1)' })
+    api.save_pdf_bytes = () => ({ ok: false, code: 'no_path', error: 'Kein lokaler Speicherort gebunden.' })
+    api.save_pdf_as = () => {
+      window.__calls.push('save_pdf_as')
+      return { ok: true, path: 'C:\\x\\neu.pdf', local_saved: 'C:\\x\\neu.pdf', local_error: null }
+    }
+  })
+  await page.goto('/pdf-tool.html')
+  const field = page.locator('.annotationLayer input').first()
+  await expect(field).toBeVisible({ timeout: 20000 })
+  await expect(page.locator('#pdf-status')).toHaveText(/beschädigte Seiten fehlen \(Anzahl: 1\)/)
+  await field.fill('edited')
+  await field.blur()
+  await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(true)
+  await page.locator('#btn-save').click()
+  await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/)
+  expect(await page.evaluate(() => window.__calls)).toEqual(['save_pdf_as'])
+  expect(await page.evaluate(() => window.__belegDirty)).toBe(false)
+})

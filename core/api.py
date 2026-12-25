@@ -821,7 +821,7 @@ class CoreApi:
         through the tolerant loader, which rescues more than a byte-level rewrite and
         keeps the tree; its losses are returned so the user is told about them."""
         from core.bridge import save_belegtool
-        from infra.tools import repair_pdf
+        from infra.tools import lost_pages, lost_pages_text, page_count, repair_pdf
         warnings: list = []
         if ext == ".belegtool" or sniff.has_structure(data):
             source = os.path.join(view_dir, stem + ".belegtool")  # names a flat node
@@ -837,7 +837,10 @@ class CoreApi:
         else:
             path = os.path.join(view_dir, stem + _REPAIRED_SUFFIX + ".pdf")
             with open(path, "wb") as f:
-                f.write(repair_pdf(data))
+                f.write(repaired := repair_pdf(data))
+            lost = lost_pages(data, page_count(repaired))
+            if lost:
+                warnings.append(lost_pages_text(lost))
             if sniff.NO_EOF in sniff.sniff_bytes(data, ext).defects:
                 warnings.append(_CUT_OFF_NOTE)
         with open(path, "rb") as f:
@@ -2510,7 +2513,7 @@ class CoreApi:
             return {"ok": False, "error": "ungültiges PDF"}
         return None
 
-    def _dispatch_pdf_bytes(self, session, data):
+    def _dispatch_pdf_bytes(self, session, data, needs_path=False):
         """SESSION-ONLY: write ``data`` into a PDF-Tool **bridge** session's first leaf
         (``SetNodeBytes``). No disk write. Returns ``{ok}`` or an error dict."""
         from core.commands import SetNodeBytes  # CommandError is module-level (line 25)
@@ -2526,6 +2529,8 @@ class CoreApi:
             err = self._check_pdf_payload(data, leaves[0].pdf_length)
             if err:
                 return err
+            if needs_path and not self._paths.get(session):  # opened with damage: the UI asks for a file name
+                return {"ok": False, "code": "no_path", "error": "Kein lokaler Speicherort gebunden."}
             try:
                 s.dispatch(SetNodeBytes(leaves[0].id, data))
             except CommandError as e:
@@ -2557,7 +2562,7 @@ class CoreApi:
         ask = self._ask_overwrite(session, self.document_path(session))
         if ask is not None:
             return ask  # nothing changed yet
-        res = self._dispatch_pdf_bytes(session, data)
+        res = self._dispatch_pdf_bytes(session, data, needs_path=True)
         if not res.get("ok"):
             return res
         res.update(self._datev_local_persist(session, data))   # write the .pdf on disk too

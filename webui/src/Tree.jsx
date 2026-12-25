@@ -49,7 +49,7 @@ function dropZone(e, isFolder) {
 // R6-A4: a shape per status colour so the dots are distinguishable without colour vision.
 const DOT_SHAPE = { red: 'square', yellow: 'triangle', green: 'circle', black: 'diamond' }
 
-function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
+function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
   const closed = !forceExpand && node.collapsed
   const [over, setOver] = useState(null) // { zone, target, depth, ghost } | null
   const rowId = useId()
@@ -79,6 +79,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
     if (el && ae !== el && !el.contains(ae)) el.focus()
   }, [primaryId, node.id, editing, rowId])
 
+  const carried = (id) => id === drag || (selectedIds.includes(drag) && selectedIds.includes(id)) // moves itself
   const handleDragOver = (e) => {
     if (reorderDisabled) return // filtered view: positions are virtual, no drops
     const files = hasFiles(e)
@@ -93,7 +94,10 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
     e.stopPropagation()
     const zone = dropZone(e, node.is_folder)
     if (zone !== 'after') { setOver({ zone, files }); return }
-    if (isLast) {
+    if (node.is_folder && !closed && node.children?.length && !carried(node.id)) {
+      // the line below the header of an open folder is above its first entry: that is where it goes
+      setOver({ zone: 'after', target: { parentId: node.id, index: 0 }, depth: depth + 1, ghost: false, files })
+    } else if (isLast) {
       // bottom of a level → choose the nesting level from the cursor's X, show ghost
       const levels = levelsFor(node.id) // deepest → shallowest
       const treeLeft = e.currentTarget.closest('ul.tree').getBoundingClientRect().left
@@ -147,6 +151,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
       <div
         ref={rowRef}
         data-row={rowId}
+        data-path={path}
         data-node={node.id}
         className={cls.join(' ')}
         role="treeitem"
@@ -254,7 +259,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
       {!closed && (node.children?.length > 0 || pending.some((p) => p.parentId === node.id)) && (
         <ul role="group">
           {node.children?.map((c, i, arr) => (
-            <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}
+            <TreeNode tabStopId={tabStopId} key={c.id} path={`${path}/${c.id}`} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}
               selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}
               editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
               onSelect={onSelect} onContext={onContext}
@@ -338,7 +343,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   return (
     <ul className="tree" role="tree" aria-multiselectable="true" aria-label={t('Dokumentstruktur')} onDragOver={(e) => { if (drag || hasFiles(e)) e.preventDefault() }} onDrop={dropOnRoot}>
       {(node.children ?? []).map((c, i, arr) => (
-        <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
+        <TreeNode tabStopId={tabStopId} key={c.id} path={`/${c.id}`} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
           selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}
           editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
           onSelect={onSelect} onContext={onContext}

@@ -64,7 +64,7 @@ describe('translate (source-string keys)', () => {
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 53 redaction UI strings (P3: panel, dialogs, bar names, range errors, compressed_source warning) = 496, PLUS the singular-page form of the confirmation sentence (audit of PR #64) = 497, PLUS the pattern search strings = 527, PLUS the filled-field context warning = 528, PLUS the 27 pattern search UI strings and the unreadable-font warning = 555, PLUS the bar-limit message and the notes heading of the confirmation = 557, PLUS the redaction UI audit strings (copy keeps the original, discard-draft question, bars gone under the dialog) = 560, PLUS the content_changed refusal of a token for older content = 561, PLUS the two bridge refusals of PR #81 (wire Redact, foreign session) = 563, PLUS the refusal while a redaction call runs (audit round 6) = 564, PLUS the two overwrite questions without a backup (audit round 22) = 566, PLUS the answer for a replaced document and the refused bar at the limit (audit round 24) = 568, PLUS the question about entries a tag view hides (audit round 28) = 569, PLUS the question before unapplied bars leave the program (audit round 29) = 570, PLUS the refusal to send a document with pages missing to DATEV (audit round 33) = 571, PLUS the three notes about text an import could not show (audit round 37) = 574.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
     // PLUS audit 42: repair of a cut-off PDF, export over the open document = 576; audit 45: damaged pages missing on import, two reasons for a refused member, the question about PDF-Tool edits before opening = 580
-    expect(Object.keys(en).length).toBe(580)
+    expect(Object.keys(en).length).toBe(582) // audit 47: embedded files are named, unsupported type inside an archive
   })
 })
 
@@ -79,6 +79,8 @@ describe('full-coverage languages', () => {
   // full-coverage assertion until translated. It falls back to German meanwhile.
   // Empty = nothing pending. Add new UI keys here; the batch pass empties the set.
   const PENDING_TRANSLATIONS = new Set([
+    'Nicht unterstützter Dateityp: {ext}',
+    '{name}: enthält eingebettete Dateien ({files}), die beim Speichern und Exportieren entfallen – Originaldatei aufbewahren',
     'Datei war abgeschnitten – Seiten können fehlen oder leer sein',
     'In der Datei beschädigte Seiten fehlen (Anzahl: {n})',
     'Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. Das Fenster schließen und die Änderungen verwerfen?',

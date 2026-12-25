@@ -463,6 +463,10 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
                 if not form.is_indirect:
                     form = content_pdf.make_indirect(form)
                 pdf.Root.AcroForm = pdf.copy_foreign(form)
+            layers = content_pdf.Root.get("/OCProperties")
+            if layers is not None:  # which layers are switched off
+                pdf.Root.OCProperties = pdf.copy_foreign(
+                    layers if layers.is_indirect else content_pdf.make_indirect(layers))
 
         # PF-4: pikepdf's pdf.pages len()/index are O(pages) once the tree was mutated;
         # snapshot the pages once so every lookup below is O(1).

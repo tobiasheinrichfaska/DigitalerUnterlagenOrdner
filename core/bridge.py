@@ -96,6 +96,8 @@ def load_belegtool(path, collect_warnings=None, collect_notices=None,
     storage = PDFStorage(str(path))
     if collect_warnings is not None:
         collect_warnings.extend(getattr(storage, "load_warnings", ()) or ())
+        # what the file itself had lost (pages of a damaged PDF): the document is not the whole file
+        collect_warnings.extend(getattr(storage, "content_warnings", ()) or ())
     if collect_notices is not None:  # non-degrading hints (e.g. encrypted PDF)
         collect_notices.extend(getattr(storage, "load_notices", ()) or ())
     if collect_info is not None:

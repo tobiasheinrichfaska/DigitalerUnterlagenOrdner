@@ -52,6 +52,36 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     press('ArrowDown'); await waitFor(() => {})
     expect(selText(container)).toMatch(/Zulu/)
   })
+  it('goes on from the row that was clicked, not from the first row of the entry (audit round 46)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const second = screen.getAllByText(/Xray/)[1]
+    fireEvent.mouseDown(second); fireEvent.click(second)
+    press('ArrowDown'); await waitFor(() => {})
+    expect(selText(container)).toMatch(/Zulu/)
+  })
+  it('the focus goes to the row that is meant, not to the first row of the entry (audit round 47)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    fireEvent.click(screen.getByText(/Yankee/))
+    press('ArrowDown'); await waitFor(() => {})
+    expect(document.activeElement).toBe(screen.getAllByText(/Xray/)[1].closest('[data-row]'))
+  })
+  it('a right click elsewhere does not move the starting point of the arrows (audit round 47)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const second = screen.getAllByText(/Xray/)[1]
+    fireEvent.mouseDown(second); fireEvent.click(second)
+    fireEvent.mouseDown(screen.getByText(/Yankee/), { button: 2 })
+    press('ArrowDown'); await waitFor(() => {})
+    expect(selText(container)).toMatch(/Zulu/)
+  })
   it('ArrowUp retraces the same rows', async () => {
     installApi(T)
     const { container } = render(<App />)

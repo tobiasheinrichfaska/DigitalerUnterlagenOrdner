@@ -38,6 +38,8 @@ describe('localizeMessage (host-level backend messages)', () => {
       .toBe('geheim.pdf: file is password-protected')
     expect(localizeMessage(t, 'x.pdf: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren'))
       .toBe('x.pdf: encrypted PDF – the owner\'s restrictions (printing/copying) are lost when editing')
+    expect(localizeMessage(t, 'r.pdf: enthält eingebettete Dateien (factur-x.xml), die beim Speichern und Exportieren entfallen – Originaldatei aufbewahren'))
+      .toBe('r.pdf: contains embedded files (factur-x.xml) that are left out when saving and exporting – keep the original file')
     expect(localizeMessage(t, 'kaputt.zip: Archiv/E-Mail konnte nicht gelesen werden (Bad magic number)'))
       .toBe('kaputt.zip: archive/email could not be read (Bad magic number)')
     expect(localizeMessage(t, 'alt.doc: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)'))

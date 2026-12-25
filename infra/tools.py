@@ -9,7 +9,7 @@ from pypdf.errors import PdfReadError
 from pypdf.generic import NameObject
 from infra.limits import BOMB_CAP_BYTES
 from infra.log_config import logger
-from infra.pdf_pages import append_document, copy_pages, missing_pages
+from infra.pdf_pages import append_document, copy_pages, dropped_pages, missing_pages
 
 # Deflate-bomb guard for the repair step: pikepdf re-encodes (and may inflate)
 # streams without a decoded-size bound. A genuine repaired PDF stays within a small
@@ -113,22 +113,67 @@ class ImportedPdf(NamedTuple):
     data: bytes         # repaired where needed, else unchanged
     encrypted: bool     # opened with the empty password: the owner's restrictions get lost
     lost_pages: int     # pages the file lists but no longer holds
+    attachments: tuple = ()  # names of embedded files (e-invoice XML, portfolio): not copied with the pages
 
 
-def _pdfium_reads(data: bytes) -> bool:
-    """R9-5: pdfium may still read pages pikepdf cannot (/Root /Pages pointing straight at a /Page)."""
+class _Look(NamedTuple):
+    """A PDF as pikepdf sees it."""
+    pages: int = 0          # 0 = not readable for pikepdf
+    encrypted: bool = False
+    lost: int = 0
+    doubtful: bool = True   # pikepdf had to work around damage
+    attachments: tuple = ()
+
+
+def _attachment_names(pdf) -> tuple:
+    if "/Names" not in pdf.Root or "/EmbeddedFiles" not in pdf.Root.Names:
+        return ()
+    try:
+        return tuple(str(spec.filename or key) for key, spec in pdf.attachments.items())
+    except Exception as e:
+        logger.warning("Eingebettete Dateien nicht lesbar: %s", type(e).__name__)
+        return ("?",)
+
+
+def _look(data: bytes) -> _Look:
+    try:
+        with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
+            lost = missing_pages(pdf)
+            pages = len(pdf.pages)
+            warnings = pdf.get_warnings()  # asking empties the list
+            return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)), bool(warnings),
+                         _attachment_names(pdf))
+    except pikepdf.PasswordError:
+        raise ValueError("Datei ist passwortgeschützt") from None
+    except Exception as e:
+        logger.warning("PDF für pikepdf nicht lesbar: %s", type(e).__name__)
+        return _Look()
+
+
+def lost_pages(data: bytes, kept: int) -> int:
+    """How many pages a damaged file has lost, of which ``kept`` are still there: what is seen in
+    the page tree or, if the tree itself is damaged, what the file says about its length."""
+    return max(_look(data).lost, _pdfium_pages(data) - kept, 0)
+
+
+def _pdfium_pages(data: bytes) -> int:
+    """Pages the preview can show; 0 if it cannot open the file. R9-5: pdfium may still read pages
+    pikepdf cannot (/Root /Pages pointing straight at a /Page)."""
     from belegtool_compress import raster
     try:
         doc = raster.open_pdf(data)
         try:
-            if doc.page_count < 1:
-                return False
-            doc.page_size(0)  # a cyclic tree counts a page that never loads
-            return True
+            if doc.page_count > 0:
+                doc.page_size(0)  # a cyclic tree counts a page that never loads
+            return doc.page_count
         finally:
             doc.close()
     except Exception:
-        return False
+        return 0
+
+
+def page_count(data: bytes) -> int:
+    return _look(data).pages
 
 
 def _copyable(data: bytes) -> bool:
@@ -144,24 +189,33 @@ def _copyable(data: bytes) -> bool:
 def prepare_import(data: bytes) -> ImportedPdf:
     """The one check for a PDF that becomes an entry, whichever way it came (file, archive, mail):
     repaired if damaged, refused (ValueError, German reason) if it has no page or its pages cannot
-    be copied. An entry that cannot be copied would keep the whole document from being saved."""
-    data = sanitize_pdf(data)
-    pages, encrypted, lost, doubtful = 0, False, 0, True
-    try:
-        with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
-            lost = missing_pages(pdf)
-            pages = len(pdf.pages)
-            encrypted = pdf.is_encrypted
-            doubtful = bool(pdf.get_warnings())
-    except pikepdf.PasswordError:
-        raise ValueError("Datei ist passwortgeschützt") from None
-    except Exception as e:
-        logger.warning("PDF für pikepdf nicht lesbar: %s", type(e).__name__)
-    if pages < 1 and not _pdfium_reads(data):
+    be copied. An entry that cannot be copied would keep the whole document from being saved.
+    A file in which the preview and the page copy see different pages is written anew: otherwise
+    the user would sort and delete pages other than those that get saved."""
+    original, data = data, sanitize_pdf(data)
+    look = _look(data)
+    shown = _pdfium_pages(data)
+    damaged = look.doubtful or bool(look.lost) or data is not original
+    if look.pages and not damaged and shown == look.pages:
+        return ImportedPdf(data, look.encrypted, 0, look.attachments)  # healthy: unchanged, no trial copy
+    if not look.pages and not shown:
         raise ValueError("Datei enthält keine lesbaren Seiten")
-    if (pages < 1 or doubtful) and not _copyable(data):  # a healthy file is not copied for a trial
+    if look.lost or shown != look.pages:
+        try:
+            data = repair_pdf(data) if look.pages else _rewrite_tolerant(data)
+        except ValueError:
+            raise ValueError("beschädigte oder ungültige Datei") from None
+    if not _copyable(data):
         raise ValueError("beschädigte oder ungültige Datei")
-    return ImportedPdf(data, encrypted, lost if pages else 0)
+    lost = max(look.lost, lost_pages(original, page_count(data))) if damaged else 0
+    return ImportedPdf(data, look.encrypted, lost, look.attachments)
+
+
+def attachments_text(names) -> str:
+    shown = ", ".join("".join(c for c in n if c.isprintable() and c != ";")[:60] for n in names[:3])
+    more = ", …" if len(names) > 3 else ""
+    return (f"enthält eingebettete Dateien ({shown}{more}), die beim Speichern und Exportieren "
+            "entfallen – Originaldatei aufbewahren")
 
 
 def lost_pages_text(count: int) -> str:

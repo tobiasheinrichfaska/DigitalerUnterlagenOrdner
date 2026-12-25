@@ -25,7 +25,7 @@ from belegtool_archives.archives import (  # noqa: F401  (re-exports)
 )
 
 from core import sniff
-from infra.tools import lost_pages_text, prepare_import
+from infra.tools import attachments_text, lost_pages_text, prepare_import
 
 from .importer import UniversalImporter
 
@@ -64,10 +64,13 @@ def _warn(name: str, what) -> None:
         sink.append(msg)
 
 
-def _note_encrypted(name: str) -> None:
+_ENCRYPTED = ("verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) "
+              "gehen beim Bearbeiten verloren")
+
+
+def _note(name: str, what: str) -> None:
     sink = _notice_sink.get()
-    msg = (f"{os.path.basename(str(name)) or 'PDF'}: verschlüsseltes PDF – Einschränkungen des "
-           "Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren")
+    msg = f"{os.path.basename(str(name)) or 'PDF'}: {what}"
     if sink is not None and msg not in sink:
         sink.append(msg)
 
@@ -86,7 +89,9 @@ def _check_pdf_member(content: bytes, name: str) -> bytes:
         raise ValueError(sniff.DEFECT_TEXT[found.defects[0]])
     ready = prepare_import(content[content.find(b"%PDF-"):])
     if ready.encrypted:
-        _note_encrypted(name)
+        _note(name, _ENCRYPTED)
+    if ready.attachments:
+        _note(name, attachments_text(ready.attachments))
     if ready.lost_pages:
         _warn(name, lost_pages_text(ready.lost_pages))
     return ready.data

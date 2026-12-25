@@ -707,4 +707,6 @@ export const en = {
   'Diese Datei ist bereits in einem anderen Fenster geöffnet. Bitte nur in einem Fenster ändern: Wer zuletzt speichert, ersetzt den Stand des anderen.': 'This file is already open in another window. Please change it in one window only: whoever saves last replaces the version of the other.',
   'Nichts nach DATEV abgelegt: {detail}': 'Nothing filed to DATEV: {detail}',
   'Kein gültiger DATEV-Benutzer gefunden.': 'No valid DATEV user found.',
+  'Bilder aus eigenen Dateien fehlen – die Seite bei Bedarf im Browser als PDF drucken und importieren':
+    'pictures kept in files of their own are missing – if you need them, print the page to PDF in the browser and import that',
 }

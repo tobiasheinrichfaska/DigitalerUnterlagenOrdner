@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""Audit round 63: HTML pages and mails that came out different from what their reader saw."""
+
+import base64
+import io
+
+import pytest
+from PIL import Image
+
+pytest.importorskip("xhtml2pdf")
+
+from pypdf import PdfReader  # noqa: E402
+
+from services.render import render_page  # noqa: E402
+from universal_importer.converters import html_to_pdf  # noqa: E402
+from universal_importer.html_styles import media_applies, printed_styles  # noqa: E402
+
+TABLE = ('<table><tr><th>Datum</th><th class="steuer">USt</th></tr>'
+         '<tr><td>1.2.2026</td><td class="steuer">19 %</td></tr></table>')
+
+
+def _page(html):
+    result = html_to_pdf(html)
+    data = result.data.getvalue()
+    reader = PdfReader(io.BytesIO(data))
+    image = Image.open(io.BytesIO(render_page(data, 0, 72))).convert("RGB")
+    return result, "\n".join(p.extract_text() for p in reader.pages), image, len(reader.pages)
+
+
+def _share(image, wanted) -> float:
+    pixels = image.width * image.height
+    return sum(n for n, colour in image.getcolors(pixels) if wanted(*colour)) / pixels
+
+
+def _picture():
+    out = io.BytesIO()
+    Image.new("RGB", (400, 120), (0, 90, 160)).save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+@pytest.mark.parametrize("query, applies", [
+    ("(max-width:767.98px)", False), ("(max-width: 600px), print", True), ("all and (max-width:40em)", False),
+    ("(min-width:768px)", True), ("(min-width:600px) and (max-width:900px)", False), ("(width<=600px)", False),
+    ("(400px <= width <= 2000px)", True), ("(max-device-width:480px)", False), ("(orientation:landscape)", False),
+    ("(prefers-color-scheme:dark)", False), ("(prefers-color-scheme: light)", True), ("print", True),
+    ("screen", False), ("not print", False), ("not screen", True), ("not all and (max-width:600px)", True),
+    ("", True), ("(color)", True), ("(hover: hover)", True), ("only print and (min-width: 10cm)", True),
+])
+def test_media_queries_are_judged_for_the_printed_page(query, applies):
+    assert media_applies(query) is applies
+
+
+def test_only_the_blocks_that_do_not_apply_go():
+    sheet = ("<style>a{color:red}@media (max-width:9px){b{c:d}@media print{e{f:g}}}/* } */h{i:j}"
+             "@media print{k{l:m}}n{o:p}</style>")
+    assert printed_styles(sheet) == "<style>a{color:red}h{i:j}@media all {k{l:m}}n{o:p}</style>"
+
+
+def test_what_only_a_phone_hides_is_printed():
+    _r, text, _i, _n = _page("<style>@media (max-width:767.98px){.steuer{display:none}}</style>" + TABLE)
+    assert "USt" in text and "19 %" in text
+
+
+def test_the_dark_view_is_not_printed():
+    _r, text, image, _n = _page("<style>@media (prefers-color-scheme:dark){body{background:#111;color:#fff}}</style>"
+                                "<body>" + TABLE + "</body>")
+    assert "19 %" in text and _share(image, lambda r, g, b: r > 240) > 0.9
+
+
+@pytest.mark.parametrize("colour", ["rgb(0 0 0 / 5%)", "rgb(0 0 0 / 0.05)", "rgba(0 0 0 / 5%)"])
+def test_a_colour_in_the_new_notation_keeps_its_transparency(colour):
+    _r, _t, image, _n = _page(f'<div style="background:{colour};padding:60px">Summe</div>')
+    assert _share(image, lambda r, g, b: r < 100) < 0.01 < _share(image, lambda r, g, b: 200 < r < 250)
+
+
+@pytest.mark.parametrize("source, warned", [("https://x.example/logo.png", False), ("Rechnung-Dateien/logo.png", True)])
+def test_a_picture_that_is_not_loaded_is_no_red_block(source, warned):
+    result, text, image, pages = _page(f'<p>Oben</p><img src="{source}" width="600"><p>Unten</p>' * 2)
+    assert _share(image, lambda r, g, b: r > 200 and g < 100) == 0
+    assert pages == 1 and text.count("Unten") == 2
+    assert bool(result.warning) is warned
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_an_aligned_picture_sized_in_percent_keeps_the_layout(side):
+    result, _t, image, _n = _page(f'<p><img align="{side}" src="{_picture()}" style="width:100%;max-width:200px">Firma</p>')
+    assert result.warning is None and _share(image, lambda r, g, b: b > 140 and r < 60) > 0.03
+
+
+def test_a_picture_the_page_hides_stays_hidden():
+    _r, _t, image, _n = _page(f'<p>Oben</p><img src="{_picture()}" style="width:0;height:0"><p>Unten</p>')
+    assert _share(image, lambda r, g, b: b > 140 and r < 60) == 0
+
+
+@pytest.mark.parametrize("width", ['width="1%" nowrap', 'style="width:1%"'])
+def test_a_column_as_narrow_as_its_content_is_not_one_letter_wide(width):
+    _r, text, _i, _n = _page(f'<table width="100%"><tr><td {width}>Rechnungsdatum</td><td>01.02.2026</td></tr></table>')
+    assert "Rechnungsdatum" in text
+
+
+@pytest.mark.parametrize("link", ['onclick="if(a>b)x()" href="#"', 'href=" #"', 'href="&#35;x"'])
+def test_a_dead_link_in_another_spelling_keeps_the_layout(link):
+    assert html_to_pdf(f'<a style="display:inline-block" {link}>Drucken</a><p>Rechnung</p>').warning is None

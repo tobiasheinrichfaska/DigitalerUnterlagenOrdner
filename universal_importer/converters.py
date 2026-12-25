@@ -33,6 +33,7 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus.flowables import CondPageBreak, PageBreak
 from reportlab.platypus.paraparser import ABag
 from xhtml2pdf import pisa
+from xhtml2pdf import parser as pisa_parser
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
 from xhtml2pdf.util import _coverage as font_coverage
@@ -44,6 +45,7 @@ from infra.limits import BOMB_CAP_BYTES, unsupported_zip_member
 from infra.log_config import logger
 from . import office_process
 from .html_fields import show_fields
+from .html_styles import printed_styles
 
 
 @dataclass
@@ -350,6 +352,7 @@ def _check_html_complexity(html: str) -> None:
 _LOST_CHARS_NOTE = "Einige Zeichen sind im PDF nicht darstellbar und erscheinen als „?“"
 _CUT_NOTE = "Text gekürzt – die Datei ist zu lang für den Import"
 _UNSEEN_NOTE = "Ein Teil des Textes ist nicht lesbar – bitte mit der Originaldatei vergleichen"
+_PICTURES_NOTE = "Bilder aus eigenen Dateien fehlen – die Seite bei Bedarf im Browser als PDF drucken und importieren"
 _READABLE_PT = 4
 _HTML_CHAR_RE = re.compile(r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});|" + NOT_CP1252)
 
@@ -378,7 +381,7 @@ def _printable_html(html: str) -> tuple:
 
 def _notes(**shown) -> Optional[str]:
     """The warning made of the notes that apply (the UI splits it at "; ")."""
-    texts = {"cut": _CUT_NOTE, "unseen": _UNSEEN_NOTE, "lost": _LOST_CHARS_NOTE}
+    texts = {"cut": _CUT_NOTE, "unseen": _UNSEEN_NOTE, "pictures": _PICTURES_NOTE, "lost": _LOST_CHARS_NOTE}
     return "; ".join(texts[key] for key, applies in shown.items() if applies) or None
 
 
@@ -450,7 +453,7 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
 # self-contained Platzhalter, der nie ein Netzwerk-/Dateisystemziel hat.
 _BLOCKED_PLACEHOLDER = (
     "data:image/png;base64,"
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//8/AwAI/AL+p5qgoAAAAABJRU5ErkJggg=="
 )
 
 
@@ -589,7 +592,8 @@ _HTML_CSS = DEFAULT_CSS + "\nhtml { overflow-wrap: break-word; }\n"
 # A style attribute that would switch this off again (xhtml2pdf knows no !important here).
 _NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", re.I)
 
-_PAGE_LINK_RE = re.compile(r"""(<a\b[^<>]*?\s)href\s*=\s*(?:"#[^"]*"|'#[^']*'|#[^\s>]*)""", re.I)
+_PAGE_LINK_RE = re.compile(r"""(<a\b(?:[^<>"']|"[^"]{0,4000}"|'[^']{0,4000}')*?\s)href\s*=\s*"""
+                           r"""(?:"\s*(?:#|&#35;)[^"]*"|'\s*(?:#|&#35;)[^']*'|(?:#|&#35;)[^\s>]*)""", re.I)
 
 _cells = threading.local()
 
@@ -653,25 +657,43 @@ _MAX_PICTURE_PT = 700
 
 
 def _inline_picture(**attrs):
-    """The fragment xhtml2pdf puts an inline picture in, visible and no taller than a page."""
+    """The fragment xhtml2pdf puts an inline picture in, no taller than a page."""
     image = attrs.get("image")
     if image is None:
         return ABag(**attrs)
-    width, height = image.drawWidth, image.drawHeight
-    if (width <= 0 or height <= 0) and image.imageWidth and image.imageHeight:
-        # xhtml2pdf reads a percentage of a style as 0 pt: the other side or the picture itself decides
-        ratio = image.imageHeight / image.imageWidth
-        width = width if width > 0 else height / ratio if height > 0 else image.imageWidth * 0.75  # px -> pt
-        height = width * ratio
-    if height > _MAX_PICTURE_PT:
-        width, height = width * _MAX_PICTURE_PT / height, _MAX_PICTURE_PT
-    if (width, height) != (image.drawWidth, image.drawHeight):
-        image.drawWidth, image.drawHeight = width, height
+    if image.drawHeight > _MAX_PICTURE_PT:
+        image.drawWidth *= _MAX_PICTURE_PT / image.drawHeight
+        image.drawHeight = _MAX_PICTURE_PT
         attrs.update(width=image.drawWidth, height=image.drawHeight, fontSize=image.drawHeight)
     return ABag(**attrs)
 
 
+class _PictureTag(pisa_tags.pisaTagIMG):
+    def start(self, c):
+        for side in ("width", "height"):
+            # xhtml2pdf reads a percentage of a style as 0 pt: the other side or the picture itself decides
+            if str(getattr(c.frag, side, None)).endswith("%"):
+                setattr(c.frag, side, None)
+        if getattr(self.attr.src, "uri", None) == _BLOCKED_PLACEHOLDER:
+            if not (self.attr.height or c.frag.height):
+                c.frag.height = "1px"  # else a square as wide as the missing banner
+            if not self.node.getAttribute("src").strip().lower().startswith(("http:", "https:", "//", "data:")):
+                _cells.file_picture = True
+        super().start(c)
+
+
+def _column_width(value=None):
+    """A column of a few percent means "as narrow as its content"; taken literally it held one letter a line."""
+    share = re.fullmatch(r"\s*(\d+\.?\d*)\s*%\s*", str(value))
+    return None if share and float(share[1]) <= _NARROW_PERCENT else _literal_width(value)
+
+
+_NARROW_PERCENT = 3
+_literal_width = pisa_tables._width
+
 pisa_tags.ABag = _inline_picture
+pisa_parser.pisaTagIMG = _PictureTag
+pisa_tables._width = _column_width
 pisa_tables.PmlKeepInFrame = _table_cell
 pisa_tables.PmlTable = _Table
 
@@ -780,6 +802,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
         raise ValueError("HTML-Datei zu groß")
     _check_html_complexity(probe)
     html, lost = _printable_html(show_fields(html))
+    html = printed_styles(html)
     html = _NO_BREAK_RE.sub(r"\1break-word", html)
 
     def _render(src: str, flowing: bool = True):
@@ -795,6 +818,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             _cells.flowing = False
 
     failures: list = []
+    _cells.file_picture = False
 
     def _shrunk() -> Optional[bytes]:
         status, out = _render(html, flowing=False)
@@ -835,11 +859,11 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             pdf.save(normalized, compress_streams=True)
         normalized.seek(0)
         return ConvertedPDF(name=name, data=normalized,
-                            warning=_notes(unseen=unseen, lost=lost))
+                            warning=_notes(unseen=unseen, pictures=_cells.file_picture, lost=lost))
     except _TooManyPages:
         raise ValueError("HTML-Datei zu groß")
     except Exception:
-        return ConvertedPDF(name=name, data=io.BytesIO(raw), warning=_notes(lost=lost))
+        return ConvertedPDF(name=name, data=io.BytesIO(raw), warning=_notes(pictures=_cells.file_picture, lost=lost))
 
 
 # --- OOXML remote-reference pre-scan ---------------------------------------

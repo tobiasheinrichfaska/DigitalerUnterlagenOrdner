@@ -997,7 +997,7 @@ export default function App() {
 
   // keyboard shortcuts (nav + carry-move + Ctrl-shortcuts; ignored while typing,
   // and fully disabled while any modal dialog or context menu is open)
-  useKeyboard({
+  const onShownOrder = useKeyboard({
     enabled: !!session, reorderEnabled: !viewActive, viewActive, skipId: isGroupNode, tree: viewActive ? treeForView : state?.tree, selected, selectedIds, grab, setGrab,
     select, dispatch, moveMany: onMoveMany,
     // synthetic group folders don't exist in the core → no collapse/expand there (W-8)
@@ -1077,7 +1077,7 @@ export default function App() {
               reorderDisabled={viewActive || !!grab /* a carried entry: the rows are a preview */}
               onToggleCollapse={toggleCollapse}
               onSelect={select}
-              onContext={(x, y, node) => { if (!isGroupNode(node.id)) setMenu({ x, y, node }) }}
+              onContext={(x, y, node) => { if (!isGroupNode(node.id)) onShownOrder(() => setMenu({ x, y, node })) }}
               onMove={onMove}
               onMoveMany={onMoveMany}
               levelsFor={levelsFor}

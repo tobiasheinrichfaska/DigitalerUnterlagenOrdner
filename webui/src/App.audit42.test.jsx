@@ -47,7 +47,7 @@ describe('keyboard carry', () => {
   it('ends when the carried entry is deleted', async () => {
     carry('beta')
     fireEvent.contextMenu(row('beta'))
-    fireEvent.click(screen.getByRole('menuitem', { name: /Löschen/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Löschen/ }))
     await waitFor(() => expect(row('beta')).toBeFalsy())
     expect(document.querySelector('.row.grabbed')).toBeNull()
   })

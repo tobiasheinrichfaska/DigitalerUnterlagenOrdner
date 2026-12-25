@@ -85,7 +85,7 @@ export function TagEditor({ node, nodes = null, docTags = [], dispatch }) {
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input) }
-          else if (e.key === 'Backspace' && !e.repeat /* held to clear the text */ && !input && !multi && (node.tags || []).length) remove((node.tags || [])[(node.tags || []).length - 1])
+          else if (e.key === 'Backspace' && !e.repeat /* held to clear the text */ && !input && !multi && currentTags().length) remove(currentTags().at(-1))
         }}
         onBlur={() => { if (input) add(input) }} />
       <datalist id="te-suggest">{suggestions.map((s) => <option key={s} value={s} />)}</datalist>

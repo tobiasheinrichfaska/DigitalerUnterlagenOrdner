@@ -85,3 +85,42 @@ for (const [name, open] of [['organizer', openOrganizer], ['PDF tool', openPdfTo
     })
   })
 }
+
+// Audit 44: with the text tool on, PDF.js takes Backspace, Ctrl+X, Ctrl+V … from the whole window. In the
+// dialog that deleted the note behind it, and DATEV got the document without it.
+test('PDF tool: keys typed in the dialog never reach the note behind it', async ({ page }) => {
+  let dialog = await openPdfTool(page)
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+  await page.locator('#btn-text').click()
+  const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+  await page.mouse.click(layer.x + 200, layer.y + 200)
+  await page.keyboard.type('Wichtige Notiz')
+  const note = page.locator('.freeTextEditor', { hasText: 'Wichtige Notiz' })
+  await expect(note).toHaveCount(1)
+  await page.locator('#btn-datev').click()
+  dialog = page.locator('.pdftool-modal-backdrop [role=dialog]')
+  const search = dialog.getByRole('searchbox')
+  await expect(search).toBeFocused()
+  await page.keyboard.type('Zornx')
+  await page.keyboard.press('Backspace')
+  await expect(search).toHaveValue('Zorn')
+  await expect(note).toHaveCount(1)
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+x')
+  await expect(search).toHaveValue('')
+  await page.keyboard.press('Control+v')
+  await expect(search).toHaveValue('Zorn')
+  await dialog.getByRole('listbox', { name: 'Mandant' }).focus()
+  await page.keyboard.press('Delete')
+  await dialog.locator('h2').click() // no field has the focus now
+  await page.keyboard.press('Backspace')
+  await expect(note).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  // the page number in the toolbar is a text field as well
+  await page.locator('#page-input').focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+x')
+  await expect(page.locator('#page-input')).toHaveValue('')
+  await expect(note).toHaveCount(1)
+})

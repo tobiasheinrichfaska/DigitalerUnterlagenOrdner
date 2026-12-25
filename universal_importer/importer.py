@@ -172,6 +172,13 @@ class UniversalImporter:
                 if not pdf_bytes.strip().startswith(b"%PDF"):
                     raise ValueError(f"Ungültige PDF-Daten erzeugt für: {name}")
                 return result
+            except Exception as e:
+                # The text becomes the member's name and is printed in exports: it must not carry
+                # the temp path (on Windows it holds the user name).
+                if os.path.basename(path) not in str(e):
+                    raise
+                logger.warning("Umwandlung fehlgeschlagen: %s", type(e).__name__)
+                raise ValueError("beschädigte oder ungültige Datei") from e
             finally:
                 # W4 (r9): ein AV-/Indexer-Handle darf das fertige Ergebnis nicht
                 # verwerfen — kleiner Retry, danach nur Warnung.

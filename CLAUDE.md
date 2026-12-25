@@ -367,10 +367,12 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 - *Decomposed (NFD) umlauts* are composed (NFC) where the base-14 fonts draw them; other characters get a readable
   stand-in (− → -, Ş → S), what is left becomes „?“ with a warning if it was a letter, digit or sign
   (`infra/latin_text.py`, used by text, HTML and the table of contents).
-- *HTML layout* (audit round 37, `tests/test_import_audit37.py`): lines that cannot be broken (`<pre>`, `nowrap`, long
-  links) are broken instead of leaving the page, a table cell taller than a page goes on over pages instead of being
-  shrunk (`converters._table_cell` replaces the class xhtml2pdf uses; a cell that cannot be cut is still shrunk), text
-  that still lies beyond the right or lower edge gives a warning.
+- *HTML layout* (audit rounds 37/38, `tests/test_import_audit37.py`): lines that cannot be broken (`<pre>`, `nowrap`,
+  long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
+  being shrunk; a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
+  Two names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_inline_picture`). A row
+  held by a `rowspan` is still shrunk. `_unseen_text` checks every result (beyond the right/lower edge, shrunk below
+  4 pt, more than half of the letters missing) and gives a warning.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)

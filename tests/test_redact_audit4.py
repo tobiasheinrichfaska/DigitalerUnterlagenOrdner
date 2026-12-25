@@ -24,6 +24,7 @@ from core.redaction import RedactionError, redaction_warnings
 from formats import redact_content as rcont
 from formats import redact_copy as rc
 from tests.redact_support import leaks
+from tests.helpers import pdfium_locked
 
 ENGINE = RealEngine()
 TOP = [(0, 0.0, 0.0, 1.0, 0.3)]
@@ -180,6 +181,7 @@ def test_fuzz_names_in_strings_comments_and_other_categories_never_pull_resource
 
 # --- F2: OCMD /VE ------------------------------------------------------------------------------
 
+@pdfium_locked
 def _dark(data, idx, dpi=60):
     doc = pdfium.PdfDocument(data)
     im = doc[idx].render(scale=dpi / 72).to_pil().convert("L")

@@ -7,6 +7,7 @@ into a single PDF (`ConvertedPDF`). No detection/dispatch logic lives here — t
 
 import base64
 import codecs
+import ctypes
 import gc
 import html as html_entities
 import io
@@ -29,8 +30,11 @@ from PIL import Image, ImageOps
 from pi_heif import register_heif_opener
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
+from reportlab.platypus.flowables import CondPageBreak, PageBreak
+from reportlab.platypus.paraparser import ABag
 from xhtml2pdf import pisa
 from xhtml2pdf import tables as pisa_tables
+from xhtml2pdf import tags as pisa_tags
 from xhtml2pdf.default import DEFAULT_CSS
 from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame
 
@@ -337,7 +341,8 @@ def _check_html_complexity(html: str) -> None:
 
 _LOST_CHARS_NOTE = "Einige Zeichen sind im PDF nicht darstellbar und erscheinen als „?“"
 _CUT_NOTE = "Text gekürzt – die Datei ist zu lang für den Import"
-_OFF_PAGE_NOTE = "Ein Teil des Textes liegt außerhalb der Seite und ist nicht sichtbar"
+_UNSEEN_NOTE = "Ein Teil des Textes ist nicht lesbar – bitte mit der Originaldatei vergleichen"
+_READABLE_PT = 4
 _HTML_CHAR_RE = re.compile(r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});|" + NOT_CP1252)
 
 
@@ -347,7 +352,7 @@ def _printable_html(html: str) -> tuple:
 
     def fold(match) -> str:
         char = html_entities.unescape(match.group())
-        shown, _ = to_cp1252(char)
+        shown, _ = to_cp1252(char, match.string[match.start() - 1:match.start()])
         if shown == char:
             return match.group()  # drawable (or markup such as &lt;): stays an entity
         return html_entities.escape(shown)
@@ -358,7 +363,7 @@ def _printable_html(html: str) -> tuple:
 
 def _notes(**shown) -> Optional[str]:
     """The warning made of the notes that apply (the UI splits it at "; ")."""
-    texts = {"cut": _CUT_NOTE, "off_page": _OFF_PAGE_NOTE, "lost": _LOST_CHARS_NOTE}
+    texts = {"cut": _CUT_NOTE, "unseen": _UNSEEN_NOTE, "lost": _LOST_CHARS_NOTE}
     return "; ".join(texts[key] for key, applies in shown.items() if applies) or None
 
 
@@ -502,8 +507,36 @@ class _PlainText(HTMLParser):
             self.parts.append(data)
 
 
-def _html_plain_text(html: str) -> str:
-    parser = _PlainText()
+class _ShownText(_PlainText):
+    """... without what a mail hides by a style attribute (preview text)."""
+
+    _HIDDEN = re.compile(r"display\s*:\s*none", re.I)
+
+    def __init__(self):
+        super().__init__()
+        self._hidden = None  # [tag, how many of it are open]
+
+    def handle_starttag(self, tag, attrs):
+        if self._hidden:
+            self._hidden[1] += tag == self._hidden[0]
+        elif tag not in _HTML_VOID and self._HIDDEN.search(dict(attrs).get("style") or ""):
+            self._hidden = [tag, 1]
+        super().handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        if self._hidden and tag == self._hidden[0]:
+            self._hidden[1] -= 1
+            if not self._hidden[1]:
+                self._hidden = None
+
+    def handle_data(self, data):
+        if not self._hidden:
+            super().handle_data(data)
+
+
+def _html_plain_text(html: str, reader=_PlainText) -> str:
+    parser = reader()
     parser.feed(html)
     parser.close()
     lines = (" ".join(line.split()) for line in "".join(parser.parts).split("\n"))
@@ -535,20 +568,42 @@ _NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", 
 _cells = threading.local()
 
 
+def _cell_content(content) -> list:
+    """Without page breaks: one inside a cell made xhtml2pdf drop the whole cell."""
+    return [item for item in content if not isinstance(item, (PageBreak, CondPageBreak))]
+
+
 def _table_cell(maxWidth=0, maxHeight=0, mode="shrink", content=()):  # noqa: N803 - reportlab's names
     """What xhtml2pdf puts a table cell in. Its own choice shrinks a cell taller than the page
     until it fits (a mail in one layout table: 2 pt print); a flowing cell goes on over pages."""
+    content = _cell_content(content)
     if getattr(_cells, "flowing", False):
         return PmlFlowingCell(content)
     return PmlKeepInFrame(maxWidth=maxWidth, maxHeight=maxHeight, mode=mode, content=content)
 
 
+# The page is 785 pt high inside its margins; a taller picture cannot be cut, so its cell with all
+# the text in it would be shrunk instead (a phone screenshot: 1.5 pt print).
+_MAX_PICTURE_PT = 700
+
+
+def _inline_picture(**attrs):
+    """The fragment xhtml2pdf puts an inline picture in, no taller than a page."""
+    image = attrs.get("image")
+    if image is not None and image.drawHeight > _MAX_PICTURE_PT:
+        image.drawWidth *= _MAX_PICTURE_PT / image.drawHeight
+        image.drawHeight = _MAX_PICTURE_PT
+        attrs.update(width=image.drawWidth, height=image.drawHeight, fontSize=image.drawHeight)
+    return ABag(**attrs)
+
+
+pisa_tags.ABag = _inline_picture
 pisa_tables.PmlKeepInFrame = _table_cell
 
 
-def _text_off_page(data: bytes) -> bool:
-    """Is there text beyond the right or lower edge? (Mails hide preview text beyond the left
-    or upper one on purpose.)"""
+def _unseen_text(data: bytes, shown_html: str) -> bool:
+    """Did text of the page not arrive where it can be read: beyond the right or lower edge (mails
+    hide preview text beyond the left or upper one on purpose), shrunk to nothing, or missing?"""
     import pypdfium2
     import pypdfium2.raw as pdfium_c
     from belegtool_compress import cpu, raster
@@ -556,24 +611,42 @@ def _text_off_page(data: bytes) -> bool:
     def call():
         return raster._pdfium_call(cpu.is_background_thread())
 
+    def unreadable(obj, width) -> bool:
+        left, bottom, right, top = obj.get_bounds()
+        if top - bottom <= 0.1 or right <= left:
+            return False  # nothing but spaces
+        if right > width + 2 or bottom < -2:
+            return True
+        scale = abs(obj.get_matrix().d)  # 1 unless xhtml2pdf shrank the text to fit
+        size = ctypes.c_float()
+        pdfium_c.FPDFTextObj_GetFontSize(obj, size)
+        return 0 < scale < 0.9 and size.value * scale < _READABLE_PT
+
+    letters = 0
     with call():
         doc = pypdfium2.PdfDocument(data)
+        count = len(doc)
     try:
-        for index in range(len(doc)):
+        for index in range(count):
             with call():
                 page = doc[index]
                 try:
                     width = page.get_width()
-                    for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT]):
-                        left, bottom, right, top = obj.get_bounds()
-                        if top - bottom > 0.5 and right > left and (right > width + 2 or bottom < -2):
-                            return True
+                    if any(unreadable(obj, width)
+                           for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT])):
+                        return True
+                    text = page.get_textpage()
+                    try:
+                        letters += sum(map(str.isalnum, text.get_text_range()))
+                    finally:
+                        text.close()
                 finally:
                     page.close()
-        return False
     finally:
         with call():
             doc.close()
+    # Half: a mail may carry a second copy of its text for phones, hidden by a style sheet.
+    return letters < sum(map(str.isalnum, _html_plain_text(shown_html, _ShownText))) / 2
 
 
 def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF:
@@ -611,7 +684,8 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
         pisa_status, buffer = _render(html, flowing=False)
     if pisa_status is None:  # retry once without the (SVG) data-URI images
         stripped = re.sub(r"<img\b[^>]*data:image/svg[^>]*>", "", html, flags=re.I)
-        pisa_status, buffer = _render(stripped)
+        if stripped != html:
+            pisa_status, buffer = _render(stripped)
 
     if pisa_status is None or pisa_status.err:
         reason = ("Inhalt passt nicht auf die Seite" if failures[-1:] == ["LayoutError"]
@@ -629,7 +703,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             pdf.save(normalized, compress_streams=True)
         normalized.seek(0)
         return ConvertedPDF(name=name, data=normalized,
-                            warning=_notes(off_page=_text_off_page(raw), lost=lost))
+                            warning=_notes(unseen=_unseen_text(raw, html), lost=lost))
     except _TooManyPages:
         raise ValueError("HTML-Datei zu groß")
     except Exception:

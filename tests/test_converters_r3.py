@@ -9,8 +9,10 @@ from PIL import Image
 from pypdf import PdfReader
 
 from universal_importer import UniversalImporter, converters
+from tests.helpers import pdfium_locked
 
 
+@pdfium_locked
 def _first_page(pdf_bytes):
     doc = pdfium.PdfDocument(pdf_bytes)
     page = doc[0]

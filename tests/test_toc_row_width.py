@@ -7,12 +7,14 @@ import pypdfium2 as pdfium
 import pytest
 
 from formats.toc_export import _IndexEntry, _render_index_pdf, _render_toc_pdf, _TocItem
+from tests.helpers import pdfium_locked
 
 _LONG = "Kontoauszug Sparkasse Karlsruhe Geschäftskonto 2024 2"
 _WIDE = "WWWWWWWWW MMMMMMMMM " * 8
 _FILE = "Steuerunterlagen 2024 Mustermann Max und Erika_Teil_2.pdf"
 
 
+@pdfium_locked
 def _rows(data):
     """[[(left, right, text)]] per printed line; every drawString is one text object."""
     doc = pdfium.PdfDocument(data)

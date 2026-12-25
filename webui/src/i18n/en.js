@@ -497,7 +497,7 @@ export const en = {
   'Fehler beim Setzen': 'layout error',
   'Einige Zeichen sind im PDF nicht darstellbar und erscheinen als „?“': 'some characters cannot be shown in the PDF and appear as “?”',
   'Text gekürzt – die Datei ist zu lang für den Import': 'text cut – the file is too long to import',
-  'Ein Teil des Textes liegt außerhalb der Seite und ist nicht sichtbar': 'part of the text lies outside the page and is not visible',
+  'Ein Teil des Textes ist nicht lesbar – bitte mit der Originaldatei vergleichen': 'part of the text cannot be read – please compare with the original file',
   'Datei beschädigt': 'file damaged',
   'Komprimierung fehlgeschlagen.': 'Compression failed.',
   'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.': 'DATEV may have received the change — check in DATEV before writing again. Saved locally.',

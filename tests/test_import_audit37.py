@@ -3,6 +3,7 @@
 """Audit round 37: text of an imported mail / HTML / text file that did not reach the visible page
 (off the edge, shrunk to nothing, replaced by "?"), cut text files, fax images, empty export parts."""
 
+import base64
 import io
 
 import pikepdf
@@ -14,6 +15,7 @@ from core.api import CoreApi
 from formats.toc_export import _pack_units, _split_at_boundaries
 from universal_importer import converters
 from universal_importer import converters as C
+from tests.helpers import pdfium_locked, pdfium_page_texts
 
 _WORDS = [f"wort{i:03d}" for i in range(60)]
 _LINE = " ".join(_WORDS)
@@ -21,6 +23,7 @@ _PARA = ("<p>Sehr geehrter Herr Muster, wir bestätigen den Eingang Ihrer Unterl
          "Ergänzung der Angaben zu den Vermietungseinkünften.</p>")
 
 
+@pdfium_locked
 def _visible(data: bytes) -> str:
     """Characters whose box lies on the page, without white space."""
     out = []
@@ -34,6 +37,7 @@ def _visible(data: bytes) -> str:
     return "".join("".join(out).split())
 
 
+@pdfium_locked
 def _capital_heights(data: bytes) -> list:
     out = []
     for page in pdfium.PdfDocument(data):
@@ -64,13 +68,13 @@ def test_long_lines_stay_on_the_page(html):
 
 
 def test_pre_keeps_its_line_breaks():
-    page = pdfium.PdfDocument(C.html_to_pdf("<pre>eins\n  zwei\ndrei</pre>").data.getvalue())[0]
-    assert page.get_textpage().get_text_range().split() == ["eins", "zwei", "drei"]
-    assert len(page.get_textpage().get_text_range().splitlines()) == 3
+    text = pdfium_page_texts(C.html_to_pdf("<pre>eins\n  zwei\ndrei</pre>").data.getvalue())[0]
+    assert text.split() == ["eins", "zwei", "drei"]
+    assert len(text.splitlines()) == 3
 
 
 def test_text_that_still_leaves_the_page_is_announced():
-    assert C.html_to_pdf('<p style="margin-left:900px">Frist 1.3.</p>').warning == C._OFF_PAGE_NOTE
+    assert C.html_to_pdf('<p style="margin-left:900px">Frist 1.3.</p>').warning == C._UNSEEN_NOTE
 
 
 def test_text_a_mail_hides_on_purpose_is_not_announced():
@@ -89,7 +93,52 @@ def test_a_long_table_cell_goes_on_over_pages_in_the_same_size(frame):
     long, short = (C.html_to_pdf(frame.format(_PARA * n)).data.getvalue() for n in (120, 1))
     assert _visible(long).count("Vermietungseinkünften") == 120
     assert min(_capital_heights(long)) == pytest.approx(min(_capital_heights(short)), abs=0.1)
-    assert len(pdfium.PdfDocument(long)) > 2
+    assert len(pdfium_page_texts(long)) > 2
+
+
+@pytest.mark.parametrize("html", [
+    '<p>Anfang</p><table><tr><td><p>Rechnung</p><p style="page-break-before:always">Seite</p>'
+    "<p>Summe</p></td></tr></table><p>Ende</p>",
+    "<style>.pb{page-break-after:always}</style><p>Anfang</p><table><tr><td><table><tr><td><p>Rechnung</p>"
+    '<div class="pb">Seite</div><p>Summe</p></td></tr></table></td></tr></table><p>Ende</p>',
+    '<p>Anfang</p><table><tr><td><div style="border:1px solid"><p>Rechnung</p>'
+    '<p style="page-break-before:right">Seite</p><p>Summe</p></div></td></tr></table><p>Ende</p>',
+    '<p>Anfang</p><div style="border:1px solid"><p>Rechnung</p>'
+    '<p style="page-break-before:always">Seite</p><p>Summe</p></div><p>Ende</p>',
+    '<p>Anfang</p><p>Rechnung</p><p style="page-break-before:always">Seite</p><p>Summe</p><p>Ende</p>',
+])
+def test_a_page_break_never_removes_text(html):
+    result = C.html_to_pdf(html)
+    assert _visible(result.data.getvalue()) == "AnfangRechnungSeiteSummeEnde"
+    assert result.warning is None
+
+
+def _screenshot(width=1170, height=2532):
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), "navy").save(buffer, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def test_a_tall_picture_does_not_shrink_the_text_around_it():
+    html = f'<table><tr><td>{_PARA * 20}<img src="{_screenshot()}">{_PARA * 20}</td></tr></table>'
+    result = C.html_to_pdf(html)
+    normal = min(_capital_heights(C.html_to_pdf(_PARA).data.getvalue()))
+    assert min(_capital_heights(result.data.getvalue())) == pytest.approx(normal, abs=0.1)
+    assert result.warning is None
+
+
+def test_text_shrunk_until_nobody_can_read_it_is_announced():
+    cell = f'<table><tr><td rowspan="2">Logo</td><td>{_PARA * 200}</td></tr><tr><td>b</td></tr></table>'
+    assert C.html_to_pdf(cell).warning == C._UNSEEN_NOTE
+    assert C.html_to_pdf('<p>Text</p><p style="font-size:2px">vom Absender so klein</p>').warning is None
+
+
+def test_most_of_the_text_missing_is_announced(monkeypatch):
+    monkeypatch.setattr(C, "_cell_content", lambda content: [])
+    html = f"<p>Anfang</p><table><tr><td>{_PARA}</td></tr></table>"
+    assert C.html_to_pdf(html).warning == C._UNSEEN_NOTE
+    hidden = f'<div style="display:none">{_PARA}<br><img src="x">{_PARA}</div><p>Anfang</p>'
+    assert C.html_to_pdf(hidden).warning is None
 
 
 # --- characters the built-in fonts do not have ------------------------------------
@@ -118,6 +167,21 @@ def test_a_stand_in_never_becomes_markup():
 def test_a_lost_letter_nobody_sees_is_not_announced():
     html = "<html><head><title>Иван</title><style>/* Иван */</style></head><body><p>Hallo</p></body></html>"
     assert C.html_to_pdf(html).warning is None
+
+
+def test_raised_digits_and_fractions_do_not_become_another_number():
+    text = "10\u2076 Euro, 10\u207b\u00b3 und 2\u2153 Anteile, \u2153 allein, Schritt 1\u2460, CO\u2082"
+    for result in _both(text):
+        seen = " ".join(pdfium_page_texts(result.data.getvalue())[0].split())
+        assert seen == "10^6 Euro, 10^-\u00b3 und 2 1/3 Anteile, 1/3 allein, Schritt 1(1), CO2"
+    entity = C.html_to_pdf("<p>10&#8310; 2&#8531;</p>").data.getvalue()
+    assert _visible(entity) == "10^621/3"
+
+
+def test_tick_boxes_keep_their_meaning():
+    for result in _both("\u2611 Ja \u2610 Nein \u2612 Post \u2713 fertig"):
+        assert _visible(result.data.getvalue()) == "[x]Ja[]Nein[x]Post[x]fertig"
+        assert result.warning is None
 
 
 def test_a_replaced_letter_is_announced_an_emoji_is_not():

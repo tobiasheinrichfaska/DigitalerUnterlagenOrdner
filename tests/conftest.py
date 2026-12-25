@@ -40,6 +40,26 @@ except ImportError:
     _win32com.client.Dispatch = _win32com.client.DispatchEx = _no_com
     sys.modules.update({"pythoncom": _pythoncom, "win32com": _win32com, "win32com.client": _win32com.client})
 
+
+def _pdfium_only_under_its_lock():
+    """pdfium is not thread safe, and the preview threads of an earlier test may still run: opening or
+    counting a document outside the lock crashed the whole suite now and then (audit 38). Every such
+    call fails here instead, in the tests and in the app."""
+    import pypdfium2
+    from belegtool_compress import raster
+
+    def guarded(call):
+        def under_lock(*args, **kwargs):
+            assert raster._LOCK.locked(), "pdfium call outside raster._pdfium_call"
+            return call(*args, **kwargs)
+        return under_lock
+
+    for name in ("__init__", "__len__", "get_page"):
+        setattr(pypdfium2.PdfDocument, name, guarded(getattr(pypdfium2.PdfDocument, name)))
+
+
+_pdfium_only_under_its_lock()
+
 OUTPUT_DIR = Path(__file__).parent / "data" / "output"
 
 

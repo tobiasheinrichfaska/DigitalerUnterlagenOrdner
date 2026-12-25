@@ -243,7 +243,7 @@ describe('full-coverage languages', () => {
     'Fehler beim Setzen',
     'Einige Zeichen sind im PDF nicht darstellbar und erscheinen als „?“',
     'Text gekürzt – die Datei ist zu lang für den Import',
-    'Ein Teil des Textes liegt außerhalb der Seite und ist nicht sichtbar',
+    'Ein Teil des Textes ist nicht lesbar – bitte mit der Originaldatei vergleichen',
     'Datei beschädigt',
     // overwriting an opened plain PDF — de + en only, batch-translated later
     'Originaldatei überschreiben?',

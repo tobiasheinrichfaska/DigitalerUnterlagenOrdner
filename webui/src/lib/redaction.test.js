@@ -128,6 +128,16 @@ describe('draft reducer', () => {
     expect(s.regions).toHaveLength(1)
     expect(run([{ type: 'remove', id: 'nope' }], s)).toBe(s)
   })
+  it('a copy of a tiny search hit (small print on a large page) is not dropped', () => { // audit round 25
+    const tiny = rect(0, 0.1, 0.1, 0.3, 0.1 + MIN_SIDE / 2)
+    let s = run([{ type: 'addMany', rects: [tiny], source: 'pattern' }])
+    s = draftReducer(s, { type: 'addMany', rects: copyToPages(s.regions[0], [0, 1, 2]), source: 'manual' })
+    expect(s.regions.map((r) => r.page)).toEqual([0, 1, 2])
+    const copy = s.regions[1]
+    s = draftReducer(s, { type: 'update', id: copy.id, rect: shiftRect(copy, 0.1, 0.1) }) // and it can be moved
+    expect(s.regions[1].x0).toBeCloseTo(copy.x0 + 0.1)
+  })
+
   it('addMany adds all usable rects with consecutive ids', () => {
     const s = run([{ type: 'addMany', rects: [rect(0), rect(1, 0, 0, 0, 0), rect(2)] }])
     expect(s.regions.map((r) => [r.id, r.page])).toEqual([['r1', 0], ['r2', 2]])

@@ -34,7 +34,8 @@ export function rectFromPoints(a, b, box) {
 export const isUsable = (r) => !!r && r.x1 - r.x0 >= MIN_SIDE && r.y1 - r.y0 >= MIN_SIDE
 // MIN_SIDE tells a drag from a click; a search hit in tiny print on a large page may be smaller and
 // must not vanish silently.
-const keeps = (r, source) => (source === 'pattern' ? r.x1 > r.x0 && r.y1 > r.y0 : isUsable(r))
+const hasArea = (r) => r.x1 > r.x0 && r.y1 > r.y0
+const keeps = (r, source) => (source === 'pattern' ? hasArea(r) : isUsable(r))
 
 // Percent strings so the bar follows any zoom without recomputing pixels.
 export function rectStyle(r) {
@@ -103,12 +104,12 @@ const commit = (state, regions, nextId = state.nextId) => ({
   regions, nextId, past: [...state.past, state.regions].slice(-HISTORY), future: [],
 })
 
-function make(state, rect, source, label) {
+function make(state, rect, source, label, fits = keeps) {
   const src = SOURCES.includes(source) ? source : 'manual'
   if (!rect || !Number.isInteger(rect.page) || rect.page < 0) return null
   const r = { x0: clamp01(Math.min(rect.x0, rect.x1)), y0: clamp01(Math.min(rect.y0, rect.y1)),
     x1: clamp01(Math.max(rect.x0, rect.x1)), y1: clamp01(Math.max(rect.y0, rect.y1)) }
-  if (!keeps(r, src)) return null
+  if (!fits(r, src)) return null
   return { id: `r${state.nextId}`, page: rect.page, ...r, source: src, ...(label ? { label } : {}), ...(rect.match ? { match: rect.match } : {}) }
 }
 
@@ -124,7 +125,8 @@ export function draftReducer(state, action) {
       const added = []
       for (const rect of action.rects || []) {
         if (state.regions.length + added.length >= MAX_REGIONS) break
-        const reg = make({ nextId: id }, rect, action.source ?? 'manual', rect.label)
+        // never a drag: a copy of a tiny search hit is as small as the hit and must not vanish
+        const reg = make({ nextId: id }, rect, action.source ?? 'manual', rect.label, hasArea)
         if (reg) { added.push(reg); id++ }
       }
       return added.length ? commit(state, [...state.regions, ...added], id) : state
@@ -159,7 +161,9 @@ export function draftReducer(state, action) {
       const old = state.regions.find((r) => r.id === action.id)
       if (!old) return state
       const merged = { ...old, ...action.rect }
-      if (!keeps(merged, old.source)) return state
+      // too small to be a bar - unless it was that small before (copy of a tiny hit) and is only moved
+      const shrinks = merged.x1 - merged.x0 < old.x1 - old.x0 - 1e-9 || merged.y1 - merged.y0 < old.y1 - old.y0 - 1e-9
+      if (!keeps(merged, old.source) && (shrinks || !hasArea(merged))) return state
       if (['x0', 'y0', 'x1', 'y1'].every((k) => merged[k] === old[k])) return state
       return commit(state, state.regions.map((r) => (r.id === action.id ? merged : r)))
     }

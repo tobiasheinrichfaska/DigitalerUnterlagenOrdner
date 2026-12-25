@@ -36,7 +36,7 @@ Start, Öffnen und Speichern, Importieren per Ziehen, Bearbeiten des Baums, mehr
 4. Eine Datei **zwischen zwei Zeilen** ziehen; ganz unten in einem Ordner die Maus zusätzlich **nach links und rechts schieben**.
 
 **Erwartet:**
-- Importierte Dateien erscheinen als Einträge; mehrere behalten ihre Reihenfolge. Jeder Import ist **ein** Rückgängig-Schritt.
+- Importierte Dateien erscheinen als Einträge; mehrere behalten ihre Reihenfolge. Jeder Import über **📥 Importieren** ist **ein** Rückgängig-Schritt; beim Ziehen mehrerer Dateien ist es ein Schritt **je Datei**.
 - Das Ablegen zeigt **dieselben Anzeigen wie das Verschieben**: Ein Ordner wird hervorgehoben („hinein“), eine Linie zeigt „davor/dahinter“, und am unteren Ende erscheint ein Geist **„📥 importieren“** mit Zielangabe, die beim seitlichen Schieben die Ebene wechselt.
 - Ablegen **auf dem Fensterhintergrund** importiert in den markierten Ordner, sonst auf die oberste Ebene. Der gestrichelte Rahmen mit Hinweistext ist nur eine Orientierung.
 

@@ -2,7 +2,7 @@
 // moving on, and the structure lock of a filtered view; checked in the saved file.
 import { test, expect } from './fixture.js'
 import {
-  drop, fileDrag, menu, openSample, over, paths, point, row, saveDocument, select, selected, start,
+  drop, fileDrag, idle, menu, openSample, over, paths, point, row, saveDocument, select, selected, start,
   startDrag, undo,
 } from './helpers.js'
 
@@ -169,4 +169,23 @@ test('the name stays readable while renaming an entry with several tags (audit r
   await page.keyboard.press('F2')
   const field = page.getByRole('textbox', { name: 'Umbenennen' })
   expect((await field.boundingBox()).width).toBeGreaterThan(150)
+})
+
+// Audit round 60: after the drop the old tree showed for a moment, and the list stayed where that
+// had scrolled to: the entry just dropped was out of sight.
+test('an entry dropped with the keyboard stays in view', async ({ host }) => {
+  const page = await start(host)
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await openSample(host, page, 'Viele_kleine_Belege.belegtool')
+  await row(page, 'Beleg_01').click()
+  await page.keyboard.press('Insert')
+  for (let i = 0; i < 11; i += 1) await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Insert')
+  await idle(page)
+  await expect(page.locator('.row.grabbed')).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(await page.locator('.tree-pane').evaluate((pane) => {
+    const [r, p] = [pane.querySelector('.row.primary').getBoundingClientRect(), pane.getBoundingClientRect()]
+    return r.top >= p.top && r.bottom <= p.bottom
+  })).toBe(true)
 })

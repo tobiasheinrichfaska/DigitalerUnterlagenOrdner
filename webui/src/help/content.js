@@ -6,6 +6,8 @@
 // texts are best-effort; corrections welcome via the modal footer. Add a language by
 // adding a key here + to the HELP map. Keep sections short; this is a quick reference.
 
+import { translate } from '../i18n'
+
 export const HELP_FLAG_LANGS = ['de', 'en'] // the two authoritative versions (flag buttons)
 
 const de = [
@@ -171,7 +173,7 @@ const fr = [
   ] },
   { t: 'Ouvrir & Enregistrer', items: [
     '📂 Ouvrir charge un fichier .belegtool. Les fichiers ouverts via la ligne de commande / double-clic s’ouvrent directement.',
-    '💾 Enregistrer réécrit dans le même fichier ; 💾… enregistre sous un nouveau nom.',
+    '💾 Enregistrer réécrit dans le même fichier ; ▾ enregistre sous un nouveau nom.',
     "Si des alternatives de compression existent, l'enregistrement demande s'il faut les intégrer (fichier plus gros, disponibles à la réouverture) ou non (plus petit).",
   ] },
   { t: 'Importer', items: [
@@ -196,7 +198,7 @@ const fr = [
   ] },
   { t: 'Compression', items: [
     'Une pastille rouge à l’avant signifie : aucune décision de compression n’a encore été prise pour ce nœud.',
-    'Dans l’aperçu, choisissez une méthode et appliquez « Lesbarkeit geprüft » (lisibilité vérifiée) – la pastille rouge disparaît.',
+    'Dans l’aperçu, choisissez une méthode et appliquez « Lesbarkeit geprüft » – la pastille rouge disparaît.',
     'Si rien de plus petit n’est trouvé, cela compte comme décidé (pas de pastille rouge) et n’est pas recalculé.',
     'Attention : après l’enregistrement d’un nœud compressé, l’original est perdu – la compression est définitive.',
   ] },
@@ -221,7 +223,7 @@ const es = [
   ] },
   { t: 'Abrir y Guardar', items: [
     '📂 Abrir carga un archivo .belegtool. Los archivos abiertos por línea de comandos / doble clic se abren directamente.',
-    '💾 Guardar reescribe el mismo archivo; 💾… guarda con un nombre nuevo.',
+    '💾 Guardar reescribe el mismo archivo; ▾ guarda con un nombre nuevo.',
     'Si existen alternativas de compresión calculadas, al guardar se pregunta si incrustarlas (archivo mayor, disponibles al reabrir) o no (menor).',
   ] },
   { t: 'Importar', items: [
@@ -246,7 +248,7 @@ const es = [
   ] },
   { t: 'Compresión', items: [
     'Un punto rojo al inicio significa: aún no se ha decidido la compresión de este nodo.',
-    'En la vista previa, elige un método y aplica «Lesbarkeit geprüft» (legibilidad comprobada) – el punto rojo desaparece.',
+    'En la vista previa, elige un método y aplica «Lesbarkeit geprüft» – el punto rojo desaparece.',
     'Si no se encuentra nada más pequeño, cuenta como decidido (sin punto rojo) y no se recalcula.',
     'Atención: tras guardar un nodo comprimido, el original se pierde – la compresión es definitiva.',
   ] },
@@ -270,7 +272,7 @@ const es = [
 
 const ca = [
   { t: 'Resum', items: ['BelegTool reuneix PDF, escanejos, fotos, fitxers Office, correus i arxius en un arbre de carpetes, els comprimeix i ho exporta tot com un sol PDF amb índex.', "L'arbre és a l'esquerra; la previsualització del node seleccionat, a la dreta."] },
-  { t: 'Obrir i Desar', items: ['📂 Obrir carrega un fitxer .belegtool; els oberts per línia d\'ordres o doble clic s\'obren directament.', '💾 Desar reescriu el mateix fitxer; 💾… desa amb un nom nou.', 'Si hi ha alternatives de compressió, en desar es pregunta si incrustar-les (més gran) o no (més petit).'] },
+  { t: 'Obrir i Desar', items: ['📂 Obrir carrega un fitxer .belegtool; els oberts per línia d\'ordres o doble clic s\'obren directament.', '💾 Desar reescriu el mateix fitxer; ▾ desa amb un nom nou.', 'Si hi ha alternatives de compressió, en desar es pregunta si incrustar-les (més gran) o no (més petit).'] },
   { t: 'Importar', items: ['📥 Importar o arrossegar fitxers a l\'arbre.', 'Compatible: PDF, imatges (JPG/PNG/WEBP/HEIC), Office (cal Office instal·lat), correu (EML/MSG), arxius (ZIP/TAR).'] },
   { t: 'Arbre i arrossegar', items: ['Clic selecciona; Ctrl-clic en selecciona diversos, Maj-clic un interval.', 'Arrossega una fila sobre una altra: quart superior = abans, inferior = després, centre d\'una carpeta = a dins.'] },
   { t: 'Teclat', items: ['↑/↓ navegar, ←/→ plegar/desplegar una carpeta.', 'Insert «agafa» el node; mou-lo amb les fletxes, Insert el deixa anar, Esc cancel·la.', 'F2 reanomena; Ctrl+S desar, Ctrl+O obrir, Ctrl+E exportar, Ctrl+Z/Y desfer/refer, Supr esborrar.'] },
@@ -282,7 +284,7 @@ const ca = [
 
 const ru = [
   { t: 'Обзор', items: ['BelegTool собирает PDF, сканы, фото, файлы Office, письма и архивы в одно дерево папок, сжимает и экспортирует всё в один PDF с оглавлением.', 'Дерево слева; предпросмотр выбранного узла справа.'] },
-  { t: 'Открыть и Сохранить', items: ['📂 Открыть загружает файл .belegtool; открытые из командной строки/двойным щелчком открываются сразу.', '💾 Сохранить пишет в тот же файл; 💾… — под новым именем.', 'Если есть варианты сжатия, при сохранении спросят, встроить ли их (больше) или нет (меньше).'] },
+  { t: 'Открыть и Сохранить', items: ['📂 Открыть загружает файл .belegtool; открытые из командной строки/двойным щелчком открываются сразу.', '💾 Сохранить пишет в тот же файл; ▾ — под новым именем.', 'Если есть варианты сжатия, при сохранении спросят, встроить ли их (больше) или нет (меньше).'] },
   { t: 'Импорт', items: ['📥 Импорт или перетаскивание файлов в дерево.', 'Поддержка: PDF, изображения (JPG/PNG/WEBP/HEIC), Office (нужен установленный Office), почта (EML/MSG), архивы (ZIP/TAR).'] },
   { t: 'Дерево и перетаскивание', items: ['Клик выбирает узел; Ctrl-клик — несколько, Shift-клик — диапазон.', 'Перетащите строку на другую: верхняя четверть = до, нижняя = после, середина папки = внутрь.'] },
   { t: 'Клавиатура', items: ['↑/↓ навигация, ←/→ свернуть/развернуть папку.', 'Insert «берёт» узел; двигайте стрелками, Insert опускает, Esc отменяет.', 'F2 переименовать; Ctrl+S сохранить, Ctrl+O открыть, Ctrl+E экспорт, Ctrl+Z/Y отменить/повторить, Del удалить.'] },
@@ -294,7 +296,7 @@ const ru = [
 
 const uk = [
   { t: 'Огляд', items: ['BelegTool збирає PDF, скани, фото, файли Office, листи й архіви в одне дерево тек, стискає та експортує все в один PDF зі змістом.', 'Дерево ліворуч; перегляд вибраного вузла праворуч.'] },
-  { t: 'Відкрити і Зберегти', items: ['📂 Відкрити завантажує файл .belegtool; відкриті з командного рядка/подвійним клацанням відкриваються одразу.', '💾 Зберегти пише в той самий файл; 💾… — під новою назвою.', 'Якщо є варіанти стиснення, під час збереження запитають, чи вбудувати їх (більше) чи ні (менше).'] },
+  { t: 'Відкрити і Зберегти', items: ['📂 Відкрити завантажує файл .belegtool; відкриті з командного рядка/подвійним клацанням відкриваються одразу.', '💾 Зберегти пише в той самий файл; ▾ — під новою назвою.', 'Якщо є варіанти стиснення, під час збереження запитають, чи вбудувати їх (більше) чи ні (менше).'] },
   { t: 'Імпорт', items: ['📥 Імпорт або перетягування файлів у дерево.', 'Підтримка: PDF, зображення (JPG/PNG/WEBP/HEIC), Office (потрібен встановлений Office), пошта (EML/MSG), архіви (ZIP/TAR).'] },
   { t: 'Дерево і перетягування', items: ['Клік вибирає вузол; Ctrl-клік — кілька, Shift-клік — діапазон.', 'Перетягніть рядок на інший: верхня чверть = перед, нижня = після, середина теки = всередину.'] },
   { t: 'Клавіатура', items: ['↑/↓ навігація, ←/→ згорнути/розгорнути теку.', 'Insert «бере» вузол; рухайте стрілками, Insert опускає, Esc скасовує.', 'F2 перейменувати; Ctrl+S зберегти, Ctrl+O відкрити, Ctrl+E експорт, Ctrl+Z/Y скасувати/повторити, Del видалити.'] },
@@ -306,7 +308,7 @@ const uk = [
 
 const hr = [
   { t: 'Pregled', items: ['BelegTool skuplja PDF-ove, skenove, fotografije, Office datoteke, e-poštu i arhive u jedno stablo mapa, sažima ih i izvozi sve kao jedan PDF sa sadržajem.', 'Stablo je lijevo; pregled odabranog čvora desno.'] },
-  { t: 'Otvori i Spremi', items: ['📂 Otvori učitava .belegtool; otvoreni iz naredbenog retka/dvoklikom otvaraju se izravno.', '💾 Spremi piše u istu datoteku; 💾… pod novim imenom.', 'Ako postoje alternative sažimanja, pri spremanju se pita ugraditi li ih (veće) ili ne (manje).'] },
+  { t: 'Otvori i Spremi', items: ['📂 Otvori učitava .belegtool; otvoreni iz naredbenog retka/dvoklikom otvaraju se izravno.', '💾 Spremi piše u istu datoteku; ▾ pod novim imenom.', 'Ako postoje alternative sažimanja, pri spremanju se pita ugraditi li ih (veće) ili ne (manje).'] },
   { t: 'Uvoz', items: ['📥 Uvoz ili povlačenje datoteka u stablo.', 'Podržano: PDF, slike (JPG/PNG/WEBP/HEIC), Office (treba instaliran Office), e-pošta (EML/MSG), arhive (ZIP/TAR).'] },
   { t: 'Stablo i povlačenje', items: ['Klik odabire čvor; Ctrl-klik više njih, Shift-klik raspon.', 'Povucite redak na drugi: gornja četvrtina = prije, donja = poslije, sredina mape = unutra.'] },
   { t: 'Tipkovnica', items: ['↑/↓ navigacija, ←/→ sklopi/rasklopi mapu.', 'Insert „uhvati" čvor; pomičite strelicama, Insert spušta, Esc odustaje.', 'F2 preimenuj; Ctrl+S spremi, Ctrl+O otvori, Ctrl+E izvoz, Ctrl+Z/Y poništi/ponovi, Del izbriši.'] },
@@ -318,7 +320,7 @@ const hr = [
 
 const ko = [
   { t: '개요', items: ['BelegTool은 PDF, 스캔, 사진, Office 파일, 이메일, 압축 파일을 하나의 폴더 트리로 모아 압축하고 목차가 있는 단일 PDF로 내보냅니다.', '왼쪽은 트리, 오른쪽은 선택한 노드의 미리보기입니다.'] },
-  { t: '열기 및 저장', items: ['📂 열기는 .belegtool 파일을 불러옵니다. 명령줄/더블클릭으로 연 파일은 바로 열립니다.', '💾 저장은 같은 파일에 다시 쓰고, 💾…는 새 이름으로 저장합니다.', '압축 대안이 있으면 저장 시 파일에 포함할지(용량↑) 여부를 묻습니다.'] },
+  { t: '열기 및 저장', items: ['📂 열기는 .belegtool 파일을 불러옵니다. 명령줄/더블클릭으로 연 파일은 바로 열립니다.', '💾 저장은 같은 파일에 다시 쓰고, ▾는 새 이름으로 저장합니다.', '압축 대안이 있으면 저장 시 파일에 포함할지(용량↑) 여부를 묻습니다.'] },
   { t: '가져오기', items: ['📥 가져오기 또는 파일을 트리로 끌어다 놓기.', '지원: PDF, 이미지(JPG/PNG/WEBP/HEIC), Office(설치 필요), 이메일(EML/MSG), 압축(ZIP/TAR).'] },
   { t: '트리와 드래그', items: ['클릭으로 노드 선택, Ctrl-클릭 다중 선택, Shift-클릭 범위 선택.', '행을 다른 행 위로 끌기: 위쪽 1/4 = 앞, 아래 = 뒤, 폴더 가운데 = 안으로.'] },
   { t: '키보드', items: ['↑/↓ 이동, ←/→ 폴더 접기/펼치기.', 'Insert로 노드를 "잡고" 화살표로 이동, Insert로 놓기, Esc로 취소.', 'F2 이름 변경; Ctrl+S 저장, Ctrl+O 열기, Ctrl+E 내보내기, Ctrl+Z/Y 실행취소/다시, Del 삭제.'] },
@@ -330,7 +332,7 @@ const ko = [
 
 const la = [
   { t: 'Conspectus', items: ['BelegTool PDF, imagines scanned, photographemata, tabellas Office, epistulas et archiva in unum arborem directoriorum colligit, comprimit et omnia ut unum PDF cum indice exportat.', 'Arbor sinistra est; praevisio nodi electi dextra.'] },
-  { t: 'Aperire et Servare', items: ['📂 Aperire tabellam .belegtool legit; per lineam mandatorum apertae statim aperiuntur.', '💾 Servare in eandem tabellam scribit; 💾… sub novo nomine.', 'Si compressionis alternativae sunt, in servando rogatur num eas includere (maius) necne (minus).'] },
+  { t: 'Aperire et Servare', items: ['📂 Aperire tabellam .belegtool legit; per lineam mandatorum apertae statim aperiuntur.', '💾 Servare in eandem tabellam scribit; ▾ sub novo nomine.', 'Si compressionis alternativae sunt, in servando rogatur num eas includere (maius) necne (minus).'] },
   { t: 'Importare', items: ['📥 Importare aut tabellas in arborem trahere.', 'Sustinentur: PDF, imagines (JPG/PNG/WEBP/HEIC), Office (Office requiritur), epistulae (EML/MSG), archiva (ZIP/TAR).'] },
   { t: 'Arbor et tractus', items: ['Ictus nodum eligit; Ctrl-ictus plures, Shift-ictus intervallum.', 'Ordinem in alium trahe: quadrans superior = ante, inferior = post, medium plicae = intus.'] },
   { t: 'Clavis', items: ['↑/↓ navigare, ←/→ plicam claudere/aperire.', 'Insert nodum "capit"; sagittis move, Insert deponit, Esc revocat.', 'F2 renominat; Ctrl+S servare, Ctrl+O aperire, Ctrl+E exportare, Ctrl+Z/Y revocare/iterare, Del delere.'] },
@@ -343,7 +345,7 @@ const la = [
 // German dialects — approximations of the German text (please correct).
 const bar = [
   { t: 'Überblick', items: ['BelegTool sammlt PDFs, Scans, Fotos, Office-Dateien, E-Mails und Archive in oan Ordnerbaam, druckt s zam und exportiert ois ois oa PDF mit Inhaltsverzeichnis.', 'Links der Baam, rechts d Vorschau vom gwöhltn Knotn.'] },
-  { t: 'Aufmacha & Speichern', items: ['📂 Aufmacha laadt a .belegtool-Datei; übern Kommandozeil/Doppelklick gehngs glei auf.', '💾 Speichern schreibt in de gleiche Datei zruck; 💾… untan neichn Nama.', 'Gibts berechnete Komprimierungs-Alternativn, frogt s Speichern, obs eibaut werdn (gresser) oder ned (kloana).'] },
+  { t: 'Aufmacha & Speichern', items: ['📂 Aufmacha laadt a .belegtool-Datei; übern Kommandozeil/Doppelklick gehngs glei auf.', '💾 Speichern schreibt in de gleiche Datei zruck; ▾ untan neichn Nama.', 'Gibts berechnete Komprimierungs-Alternativn, frogt s Speichern, obs eibaut werdn (gresser) oder ned (kloana).'] },
   { t: 'Importiern', items: ['📥 Importiern oder Dateien in Baam ziagn.', 'Geht: PDF, Buidl (JPG/PNG/WEBP/HEIC), Office (braucht Office), E-Mail (EML/MSG), Archive (ZIP/TAR).'] },
   { t: 'Baam & Ziang', items: ['Klick wöhlt an Knotn; Strg-Klick mehrere, Umschoit-Klick an Beroach.', 'A Zeil auf a andane ziang: obn = davor, untn = danoch, Mittn vo am Ordner = eini.'] },
   { t: 'Tastatur', items: ['↑/↓ navigiern, ←/→ Ordner zua/auf.', 'Einfg greift an Knotn; mit Pfeil verschiebn, Einfg lasst foin, Esc bricht o.', 'F2 umbenenna; Strg+S speichern, Strg+O aufmacha, Strg+E exportiern, Strg+Z/Y zruck/vor, Entf löschn.'] },
@@ -355,7 +357,7 @@ const bar = [
 
 const nds = [
   { t: 'Översicht', items: ['BelegTool sammelt PDFs, Scans, Fotos, Office-Dateien, Mails un Archive in een Ordnerboom, drückt dat tosamen un exporteert allns as een PDF mit Inhoolt.', 'Links de Boom, rechts de Vörschau vun den utwählten Knütt.'] },
-  { t: 'Opmaken & Sekern', items: ['📂 Opmaken laadt een .belegtool-Datei; över de Kommandoreeg/Dubbelklick gaht se direkt op.', '💾 Sekern schrifft in densülven Datei torüch; 💾… ünner nieg Naam.', 'Gifft dat Komprimeer-Alternativen, fraagt dat Sekern, of se inbuut warrt (grötter) oder nich (lütter).'] },
+  { t: 'Opmaken & Sekern', items: ['📂 Opmaken laadt een .belegtool-Datei; över de Kommandoreeg/Dubbelklick gaht se direkt op.', '💾 Sekern schrifft in densülven Datei torüch; ▾ ünner nieg Naam.', 'Gifft dat Komprimeer-Alternativen, fraagt dat Sekern, of se inbuut warrt (grötter) oder nich (lütter).'] },
   { t: 'Importeren', items: ['📥 Importeren oder Dateien in den Boom trecken.', 'Geiht: PDF, Biller (JPG/PNG/WEBP/HEIC), Office (bruukt Office), Mail (EML/MSG), Archive (ZIP/TAR).'] },
   { t: 'Boom & Trecken', items: ['Klick wählt een Knütt; Strg-Klick mehr, Ümschalt-Klick een Rebeet.', 'Een Reeg op een annere trecken: baven = vörher, nerrn = naher, Midd vun en Ordner = rin.'] },
   { t: 'Tastatuur', items: ['↑/↓ navigeren, ←/→ Ordner to/op.', 'Insert gript den Knütt; mit Pielen schuven, Insert lett fallen, Esc brickt af.', 'F2 ümnömen; Strg+S sekern, Strg+O opmaken, Strg+E exporteren, Strg+Z/Y torüch/wedder, Entf wegdoon.'] },
@@ -367,7 +369,7 @@ const nds = [
 
 const vie = [
   { t: 'Überblick', items: ['BelegTool sammöt PDFs, Scans, Fotos, Office-Dateien, E-Mails und Archive in an Ordnerbaam, druckts zsamm und exportierts ois oa PDF mitm Inhoitsverzeichnis.', 'Links da Baam, rechts d Voschau vom auswöhtn Knotn.'] },
-  { t: 'Aufmochn & Speichern', items: ['📂 Aufmochn ladt a .belegtool-Datei; üba d Kommandozeun/Doppööklick gengas glei auf.', '💾 Speichern schreibt in de söbe Datei zruck; 💾… untam neichn Nomm.', 'Gibts berechnete Komprimierungs-Oitanativn, frogt s Speichern, obs eibaut wean (gressa) oda ned (kloana).'] },
+  { t: 'Aufmochn & Speichern', items: ['📂 Aufmochn ladt a .belegtool-Datei; üba d Kommandozeun/Doppööklick gengas glei auf.', '💾 Speichern schreibt in de söbe Datei zruck; ▾ untam neichn Nomm.', 'Gibts berechnete Komprimierungs-Oitanativn, frogt s Speichern, obs eibaut wean (gressa) oda ned (kloana).'] },
   { t: 'Importiern', items: ['📥 Importiern oda Dateien in Baam ziagn.', 'Geht: PDF, Buidln (JPG/PNG/WEBP/HEIC), Office (brauchts Office), E-Mail (EML/MSG), Archive (ZIP/TAR).'] },
   { t: 'Baam & Ziang', items: ['Klick wöht an Knotn; Strg-Klick mehrane, Umschoit-Klick an Beraich.', 'A Zeun auf a aundane ziang: obm = davoa, untn = danoch, Mittn vo am Ordna = eine.'] },
   { t: 'Tastatua', items: ['↑/↓ navigian, ←/→ Ordna zua/auf.', 'Einfg greift an Knotn; mit Pfeu vaschiabn, Einfg losst foin, Esc bricht o.', 'F2 umbenenna; Strg+S speichern, Strg+O aufmochn, Strg+E exportiern, Strg+Z/Y zruck/vua, Entf löschn.'] },
@@ -380,7 +382,7 @@ const vie = [
 // Celtic + Yiddish — rough best-effort, please correct.
 const cy = [
   { t: 'Trosolwg', items: ['Mae BelegTool yn casglu PDFs, sganiau, lluniau, ffeiliau Office, e-byst ac archifau mewn un goeden ffolderi, eu cywasgu a\'u hallforio i gyd fel un PDF gyda thabl cynnwys.', 'Mae\'r goeden ar y chwith; rhagolwg y nod a ddewiswyd ar y dde.'] },
-  { t: 'Agor a Chadw', items: ['📂 Agor yn llwytho ffeil .belegtool; mae rhai a agorwyd o\'r llinell orchymyn yn agor yn syth.', '💾 Cadw yn ailysgrifennu\'r un ffeil; 💾… o dan enw newydd.', 'Os oes dewisiadau cywasgu, mae cadw\'n gofyn a ddylid eu mewnosod (mwy) ai peidio (llai).'] },
+  { t: 'Agor a Chadw', items: ['📂 Agor yn llwytho ffeil .belegtool; mae rhai a agorwyd o\'r llinell orchymyn yn agor yn syth.', '💾 Cadw yn ailysgrifennu\'r un ffeil; ▾ o dan enw newydd.', 'Os oes dewisiadau cywasgu, mae cadw\'n gofyn a ddylid eu mewnosod (mwy) ai peidio (llai).'] },
   { t: 'Mewnforio', items: ['📥 Mewnforio neu lusgo ffeiliau i\'r goeden.', 'Cefnogir: PDF, delweddau (JPG/PNG/WEBP/HEIC), Office (angen Office), e-bost (EML/MSG), archifau (ZIP/TAR).'] },
   { t: 'Coeden a llusgo', items: ['Clic yn dewis nod; Ctrl-glic sawl un, Shift-glic ystod.', 'Llusgwch res ar un arall: chwarter uchaf = o flaen, gwaelod = ar ôl, canol ffolder = i mewn.'] },
   { t: 'Bysellfwrdd', items: ['↑/↓ llywio, ←/→ cau/agor ffolder.', 'Insert yn "gafael" nod; symudwch â\'r saethau, Insert i\'w ollwng, Esc i ganslo.', 'F2 ailenwi; Ctrl+S cadw, Ctrl+O agor, Ctrl+E allforio, Ctrl+Z/Y dadwneud/ailwneud, Del dileu.'] },
@@ -392,7 +394,7 @@ const cy = [
 
 const ga = [
   { t: 'Forbhreathnú', items: ['Bailíonn BelegTool PDFanna, scananna, grianghraif, comhaid Office, ríomhphoist agus cartlanna i gcrann fillteán amháin, déanann iad a chomhbhrú agus easpórtálann gach rud mar PDF amháin le clár ábhair.', 'Tá an crann ar chlé; réamhamharc an nóid roghnaithe ar dheis.'] },
-  { t: 'Oscail agus Sábháil', items: ['📂 Osclaíonn comhad .belegtool; osclaíonn cinn ón líne ordaithe go díreach.', '💾 Sábháil scríobhann sa chomhad céanna; 💾… faoi ainm nua.', 'Má tá roghanna comhbhrú ann, fiafraítear agus tú ag sábháil ar cheart iad a leabú (níos mó) nó nár cheart (níos lú).'] },
+  { t: 'Oscail agus Sábháil', items: ['📂 Osclaíonn comhad .belegtool; osclaíonn cinn ón líne ordaithe go díreach.', '💾 Sábháil scríobhann sa chomhad céanna; ▾ faoi ainm nua.', 'Má tá roghanna comhbhrú ann, fiafraítear agus tú ag sábháil ar cheart iad a leabú (níos mó) nó nár cheart (níos lú).'] },
   { t: 'Iompórtáil', items: ['📥 Iompórtáil nó comhaid a tharraingt isteach sa chrann.', 'Tacaithe: PDF, íomhánna (JPG/PNG/WEBP/HEIC), Office (Office de dhíth), ríomhphost (EML/MSG), cartlanna (ZIP/TAR).'] },
   { t: 'Crann agus tarraingt', items: ['Roghnaíonn cliceáil nód; Ctrl-chliceáil roinnt, Shift-chliceáil raon.', 'Tarraing ró ar cheann eile: ceathrú uachtarach = roimh, bun = tar éis, lár fillteáin = isteach.'] },
   { t: 'Méarchlár', items: ['↑/↓ nascleanúint, ←/→ fillteán a laghdú/leathnú.', 'Beireann Insert ar an nód; bog le saigheada, Insert chun é a scaoileadh, Esc chun cealú.', 'F2 athainmnigh; Ctrl+S sábháil, Ctrl+O oscail, Ctrl+E easpórtáil, Ctrl+Z/Y cealaigh/athdhéan, Del scrios.'] },
@@ -404,7 +406,7 @@ const ga = [
 
 const gd = [
   { t: 'Foir-shealladh', items: ['Bidh BelegTool a\' cruinneachadh PDFan, sganaidhean, dealbhan, faidhlichean Office, puist-d agus tasglannan ann an aon chraobh phasgan, gan teannachadh agus a\' às-phortadh a h-uile càil mar aon PDF le clàr-innse.', 'Tha a\' chraobh air an taobh chlì; ro-shealladh an nòd a thagh thu air an taobh dheas.'] },
-  { t: 'Fosgail is Sàbhail', items: ['📂 Fosgail a\' luchdadh faidhle .belegtool; bidh feadhainn on loidhne-àithne a\' fosgladh sa bhad.', '💾 Sàbhail a\' sgrìobhadh dhan aon fhaidhle; 💾… fo ainm ùr.', 'Ma tha roghainnean teannachaidh ann, faighnichear nuair a shàbhalas tu am bu chòir an leabachadh (nas motha) no nach bu chòir (nas lugha).'] },
+  { t: 'Fosgail is Sàbhail', items: ['📂 Fosgail a\' luchdadh faidhle .belegtool; bidh feadhainn on loidhne-àithne a\' fosgladh sa bhad.', '💾 Sàbhail a\' sgrìobhadh dhan aon fhaidhle; ▾ fo ainm ùr.', 'Ma tha roghainnean teannachaidh ann, faighnichear nuair a shàbhalas tu am bu chòir an leabachadh (nas motha) no nach bu chòir (nas lugha).'] },
   { t: 'Ion-phortadh', items: ['📥 Ion-phortadh no faidhlichean a shlaodadh dhan chraoibh.', 'Le taic: PDF, dealbhan (JPG/PNG/WEBP/HEIC), Office (feumar Office), post-d (EML/MSG), tasglannan (ZIP/TAR).'] },
   { t: 'Craobh is slaodadh', items: ['Taghaidh briogadh nòd; Ctrl-bhriogadh grunn, Shift-bhriogadh raon.', 'Slaod sreath air fear eile: cairteal àrd = ron, bonn = às dèidh, meadhan pasgain = a-steach.'] },
   { t: 'Meur-chlàr', items: ['↑/↓ seòladh, ←/→ pasgan a dhùnadh/fhosgladh.', 'Glacaidh Insert an nòd; gluais le saighdean, Insert ga leigeil, Esc gus sgur.', 'F2 ath-ainmich; Ctrl+S sàbhail, Ctrl+O fosgail, Ctrl+E às-phortadh, Ctrl+Z/Y neo-dhèan/ath-dhèan, Del sguab às.'] },
@@ -416,7 +418,7 @@ const gd = [
 
 const yi = [
   { t: 'איבערבליק', items: ['BelegTool זאמלט PDFs, סקאנס, בילדער, Office־טעקעס, אי־מעילס און ארכיוון אין איין בוים פון פּאַפּקעס, קאָמפּרעסירט זיי און עקספּאָרטירט אַלץ ווי איין PDF מיט אַן אינהאַלט.', 'דער בוים איז לינקס; די פאָרויסיקע אָנבליק פונעם אויסגעקליבענעם קנופּ איז רעכטס.'] },
-  { t: 'עפענען און אויפהיטן', items: ['📂 עפענען לאָדט אַ .belegtool־טעקע; די וואָס מע עפנט פון דער קאָמאַנדאָ־ליניע עפנען זיך גלייך.', '💾 אויפהיטן שרייבט אין דער זעלביקער טעקע; 💾… אונטער אַ נייעם נאָמען.', 'אויב ס\'זענען דאָ קאָמפּרעס־אַלטערנאַטיוון, פרעגט מען ביים אויפהיטן צי אַריינצולייגן זיי (גרעסער) צי נישט (קלענער).'] },
+  { t: 'עפענען און אויפהיטן', items: ['📂 עפענען לאָדט אַ .belegtool־טעקע; די וואָס מע עפנט פון דער קאָמאַנדאָ־ליניע עפנען זיך גלייך.', '💾 אויפהיטן שרייבט אין דער זעלביקער טעקע; ▾ אונטער אַ נייעם נאָמען.', 'אויב ס\'זענען דאָ קאָמפּרעס־אַלטערנאַטיוון, פרעגט מען ביים אויפהיטן צי אַריינצולייגן זיי (גרעסער) צי נישט (קלענער).'] },
   { t: 'אימפּאָרטירן', items: ['📥 אימפּאָרטירן אָדער שלעפּן טעקעס אין בוים.', 'געשטיצט: PDF, בילדער (JPG/PNG/WEBP/HEIC), Office (דאַרף Office), אי־מעיל (EML/MSG), ארכיוון (ZIP/TAR).'] },
   { t: 'בוים און שלעפּן', items: ['אַ קליק קלייבט אויס אַ קנופּ; Ctrl־קליק עטלעכע, Shift־קליק אַ באַרייך.', 'שלעפּ אַ רייע אויף אַן אַנדערער: אויבן = פאַר, אונטן = נאָך, מיטן פון אַ פּאַפּקע = אַריין.'] },
   { t: 'קלאַוויאַטור', items: ['↑/↓ נאַוויגירן, ←/→ פאַרמאַכן/עפענען אַ פּאַפּקע.', 'Insert "כאַפּט" דעם קנופּ; באַוועג מיט פיילן, Insert לאָזט עס פאַלן, Esc אַנולירט.', 'F2 איבערנעמען; Ctrl+S אויפהיטן, Ctrl+O עפענען, Ctrl+E עקספּאָרטירן, Ctrl+Z/Y צוריק/ווידער, Del אויסמעקן.'] },
@@ -429,7 +431,7 @@ const yi = [
 // Constructed / fun (matching the app's existing playful UI translations).
 const tlh = [
   { t: 'qen', items: ['BelegTool: PDFmey, nguvmey, mIllogh, Office De\', QInmey, ngaSwI\' je wa\' raSDaq boqHa\'moH, ghochmoH, \'ej wa\' PDFDaq HIjmeH (chovnatlh tu\'lu\').', 'poS: raS. nIH: Sov chovnatlh.'] },
-  { t: 'poSmoH \'ej choqmoH', items: ['📂 poSmoH: .belegtool De\' laD. ra\'ghomvo\' poSlu\'bogh teywI\' poSchoH.', '💾 choqmoH: teywI\' rurDaq ghIt; 💾… chu\' pong.', 'boqHa\'ghach DopHommey tu\'lu\'chugh, choqmeH yu\'lu\': chel (tIn) pagh chel (machHa\').'] },
+  { t: 'poSmoH \'ej choqmoH', items: ['📂 poSmoH: .belegtool De\' laD. ra\'ghomvo\' poSlu\'bogh teywI\' poSchoH.', '💾 choqmoH: teywI\' rurDaq ghIt; ▾ chu\' pong.', 'boqHa\'ghach DopHommey tu\'lu\'chugh, choqmeH yu\'lu\': chel (tIn) pagh chel (machHa\').'] },
   { t: 'HIj', items: ['📥 HIj pagh raSDaq teywI\' DIn.', 'lo\'laH: PDF, mIllogh (JPG/PNG/WEBP/HEIC), Office (Office poQ), QIn (EML/MSG), ngaS (ZIP/TAR).'] },
   { t: 'raS \'ej DIn', items: ['wIv: pe\'. Ctrl-pe\': law\'. Shift-pe\': \'ay\'.', 'latlhDaq raS DIn: Dung = nungbogh, bIng = veb, botlh = qoD.'] },
   { t: 'naQHom', items: ['↑/↓ leng, ←/→ ngaSwI\' SoQmoH/poSmoH.', 'Insert: raS jon. naQHommey lo\': vIH. Insert: pum. Esc: qIl.', 'F2 pong choH; Ctrl+S choq, Ctrl+O poS, Ctrl+E HIj, Ctrl+Z/Y chID/ghItlh, Del Qaw\'.'] },
@@ -441,7 +443,7 @@ const tlh = [
 
 const mnn = [
   { t: 'Bello!', items: ['BelegTool poopaye PDF, scan, photo, Office, email, archive banana tree-la, squeeze-a, tutti one PDF poulet (table-la).', 'Tree la left; preview la right. Tank yu!'] },
-  { t: 'Open & Save', items: ['📂 Open la .belegtool. Command-line/double-click → open bello directo.', '💾 Save la same file; 💾… new nombre.', 'Compression banana-options → save ask: put inside (gros) o no (petit).'] },
+  { t: 'Open & Save', items: ['📂 Open la .belegtool. Command-line/double-click → open bello directo.', '💾 Save la same file; ▾ new nombre.', 'Compression banana-options → save ask: put inside (gros) o no (petit).'] },
   { t: 'Import', items: ['📥 Import o drag file la tree.', 'OK: PDF, image (JPG/PNG/WEBP/HEIC), Office (need Office), email (EML/MSG), archive (ZIP/TAR).'] },
   { t: 'Tree & drag', items: ['Click = pick uno; Ctrl-click = mucho; Shift-click = range.', 'Drag row la otra: top = before, bottom = after, middle folder = inside-a.'] },
   { t: 'Keyboard', items: ['↑/↓ move, ←/→ folder close/open.', 'Insert grab node; arrow move; Insert drop; Esc no-no.', 'F2 rename; Ctrl+S save, Ctrl+O open, Ctrl+E export, Ctrl+Z/Y undo/redo, Del bye-bye.'] },
@@ -461,7 +463,7 @@ const qya = [
     'Alda hyarya; cenë forya.',
   ] },
   { t: 'Panta & Hepa', items: [
-    '📂 Panta: parma .belegtool. 💾 Hepa; 💾… essë vinya.',
+    '📂 Panta: parma .belegtool. 💾 Hepa; ▾ essë vinya.',
   ] },
   { t: 'Tulta', items: [
     '📥 Tulta aldanna: PDF, emmar, Office (Office mauya), e-mail (EML/MSG), archë (ZIP/TAR).',
@@ -490,7 +492,7 @@ const sjn = [
     'Galadh: hair. Tiro: forn.',
   ] },
   { t: 'Edro & Hebo', items: [
-    '📂 Edro: .belegtool. 💾 Hebo; 💾… eneth gwain.',
+    '📂 Edro: .belegtool. 💾 Hebo; ▾ eneth gwain.',
   ] },
   { t: 'Tolo / Meno', items: [
     '📥 Tolo (import): PDF, eml, Office (Office baur), EML/MSG, ZIP/TAR.',
@@ -504,9 +506,19 @@ const sjn = [
   ] },
 ]
 
+const NOT_TRANSLATED = ['Right-click menu', 'DATEV mode', 'PDF tool', 'Redaction']
+
 export const HELP = { de, en, 'en-US': en, 'en-GB': en, fr, es, ca, ru, uk, hr, ko, la, bar, nds, vie, cy, ga, gd, yi, tlh, mnn, qya, sjn }
 
 // Pick the help for a UI language, falling back to English when not authored yet.
+// The best-effort languages name the button as the window does, and what they do not have yet
+// follows in English - above all that "Redact as copy" keeps the unredacted original.
 export function helpFor(lang) {
-  return HELP[lang] || HELP.en
+  const own = HELP[lang] || en
+  if (own === de || own === en) return own
+  const label = translate(lang, 'Lesbarkeit geprüft')
+  return [
+    ...own.map((s) => ({ ...s, items: s.items.map((it) => it.replace('Lesbarkeit geprüft', label)) })),
+    ...en.filter((s) => NOT_TRANSLATED.includes(s.t)),
+  ]
 }

@@ -11,7 +11,7 @@ Aufteilen, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der
 **Voraussetzungen:** BelegTool ist gestartet; `Dokument_3_Seiten.pdf` ist importiert (**📥 Importieren**).
 
 **Schritte:**
-1. Rechtsklick auf den Eintrag und mit der Maus auf **Aufteilen ▸** zeigen, bis das Untermenü aufklappt.
+1. Rechtsklick auf den Eintrag und mit der Maus auf **Aufteilen ▸** zeigen, bis das Untermenü aufklappt (in einem niedrigen Fenster, z. B. bei 200 % Skalierung: anklicken).
 2. **pro Seite** wählen.
 3. **↶ Rückgängig** klicken und die anderen Varianten ausprobieren: **N Seiten pro Eintrag…**, **pro Seite → neuer Ordner**, **N Seiten → neuer Ordner…**. Die „N Seiten“-Einträge fragen nach der Seitenzahl („Seiten pro Eintrag:“) – z. B. `2` eingeben.
 

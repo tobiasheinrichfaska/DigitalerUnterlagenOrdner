@@ -198,6 +198,12 @@ def test_move_many_honours_drop_index():
 
 # --- GroupIntoFolder -------------------------------------------------------
 
+def test_a_group_never_gets_a_blank_name():
+    names = [apply(doc(), GroupIntoFolder(node_ids=["a"], parent_id="root", name=name, new_id="g")).find("g").name
+             for name in ("   ", " Bank ")]
+    assert names == ["Neue Gruppe", "Bank"]
+
+
 def test_group_into_folder_moves_all_in_order():
     d = apply(doc(), GroupIntoFolder(node_ids=["a", "b"], parent_id="root", name="G", new_id="grp"))
     g = d.find("grp")

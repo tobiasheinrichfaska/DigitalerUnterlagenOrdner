@@ -47,7 +47,7 @@ python host.py file.belegtool   # ...opening a file
 ```
 
 Dev mode (live React reload):
-`cd webui ; npm run dev` then `set BELEG_DEV=1 ; python host.py`.
+`cd webui ; npm run dev`, then in a second PowerShell window `$env:BELEG_DEV = "1" ; python host.py`.
 
 Build the prebuilt exe: `powershell -ExecutionPolicy Bypass -File build.ps1`
 → `dist\BelegTool\BelegTool.exe`.

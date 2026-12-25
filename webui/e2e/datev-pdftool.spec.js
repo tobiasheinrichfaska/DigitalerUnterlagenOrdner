@@ -67,6 +67,15 @@ test.describe('PDF-Tool DATEV', () => {
     expect(calls).toEqual(['update_pdf_bytes', 'save_to_datev'])
   })
 
+  test('a double click writes back only once', async ({ page }) => {
+    await installBridge(page, { connected: true, datevMode: true })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').dblclick({ timeout: 20000 })
+    await expect(page.locator('#pdf-status')).toHaveText(/Nach DATEV zurückgeschrieben ✓/, { timeout: 20000 })
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual(['update_pdf_bytes', 'save_to_datev'])
+  })
+
   test('a refused write-back shows the LOCALIZED conflict AND falls back to a local save', async ({ page }) => {
     // Regression (round 10): a guard verdict must show its localized German message (datevVerdictKey),
     // NOT the raw internal code 'conflict_changed' — mirrors the organizer (App.jsx).

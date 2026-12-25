@@ -313,7 +313,8 @@ saveBtn?.addEventListener('click', saveBack)
 // them), then run the guarded write-back. save_to_datev shows a native confirm before the
 // (revision-less, permanent) overwrite. The result names the locally-saved file so the format
 // (a plain .pdf for a checkout) is explicit.
-async function datevWriteBack() {
+// exclusive: a second click while the question is open would write back twice
+const datevWriteBack = exclusive(async () => {
   if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
   setStatus(toolT('Speichern…'))
   try {
@@ -366,7 +367,7 @@ async function datevWriteBack() {
         : withLocalError(head, local && local.local_error))
     }
   } catch (e) { setStatus(toolT('Fehler: {error}', { error: te(e) })) }
-}
+})
 
 // Not-connected .pdf → file it as a NEW DATEV document. Opens the same filing dialog as the
 // organizer (searchable Mandant + folder/register + Belegdatum + Veranlagung year/month). No

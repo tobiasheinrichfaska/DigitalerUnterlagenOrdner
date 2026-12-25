@@ -752,7 +752,7 @@ def _group_into_folder(doc: Document, cmd: GroupIntoFolder, engine=None) -> Docu
     if not ids:
         raise CommandError("Nichts zu gruppieren.")
     nodes = _validate_move_targets(doc, ids, cmd.parent_id)
-    folder = Node(name=cmd.name or "Neue Gruppe", is_folder=True,
+    folder = Node(name=(cmd.name or "").strip() or "Neue Gruppe", is_folder=True,
                   **({"id": cmd.new_id} if cmd.new_id else {}))
     fid = folder.id
     doc = doc.insert_child(cmd.parent_id, folder, cmd.index)

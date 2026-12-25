@@ -229,7 +229,7 @@ build-time only (the prod build is static assets under `webui/dist/`).
 | `webui/pdf-tool.html`, `webui/src/pdftool/` (`main.js`, `source.js`) | **PDF-Tool surface** (2nd Vite entry, PDF.js): the host routes a `.pdf`/node binding here (`host._entry_for_kind` / `startup_kind`), it fetches the bound bytes over the bridge (`CoreApi.get_pdf_bytes` / `open_node_in_pdftool` / `close_pdftool`) and renders a **selectable text layer + interactive AcroForm**, plus an **„✎ Text" tool** (PDF.js FreeText editor) and **„💾 Speichern"** → `saveDocument()` → `save_node_back(session, b64)` → `SetNodeBytes` (new source on the node, undoable in the organizer). Added text round-trips as editable FreeText on reopen. External link annotations open `target="_blank"` → pywebview routes them to the **system browser**, never the bridged window (H2 fix 2026-11-04; e2e-guarded, fixture `webui/public/spike-link.pdf` from `scripts/make_pdftool_fixtures.py`). `source.js` (`chooseSource` / `base64ToUint8` / `uint8ToBase64`) is the pure, unit-tested logic. Design + roadmap: [`docs/pdf-tool.md`](docs/pdf-tool.md). |
 | `requirements-dev.txt` | Test/dev deps on top of `requirements.txt` (pytest) — `build.ps1` recreates `.build_venv` WITHOUT it; reinstall after a release build. |
 
-**Run:** dev — `cd webui && npm run dev` then `set BELEG_DEV=1 && python host.py`;
+**Run:** dev — `cd webui && npm run dev`, then in a second PowerShell `$env:BELEG_DEV = "1" ; python host.py`;
 prod — `cd webui && npm run build` then `python host.py`. **Unit tests:** `cd webui
 && npm test` (Vitest + jsdom; `src/lib/core.test.js` smoke-tests the `core.js` bridge —
 method-name mapping and the `pywebviewready` wait/fail-fast). **Manual tests:**
@@ -369,8 +369,8 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   (`infra/latin_text.py`, used by text, HTML and the table of contents).
 - *HTML layout* (audit rounds 37/38, `tests/test_import_audit37.py`): lines that cannot be broken (`<pre>`, `nowrap`,
   long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
-  being shrunk; a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
-  Two names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_inline_picture`). A row
+  being shrunk (`converters._Table` cuts only a row that fits no page and leaves the other rows' alignment alone); a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
+  Three names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_Table`, `_inline_picture`). A row
   held by a `rowspan` is still shrunk. `_text_state` checks every result (beyond the right/lower edge, shrunk below
   4 pt, more than half of the letters missing, printed over other text); if flowing cells caused it, the shrunk layout
   is taken (`_better_layout`), otherwise there is a warning. Signs of the two symbol fonts (≤, Ω, →, ✓) are drawn as

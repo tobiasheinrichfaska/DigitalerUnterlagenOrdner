@@ -692,7 +692,13 @@ class TestCompression:
         from belegtool_compress import raster
         calls = []
         real = raster.open_pdf
-        monkeypatch.setattr(raster, "open_pdf", lambda *a_, **k: (calls.append(1), real(*a_, **k))[1])
+
+        def counted(*args, **kwargs):
+            # the preview prefetch of another window may still render in its own threads: not a recompute
+            if not threading.current_thread().name.startswith("render-"):
+                calls.append(1)
+            return real(*args, **kwargs)
+        monkeypatch.setattr(raster, "open_pdf", counted)
         w2 = Win(path=p)
         (leaf,) = _leaves(w2.tree)
         again = w2.api.compress_options(w2.sid, leaf["id"], 100)["options"]

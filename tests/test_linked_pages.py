@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""Audit round 32: a healthy PDF whose pages link to each other (manual, slides).
+
+pypdf's ``add_page`` clones every page a link leads to, recursively: from about 150 pages on
+saving and splitting failed, the export silently contained no page of the document, and each
+part of a split carried the pages its links lead to."""
+
+import io
+
+import pikepdf
+import pypdfium2 as pdfium
+import pytest
+from belegtool_compress import raster
+from pikepdf import Array, Dictionary, Name
+
+from core.api import CoreApi
+from core.engine import RealEngine
+from infra.pdf_pages import copy_pages
+from tests.pdf_synth import make_pdf
+
+N = 300
+
+
+def _texts(data):
+    with raster._pdfium_call(False):  # pdfium is not thread safe; the prefetch threads use it too
+        doc = pdfium.PdfDocument(data)
+        try:
+            return [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+        finally:
+            doc.close()
+
+
+def _link_targets(data):
+    """page index -> target page index of its internal links (None = leads nowhere)"""
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        index = {p.obj.objgen: i for i, p in enumerate(pdf.pages)}
+        out = {}
+        for i, p in enumerate(pdf.pages):
+            for a in p.obj.get("/Annots", []):
+                dest = a.get("/Dest")
+                if dest is None and a.get("/A") is not None:
+                    dest = a.A.get("/D")
+                if dest is not None:
+                    out.setdefault(i, []).append(
+                        index.get(dest[0].objgen) if isinstance(dest[0], Dictionary) else None)
+        return out
+
+
+def _chained(n=N, how="dest"):
+    """Every page links to the next one; the last to the first."""
+    with pikepdf.open(io.BytesIO(make_pdf(pages=n, link_uri=True))) as pdf:
+        for i in range(n):
+            target = pdf.pages[(i + 1) % n].obj
+            link = Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=Array([72, 20, 200, 50]), P=pdf.pages[i].obj)
+            if how == "dest":
+                link.Dest = Array([target, Name.Fit])
+            else:
+                link.A = Dictionary(S=Name.GoTo, D=Array([target, Name.XYZ, 0, 800, 0]))
+            pdf.pages[i].obj.Annots.append(pdf.make_indirect(link))
+            if how == "bead":  # article threads chain the pages as well
+                pdf.pages[i].obj.B = Array([pdf.make_indirect(Dictionary(Type=Name.Bead))])
+        if how == "bead":
+            beads = [p.obj.B[0] for p in pdf.pages]
+            for i, bead in enumerate(beads):
+                bead.P, bead.N, bead.V = pdf.pages[i].obj, beads[(i + 1) % n], beads[i - 1]
+        buf = io.BytesIO()
+        pdf.save(buf)
+        return buf.getvalue()
+
+
+def _session(tmp_path, *files):
+    api = CoreApi()
+    sid = api.open()["session"]
+    paths = []
+    for name, data in files:
+        path = tmp_path / name
+        path.write_bytes(data)
+        paths.append(str(path))
+    assert api.import_paths(sid, paths)["ok"]
+    return api, sid
+
+
+@pytest.mark.parametrize("how", ["dest", "goto", "bead"])
+def test_export_keeps_every_page_and_the_links(tmp_path, how):
+    api, sid = _session(tmp_path, ("Handbuch.pdf", _chained(how=how)), ("b.pdf", make_pdf(pages=2)))
+    out = tmp_path / "out.pdf"
+    res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
+    assert res["ok"] and not res.get("warning")
+    data = out.read_bytes()
+    assert _texts(data) == _texts(_chained()) + _texts(make_pdf(pages=2))
+    targets = _link_targets(data)
+    assert targets == {i: [(i + 1) % N] for i in range(N)}
+
+
+def test_save_and_reopen_keep_every_page_and_the_links(tmp_path):
+    data = _chained()
+    api, sid = _session(tmp_path, ("Handbuch.pdf", data), ("b.pdf", make_pdf(pages=2)))
+    path = tmp_path / "m.belegtool"
+    assert api.save(sid, str(path))["ok"]
+    again = CoreApi()
+    res = again.open(path=str(path))
+    assert res["ok"] and not res.get("warning")
+    leaves = [n for n in again._sessions[res["session"]].document.root.iter() if not n.is_folder]
+    assert [len(_texts(n.original_data)) for n in leaves] == [N, 2]
+    assert _texts(leaves[0].original_data) == _texts(data)
+    assert _link_targets(leaves[0].original_data) == {i: [(i + 1) % N] for i in range(N)}
+
+
+@pytest.mark.parametrize("split_pages", [100, 7])
+def test_page_level_split_export_has_all_pages(tmp_path, split_pages):
+    api, sid = _session(tmp_path, ("Handbuch.pdf", _chained()))
+    res = api.export(sid, str(tmp_path / "out.pdf"), options={"split_pages": split_pages, "split_level": "page"})
+    assert res["ok"] and not res.get("warning")
+    texts = [t for p in res["paths"] for t in _texts(open(p, "rb").read())]
+    for wanted in _texts(_chained()):
+        assert wanted in texts
+
+
+def test_split_per_page_carries_only_the_own_page():
+    data = make_pdf(pages=20, link_uri=True, link_goto=True, payload=20000)
+    parts = RealEngine().split(data)
+    assert [_texts(p) for p in parts] == [[t] for t in _texts(data)]
+    assert sum(map(len, parts)) < 1.3 * len(data)
+    assert all(len(p) < 30000 for p in parts)
+
+
+def test_split_and_merge_of_a_long_linked_document():
+    data = _chained()
+    parts = RealEngine().split(data)
+    assert len(parts) == N
+    merged = RealEngine().merge([data, make_pdf(pages=1)])
+    assert _texts(merged) == _texts(data) + _texts(make_pdf(pages=1))
+    assert _link_targets(merged)[0] == [1]
+
+
+def test_a_page_selection_leaves_out_links_to_other_pages():
+    from pypdf import PdfReader, PdfWriter
+    writer = PdfWriter()
+    copy_pages(writer, PdfReader(io.BytesIO(_chained(6))), [0, 1, 4])
+    buf = io.BytesIO()
+    writer.write(buf)
+    assert _texts(buf.getvalue()) == [_texts(_chained(6))[i] for i in (0, 1, 4)]
+    assert _link_targets(buf.getvalue()) == {0: [1]}
+    with pikepdf.open(io.BytesIO(buf.getvalue())) as pdf:
+        assert sum(1 for o in pdf.objects if isinstance(o, Dictionary) and o.get("/Type") == Name.Page) == 3
+        assert all(any(a.get("/A") is not None for a in p.obj.Annots) for p in pdf.pages)  # URI links stay
+
+
+def test_a_document_missing_in_the_export_is_reported(tmp_path, monkeypatch):
+    import formats.toc_export as toc
+    api, sid = _session(tmp_path, ("Handbuch.pdf", make_pdf(pages=3)), ("b.pdf", make_pdf(pages=2)))
+    real = toc.copy_pages
+
+    def broken(writer, reader, indices=None):
+        if len(reader.pages) == 3:
+            raise RecursionError("x")
+        return real(writer, reader, indices)
+
+    monkeypatch.setattr(toc, "copy_pages", broken)
+    res = api.export(sid, str(tmp_path / "out.pdf"))
+    assert res["ok"]
+    assert "Handbuch.pdf: Seiten fehlen im Export" in res["warning"].replace("Handbuch:", "Handbuch.pdf:")

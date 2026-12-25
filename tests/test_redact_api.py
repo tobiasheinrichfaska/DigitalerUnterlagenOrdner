@@ -85,7 +85,7 @@ def test_requires_confirmation_for_irreversible(setup):
     api, sid, nid, src, _ = setup
     r = rd(api, sid, nid, [BOX], mode="replace")
     assert not r["ok"] and r["code"] == "needs_confirmation"
-    assert _node(api, sid, nid).original_data == src or True
+    assert _node(api, sid, nid).original_data == src
     assert leaks(_node(api, sid, nid).original_data, [M["text"]]) != {}
 
 

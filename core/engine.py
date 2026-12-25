@@ -22,6 +22,7 @@ import pikepdf
 from pypdf import PdfReader, PdfWriter
 
 from formats.pdf_forms import any_form, concat_pages, has_form, split_every
+from infra.pdf_pages import copy_pages
 
 
 @runtime_checkable
@@ -563,17 +564,7 @@ class RealEngine:
             return buf.getvalue()
 
     def split(self, pdf_bytes: bytes) -> List[bytes]:
-        if has_form(pdf_bytes):
-            return [part for part, _ in split_every(pdf_bytes, 1)]
-        reader = PdfReader(io.BytesIO(pdf_bytes))
-        parts: List[bytes] = []
-        for page in reader.pages:
-            writer = PdfWriter()
-            writer.add_page(page)
-            buf = io.BytesIO()
-            writer.write(buf)
-            parts.append(buf.getvalue())
-        return parts
+        return [part for part, _ in self.split_chunks(pdf_bytes, 1)]
 
     def split_chunks(self, pdf_bytes: bytes, size: int) -> List[tuple]:
         # Direct page-range copy via pikepdf: one source parse instead of N (the old
@@ -603,8 +594,7 @@ class RealEngine:
             return concat_pages([(part, None) for part in parts])
         writer = PdfWriter()
         for part in parts:
-            for page in PdfReader(io.BytesIO(part)).pages:
-                writer.add_page(page)
+            copy_pages(writer, PdfReader(io.BytesIO(part)))
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()

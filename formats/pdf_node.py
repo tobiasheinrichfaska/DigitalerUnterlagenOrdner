@@ -8,6 +8,7 @@ from pypdf import PdfReader, PdfWriter
 
 from formats.pdf_forms import any_form, concat_pages
 from infra.log_config import logger
+from infra.pdf_pages import copy_pages
 
 
 class PDFNode:
@@ -133,8 +134,7 @@ class PDFNode:
         writer = PdfWriter()
         for child, data in pairs:
             try:
-                for page in PdfReader(io.BytesIO(data)).pages:
-                    writer.add_page(page)
+                copy_pages(writer, PdfReader(io.BytesIO(data)))
             except Exception as e:
                 logger.warning("Fehler beim Zusammenfügen von %s: %s", child.name, e)
 

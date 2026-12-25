@@ -232,3 +232,20 @@ def test_the_import_dialog_offers_tar_gz():
     from webview.util import parse_file_type
     label = host._import_file_types()[0]
     assert "*.tar.gz" in parse_file_type(label)[1].split(";")
+
+
+@pytest.mark.parametrize("declared", ["iso-8859-1", "latin1", "us-ascii", "ISO_8859-1"])
+def test_latin1_label_means_windows_1252_like_in_browsers(tmp_path, declared):
+    """Audit round 32: euro sign, quotes and dashes became „?“ (C1 controls in real Latin-1)."""
+    path = tmp_path / "brief.html"
+    path.write_bytes(_meta_html(declared, "Betrag: 100 € „Miete“ – Müller").encode("cp1252"))
+    _, doc = _import(path)
+    assert "Betrag: 100 € „Miete“ – Müller" in _leaf_texts(doc)
+
+
+@pytest.mark.parametrize("pad", ["", "x"])
+def test_a_readable_utf16_label_cannot_be_true(tmp_path, pad):
+    path = tmp_path / "brief.html"
+    path.write_bytes(_meta_html("utf-16", "Rechnung 4711" + pad).encode("ascii"))
+    _, doc = _import(path)
+    assert "Rechnung 4711" in _leaf_texts(doc)

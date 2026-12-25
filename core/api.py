@@ -2115,7 +2115,7 @@ class CoreApi:
                 paths = export_pdf_split_with_toc(nodes, path, int(split_pages), split_level,
                                                   problems=problems, options=options)
             else:
-                export_pdf(nodes, path, options)
+                export_pdf(nodes, path, options, problems)
                 paths = [path]
         except Exception as e:
             logger.exception("export failed")

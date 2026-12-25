@@ -23,6 +23,7 @@ import pikepdf
 from core.sniff import has_structure
 from infra.tools import sanitize_pdf
 from infra.log_config import logger
+from infra.pdf_pages import copy_pages
 from core.model import normalize_tag
 
 # Reject pathologically deep .belegtool trees at parse time: to_dict/export/prune
@@ -886,8 +887,7 @@ class PDFStorage:
             num_pages = len(reader.pages)
 
             if add_pages:
-                for page in reader.pages:
-                    writer.add_page(page)
+                copy_pages(writer, reader)
                 if not hasattr(writer, '_beleg_forms'):
                     writer._beleg_forms = []
                 writer._beleg_forms.append(reader)
@@ -1081,9 +1081,7 @@ class PDFStorage:
     def _slice_pages(reader: PdfReader, start: int, end: int) -> bytes:
         """Slice pages [start, end] from an already-parsed reader (no re-parse)."""
         writer = PdfWriter()
-        for i in range(start, end + 1):
-            if 0 <= i < len(reader.pages):
-                writer.add_page(reader.pages[i])
+        copy_pages(writer, reader, range(max(start, 0), min(end + 1, len(reader.pages))))
         _carry_acroform(writer, [reader])
         buf = io.BytesIO()
         writer.write(buf)

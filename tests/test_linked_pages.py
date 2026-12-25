@@ -393,3 +393,13 @@ def test_an_unreadable_annotation_list_costs_only_the_annotations():
 def test_page_count_is_the_one_the_preview_goes_by(kind):
     """A count of its own made the engine refuse every compressed version of such a document."""
     assert RealEngine().page_count(_odd_page_tree(kind)) == 3
+
+
+def test_a_name_that_stands_for_a_page_number_means_the_own_document():
+    """Audit round 36: next to a form it led to that page of the merged document."""
+    with pikepdf.open(io.BytesIO(_named_links("dest", 3))) as pdf:
+        pdf.Root.Names.Dests.Names = Array([pikepdf.String("k1"), Array([2, Name.Fit])])
+        buf = io.BytesIO()
+        pdf.save(buf)
+    merged = RealEngine().merge([_named_links("dest", 2, form=True), buf.getvalue()])
+    assert _link_targets(merged)[2] == [4]

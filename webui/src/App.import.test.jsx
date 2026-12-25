@@ -31,6 +31,7 @@ function installApi(overrides = {}) {
     page_dims: () => ({ ok: true, dims: [] }),
     render_window: () => ({ ok: true, pages: [] }),
     import_dialog: () => ({ ok: true, session: 's', tree: TREE_AFTER, can_undo: true, can_redo: false }),
+    repair_file: () => ({ ok: true, new_window: true }),
     import_bytes: () => ({ ok: true, session: 's', tree: TREE_AFTER, can_undo: true, can_redo: false }),
   }
   const api = new Proxy({ calls }, {
@@ -182,5 +183,58 @@ describe('App import/open — notice (not an error)', () => {
     await waitFor(() => expect(callsOf(calls, 'import_dialog').length).toBe(1))
     expect(await screen.findByText(/Teilweise importiert/)).toBeInTheDocument()
     expect(await screen.findByText(/verschlüsseltes PDF/)).toBeInTheDocument()
+  })
+})
+
+describe('App import — several dropped files: no refusal is lost (audit round 26)', () => {
+  const ok = (extra) => ({ ok: true, session: 's', tree: TREE_AFTER, can_undo: true, can_redo: false, ...extra })
+  const LOCKED = 'Datei ist passwortgeschützt'
+  const dropAll = async (answers) => {
+    const names = Object.keys(answers)
+    const calls = await renderApp({ import_bytes: (_s, name) => answers[name]() })
+    fireEvent.drop(window, { dataTransfer: { files: names.map((n) => new File(['a'], n)), types: ['Files'] } })
+    await waitFor(() => expect(callsOf(calls, 'import_bytes')).toHaveLength(names.length))
+    await waitFor(() => expect(screen.queryAllByText(/⏳/)).toHaveLength(0))
+    return { error: () => document.querySelector('p.error').textContent, notice: () => document.querySelector('p.notice').textContent, calls }
+  }
+
+  it('refused, then a good one: the refused file is still named', async () => {
+    const { error } = await dropAll({ 'a.pdf': () => ({ ok: false, error: `a.pdf: ${LOCKED}` }), 'b.pdf': () => ok() })
+    await waitFor(() => expect(error()).toContain(`Teilweise importiert — a.pdf: ${LOCKED}`))
+  })
+
+  it('partial archive, then a good one: warning and notice stay', async () => {
+    const { error, notice } = await dropAll({ 'a.zip': () => ok({ warning: `x.pdf: ${LOCKED}`, notice: 'Hinweis eins' }), 'b.pdf': () => ok({ notice: 'Hinweis zwei' }) })
+    await waitFor(() => expect(error()).toContain(`Teilweise importiert — x.pdf: ${LOCKED}`))
+    expect(notice()).toContain('Hinweis eins; Hinweis zwei')
+  })
+
+  it('all refused: every file is named, nothing claims a partial import', async () => {
+    const { error } = await dropAll({ 'a.pdf': () => ({ ok: false, error: `a.pdf: ${LOCKED}` }), 'b.pdf': () => { throw new Error('Bridge weg') } })
+    await waitFor(() => expect(error()).toContain(`a.pdf: ${LOCKED}; b.pdf: Bridge weg`))
+    expect(error()).not.toContain('Teilweise')
+  })
+
+  it('a repair is offered after all files are in, and its message survives', async () => {
+    const { notice, calls } = await dropAll({
+      'a.pdf': () => ({ ok: false, error: 'a.pdf: Datei ist unvollständig (PDF-Ende fehlt)', repair: [{ token: 'r1', name: 'a.pdf' }] }), 'b.pdf': () => ok() })
+    await waitFor(() => expect(callsOf(calls, 'repair_file')).toHaveLength(1))
+    const order = calls.map((c) => c.method).filter((m) => m === 'import_bytes' || m === 'repair_file')
+    expect(order).toEqual(['import_bytes', 'import_bytes', 'repair_file'])
+    await waitFor(() => expect(notice()).toContain('Die reparierte Kopie wurde in einem neuen Fenster geöffnet.'))
+  })
+})
+
+describe('App save — an old failure does not stand next to „Gespeichert“ (audit round 26)', () => {
+  it('failed, then saved', async () => {
+    let n = 0
+    const calls = await renderApp({ save_info: () => ({ ok: true, has_alternatives: false, count: 0 }),
+      save_file: () => (n++ ? { ok: true, dirty: false } : { ok: false, error: 'Zugriff verweigert' }) })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await screen.findByText(/Zugriff verweigert/)
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(callsOf(calls, 'save_file')).toHaveLength(2))
+    await screen.findByText(/Gespeichert/)
+    expect(screen.queryByText(/Zugriff verweigert/)).toBeNull()
   })
 })

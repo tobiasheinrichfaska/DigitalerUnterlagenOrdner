@@ -18,14 +18,18 @@ const RANGE_ERRORS = {
 export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   const { t } = useT()
   const [range, setRange] = useState('')
-  const [rangeMsg, setRangeMsg] = useState('')
+  // the message belongs to the bars as they were right after copying: any later change drops it
+  const [rangeMsg, setRangeMsg] = useState(null) // { text, regions }; regions null = just set
   const { summary, working } = rd
   const none = summary.count === 0
+  const { regions } = rd.draft
+  if (rangeMsg && rangeMsg.regions !== regions) setRangeMsg(rangeMsg.regions ? null : { ...rangeMsg, regions })
 
   const copy = () => {
     if (working) return // the draft is frozen while a redaction runs (Enter in the field has no disabled state)
     const r = rd.copyToRange(range, pageCount)
-    setRangeMsg(r.ok ? t('{count} Balken auf weiteren Seiten angelegt.', { count: r.count }) : t(RANGE_ERRORS[r.error] ?? RANGE_ERRORS.syntax, { max: MAX_REGIONS }))
+    const text = r.ok ? t('{count} Balken auf weiteren Seiten angelegt.', { count: r.count }) : t(RANGE_ERRORS[r.error] ?? RANGE_ERRORS.syntax, { max: MAX_REGIONS })
+    setRangeMsg({ text, regions: null })
   }
 
   return (
@@ -63,7 +67,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
         {rd.hint === 'geometry' ? ` ${t('Die Seitenform hat sich geändert – die Balken wurden verworfen.')}` : ''}
         {rd.hint === 'small' ? ` ${t('Der Balken war zu klein und wurde nicht angelegt.')}` : ''}
         {rd.hint === 'limit' ? ` ${t(RANGE_ERRORS.limit, { max: MAX_REGIONS })}` : ''}
-        {rangeMsg ? ` ${rangeMsg}` : ''}
+        {rangeMsg ? ` ${rangeMsg.text}` : ''}
       </p>
       <div className="redact-row redact-actions">
         <button className="primary danger" onClick={() => rd.start('replace')} disabled={none || working || rd.searching}

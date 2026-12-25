@@ -336,8 +336,10 @@ export default function App() {
   // imports land in the selected folder (or root if a leaf/nothing is selected)
   const importTarget = () => (selected?.is_folder ? selected.id : null)
   const importAborted = (names) => setError(t('Import abgebrochen, weil inzwischen ein anderes Dokument geöffnet wurde. Nicht importiert: {names}', { names }))
-  // resolves true when another document replaced the one the import was started for
-  const handleImport = (promise, name = null) => {
+  // resolves true when another document replaced the one the import was started for.
+  // `batch` = one of several dropped files: each answer clears the messages of the one before,
+  // so the caller collects them and shows them together (audit round 26)
+  const handleImport = (promise, name = null, batch = null) => {
     const epoch = docEpoch.current
     return run(promise).then(async (resp) => {
       await openingRef.current
@@ -348,6 +350,7 @@ export default function App() {
         return true
       }
       afterChange(resp)
+      if (batch) { batch.push({ name, resp }); return false }
       // raw German composite — localized at render time via lib/messages.js
       // (the 'Teilweise importiert — {warning}' template + per-file templates)
       if (resp?.warning) setError(`Teilweise importiert — ${resp.warning}`)
@@ -373,15 +376,25 @@ export default function App() {
     setPending((p) => [...p, ...items.map(({ key, name }) => ({ key, name, parentId: target }))])
     // import sequentially (keeps order); drop each placeholder as it finishes
     const epoch = docEpoch.current
+    const batch = []
+    const showBatch = () => {
+      const problems = batch.map(({ resp }) => resp?.error || resp?.warning).filter(Boolean).join('; ')
+      const partial = batch.some(({ resp }) => resp?.ok)
+      if (problems) setError(partial ? `Teilweise importiert — ${problems}` : problems)
+      const notices = batch.map(({ resp }) => resp?.notice).filter(Boolean).join('; ')
+      if (notices) setNotice(localizeMessage(t, notices))
+    }
     for (const [i, it] of items.entries()) {
       let aborted = false
       try {
         const data = await readAsDataURL(it.file)
         await openingRef.current
         aborted = epoch !== docEpoch.current
-          || await handleImport(core.importBytes(session, it.name, data, parentId, useIndex), it.name)
-      } catch (err) {
-        setError(String(err?.message || err))
+          || await handleImport(
+            core.importBytes(session, it.name, data, parentId, useIndex)
+              .catch((err) => ({ ok: false, error: `${it.name}: ${err?.message || err}` })), it.name, batch)
+      } catch (err) { // the file itself could not be read
+        batch.push({ name: it.name, resp: { ok: false, error: `${it.name}: ${err?.message || err}` } })
       } finally {
         setPending((p) => p.filter((x) => x.key !== it.key))
       }
@@ -391,7 +404,9 @@ export default function App() {
         setPending((p) => p.filter((x) => !rest.some((r) => r.key === x.key)))
         return
       }
+      showBatch()
     }
+    for (const { resp } of batch) await offerRepair(resp, session)
   }
 
   // OS file drag onto the window: tree rows handle precise targeting (drop onto a
@@ -786,7 +801,9 @@ export default function App() {
     }).finally(() => { filingRef.current = false })
   }
 
+  const saveErrorRef = useRef(null) // only OUR failure goes on success; a DATEV refusal must stay readable
   const onSaved = (resp, mode, store, epoch) => {
+    if (resp?.ok) setError((cur) => (cur === saveErrorRef.current ? null : cur))
     if (resp?.ok && (resp.stale || epoch !== docEpoch.current)) {
       setNotice(t('Gespeichert')) // written, but another document is shown now
     } else if (resp?.code === 'confirm_overwrite') {
@@ -806,7 +823,10 @@ export default function App() {
         }).catch(() => {})
       }
     }
-    else if (resp?.error && resp.error !== 'cancelled') setError(resp.error) // failed write must not be silent (W-2)
+    else if (resp?.error && resp.error !== 'cancelled') { // failed write must not be silent (W-2)
+      saveErrorRef.current = resp.error
+      setError(resp.error)
+    }
   }
   // In-flight guard (aa4 HA-1c): a double click / Ctrl+S key-repeat must not queue a flood of saves.
   const savingRef = useRef(false)

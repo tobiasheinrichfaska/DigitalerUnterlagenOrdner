@@ -723,14 +723,16 @@ def test_save_back_reestablishes_baseline_for_reopened_file(tmp_path):
     assert not res["ok"] and res["verdict"] == "conflict_content"
 
 
-def test_set_datev_mode_off_clears_baselines(tmp_path, monkeypatch):
+def test_set_datev_mode_off_keeps_baselines_until_the_session_closes(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     prov = {"doc_guid": GUID, "file_id": 1, "structure_item_id": 2}
     core = _core_with_service(FakeService(prov=prov))
     sid = core.open(path=_belegtool(tmp_path))["session"]
     assert sid in core._datev_baseline
     core.set_datev_mode(False)
-    assert core._datev_baseline == {}          # mode-off frees stale per-session baselines
+    assert sid in core._datev_baseline         # what was opened stays true (audit round 52)
+    core.close_session(sid)
+    assert core._datev_baseline == {}
 
 
 def test_datev_status_does_not_block_on_a_slow_connect(monkeypatch):

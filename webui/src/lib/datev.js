@@ -13,6 +13,8 @@ export const DATEV_VERDICT_KEY = {
   locked: 'DATEV: Das Dokument ist ausgecheckt — nur lokal speichern möglich.',
   conflict_changed: 'DATEV: Das Dokument wurde zwischenzeitlich geändert — bitte lokal speichern.',
   conflict_content: 'DATEV: Der Serverstand weicht vom geöffneten Stand ab — bitte lokal speichern.',
+  // file_changed: the file was replaced in DATEV between the check and the overwrite.
+  file_changed: 'DATEV: Das Dokument wurde zwischenzeitlich geändert — bitte lokal speichern.',
   no_structure_item: 'DATEV: Kein Strukturelement gefunden — bitte lokal speichern.',
   // backup_failed: the local undo copy could not be written, so DATEV was NOT overwritten.
   backup_failed: 'DATEV: Sicherung fehlgeschlagen — nichts überschrieben, bitte lokal speichern.',

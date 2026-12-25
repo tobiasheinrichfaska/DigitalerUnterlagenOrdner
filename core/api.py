@@ -2761,10 +2761,9 @@ class CoreApi:
             self._datev_connect_error = None
             self._datev_connect_epoch += 1  # supersede any in-flight connect from the previous epoch
         if not on:
-            # mode-off fully resets DATEV runtime state — no stale per-session baselines
-            # linger until each window's close_session.
+            # The baselines stay: they say what each open document looked like in DATEV when it was
+            # opened. Rebuilt later from edited bytes they could never match (audit round 52).
             with self._lock:
-                self._datev_baseline.clear()
                 self._datev_created_unlinked.clear()
         else:
             self._datev_start_connect()  # warm the connection in the background
@@ -3366,7 +3365,10 @@ class CoreApi:
             self._datev_set_provenance(session, res["provenance"], doc_session)
             with self._lock:
                 if self._sessions.get(session) is doc_session:
-                    self._datev_baseline.pop(session, None)  # a fresh create resets the baseline
+                    # DATEV now holds exactly these bytes; its change stamp is read at write-back
+                    self._datev_baseline[session] = {
+                        "open_change_dt": None, "was_checked_out_at_open": False,
+                        "opened_sha256": hashlib.sha256(data).hexdigest(), "pending_server": True}
             # Persist the new DATEV link locally NOW (a .belegtool keeps the provenance so the
             # link survives a window close; a .pdf is overwritten with the filed bytes). Mirror
             # datev_save_back. local_kind tells the UI which format was saved.

@@ -1138,8 +1138,8 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   (no sidecar). Split parts in **already-saved** files keep the old `no_compression` flag until
   re-split.
 - **DATEV mode (v3.10.0, extended v3.11.0) — accepted bounds.** Off by default; **write-back only
-  succeeds when the document was opened from a DATEV checkout path and still byte-matches the server
-  file** — a reopened `.belegtool` (or any structural transform) safely reports `conflict_content`
+  succeeds when the document was opened from a DATEV checkout path, or filed from this window, and the
+  server file still is byte for byte what was opened or filed** — a reopened `.belegtool` (or any structural transform) safely reports `conflict_content`
   and falls back to a local save (never a blind overwrite). DokAb keeps **no revision**, so the write
   is a permanent overwrite (guarded; a local backup is written first). **v3.11.0 — file-to-DATEV now
   uses a filing dialog** (a required **Bezeichnung** = the DATEV document **name**, prefilled from the

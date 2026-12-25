@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""Audit round 52: what the server must still hold for a write-back is known after a filing and
+stays known when DATEV mode is switched off and on. The decision itself is the package's own."""
+import hashlib
+
+import pytest
+
+from core.commands import Rename
+from test_datev_coreapi import GUID, FakeService, _belegtool, _core_with_service
+from datev.writeback import decide_save_back
+
+
+class Server(FakeService):
+    """Holds one document: its bytes and its change stamp."""
+
+    def __init__(self, content=None):
+        super().__init__(prov={"doc_guid": GUID, "file_id": 1, "structure_item_id": 2})
+        self.content, self.stamp = content, "t1"
+
+    def capture_provenance(self, path, opened):
+        if GUID not in str(path):
+            return None, None
+        return self.prov, {"open_change_dt": self.stamp, "was_checked_out_at_open": False,
+                           "opened_sha256": hashlib.sha256(opened).hexdigest()}
+
+    def file_document(self, data, **kw):
+        self.content = data
+        return {"ok": True, "provenance": dict(self.prov)}
+
+    def writeback(self, prov, baseline, edited, *, user_confirmed=True, comment=None, backup_dir=None):
+        verdict = decide_save_back(
+            user_confirmed=user_confirmed, checked_out_by_other_now=False,
+            open_change_dt=baseline["open_change_dt"], remote_change_dt=self.stamp,
+            opened_sha256=baseline["opened_sha256"], remote_sha256=hashlib.sha256(self.content).hexdigest())
+        if verdict != "ok":
+            return {"ok": False, "verdict": verdict}
+        self.content, self.stamp = edited, self.stamp + "+"
+        return {"ok": True, "verdict": "ok", "new_change_dt": self.stamp, "provenance": prov}
+
+
+def _filed(tmp_path):
+    server = Server()
+    core = _core_with_service(server)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    assert core.datev_file(sid, client_guid="c")["ok"]
+    return server, core, sid
+
+
+def _edit(core, sid, name):
+    child = core.session_token(sid).document.root.children[0]
+    core.session_token(sid).dispatch(Rename(node_id=child.id, name=name))
+
+
+def test_a_filed_document_can_be_written_back(tmp_path):
+    server, core, sid = _filed(tmp_path)
+    for name in ("eins", "zwei"):
+        _edit(core, sid, name)
+        before = server.content
+        res = core.datev_save_back(sid, confirmed=True)
+        assert res["ok"], res
+        assert server.content != before
+
+
+def test_a_filed_document_changed_by_someone_else_is_not_overwritten(tmp_path):
+    server, core, sid = _filed(tmp_path)
+    _edit(core, sid, "eins")
+    server.content, server.stamp = b"%PDF-fremd", "t2"
+    res = core.datev_save_back(sid, confirmed=True)
+    assert not res["ok"] and res["verdict"] == "conflict_content"
+    assert server.content == b"%PDF-fremd"
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_switching_datev_off_and_on_keeps_what_was_opened(tmp_path, monkeypatch, foreign):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "profil"))
+    folder = tmp_path / GUID
+    folder.mkdir()
+    import os
+    checkout = folder / "1.belegtool"
+    os.replace(_belegtool(tmp_path), checkout)
+    server = Server(checkout.read_bytes())
+    core = _core_with_service(server)
+    sid = core.open(path=str(checkout))["session"]
+    assert core._datev_provenance(sid)
+    monkeypatch.setattr(core, "_datev_start_connect", lambda **_kw: None)
+    core.set_datev_mode(False)
+    _edit(core, sid, "neu")
+    if foreign:  # a change made meanwhile is still noticed, even one that left the bytes alone
+        server.stamp = "t2"
+    core.set_datev_mode(True)
+    core._datev_service = server
+    res = core.datev_save_back(sid, confirmed=True)
+    assert res["verdict"] == ("conflict_changed" if foreign else "ok"), res

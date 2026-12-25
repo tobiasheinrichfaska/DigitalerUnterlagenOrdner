@@ -99,6 +99,8 @@ class com_error(Exception):  # noqa: N801 - name is matched by type(exc).__name_
     ("a.pdf", Exception("something else entirely"), "a.pdf: something else entirely"),
 ])
 def test_friendly_import_error_branches(path, exc, expected):
+    if "\\" in path and os.sep != "\\":
+        pytest.skip("Windows path: os.path.basename splits at a backslash on Windows only")
     assert _friendly_import_error(path, exc) == expected
 
 

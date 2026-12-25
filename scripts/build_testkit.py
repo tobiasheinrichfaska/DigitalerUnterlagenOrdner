@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Build the human-tester kit from manual_tests/*.md.
 
-    python scripts/build_testkit.py            # sample files + all PDFs
+    python scripts/build_testkit.py            # sample files + the PDFs whose source changed
+    python scripts/build_testkit.py --all      # print every PDF again (after a change to scripts/testkit/pdf.py)
     python scripts/build_testkit.py --check    # validate the sources only
     python scripts/build_testkit.py --no-pdf   # sample files only (no Edge needed)
 
@@ -71,9 +72,45 @@ def documents(areas: List[cases.Area]) -> List[Doc]:
     return docs
 
 
-def manifest(docs: List[Doc]) -> Dict[str, str]:
-    return {doc.pdf.relative_to(ROOT).as_posix(): hashlib.sha256(doc.html.encode("utf-8")).hexdigest()
-            for doc in docs}
+def _digest(doc: Doc) -> str:
+    return hashlib.sha256(doc.html.encode("utf-8")).hexdigest()
+
+
+def manifest(docs: List[Doc], root: Path = ROOT) -> Dict[str, str]:
+    return {doc.pdf.relative_to(root).as_posix(): _digest(doc) for doc in docs}
+
+
+def _is_pdf(path: Path) -> bool:
+    """False for a missing file and for a Git LFS pointer."""
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        return handle.read(5) == b"%PDF-"
+
+
+def outdated(docs: List[Doc], recorded: Dict[str, str], root: Path = ROOT) -> List[Doc]:
+    """The PDFs to print: source changed since the recorded print, or no readable PDF on disk.
+    (Edge prints some pages differently each time; reprinting them all only makes noise in Git.)"""
+    return [doc for doc in docs
+            if recorded.get(doc.pdf.relative_to(root).as_posix()) != _digest(doc) or not _is_pdf(doc.pdf)]
+
+
+def _record(entries: Dict[str, str]) -> None:
+    MANIFEST.write_text(json.dumps(entries, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+
+
+def print_outdated(docs: List[Doc], scratch: Path, everything: bool = False, root: Path = ROOT) -> int:
+    """Print what is outdated (or everything) and record it. The entries go BEFORE the print:
+    a run that dies half way must not leave a broken PDF that counts as current."""
+    recorded = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.is_file() and not everything else {}
+    to_print = outdated(docs, recorded, root)
+    stale = {doc.pdf.relative_to(root).as_posix() for doc in to_print}
+    if stale:
+        _record({name: digest for name, digest in recorded.items() if name not in stale})
+    pdf.print_all([(_write(scratch / "html" / f"{doc.name}.html", doc.html.encode("utf-8")), doc.pdf, doc.title)
+                   for doc in to_print], scratch)
+    _record(manifest(docs, root))
+    return len(to_print)
 
 
 def _write(path: Path, data: bytes) -> Path:
@@ -98,6 +135,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="nur die Quellen prüfen")
     parser.add_argument("--no-pdf", action="store_true", help="keine PDFs drucken")
+    parser.add_argument("--all", action="store_true", help="alle PDFs neu drucken, nicht nur die geänderten")
     args = parser.parse_args(argv)
 
     areas = cases.load_areas(MANUAL)
@@ -121,15 +159,12 @@ def main(argv=None) -> int:
         return 0
 
     docs = documents(areas)
-    jobs = [(_write(SCRATCH / "html" / f"{doc.name}.html", doc.html.encode("utf-8")), doc.pdf, doc.title)
-            for doc in docs]
-    pdf.print_all(jobs, SCRATCH)
+    printed = print_outdated(docs, SCRATCH, everything=args.all)
     written.update(doc.pdf for doc in docs if KIT in doc.pdf.parents)
     written.add(_write(KIT / GUIDE_NAME, GUIDE_PDF.read_bytes()))
     removed = _prune(KIT, written)
-    MANIFEST.write_text(json.dumps(manifest(docs), indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     size = sum(path.stat().st_size for path in written) / 1024 / 1024
-    print(f"{len(docs)} PDFs gedruckt, {len(written)} Dateien im Testpaket ({size:.1f} MB), {removed} veraltete entfernt")
+    print(f"{printed} von {len(docs)} PDFs gedruckt, {len(written)} Dateien im Testpaket ({size:.1f} MB), {removed} veraltete entfernt")
     return 0
 
 

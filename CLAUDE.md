@@ -759,6 +759,28 @@ against the real `HostApi`/`CoreApi`; `BELEG_PYTHON` picks the interpreter, defa
 random token, temp directories, DATEV refused; guard `tests/test_e2e_host.py` (product and build never include it).
 Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu).
 
+### Cloud session (Linux) — what runs there and what does not (checked 2026-12-25)
+
+```bash
+python3 -m venv /opt/belegvenv && sed '/^pywin32/d' requirements.txt > /tmp/req.txt
+/opt/belegvenv/bin/pip install -r /tmp/req.txt -r requirements-dev.txt && git lfs pull
+/opt/belegvenv/bin/python -m pytest                     # whole suite; run it in 4 parts side by side (~2 min)
+cd webui && npm ci && npm run lint && npm test && npm run build
+export PW_CHROMIUM=/opt/pw-browsers/chromium BELEG_PYTHON=/opt/belegvenv/bin/python
+npm run test:e2e -- --trace off && npm run test:csp && npm run test:host -- --trace off
+```
+
+`tests/conftest.py` installs placeholders for the COM modules when pywin32 is missing. Tests that need Windows (file
+lock, named pipe, Office, backslash paths) skip with a reason: **a green Linux run is no Windows run** — the pull
+request's CI (windows-latest) decides.
+
+| Step | Where |
+|---|---|
+| Development, audits, Dependabot bundles, pull request → `test` | cloud session |
+| Tester kit after a `manual_tests/*.md` change | CI job „Testpaket bauen (manuell)“ (windows-latest has Edge): start the workflow CI by hand on the branch, download the artifact `testpaket`, copy its `manual_tests/` and `docs/` over the checkout, delete the files marked ` D` in `aenderungen.txt` (do not commit that list), commit |
+| Exe to try the state of `test` | same manual run, artifact `BelegTool-exe` (14 days) |
+| Office conversion with real Office, DATEVconnect, look and feel in WebView2/RDP, printing, Store upload | Tobias' PC |
+
 ### What each layer covers
 
 Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_storage`, the `pdf_node` round-trip), compression/import (incl. `test_compress_parallel` — content+order match of the multi-worker path), the data-driven `core/` (model, commands, engine, session, bridge, api, ipc, **render_policy**), the render helpers, the CPU-fairness primitives (`test_cpu`), and the pywebview host glue (`test_host.py`). A real-Office COM round-trip is in `test_office_golden.py` (marked `office`; runs by default, auto-skips without Office; fixtures from `make_office_fixtures.py`). The legacy PDFNode-operation/eager-preview unit tests were removed — those operations now live in and are tested through `core/engine`/`core/commands` (`test_split_merge`, `test_engine_commands`, …). Run `pytest` for the current pass count.
@@ -791,7 +813,8 @@ index) and the Store installation guide
 `docs/Installation_Microsoft_Store.pdf`, copied into the kit).
 
 ```powershell
-.build_venv\Scripts\python.exe scripts\build_testkit.py            # samples + all PDFs
+.build_venv\Scripts\python.exe scripts\build_testkit.py            # samples + PDFs whose source changed
+.build_venv\Scripts\python.exe scripts\build_testkit.py --all      # every PDF (after a change to scripts/testkit/pdf.py)
 .build_venv\Scripts\python.exe scripts\build_testkit.py --check    # validate sources only
 ```
 
@@ -1573,11 +1596,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**566 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**568 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
-AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 566`), which also asserts every full-coverage language's
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 568`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker
@@ -1657,7 +1680,7 @@ report known gaps, give the wrong version, etc.).
   export split) shipped on the v3.10 branch. **If this gap is fixed, remove it from
   the checkbox, BETA_TESTING.md §4, and CONTRIBUTING.md** — otherwise testers are
   told a working feature is broken.
-- **Manual tests `00`–`10` are German and describe the current UI** (rewritten 2026-10-10
+- **Manual tests `00`–`11` are German and describe the current UI** (rewritten 2026-10-10
   against the source; UI labels checked against `en.js` and the components). Testers get the
   generated kit `manual_tests/testpakete/` (one PDF + sample files per case) — BETA_TESTING.md
   §2/§3 point there.

@@ -19,6 +19,12 @@ const FOCUSABLE = [
   'input:not([disabled])', 'select:not([disabled])', '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
 
+// Dialogs open right now. An answer that arrives late can put a second one over the first: only the
+// one on top (last in the document, as all share one z-index) takes keys and focus (audit round 24).
+const openDialogs = []
+const topDialog = () => openDialogs.reduce(
+  (top, el) => (!top || (top.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ? el : top), null)
+
 export function useModal({ onClose, restoreFocus }) {
   const dialogRef = useRef(null)
   const previousFocus = useRef(null)
@@ -38,10 +44,12 @@ export function useModal({ onClose, restoreFocus }) {
 
     // Focus the first focusable element in the dialog.
     const focusables = () => Array.from(el.querySelectorAll(FOCUSABLE))
-    const first = focusables()[0]
-    if (first) first.focus()
+    openDialogs.push(el)
+    if (topDialog() === el) focusables()[0]?.focus()
 
     const onKey = (e) => {
+      // one Escape closes one dialog, also when React removes it before the next listener runs
+      if (e.defaultPrevented || topDialog() !== el) return
       if (e.key === 'Escape') {
         e.preventDefault()
         closeRef.current()
@@ -62,9 +70,16 @@ export function useModal({ onClose, restoreFocus }) {
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
+      openDialogs.splice(openDialogs.indexOf(el), 1)
       // Restore focus to whoever had it before the dialog opened.
       const prev = previousFocus.current
       const usable = prev && prev !== document.body && typeof prev.focus === 'function' && prev.isConnected && !prev.disabled
+      const below = topDialog()
+      if (below) { // another dialog is still open: focus belongs into it
+        if (usable && below.contains(prev)) prev.focus()
+        else if (!below.contains(document.activeElement)) below.querySelector(FOCUSABLE)?.focus()
+        return
+      }
       const target = usable ? prev : restoreRef.current?.()
       target?.focus?.()
     }

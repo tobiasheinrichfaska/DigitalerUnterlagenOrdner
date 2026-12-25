@@ -51,8 +51,11 @@ def test_public_entry_points_import(module, names):
 
 
 def test_headless_entry_points_import():
-    # the GUI host and the CLI server entry import cleanly (no UI needed)
-    importlib.import_module("host")
+    importlib.import_module("host")  # the GUI host imports cleanly (no UI needed)
+
+
+def test_pipe_server_and_cli_import():
+    pytest.importorskip("win32file", reason="named-pipe IPC transport is Windows-only (pywin32)")
     importlib.import_module("core.ipc.server")
     importlib.import_module("core.cli")
 

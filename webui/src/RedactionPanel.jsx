@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { PatternSearch } from './PatternSearch'
 import { CopyKeepsOriginal } from './RedactionDialog'
+import { MAX_REGIONS } from './lib/redaction'
 
 const RANGE_ERRORS = {
   empty: 'Bitte Seiten angeben, z. B. 1-3, 5.',
@@ -11,6 +12,7 @@ const RANGE_ERRORS = {
   range: 'Seite außerhalb des Belegs.',
   order: 'Bereich rückwärts – von der kleineren zur größeren Seite.',
   nobar: 'Zuerst einen Balken auswählen.',
+  limit: 'Mehr als {max} Balken sind nicht möglich – es wurde kein Balken angelegt.',
 }
 
 export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
@@ -23,7 +25,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   const copy = () => {
     if (working) return // the draft is frozen while a redaction runs (Enter in the field has no disabled state)
     const r = rd.copyToRange(range, pageCount)
-    setRangeMsg(r.ok ? t('{count} Balken auf weiteren Seiten angelegt.', { count: r.count }) : t(RANGE_ERRORS[r.error] ?? RANGE_ERRORS.syntax))
+    setRangeMsg(r.ok ? t('{count} Balken auf weiteren Seiten angelegt.', { count: r.count }) : t(RANGE_ERRORS[r.error] ?? RANGE_ERRORS.syntax, { max: MAX_REGIONS }))
   }
 
   return (
@@ -60,6 +62,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
           : t('{count} Balken, Seiten: {list}', { count: summary.count, list: summary.pageLabel })}
         {rd.hint === 'geometry' ? ` ${t('Die Seitenform hat sich geändert – die Balken wurden verworfen.')}` : ''}
         {rd.hint === 'small' ? ` ${t('Der Balken war zu klein und wurde nicht angelegt.')}` : ''}
+        {rd.hint === 'limit' ? ` ${t(RANGE_ERRORS.limit, { max: MAX_REGIONS })}` : ''}
         {rangeMsg ? ` ${rangeMsg}` : ''}
       </p>
       <div className="redact-row redact-actions">

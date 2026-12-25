@@ -8,7 +8,7 @@ Embeds the data-driven core (core.api.CoreApi) and exposes it to the React app a
 process; the React build is just static assets.
 
 Run:
-  - dev:  cd webui && npm run dev ; then  set BELEG_DEV=1 ; python host.py
+  - dev:  cd webui && npm run dev ; then in a second PowerShell:  $env:BELEG_DEV = "1" ; python host.py
   - prod: cd webui && npm run build ; then  python host.py
 """
 

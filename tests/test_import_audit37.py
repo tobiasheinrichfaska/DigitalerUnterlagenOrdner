@@ -161,6 +161,43 @@ def test_uneven_nested_tables_stay_on_the_page_and_off_other_text(before):
     assert result.warning is None
 
 
+def _statement(cell, rows=40):
+    return ('<table width="600">' + "".join(
+        f'<tr><td>{cell.format(i)}</td><td align="right">{i}9,99</td></tr>' for i in range(100, 100 + rows)) + "</table>")
+
+
+@pdfium_locked
+def _position(data, text):
+    """(page, middle of the line on it) of the first place `text` stands at."""
+    doc = pdfium.PdfDocument(data)
+    for number, page in enumerate(doc):
+        found = page.get_textpage().search(text).get_next()
+        if found:
+            _left, bottom, _right, top = page.get_textpage().get_charbox(found[0], loose=True)
+            return number, (bottom + top) / 2
+
+
+def test_an_amount_stays_beside_its_position_in_a_table_over_two_pages():
+    data = C.html_to_pdf(_statement("Oben {0}<br>Mitte {0}<br>Unten {0}")).data.getvalue()
+    for row in (105, 139):  # the first and the last page
+        page, height = _position(data, f"Mitte {row}")
+        assert _position(data, f"{row}9,99") == (page, pytest.approx(height, abs=3))
+
+
+def test_a_row_that_fits_the_next_page_is_not_cut():
+    data = C.html_to_pdf(_statement(f"Oben {{0}} {_TERMS * 6} Unten {{0}}")).data.getvalue()
+    for row in range(100, 140):
+        assert _position(data, f"Oben {row}")[0] == _position(data, f"Unten {row}")[0]
+
+
+def test_a_cell_taller_than_a_page_moves_no_other_row():
+    tall = f"<tr><td>{_TERMS * 90}</td><td>lang</td></tr></table>"
+    data = C.html_to_pdf(_statement("Oben {0}<br>Mitte {0}<br>Unten {0}", 5).replace("</table>", tall)).data.getvalue()
+    page, height = _position(data, "Mitte 103")
+    assert _position(data, "1039,99") == (page, pytest.approx(height, abs=3))
+    assert _position(data, "lang")[0] == page  # no gap before the tall row
+
+
 def test_text_the_page_itself_prints_over_other_text_is_not_announced():
     html = '<div style="position:absolute;top:50px;left:50px">Stempel</div>' * 2
     assert C.html_to_pdf(html).warning is None

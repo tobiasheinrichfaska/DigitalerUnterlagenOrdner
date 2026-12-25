@@ -37,7 +37,7 @@ from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
 from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
-from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame
+from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame, PmlTable
 
 from infra.latin_text import NOT_CP1252, to_cp1252
 from infra.limits import BOMB_CAP_BYTES, unsupported_zip_member
@@ -590,12 +590,45 @@ def _cell_content(content) -> list:
     return [item for item in content if not isinstance(item, (PageBreak, CondPageBreak))]
 
 
+class _TallCell(PmlFlowingCell):
+    """Goes on over pages, but only in a row that fits no page."""
+
+
+_ROW_FITS_PT = 780
+
+
+class _Table(PmlTable):
+    """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are."""
+
+    def _flowsAt(self, availHeight) -> bool:  # noqa: N802,N803 - xhtml2pdf's names
+        if not super()._flowsAt(availHeight):
+            return False
+        row = self._getFirstPossibleSplitRowPosition(availHeight, ignoreSpans=1)
+        cells = [item for cell in self._cellvalues[row]
+                 for item in (cell if isinstance(cell, (list, tuple)) else [cell])]
+        return (self._rowHeights[row] > _ROW_FITS_PT
+                or any(isinstance(c, PmlFlowingCell) and not isinstance(c, _TallCell) for c in cells))
+
+    def _splitInsideRow(self, availWidth, availHeight) -> list:  # noqa: N802,N803
+        cut = self._getFirstPossibleSplitRowPosition(availHeight, ignoreSpans=1)
+        parts = super()._splitInsideRow(availWidth, availHeight)
+        if len(parts) == 2:  # every row was aligned at the top, not only the one that is cut
+            repeated = self._repeatCount()
+            rest = [*range(repeated), *range(cut, self._nrows)]
+            for part, rows in zip(parts, (range(cut + 1), rest)):
+                for styles, row in zip(part._cellStyles, rows):
+                    if row != cut:
+                        for style, own in zip(styles, self._cellStyles[row]):
+                            style.valign = own.valign
+        return parts
+
+
 def _table_cell(maxWidth=0, maxHeight=0, mode="shrink", content=()):  # noqa: N803 - reportlab's names
     """What xhtml2pdf puts a table cell in. Its own choice shrinks a cell taller than the page
-    until it fits (a mail in one layout table: 2 pt print); a flowing cell goes on over pages."""
+    until it fits (a mail in one layout table: 2 pt print); a tall cell goes on over pages."""
     content = _cell_content(content)
     if getattr(_cells, "flowing", False):
-        return PmlFlowingCell(content)
+        return _TallCell(content)
     return PmlKeepInFrame(maxWidth=maxWidth, maxHeight=maxHeight, mode=mode, content=content)
 
 
@@ -616,6 +649,7 @@ def _inline_picture(**attrs):
 
 pisa_tags.ABag = _inline_picture
 pisa_tables.PmlKeepInFrame = _table_cell
+pisa_tables.PmlTable = _Table
 
 
 def _overprinted(boxes) -> bool:

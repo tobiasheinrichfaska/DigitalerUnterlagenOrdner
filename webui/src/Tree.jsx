@@ -18,14 +18,15 @@ const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files'
 
 // optimistic placeholder shown while a dropped file is being imported (a sliding
 // progress shimmer on the node itself, replaced by the real node when done). It is
-// NOT a valid drop target — dragging over it shows the no-drop cursor (not calling
-// preventDefault on dragover) so nothing can be inserted relative to an in-flight
-// import; stopPropagation keeps the parent list from accepting it instead.
+// NOT a valid drop target — dragging over it shows the no-drop cursor (dropEffect 'none'), so
+// nothing can be inserted relative to an in-flight import; stopPropagation keeps the parent list
+// from accepting it instead. preventDefault is needed: otherwise the browser opens a dropped file
+// itself (the drop guard on the window never sees the stopped event).
 function PendingRow({ name, depth }) {
   return (
     <li role="none">
       <div className="row pending" style={{ paddingLeft: `${depth * INDENT + 6}px` }}
-        onDragOver={(e) => e.stopPropagation()}
+        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'none' }}
         onDrop={(e) => { e.preventDefault(); e.stopPropagation() }}>
         <span className="tw-chevron" />
         <span className="name leaf">📄 {name}</span>
@@ -49,6 +50,7 @@ function dropZone(e, isFolder) {
 const DOT_SHAPE = { red: 'square', yellow: 'triangle', green: 'circle', black: 'diamond' }
 
 function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
+  const closed = !forceExpand && node.collapsed
   const [over, setOver] = useState(null) // { zone, target, depth, ghost } | null
   const rowId = useId()
   const rowRef = useRef(null)
@@ -149,7 +151,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
         className={cls.join(' ')}
         role="treeitem"
         aria-selected={selectedIds.includes(node.id)}
-        aria-expanded={node.is_folder ? (forceExpand || !node.collapsed) : undefined}
+        aria-expanded={node.is_folder ? !closed : undefined}
         aria-level={depth + 1}
         tabIndex={node.id === tabStopId ? 0 : -1}
         style={{ paddingLeft: `${depth * INDENT + 6}px` }}
@@ -198,10 +200,10 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
           )}
         </span>
         {node.is_folder ? (
-          <button className="tw-chevron" tabIndex={-1} disabled={forceExpand /* a view or a carried entry: all open */} title={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
-            aria-label={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
+          <button className="tw-chevron" tabIndex={-1} disabled={forceExpand /* a view or a carried entry: all open */} title={closed ? t('Aufklappen') : t('Zuklappen')}
+            aria-label={closed ? t('Aufklappen') : t('Zuklappen')}
             onClick={(e) => { e.stopPropagation(); onToggleCollapse(node.id) }}>
-            {node.collapsed ? '▸' : '▾'}
+            {closed ? '▸' : '▾'}
           </button>
         ) : <span className="tw-chevron" />}
         {editing === rowId ? (
@@ -249,7 +251,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
           </div>
         )}
       </div>
-      {(forceExpand || !node.collapsed) && (node.children?.length > 0 || pending.some((p) => p.parentId === node.id)) && (
+      {!closed && (node.children?.length > 0 || pending.some((p) => p.parentId === node.id)) && (
         <ul role="group">
           {node.children?.map((c, i, arr) => (
             <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}

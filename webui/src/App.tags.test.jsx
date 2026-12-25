@@ -118,11 +118,12 @@ describe('App tags — shift-range selection uses the filtered view, not the ful
 
 describe('App tags — folders of a view cannot be folded', () => {
   it('chevron and context menu change nothing in the document while a search is on', async () => {
-    const tagged = { ...TREE, children: TREE.children.map((n) => n.is_folder ? { ...n, tags: ['Bank'] } : n) }
+    const tagged = { ...TREE, children: TREE.children.map((n) => n.is_folder ? { ...n, tags: ['Bank'], collapsed: true } : n) }
     const folder = tagged.children.find((n) => n.is_folder)
     const { container, calls } = await renderApp({ open: () => ({ ok: true, session: 's', tree: tagged }) })
     fireEvent.change(searchInput(container), { target: { value: 'Bank' } })
     const row = screen.getByText(folder.name).closest('.row')
+    expect(row.querySelector('button.tw-chevron')).toHaveTextContent('▾') // shown open
     fireEvent.click(row.querySelector('button.tw-chevron'))
     await new Promise((r) => setTimeout(r, 0))
     expect(calls.filter((c) => c.method === 'dispatch')).toEqual([])

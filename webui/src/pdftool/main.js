@@ -16,7 +16,7 @@ import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
 import { shieldFields } from './shield.js'
 import { openPasswordDialog } from './passwordDialog.js'
-import { toolT, applyStaticText } from './lang.js'
+import { toolT, applyStaticText, currentLang } from './lang.js'
 import { localizeMessage } from '../lib/messages.js'
 import {
   clampZoom, zoomIn, zoomOut, zoomLabel, wheelFactor, fitWidthScale, parsePageInput, pageForKey, zoomForKey,
@@ -302,14 +302,15 @@ const saveBack = whileSaving(async () => {
   recheckDirty()  // the click may have committed an editor just now
   // PT-4: nothing edited → nothing to write (a save would replace the node's source and reset
   // its compression decision for byte-identical content).
-  if (!dirty) { setStatus(toolT('Keine Änderungen zu speichern.')); return }
+  // A file opened with damage has no path yet: its repaired version can be saved as it is.
+  if (!dirty && !loadWarning) { setStatus(toolT('Keine Änderungen zu speichern.')); return }
   setStatus(toolT('Speichern…'))
   try {
     const tok = bakeToken()
     const res = await bakeEdits()
-    if (res && res.error === 'cancelled') { setStatus(''); return }  // nothing written
+    if (res && res.error === 'cancelled') { setStatus(loadWarning && te(loadWarning)); return }  // nothing written
     const fail = saveFailure(res)
-    if (fail === null) markSaved(tok)
+    if (fail === null) { markSaved(tok); loadWarning = '' }
     setStatus(fail === null ? datevSavedNotice(`${toolT('Gespeichert')} ✓`, res) : toolT('Fehler: {error}', { error: te(fail) }))
   } catch (e) {
     setStatus(toolT('Fehler: {error}', { error: te(e) }))
@@ -512,6 +513,7 @@ async function resolveDocumentArgs() {
   bridge = api
   // No host at all (plain browser / e2e / dev) → load the sample or ?file= URL.
   if (!api) { sourceMode = 'url'; return { url: urlFallback } }
+  Promise.resolve(api.set_language?.(currentLang())).catch(() => {})  // this window's own system dialogs
   const cfg = await api.config()
   const src = chooseSource({ hasBridge: true, cfg, fileParam })
   sourceMode = src.mode

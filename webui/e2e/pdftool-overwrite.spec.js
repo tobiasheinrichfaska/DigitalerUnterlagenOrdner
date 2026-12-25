@@ -88,3 +88,27 @@ test('a file opened with damage says so and is saved under a new name (audit rou
   expect(await page.evaluate(() => window.__calls)).toEqual(['save_pdf_as'])
   expect(await page.evaluate(() => window.__belegDirty)).toBe(false)
 })
+
+test('the repaired version of a damaged file can be saved without editing it first (audit round 48)', async ({ page }) => {
+  await installBridge(page)
+  await page.addInitScript(() => {
+    const { api } = window.pywebview
+    localStorage.setItem('beleg.lang', 'en-US')
+    api.set_language = (lang) => { window.__calls.push(`set_language ${lang}`); return { ok: true } }
+    api.open = () => ({ ok: true, session: 'pt1', warning: 'scan.pdf: In der Datei beschädigte Seiten fehlen (Anzahl: 1)' })
+    api.save_pdf_bytes = () => ({ ok: false, code: 'no_path', error: 'Kein lokaler Speicherort gebunden.' })
+    let answers = [{ ok: false, error: 'cancelled' }, { ok: true, local_saved: 'C:\\x\\neu.pdf', local_error: null }]
+    api.save_pdf_as = () => { window.__calls.push('save_pdf_as'); return answers.shift() }
+  })
+  await page.goto('/pdf-tool.html')
+  await expect(page.locator('#pdf-status')).toHaveText(/Anzahl: 1|count: 1/, { timeout: 20000 })
+  const warned = await page.locator('#pdf-status').textContent()
+  await page.locator('#btn-save').click()
+  await expect(page.locator('#pdf-status')).toHaveText(warned) // cancelled: the warning still applies
+  await page.locator('#btn-save').click()
+  await expect(page.locator('#pdf-status')).toHaveText(/neu\.pdf/)
+  await page.locator('#btn-save').click() // saved: nothing left to do
+  await expect(page.locator('#pdf-status')).toHaveText('No changes to save.')
+  // the window's own system dialogs follow the language of the page
+  expect(await page.evaluate(() => window.__calls)).toEqual(['set_language en-US', 'save_pdf_as', 'save_pdf_as'])
+})

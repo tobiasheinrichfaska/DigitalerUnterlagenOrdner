@@ -82,6 +82,22 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     press('ArrowDown'); await waitFor(() => {})
     expect(selText(container)).toMatch(/Zulu/)
   })
+  it('← and → stay in the group they start in (audit round 48)', async () => {
+    const folder = { id: 'f', name: 'Folder', is_folder: true, tags: ['A', 'B'], children: [leaf('x', 'Xray', [])] }
+    installApi(root([folder]))
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const at = (text, i) => screen.getAllByText(text)[i].closest('[data-row]')
+    const second = screen.getAllByText(/Folder/)[1]
+    fireEvent.mouseDown(second); fireEvent.click(second)
+    press('ArrowRight'); await waitFor(() => {})
+    expect(document.activeElement).toBe(at(/Xray/, 1))
+    press('ArrowLeft'); await waitFor(() => {})
+    expect(document.activeElement).toBe(at(/Folder/, 1))
+    press('ArrowLeft'); await waitFor(() => {}) // the heading of a group is no entry
+    expect(document.activeElement).toBe(at(/Folder/, 1))
+  })
   it('ArrowUp retraces the same rows', async () => {
     installApi(T)
     const { container } = render(<App />)

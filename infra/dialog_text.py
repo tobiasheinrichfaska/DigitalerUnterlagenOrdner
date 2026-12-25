@@ -19,6 +19,10 @@ EN = {
     "Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. "
     "Das Fenster schließen und die Änderungen verwerfen?":
         "An open PDF tool window has unsaved changes. Close it and discard the changes?",
+    "PDF-Tool noch offen": "PDF tool still open",
+    "Zu diesem Dokument ist noch ein PDF-Tool-Fenster geöffnet. "
+    "Beim Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?":
+        "A PDF tool window is still open for this document. Closing discards its unsaved changes. Close anyway?",
     "Dateien überschreiben?": "Overwrite files?",
     "Diese Dateien existieren bereits und werden überschrieben:":
         "These files already exist and will be overwritten:",

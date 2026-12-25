@@ -286,9 +286,9 @@ def _bind_close(win, api):
         try:
             if (api._session and api._core.has_open_pdftool(api._session)
                     and not win.create_confirmation_dialog(
-                        "PDF-Tool noch offen",
-                        "Zu diesem Dokument ist noch ein PDF-Tool-Fenster geöffnet. Beim "
-                        "Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?")):
+                        tr(getattr(api, "_lang", "de"), "PDF-Tool noch offen"),
+                        tr(getattr(api, "_lang", "de"), "Zu diesem Dokument ist noch ein PDF-Tool-Fenster geöffnet. "
+                           "Beim Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?"))):
                 return False
         except Exception:
             # Fail SAFE like the dirty guard: unknown whether a PDF-Tool window holds

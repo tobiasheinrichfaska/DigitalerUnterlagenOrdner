@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { HELP, helpFor } from './content'
+import { translate } from '../i18n'
 
 // labels of the context menu, read from its source: t('…') keys without placeholders
 const menuLabels = () => {
@@ -68,9 +69,21 @@ describe('help content', () => {
   it('falls back to English for an unknown language code', () => {
     expect(helpFor('xx')).toBe(HELP.en)
     expect(helpFor('de')).toBe(HELP.de)
-    expect(helpFor('tlh')).toBe(HELP.tlh)   // authored (best-effort)
-    expect(helpFor('qya')).toBe(HELP.qya)   // Quenya authored (best-effort)
+    expect(helpFor('tlh')[0]).toEqual(HELP.tlh[0])   // authored (best-effort)
+    expect(helpFor('qya')[0]).toEqual(HELP.qya[0])   // Quenya authored (best-effort)
     expect(helpFor('en-GB')).toBe(HELP.en)  // regional English → English help
+  })
+
+  it('names the buttons as the window shows them, and adds in English what is not translated (audit round 67)', () => {
+    for (const lang of Object.keys(HELP).filter((l) => !['de', 'en', 'en-US', 'en-GB'].includes(l))) {
+      const help = helpFor(lang)
+      const text = help.flatMap((s) => s.items).join(' ')
+      const label = translate(lang, 'Lesbarkeit geprüft')
+      if (HELP[lang].some((s) => s.items.join().includes('Lesbarkeit geprüft'))) expect(text, lang).toContain(label)
+      if (label !== 'Lesbarkeit geprüft') expect(text, lang).not.toContain('Lesbarkeit geprüft')
+      expect(text, lang).not.toContain('💾…')
+      expect(help.map((s) => s.t), lang).toEqual(expect.arrayContaining(['DATEV mode', 'PDF tool', 'Redaction']))
+    }
   })
 
   it('has an entry for every authored language', () => {

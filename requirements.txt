@@ -4,7 +4,7 @@ pyinstaller==6.22.3
 pypdfium2==5.15.2
 Pillow==13.0.0
 pi-heif==1.4.0
-pikepdf==10.18.4
+pikepdf==10.18.5
 pypdf==7.4.2
 # pypdf decrypts AES (e.g. empty-password PDFs) only through cryptography; direct pin since xhtml2pdf made pyHanko optional.
 cryptography==50.0.2

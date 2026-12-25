@@ -26,6 +26,7 @@ export function useKeyboard({
   // several rows, so the id alone can't say which one we are on (would ping-pong).
   const navRow = useRef(null)
   const dropNow = useRef(null)
+  const calls = useRef(0)
   // a clicked row is the one the arrows go on from (grouped by tag an entry has several)
   useEffect(() => {
     const onDown = (e) => {
@@ -195,5 +196,9 @@ export function useKeyboard({
     }
   })
   /** Runs `next` on the order shown: an entry still carried is dropped first. */
-  return (next) => (dropNow.current ? dropNow.current(next) : next())
+  return (next) => {
+    const call = ++calls.current
+    const run = () => { if (call === calls.current) next() } // a later click wins over one still waiting
+    if (dropNow.current) dropNow.current(run); else run()
+  }
 }

@@ -4,6 +4,7 @@
 
 import base64
 import io
+import re
 
 import pytest
 from PIL import Image
@@ -102,3 +103,46 @@ def test_a_column_as_narrow_as_its_content_is_not_one_letter_wide(width):
 @pytest.mark.parametrize("link", ['onclick="if(a>b)x()" href="#"', 'href=" #"', 'href="&#35;x"'])
 def test_a_dead_link_in_another_spelling_keeps_the_layout(link):
     assert html_to_pdf(f'<a style="display:inline-block" {link}>Drucken</a><p>Rechnung</p>').warning is None
+
+
+def _words(html):
+    """Left edge of each word on the first page, in points."""
+    import pypdfium2
+    from belegtool_compress import raster
+    data = html_to_pdf(html).data.getvalue()
+    with raster._pdfium_call(False), pypdfium2.PdfDocument(data) as doc:
+        text = doc[0].get_textpage()
+        words = re.findall(r"[A-ZÄÖÜ][a-zäöüß]+", text.get_text_range())
+        return {word: text.get_charbox(text.search(word).get_next()[0])[0] for word in words}
+
+
+def test_a_margin_of_a_few_percent_stays_narrow():
+    """Audit round 64: such a column took a third of the page, twice nested most of it."""
+    def framed(inner):
+        return (f'<table width="100%" cellpadding="0"><tr><td width="3%">&nbsp;</td><td>{inner}</td>'
+                '<td width="3%">&nbsp;</td></tr></table>')
+    edge = _words("<p>Rand</p>")["Rand"]
+    assert _words(framed(framed("Inhalt")))["Inhalt"] < edge + 60
+
+
+@pytest.mark.parametrize("widths", [("3%", None, "10%", "20%"), ("2%", "50%", "50%"), ("3%", "60%", "47%"),
+                                    ("1%", "50%", "50%"), ("1%", None, None)])
+def test_a_narrow_column_is_as_wide_as_its_longest_word_needs(widths):
+    names = ("Position", "Artikel", "Menge", "Preis")
+    cells = "".join(f'<td{f" width={w}" if w else ""}>{name}</td>' for w, name in zip(widths, names))
+    found = _words(f'<table width="100%"><tr>{cells}</tr></table>')
+    assert 25 < found["Artikel"] - found["Position"] < 40
+
+
+@pytest.mark.parametrize("source", ["", "#", "about:blank", "blob:https://x.example/1"])
+def test_no_notice_for_a_picture_that_names_no_file(source):
+    assert html_to_pdf(f'<p>Oben</p><img src="{source}" width="20">').warning is None
+
+
+def test_columns_a_newsletter_puts_side_by_side_stand_below_each_other_when_they_do_not_fit():
+    """Audit round 64: the usual two columns of an MJML newsletter left the page."""
+    column = '<div class="half" style="display:inline-block;width:100%;vertical-align:top"><p>{}</p></div>'
+    html = ("<style>@media only screen and (min-width:480px){.half{width:50%!important}}</style><table><tr><td>"
+            + column.format("Linke Spalte mit Text") + column.format("Rechte Spalte mit Text") + "</td></tr></table>")
+    result, text, _i, _n = _page(html)
+    assert result.warning is None and "Linke Spalte" in text and "Rechte Spalte" in text

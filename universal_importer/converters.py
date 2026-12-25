@@ -36,6 +36,7 @@ from xhtml2pdf import pisa
 from xhtml2pdf import parser as pisa_parser
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
+from xhtml2pdf.builders.flex import table_column_widths
 from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
 from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame, PmlTable
@@ -595,6 +596,8 @@ _NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", 
 _PAGE_LINK_RE = re.compile(r"""(<a\b(?:[^<>"']|"[^"]{0,4000}"|'[^']{0,4000}')*?\s)href\s*=\s*"""
                            r"""(?:"\s*(?:#|&#35;)[^"]*"|'\s*(?:#|&#35;)[^']*'|(?:#|&#35;)[^\s>]*)""", re.I)
 
+_INLINE_BLOCK_RE = re.compile(r"(\bdisplay\s*:\s*)inline-block\b", re.I)
+
 _cells = threading.local()
 
 
@@ -608,10 +611,37 @@ class _TallCell(PmlFlowingCell):
 
 
 _ROW_FITS_PT = 780
+_NARROW_PERCENT = 3
 
 
 class _Table(PmlTable):
-    """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are."""
+    """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are.
+
+    A column of a few percent means "as narrow as its content" and gets the room of its longest word;
+    taken literally it held one letter a line."""
+
+    def _wrapInside(self, availWidth, availHeight):  # noqa: N802,N803
+        self._widen_narrow_columns(availWidth)
+        return super()._wrapInside(availWidth, availHeight)
+
+    def _widen_narrow_columns(self, available) -> None:
+        widths = self._colWidths  # changed in place, as xhtml2pdf does
+        narrow = [i for i, w in enumerate(widths) if isinstance(w, str) and float(w[:-1]) <= _NARROW_PERCENT]
+        if not narrow:
+            return
+        total = self._normWidth(getattr(self, "totalWidth", None), available)
+        needed = table_column_widths(self, self.canv, widths, spans=True)[0]
+        points = [None if w is None else self._normWidth(w, total) for w in widths]
+        wide = [i for i in narrow if points[i] < needed[i] < total / 2]
+        for i in wide:
+            points[i] = needed[i] + 1  # rounding
+        rest = sum(w for i, w in enumerate(points) if w is not None and i not in wide)
+        room = total - sum(points[i] for i in wide)
+        if not wide:
+            return
+        if rest > room > 0:  # the others give way
+            points = [w if w is None or i in wide else w * room / rest for i, w in enumerate(points)]
+        widths[:] = points
 
     def _flowsAt(self, availHeight) -> bool:  # noqa: N802,N803 - xhtml2pdf's names
         if not super()._flowsAt(availHeight):
@@ -677,23 +707,14 @@ class _PictureTag(pisa_tags.pisaTagIMG):
         if getattr(self.attr.src, "uri", None) == _BLOCKED_PLACEHOLDER:
             if not (self.attr.height or c.frag.height):
                 c.frag.height = "1px"  # else a square as wide as the missing banner
-            if not self.node.getAttribute("src").strip().lower().startswith(("http:", "https:", "//", "data:")):
+            source = self.node.getAttribute("src").strip().lower()
+            if source and not source.startswith(("http:", "https:", "//", "data:", "#", "about:", "blob:")):
                 _cells.file_picture = True
         super().start(c)
 
 
-def _column_width(value=None):
-    """A column of a few percent means "as narrow as its content"; taken literally it held one letter a line."""
-    share = re.fullmatch(r"\s*(\d+\.?\d*)\s*%\s*", str(value))
-    return None if share and float(share[1]) <= _NARROW_PERCENT else _literal_width(value)
-
-
-_NARROW_PERCENT = 3
-_literal_width = pisa_tables._width
-
 pisa_tags.ABag = _inline_picture
 pisa_parser.pisaTagIMG = _PictureTag
-pisa_tables._width = _column_width
 pisa_tables.PmlKeepInFrame = _table_cell
 pisa_tables.PmlTable = _Table
 
@@ -852,6 +873,10 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             raw, unseen = _better_layout(raw, html, _shrunk)
         else:
             unseen = _text_state(raw, html) == _UNSEEN
+        if unseen and _INLINE_BLOCK_RE.search(html):  # columns of a newsletter: below each other
+            status, out = _render(_INLINE_BLOCK_RE.sub(r"\1block", html))
+            if status is not None and not status.err and _text_state(out.getvalue(), html) == _CLEAN:
+                raw, unseen = out.getvalue(), False
         with pikepdf.open(io.BytesIO(raw)) as pdf:
             if len(pdf.pages) > MAX_TEXT_PAGES:  # page cap for HTML too (NF-03)
                 raise _TooManyPages()

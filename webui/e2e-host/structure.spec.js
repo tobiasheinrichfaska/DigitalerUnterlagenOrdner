@@ -276,3 +276,18 @@ for (const [where, prepare, target] of [
     expect((await tree(host)).filter((p) => p.includes('Deckblatt'))).toEqual(['03 Vorjahr 2024/Deckblatt.pdf'])
   })
 }
+
+// Audit round 64: 200 % scaling leaves a low window; the menu ran out of it and could not be scrolled.
+test('every item of the menu can be reached in a low window', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await page.setViewportSize({ width: 960, height: 410 })
+  const items = page.getByRole('menuitem')
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  await page.keyboard.press('End')
+  await expect(items.filter({ hasText: 'Löschen' })).toBeInViewport({ ratio: 1 })
+  await items.filter({ hasText: 'Aufteilen' }).click()
+  await page.getByText('N Seiten pro Eintrag…').click({ trial: true })
+  await items.filter({ hasText: 'Löschen' }).click()
+  await expect(row(page, 'Kontoauszug_2025-01')).toHaveCount(0)
+})

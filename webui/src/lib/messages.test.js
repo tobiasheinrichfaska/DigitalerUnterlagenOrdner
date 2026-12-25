@@ -207,6 +207,7 @@ describe('TX-1..4: previously uncovered backend messages localize', () => {
     ['Ausgecheckte Datei ist nicht beschreibbar.', 'The checked-out file is not writable.'],
     ['Nur 1 von 3 Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.',
       'Only 1 of 3 part(s) filed to DATEV — those already filed remain in DATEV.'],
+    ['Nichts nach DATEV abgelegt: Kein gültiger DATEV-Benutzer gefunden.', 'Nothing filed to DATEV: No valid DATEV user found.'],
     ['Keine Daten zum Speichern.', 'No data to save.'],
     ['Nur 1 von 3 Teil(en) nach DATEV abgelegt, 2 weitere in DATEV angelegt, aber nicht verknüpft — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.',
       'Only 1 of 3 part(s) filed to DATEV, 2 more created in DATEV but not linked — do NOT export again, check DATEV first.'],

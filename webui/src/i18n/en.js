@@ -705,4 +705,6 @@ export const en = {
   '{reason} (vorherige Fassung: {file})': '{reason} (previous version: {file})',
   'Diese Datei ist in einem anderen Fenster geöffnet. Bitte einen anderen Namen wählen.': 'This file is open in another window. Please choose another name.',
   'Diese Datei ist bereits in einem anderen Fenster geöffnet. Bitte nur in einem Fenster ändern: Wer zuletzt speichert, ersetzt den Stand des anderen.': 'This file is already open in another window. Please change it in one window only: whoever saves last replaces the version of the other.',
+  'Nichts nach DATEV abgelegt: {detail}': 'Nothing filed to DATEV: {detail}',
+  'Kein gültiger DATEV-Benutzer gefunden.': 'No valid DATEV user found.',
 }

@@ -1112,6 +1112,19 @@ def test_datev_file_creates_and_adopts_provenance(tmp_path):
     assert core._datev_provenance(sid)["doc_guid"] == "new-guid"  # now connected
 
 
+def test_datev_export_names_the_reason_when_nothing_was_filed(tmp_path):
+    """Audit round 62: "Nur 0 von 1 Teil(en) … die bereits abgelegten bleiben in DATEV", without a reason."""
+    svc = FakeService(prov={"doc_guid": GUID, "file_id": 1, "structure_item_id": 2,
+                            "correspondence_partner_guid": "client-x"})
+
+    def refused(*_a, **_k):
+        raise OSError("Verbindung getrennt")
+    svc.file_document = refused
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    assert core.datev_export(sid)["error"] == "Nichts nach DATEV abgelegt: Verbindung getrennt"
+
+
 def test_datev_export_files_each_split_part(tmp_path):
     # a document with two top folders + a low split threshold → two part PDFs, each filed.
     big = Document(Node(name="root", is_folder=True, children=(

@@ -87,6 +87,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: "{name}: '{file}' sieht aus wie {label}, nicht wie {ext} – abgelehnt.", nested: ['label'] },
   { tpl: '{name}: Ungültige PDF-Daten erzeugt für: {file}' },
   { tpl: '{name}: Ungültige PDF-Daten erzeugt aus Datei: {file}' },
+  { tpl: 'Nichts nach DATEV abgelegt: {detail}', nested: ['detail'], whole: true },
   { tpl: 'Nur {done} von {total} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.' },
   { tpl: 'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {unlinked} weitere in DATEV angelegt, aber nicht verknüpft — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.' },
   { tpl: 'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {unlinked} weitere in DATEV angelegt, aber nicht verknüpft, {maybe} möglicherweise angelegt — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.' },

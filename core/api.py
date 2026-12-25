@@ -3550,6 +3550,8 @@ class CoreApi:
                     result["error"] = (f"Nur {done} von {len(filed)} Teil(en) nach DATEV abgelegt, "
                                        f"{maybe} weitere möglicherweise in DATEV angelegt — "
                                        "NICHT erneut exportieren, bitte zuerst in DATEV prüfen.")
+            elif not done and filed:
+                result["error"] = f"Nichts nach DATEV abgelegt: {filed[0]['error'] or 'Unbekannter Fehler.'}"
             elif not ok:
                 # DokAb has no rollback — a half-filed split leaves the OK parts in DATEV.
                 # Tell the user exactly how many landed (and where) so duplicates can be cleaned.

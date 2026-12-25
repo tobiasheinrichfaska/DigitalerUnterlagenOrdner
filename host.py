@@ -938,11 +938,14 @@ class HostApi:
     def datev_file(self, session, client_guid=None, mandant_number=None, description=None,
                    domain_id=1, folder_id=None, register_id=None, document_date=None,
                    fiscal_year=None, fiscal_month=None):
-        return self._core.datev_file(session, client_guid=client_guid,
-                                     mandant_number=mandant_number, description=description,
-                                     domain_id=domain_id, folder_id=folder_id,
-                                     register_id=register_id, document_date=document_date,
-                                     fiscal_year=fiscal_year, fiscal_month=fiscal_month)
+        res = self._core.datev_file(session, client_guid=client_guid,
+                                    mandant_number=mandant_number, description=description,
+                                    domain_id=domain_id, folder_id=folder_id,
+                                    register_id=register_id, document_date=document_date,
+                                    fiscal_year=fiscal_year, fiscal_month=fiscal_month)
+        if res.get("owner"):  # filed from an entry in the PDF-Tool: the edit is now in the organizer
+            _notify_owner_refresh(res["owner"])
+        return res
 
     def datev_export(self, session, node_ids=None, options=None, client_guid=None,
                      mandant_number=None, description=None, domain_id=1, folder_id=None,

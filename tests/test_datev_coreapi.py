@@ -639,6 +639,31 @@ def test_datev_file_of_an_unedited_compressed_node_keeps_its_source(tmp_path):
     assert node.original_data == source and node.current_data == small
 
 
+@pytest.mark.parametrize("edited", [True, False])
+def test_datev_file_from_the_pdf_tool_tells_the_organizer_window(tmp_path, monkeypatch, edited):
+    """Audit round 30: the filing wrote the edit into the organizer's entry, but its window kept the
+    old preview and did not know about the unsaved change (close guard) until it was focused."""
+    import base64
+    import host
+    core = _core_with_service(FakeService(prov=None))
+    owner = core.open(path=_belegtool(tmp_path))["session"]
+    leaf_id = [n for n in core._sessions[owner].document.root.iter() if not n.is_folder][0].id
+    told, hygiene = [], []
+    monkeypatch.setattr(host, "_notify_owner_refresh", told.append)
+    real = core._after_mutate
+    monkeypatch.setattr(core, "_after_mutate", lambda sid, resp: (hygiene.append(sid), real(sid, resp))[1])
+    pt = core.open_node_in_pdftool(owner, leaf_id)["session"]
+    if edited:
+        core.update_pdf_bytes(pt, base64.b64encode(_pdf(3)).decode())
+        hygiene.clear()
+    tool = host.HostApi(core, uid="tool")
+    res = tool.datev_file(pt, client_guid="cli", description="x")
+    assert res["ok"] and res["local_kind"] == "node"
+    assert told == ([owner] if edited else [])
+    assert (owner in hygiene) is edited
+    assert bool(core.get_state(owner)["dirty"]) is edited
+
+
 def test_save_back_ok_updates_provenance_and_marks_saved(tmp_path):
     prov = {"doc_guid": GUID, "file_id": 9085411, "structure_item_id": 9085409}
     wb = {"ok": True, "verdict": "ok", "new_file_id": 9001, "new_change_dt": "t1",

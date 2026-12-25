@@ -7,6 +7,7 @@ saving and splitting failed, the export silently contained no page of the docume
 part of a split carried the pages its links lead to."""
 
 import io
+import re
 
 import pikepdf
 import pypdfium2 as pdfium
@@ -242,8 +243,10 @@ def test_pages_chained_by_open_actions_are_complete(tmp_path):
     assert len(_texts(out.read_bytes())) == N + 2
 
 
-def _named_links(kind, n=4, size=(595, 842)):
-    """Links by NAME (LaTeX writes them so); every page to the next one."""
+def _named_links(kind, n=4, size=(595, 842), form=False):
+    """Links by NAME (LaTeX writes them so); every page to the next one. ``bytes``: UTF-8 names,
+    ``both``: a name tree next to an unrelated old dictionary."""
+    title = "Straße€" if kind == "bytes" else "k"
     with pikepdf.open(io.BytesIO(make_pdf(pages=n, size=size))) as pdf:
         dests = [Array([p.obj, Name.XYZ, 0, 800, 0]) for p in pdf.pages]
         if kind == "old":  # PDF 1.1: a dictionary in the catalog, names instead of strings
@@ -251,26 +254,36 @@ def _named_links(kind, n=4, size=(595, 842)):
         else:
             names = Array()
             for i, d in enumerate(dests):
-                names.extend([pikepdf.String(f"k{i}"), Dictionary(D=d) if i % 2 else d])
+                names.extend([pikepdf.String(f"{title}{i}".encode()), Dictionary(D=d) if i % 2 else d])
             pdf.Root.Names = Dictionary(Dests=Dictionary(Names=names))
+        if kind == "both":
+            pdf.Root.Dests = Dictionary({"/x": dests[0]})
+        if form:
+            field = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T="Feld",
+                                                 V="Wert", Rect=Array([72, 100, 200, 120])))
+            pdf.Root.AcroForm = Dictionary(Fields=Array([field]))
         for i, page in enumerate(pdf.pages):
-            name = f"k{(i + 1) % n}"
-            name = Name("/" + name) if kind == "old" else pikepdf.String(name)
+            name = f"{title}{(i + 1) % n}"
+            name = Name("/" + name) if kind == "old" else pikepdf.String(name.encode())
             link = Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=Array([72, 20, 200, 50]))
             if kind == "goto":
                 link.A = pdf.make_indirect(Dictionary(S=Name.GoTo, D=name))
             else:
                 link.Dest = name
             page.obj.Annots = Array([pdf.make_indirect(link)])
+            if form and i == 0:
+                page.obj.Annots.append(field)
         buf = io.BytesIO()
         pdf.save(buf)
         return buf.getvalue()
 
 
-@pytest.mark.parametrize("kind", ["dest", "goto", "old"])
-def test_links_by_name_keep_their_target(tmp_path, kind):
-    """Audit round 34. Two documents may use the same names for their own pages."""
-    a, b = _named_links(kind), _named_links(kind, n=3)
+@pytest.mark.parametrize("form", [False, True], ids=["plain", "form"])
+@pytest.mark.parametrize("kind", ["dest", "goto", "old", "bytes", "both"])
+def test_links_by_name_keep_their_target(tmp_path, kind, form):
+    """Audit rounds 34 and 35. Two documents may use the same names for their own pages; a form in
+    ANY document sends all of them down another copying path."""
+    a, b = _named_links(kind), _named_links(kind, n=3, form=form)
     expected = {0: [1], 1: [2], 2: [3], 3: [0], 4: [5], 5: [6], 6: [4]}
     assert _link_targets(RealEngine().merge([a, b])) == expected
     api, sid = _session(tmp_path, ("a.pdf", a), ("b.pdf", b))
@@ -285,14 +298,15 @@ def test_links_by_name_keep_their_target(tmp_path, kind):
     assert [_link_targets(d) for d in leaves] == [{0: [1], 1: [2], 2: [3], 3: [0]}, {0: [1], 1: [2], 2: [0]}]
 
 
-def test_an_unknown_name_and_a_page_number_are_harmless():
+@pytest.mark.parametrize("form", [False, True], ids=["plain", "form"])
+def test_an_unknown_name_and_a_page_number_are_harmless(form):
     with pikepdf.open(io.BytesIO(make_pdf(pages=3))) as pdf:
         for page, dest in zip(pdf.pages, (pikepdf.String("fehlt"), Array([2, Name.Fit]), Array([99, Name.Fit]))):
             page.obj.Annots = Array([Dictionary(Type=Name.Annot, Subtype=Name.Link,
                                                 Rect=Array([0, 0, 9, 9]), Dest=dest)])
         buf = io.BytesIO()
         pdf.save(buf)
-    merged = RealEngine().merge([make_pdf(pages=2), buf.getvalue()])
+    merged = RealEngine().merge([_named_links("dest", 2, form=form), buf.getvalue()])
     assert _link_targets(merged)[3] == [4]  # „page 3“ of the own document, not of the merged one
     assert len(_texts(merged)) == 5
 
@@ -313,3 +327,69 @@ def test_an_internal_link_keeps_its_look(how):
         link = pdf.pages[0].obj.Annots[1]
         assert list(link.BS.D) == [6, 2] and "/D" in link.AP
     assert _link_targets(merged) == {0: [1], 1: [0]}
+
+
+def _odd_page_tree(kind):
+    """Three pages pikepdf and pdfium read, while pypdf counts fewer or refuses the page."""
+    data = make_pdf(pages=3)
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        buf = io.BytesIO()
+        pdf.save(buf, object_stream_mode=pikepdf.ObjectStreamMode.disable)
+    with pikepdf.open(io.BytesIO(buf.getvalue())) as pdf:
+        first = pdf.pages[0].obj.objgen[0]
+    data = buf.getvalue()
+    old, new = {
+        "wrong type": (rb"/Type /Page\b", b"/Type /Font"),
+        "no type": (rb"/Type /Page\b", b" " * 11),
+        "root is a page": (rb"/Pages \d+ 0 R", b"/Pages %d 0 R" % first),
+    }[kind]
+    out, n = re.subn(old, new, data, count=1)
+    assert n == 1 and len(_texts(buf.getvalue())) == 3
+    return out
+
+
+@pytest.mark.parametrize("form", [False, True], ids=["plain", "form"])
+@pytest.mark.parametrize("kind", ["wrong type", "no type", "root is a page"])
+def test_an_odd_page_tree_shifts_no_pages(tmp_path, kind, form):
+    """Audit round 35: the second entry got the last page of the first one after reopening."""
+    odd, good = _odd_page_tree(kind), _named_links("dest", n=2, form=form, size=(300, 300))
+    api, sid = _session(tmp_path, ("odd.pdf", odd), ("good.pdf", good))
+    want = _texts(make_pdf(pages=3)) + _texts(good)
+    data, error = api._datev_upload_bytes(sid)
+    assert not error and _texts(data) == want
+    out = tmp_path / "x.pdf"
+    res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
+    assert res["ok"] and not res.get("warning")
+    assert _texts(out.read_bytes()) == want
+    assert _texts(RealEngine().merge([odd, good])) == want
+    path = tmp_path / "x.belegtool"
+    assert api.save(sid, str(path))["ok"]
+    again = CoreApi()
+    res = again.open(path=str(path))
+    assert res["ok"] and not res.get("warning")
+    leaves = [n.original_data for n in again._sessions[res["session"]].document.root.iter() if not n.is_folder]
+    assert [len(_texts(d)) for d in leaves] == [3, 2]
+
+
+def test_an_unreadable_annotation_list_costs_only_the_annotations():
+    from pypdf import PdfReader, PdfWriter
+    with pikepdf.open(io.BytesIO(make_pdf(pages=2, link_uri=True))) as pdf:
+        pdf.pages[0].obj.Annots = pdf.make_indirect(pdf.pages[0].obj.Annots)
+        buf = io.BytesIO()
+        pdf.save(buf, object_stream_mode=pikepdf.ObjectStreamMode.disable)
+    with pikepdf.open(io.BytesIO(buf.getvalue())) as pdf:
+        number = pdf.pages[0].obj.Annots.objgen[0]
+    data = re.sub(rb"(\n%d 0 obj\s*)\[ " % number, rb"\1@@", buf.getvalue(), count=1)
+    assert data != buf.getvalue()
+    writer = PdfWriter()
+    copy_pages(writer, PdfReader(io.BytesIO(data)))
+    out = io.BytesIO()
+    writer.write(out)
+    assert _texts(out.getvalue()) == _texts(make_pdf(pages=2))
+    assert _kinds(out.getvalue()) == [[], ["/Link"]]
+
+
+@pytest.mark.parametrize("kind", ["wrong type", "root is a page"])
+def test_page_count_is_the_one_the_preview_goes_by(kind):
+    """A count of its own made the engine refuse every compressed version of such a document."""
+    assert RealEngine().page_count(_odd_page_tree(kind)) == 3

@@ -147,7 +147,7 @@ def test_page_level_export_split_reads_a_plain_pdf_once(monkeypatch):
     for _ in range(12):
         pdf.add_blank_page()
     pdf.save(out)
-    readers = _count(monkeypatch, toc_export, "PdfReader")
+    readers = _count(monkeypatch, toc_export, "open_reader")
     parts, problems = _page_split(out.getvalue(), 12)
     assert [p.pdf_length for p in parts] == [2] * 6 and not problems
     assert len(readers) == 1

@@ -18,6 +18,8 @@ import re
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
+from infra.pdf_pages import resolve_links
+
 _MAX_DEPTH = 64  # bound against cyclic /Parent and /Kids chains
 _NAME_END = r"(?![^\s/\[\]()<>{}%])"
 
@@ -250,6 +252,7 @@ class _Source:
     def __init__(self, pdf):
         self.pdf = pdf
         self.total = len(pdf.pages)
+        resolve_links(pdf)
         self.widgets = [_indirect_widgets(pdf, p) for p in pdf.pages]
         self._cut = False
         self._trees = {}

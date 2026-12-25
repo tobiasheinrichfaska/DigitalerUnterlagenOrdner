@@ -22,7 +22,7 @@ import pikepdf
 from pypdf import PdfReader, PdfWriter
 
 from formats.pdf_forms import any_form, concat_pages, has_form, split_every
-from infra.pdf_pages import copy_pages
+from infra.pdf_pages import copy_pages, open_reader
 
 
 @runtime_checkable
@@ -521,7 +521,11 @@ class RealEngine:
                 ev.set()
 
     def page_count(self, pdf_bytes: bytes) -> int:
-        return len(PdfReader(io.BytesIO(pdf_bytes)).pages)
+        try:  # the count imports and the preview go by; pypdf differs on a damaged page tree
+            with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as pdf:
+                return len(pdf.pages)
+        except pikepdf.PdfError:
+            return len(PdfReader(io.BytesIO(pdf_bytes)).pages)
 
     def compress(self, pdf_bytes: bytes, dpi: int, method=None, cancel=None) -> Optional[bytes]:
         results = self._all_methods(pdf_bytes, dpi, cancel)
@@ -594,7 +598,7 @@ class RealEngine:
             return concat_pages([(part, None) for part in parts])
         writer = PdfWriter()
         for part in parts:
-            copy_pages(writer, PdfReader(io.BytesIO(part)))
+            copy_pages(writer, open_reader(part))
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()

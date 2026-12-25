@@ -184,7 +184,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
         />
       </label>
 
-      <select className="compress-select" aria-label={t('Komprimierungsmethode')} value={method} disabled={off}
+      <select className="compress-select" aria-label={t('Komprimierungsmethode')}
+        value={noSource ? 'original' : method /* a locked list shows why it is locked */} disabled={off}
         onMouseDown={() => { openList() }}
         onFocus={() => { openList() }}
         onChange={(e) => onMethod(e.target.value)}>

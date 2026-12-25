@@ -393,4 +393,12 @@ describe('the entry changes under the controls (audit round 30)', () => {
     await flush()
     expect(utils.onPreview).toHaveBeenLastCalledWith(null)
   })
+
+  it('a saved compressed entry says why its list is locked (audit round 34)', () => {
+    api(() => both)
+    setup(makeNode({ id: 'locked34', has_source: false, is_compressed: true, compression_method: 'jpg' }))
+    const list = screen.getByRole('combobox')
+    expect(list).toBeDisabled()
+    expect(list.selectedOptions[0]).toHaveTextContent('bereits komprimiert (keine Quelle)')
+  })
 })

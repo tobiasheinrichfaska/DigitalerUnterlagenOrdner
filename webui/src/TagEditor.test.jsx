@@ -91,6 +91,15 @@ describe('TagEditor — removing', () => {
 })
 
 describe('TagEditor — favourites (localStorage)', () => {
+  it('a HELD Backspace that emptied the input leaves the tags alone (audit round 35)', () => {
+    const { dispatch } = renderEditor({ tags: ['a', 'b'] })
+    const input = screen.getByPlaceholderText('+ Tag')
+    fireEvent.keyDown(input, { key: 'Backspace', repeat: true })
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+})
+
+describe('TagEditor — favourites (localStorage)', () => {
   it('quick-fav chips appear for favourites not already on the node and add on click', () => {
     localStorage.setItem(FAV_KEY, JSON.stringify(['wichtig']))
     const { dispatch } = renderEditor({ tags: [] })

@@ -23,7 +23,7 @@ import pikepdf
 from core.sniff import has_structure
 from infra.tools import sanitize_pdf
 from infra.log_config import logger
-from infra.pdf_pages import copy_pages
+from infra.pdf_pages import copy_pages, open_reader
 from core.model import normalize_tag
 
 # Reject pathologically deep .belegtool trees at parse time: to_dict/export/prune
@@ -883,14 +883,16 @@ class PDFStorage:
         title = re.sub("[\ud800-\udfff]", "\ufffd", node.name)  # R6-I-4: outline strings must encode
 
         if not node.is_folder and node.current_pdf_data:
-            reader = PdfReader(io.BytesIO(node.current_pdf_data))
-            num_pages = len(reader.pages)
-
             if add_pages:
+                reader = open_reader(node.current_pdf_data)
+                num_pages = len(reader.pages)
                 copy_pages(writer, reader)
                 if not hasattr(writer, '_beleg_forms'):
                     writer._beleg_forms = []
                 writer._beleg_forms.append(reader)
+            else:  # copied with pikepdf, so counted with it
+                with pikepdf.open(io.BytesIO(node.current_pdf_data), suppress_warnings=True) as pdf:
+                    num_pages = len(pdf.pages)
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(

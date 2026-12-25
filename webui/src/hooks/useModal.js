@@ -25,6 +25,20 @@ const openDialogs = []
 const topDialog = () => openDialogs.reduce(
   (top, el) => (!top || (top.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ? el : top), null)
 
+// Handlers for the backdrop: a click on it closes the dialog, but not one whose press began inside it
+// (selecting text and letting go beside the dialog counts as a click on the backdrop; audit round 35).
+export function useBackdrop(onClose) {
+  const pressedInside = useRef(false)
+  return {
+    onMouseDown: (e) => { pressedInside.current = e.target !== e.currentTarget },
+    onClick: () => {
+      const inside = pressedInside.current
+      pressedInside.current = false
+      if (!inside) onClose?.()
+    },
+  }
+}
+
 export function useModal({ onClose, restoreFocus }) {
   const dialogRef = useRef(null)
   const previousFocus = useRef(null)

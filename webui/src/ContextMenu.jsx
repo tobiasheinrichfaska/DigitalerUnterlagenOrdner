@@ -148,7 +148,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
         )}
         {!editLocked && !onDraft && isLeaf && node.pdf_length > 1 && (
           <div className="cm-haschild" onMouseEnter={() => setSplitOpen(true)} onMouseLeave={() => setSplitOpen(false)}>
-            <button className="cm-trigger" onClick={() => setSplitOpen((v) => !v)}>
+            <button className="cm-trigger" onClick={() => setSplitOpen(true)}>
               {t('Aufteilen')}<span className="cm-arrow">▸</span>
             </button>
             {splitOpen && (

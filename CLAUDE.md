@@ -147,6 +147,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 | File | Role |
 |---|---|
 | `infra/tools.py` | `sanitize_pdf`: repair broken PDFs (xref/object streams) via pikepdf — a no-op on readable files. Wired into `PDFStorage._load_pdf`'s plain-PDF branch (never the `.belegtool` path). |
+| `infra/pdf_pages.py` | The one way to copy pages with pypdf (merge, save, export, folder data): `open_reader` (links by name/number → by page, odd page tree rewritten so pypdf counts like pikepdf/pdfium) + `copy_pages` (never `writer.add_page`: it follows links recursively). The pikepdf path for forms calls `resolve_links`. Guard `tests/test_linked_pages.py` |
 | `version_info.py` | `APP_NAME`, `VERSION` (currently 3.11.4) |
 | `infra/log_config.py` | Logging setup |
 

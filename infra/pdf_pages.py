@@ -7,7 +7,15 @@ its target page, so a document whose pages link to each other is cloned recursiv
 roughly 150 pages Python's recursion limit aborts the copy, and a selection of pages drags the
 linked pages along unseen. Here the bare pages are copied first; the annotations follow, when
 every page they may lead to already has its copy.
+
+:func:`open_reader` prepares a whole document for that: links by name or page number become links
+to the page itself (the copy has no table of names and other page numbers), and a page tree pypdf reads differently is written anew.
+:func:`resolve_links` does the first part for the callers that copy with pikepdf.
 """
+import io
+
+import pikepdf
+from pypdf import PdfReader
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
 
 from infra.log_config import logger
@@ -15,6 +23,104 @@ from infra.log_config import logger
 # Left out at the first level of the page: its annotations (added below), article threads and
 # the page's open/close actions, which may lead to other pages as well.
 _LATER = (1, "/B", 1, "/Annots", 1, "/AA")
+
+
+def _destination_table(pdf) -> dict:
+    """name (raw bytes) -> destination array, from the name tree and the old /Dests dictionary."""
+    table = {}
+
+    def add(key, value):
+        if isinstance(value, pikepdf.Dictionary):
+            value = value.get("/D")
+        if isinstance(value, pikepdf.Array) and len(value):
+            table.setdefault(key, value)
+
+    names = pdf.Root.get("/Names")
+    todo = [names.get("/Dests")] if isinstance(names, pikepdf.Dictionary) else []
+    seen = set()  # against cycles; a direct object cannot be part of one
+    while todo:
+        node = todo.pop()
+        if not isinstance(node, pikepdf.Dictionary) or (node.is_indirect and node.objgen in seen):
+            continue
+        seen.add(node.objgen)
+        entries, kids = node.get("/Names"), node.get("/Kids")
+        if isinstance(entries, pikepdf.Array):
+            entries = list(entries)
+            for key, value in zip(entries[::2], entries[1::2]):
+                if isinstance(key, pikepdf.String):
+                    add(bytes(key), value)
+        if isinstance(kids, pikepdf.Array):
+            todo.extend(kids)
+    old = pdf.Root.get("/Dests")
+    if isinstance(old, pikepdf.Dictionary):
+        for key in old.keys():
+            add(key[1:].encode(), old[key])
+    return table
+
+
+def _named(dest):
+    if isinstance(dest, pikepdf.String):
+        return bytes(dest)
+    return str(dest)[1:].encode() if isinstance(dest, pikepdf.Name) else None
+
+
+def resolve_links(pdf) -> bool:
+    """Replace the names and page numbers internal links of ``pdf`` use by the pages meant."""
+    table, changed = None, False
+    pages = [page.obj for page in pdf.pages]
+    for page in pages:
+        try:
+            for link in page.get("/Annots") or ():
+                if not isinstance(link, pikepdf.Dictionary) or link.get("/Subtype") != "/Link":
+                    continue
+                holder, key = link, "/Dest"
+                action = link.get("/A")
+                if "/Dest" not in link and isinstance(action, pikepdf.Dictionary) and action.get("/S") == "/GoTo":
+                    holder, key = action, "/D"
+                dest = holder.get(key)
+                if isinstance(dest, pikepdf.Array) and len(dest) and isinstance(dest[0], int):
+                    if 0 <= dest[0] < len(pages):
+                        holder[key] = pikepdf.Array([pages[dest[0]], *list(dest)[1:]])
+                        changed = True
+                    continue
+                name = _named(dest)
+                if name is None:
+                    continue
+                if table is None:
+                    table = _destination_table(pdf)
+                if name in table:
+                    holder[key] = pikepdf.Array(list(table[name]))
+                    changed = True
+        except Exception as e:  # the links of one page must not cost the document
+            logger.warning("Links einer Seite nicht aufgelöst: %s", type(e).__name__)
+    return changed
+
+
+def _same_pages(reader, pdf) -> bool:
+    """Whether pypdf sees the pages everything else (page counts, preview) goes by."""
+    try:
+        return (len(reader.pages) == len(pdf.pages)
+                and all(page.get("/Type") == "/Page" for page in reader.pages))
+    except Exception:
+        return False
+
+
+def open_reader(data: bytes) -> PdfReader:
+    """A pypdf reader for copying every page of ``data``."""
+    try:
+        with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pdf:
+            changed = resolve_links(pdf)
+            if not changed:
+                reader = PdfReader(io.BytesIO(data))
+                if _same_pages(reader, pdf):
+                    return reader
+                logger.warning("Seitenbaum ungewöhnlich – vor dem Kopieren neu geschrieben")
+            buf = io.BytesIO()
+            pdf.save(buf)  # reading .pages has put the page tree right
+        data = buf.getvalue()
+    except Exception as e:  # unreadable for pikepdf: the page count comes from pypdf as well then
+        logger.warning("Vorbereitung zum Seitenkopieren nicht möglich: %s", type(e).__name__)
+    return PdfReader(io.BytesIO(data))
 
 
 class _Targets:
@@ -97,8 +203,12 @@ def copy_pages(writer, reader, indices=None) -> None:
             copies[(ref.idnum, ref.generation)] = copy.indirect_reference
     targets = _Targets(reader, copies)
     for page, copy in copied:
-        annotations = page.get("/Annots")
-        annotations = annotations.get_object() if annotations is not None else None
+        try:
+            annotations = page.get("/Annots")
+            annotations = annotations.get_object() if annotations is not None else None
+        except Exception as e:  # a broken list must not cost the page
+            logger.warning("Anmerkungen einer Seite nicht lesbar: %s", type(e).__name__)
+            continue
         if not isinstance(annotations, ArrayObject):
             continue
         kept = ArrayObject()

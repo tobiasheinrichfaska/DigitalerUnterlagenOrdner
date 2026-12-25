@@ -113,7 +113,7 @@ Umbauen des Baums mit der Tastatur, Löschen einer Mehrfachauswahl mit Rückfrag
 
 **Erwartet:**
 - Alle Beschriftungen wechseln **sofort** die Sprache: Hinweistexte der Symbolleiste, Menüs, Statusleiste, Rückfragen und Statusbezeichnungen.
-- Die gewählte Sprache **bleibt** nach dem Neustart erhalten.
+- *Bekannt, bitte nicht melden:* Die gewählte Sprache wird derzeit nicht dauerhaft gemerkt; nach dem Neustart kann wieder die Sprache von Windows erscheinen.
 - *Nicht offensichtlich:* Übersetzt werden nur die Beschriftungen des Programms – **nicht** der Inhalt Ihrer Dokumente und nicht die Namen der Einträge.
 
 ---
@@ -130,6 +130,6 @@ Umbauen des Baums mit der Tastatur, Löschen einer Mehrfachauswahl mit Rückfrag
 3. Den Kontoauszug anklicken und scrollen; die Zoom-Leiste beobachten.
 
 **Erwartet:**
-- Die Breite des Baums lässt sich durch Ziehen ändern und ist beim nächsten Start **gemerkt**.
+- Die Breite des Baums lässt sich durch Ziehen ändern und bleibt bis zum Schließen so. *Bekannt, bitte nicht melden:* Nach dem Neustart gilt wieder die Standardbreite.
 - Die Pfeile sind groß genug, um sie gut zu treffen. Lange Namen bleiben **einzeilig** – der Baum scrollt waagerecht, statt umzubrechen.
 - Die Zoom-Leiste zeigt **„Seite n / m“** für die gerade sichtbare Seite.

@@ -4,7 +4,7 @@
 // threshold + a chosen break level. Returns the chosen options to the caller.
 import { useId, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
-import { useModal } from './hooks/useModal'
+import { useBackdrop, useModal } from './hooks/useModal'
 
 export function ExportDialog({ hasTags, datevAvailable = false, onChoose, onCancel }) {
   const { t } = useT()
@@ -21,6 +21,7 @@ export function ExportDialog({ hasTags, datevAvailable = false, onChoose, onCanc
 
   // Focus management: focus first element on open, trap Tab, close on Esc, restore focus on unmount.
   const dialogRef = useModal({ onClose: onCancel })
+  const backdrop = useBackdrop(onCancel)
 
   const confirm = () => onChoose({
     toc,
@@ -34,7 +35,7 @@ export function ExportDialog({ hasTags, datevAvailable = false, onChoose, onCanc
   })
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
+    <div className="modal-backdrop" {...backdrop}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('PDF exportieren')}</h2>
 

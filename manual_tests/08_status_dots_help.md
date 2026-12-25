@@ -118,7 +118,7 @@ Die Regeln der Status-Punkte, der rote Punkt „Komprimierung noch nicht entschi
 - Innerhalb weniger Sekunden verschwinden die roten Punkte bei den 24 Text-Belegen in **Eingang** und **Ausgang** von selbst – ein Hintergrundlauf prüft die kleinen Dokumente (bis 5 Seiten).
 - Die beiden Dokumente im Ordner **Scans** **behalten** ihren roten Punkt, bis eine Komprimierung übernommen wird – sie lassen sich verkleinern.
 - Die Statusleiste kann währenddessen kurz **⚙ Komprimiere …** anzeigen.
-- *Nicht offensichtlich:* **Große** Dokumente (mehr als 5 Seiten) behalten den Punkt, bis sie angeklickt werden – sie vorab zu prüfen wäre zu aufwendig.
+- *Nicht offensichtlich:* **Große** Dokumente (mehr als 5 Seiten) werden nicht von selbst geprüft, das wäre zu aufwendig. Sie behalten den Punkt, bis Sie die Auswahlliste der Verfahren öffnen und sich nichts Kleineres findet – oder bis Sie eine Fassung übernehmen.
 
 ---
 

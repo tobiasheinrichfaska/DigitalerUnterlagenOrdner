@@ -2,14 +2,15 @@
 // Which files that are, and the backup, are decided in core/save_policy.py.
 import { useId } from 'react'
 import { useT } from './i18n/LanguageProvider'
-import { useModal } from './hooks/useModal'
+import { useBackdrop, useModal } from './hooks/useModal'
 
 export function OverwriteDialog({ name, backup, onOverwrite, onSaveAs, onCancel }) {
   const { t } = useT()
   const titleId = useId()
   const dialogRef = useModal({ onClose: onCancel })
+  const backdrop = useBackdrop(onCancel)
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
+    <div className="modal-backdrop" {...backdrop}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Originaldatei überschreiben?')}</h2>
         <p>{backup

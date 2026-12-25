@@ -70,6 +70,14 @@ describe('ContextMenu', () => {
     expect(screen.getByText('Aufklappen')).toBeInTheDocument()
   })
 
+  it('clicking the Split entry the pointer already opened keeps the submenu open (audit round 34)', () => {
+    setup(leaf)
+    fireEvent.mouseEnter(screen.getByText(/Aufteilen/).parentElement)
+    expect(screen.getByText('pro Seite')).toBeInTheDocument()
+    fireEvent.click(screen.getByText(/Aufteilen/))
+    expect(screen.getByText('pro Seite')).toBeInTheDocument()
+  })
+
   it('Split submenu: "pro Seite" dispatches Split', () => {
     const { dispatch, onClose } = setup(leaf)
     fireEvent.click(screen.getByText(/Aufteilen/))      // open the submenu

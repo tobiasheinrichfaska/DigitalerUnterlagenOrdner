@@ -87,6 +87,15 @@ describe('openFileDialog (vanilla PDF-Tool dialog)', () => {
     expect(q('[role="dialog"]')).toBeNull()   // dialog removed from the DOM
   })
 
+  it('the second click of a double click does not close it, a click of its own does (audit round 57)', async () => {
+    const answer = open()
+    const backdrop = document.querySelector('.pdftool-modal-backdrop')
+    backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    expect(document.querySelector('.pdftool-modal-backdrop')).toBe(backdrop)
+    backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    expect(await answer).toBeNull()
+  })
+
   it('resolves null on cancel and on Escape', async () => {
     const p1 = open()
     cancelBtn().click()

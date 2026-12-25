@@ -104,7 +104,8 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     // not when the press began inside (selecting text and letting go beside the dialog)
     let pressedInside = false
     backdrop.onmousedown = (e) => { pressedInside = e.target !== backdrop }
-    backdrop.onclick = (e) => { if (e.target === backdrop && !pressedInside) close(null) }
+    // detail > 1: the second click of the double click that opened the dialog
+    backdrop.onclick = (e) => { if (e.target === backdrop && !pressedInside && e.detail < 2) close(null) }
     fileBtn.onclick = () => { if (validateFiling(state).ok) close(buildFileOpts(state)) }
     backdrop.addEventListener('keydown', onKey) // shielded: these never reach the document
     document.addEventListener('keydown', onKey) // the focus is outside

@@ -53,3 +53,17 @@ test.describe('tree drag-and-drop', () => {
     expect(await length()).toBe(before)
   })
 })
+
+// Audit round 57: the second click of a double click hit the backdrop of the dialog the first one opened.
+test('a double click on a button leaves the dialog it opens on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await installBridge(page)
+  await page.goto('/')
+  await row(page, 'alpha').click()
+  await page.getByRole('button', { name: /export/i }).first().dblclick({ delay: 60 })
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.waitForTimeout(200)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.mouse.click(5, 700) // a click of its own still closes it
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

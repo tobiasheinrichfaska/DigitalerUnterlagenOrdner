@@ -490,6 +490,8 @@ export const en = {
   'Abbrechen:  nicht nach DATEV schreiben, nur die ausgecheckte Datei lokal speichern — Sie checken später in DATEV ein.': 'Cancel:  do not write to DATEV, only save the checked-out file locally — you check it in via DATEV later.',
   'Alle Dateien (*.*)': 'All files (*.*)',
   'Unterstützte Dateien ({pattern})': 'Supported files ({pattern})',
+  'PDF-Tool noch offen': 'PDF tool still open',
+  'Zu diesem Dokument ist noch ein PDF-Tool-Fenster geöffnet. Beim Schließen gehen dessen ungespeicherte Änderungen verloren. Trotzdem schließen?': 'A PDF tool window is still open for this document. Closing discards its unsaved changes. Close anyway?',
   'Nicht unterstützter Dateityp: {ext}': 'unsupported file type: {ext}',
   '{name}: enthält eingebettete Dateien ({files}), die beim Speichern und Exportieren entfallen – Originaldatei aufbewahren': '{name}: contains embedded files ({files}) that are left out when saving and exporting – keep the original file',
   '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren': '{name}: encrypted PDF – the owner\'s restrictions (printing/copying) are lost when editing',

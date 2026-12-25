@@ -105,32 +105,43 @@ export function useKeyboard({
       // R10-3: scroll/navigation keys belong to a focused scroll region, dialog or menu
       // (e.g. the preview) — never hijack them for tree selection.
       if (NAV_KEYS.has(e.key) && e.target?.closest?.(OWN_KEYS_REGION)) return
+      // Grouped by tag an entry has several rows: every step starts at the one we are on and
+      // focuses (and scrolls to) the one that is meant.
+      const rows = () => visibleOrder(tree, { ignoreCollapsed: viewActive }).filter((en) => !(skipId && skipId(en.id)))
+      const fromKey = navRow.current && navRow.current.id === selected?.id ? navRow.current.key : null
+      const goTo = (row) => {
+        const node = row && findNode(tree, row.id)
+        if (!node) return
+        navRow.current = { id: row.id, key: row.key }
+        ;[...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path === row.key)?.focus()
+        select(node)
+      }
+      const here = (order) => order.find((r) => r.key === fromKey) ?? order.find((r) => r.id === selected?.id)
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && tree) {
         e.preventDefault()
-        const order = visibleOrder(tree, { ignoreCollapsed: viewActive }).filter((en) => !(skipId && skipId(en.id)))
-        const fromKey = navRow.current && navRow.current.id === selected?.id ? navRow.current.key : null
-        const next = selected ? navStepEntry(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down', fromKey) : order[0]
-        const nn = next && findNode(tree, next.id)
-        if (nn) {
-          navRow.current = { id: next.id, key: next.key }
-          // grouped by tag an entry has several rows: focus (and scroll to) the one that is meant
-          ;[...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path === next.key)?.focus()
-          select(nn)
-        }
+        const order = rows()
+        goTo(selected ? navStepEntry(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down', fromKey) : order[0])
         return
       }
       if (e.key === 'ArrowRight' && selected?.is_folder && tree) {
         e.preventDefault()
         const n = findNode(tree, selected.id)
         if (n?.collapsed && !viewActive) setCollapsedFor(selected.id, false)
-        else { const first = n?.children?.[0]; if (first) select(first) }
+        else {
+          const order = rows()
+          const row = here(order)
+          goTo(row && order.find((r) => r.key.startsWith(`${row.key}/`)))
+        }
         return
       }
       if (e.key === 'ArrowLeft' && tree) {
         e.preventDefault()
         const n = selected && findNode(tree, selected.id)
         if (n?.is_folder && !n.collapsed && !viewActive) { setCollapsedFor(selected.id, true); return }
-        const p = selected && findParent(tree, selected.id)
+        const order = rows()
+        const row = here(order)
+        if (row) { goTo(order.find((r) => r.key === row.key.slice(0, row.key.lastIndexOf('/')))); return }
+        const p = selected && findParent(tree, selected.id) // hidden in a closed folder
         if (p && p.id !== tree.id) select(p)
         return
       }

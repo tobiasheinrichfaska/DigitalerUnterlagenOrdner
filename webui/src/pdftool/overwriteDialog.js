@@ -15,7 +15,9 @@ export function openOverwriteDialog({ name, backup }) {
     title.style.cssText = 'font-size:16px;margin:0 0 8px'
     const text = el('p', {
       id: 'ow-text',
-      textContent: toolT('„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.', { name, backup }),
+      textContent: backup
+        ? toolT('„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.', { name, backup })
+        : toolT('„{name}“ wird durch die bearbeitete Fassung ersetzt. Es wird keine Sicherungskopie angelegt.', { name }),
     })
     text.style.overflowWrap = 'anywhere'
     const overwrite = el('button', { type: 'button', textContent: toolT('Überschreiben') })

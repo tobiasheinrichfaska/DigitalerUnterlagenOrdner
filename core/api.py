@@ -1673,7 +1673,9 @@ class CoreApi:
             return None
         return {"ok": False, "code": "confirm_overwrite", "path": path,
                 "name": os.path.basename(path),
-                "backup": os.path.basename(save_policy.next_backup_path(path)),
+                # None = the user skipped the backup after a redaction (forgo_original_backup)
+                "backup": (os.path.basename(save_policy.next_backup_path(path))
+                           if self._overwrite.will_backup(session, path) else None),
                 "error": "Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern."}
 
     _PROTECTED_MSG = ("Die beschädigte Originaldatei wird nicht überschrieben – "

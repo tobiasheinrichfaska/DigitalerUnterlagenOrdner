@@ -172,6 +172,20 @@ def test_export_dialog_asks_before_replacing_the_original(tmp_path, monkeypatch,
         assert res == {"ok": False, "error": "cancelled"} and _read(path) == original
 
 
+def test_export_dialog_promises_no_backup_after_it_was_skipped(tmp_path, monkeypatch):
+    """Audit round 22: after a redaction the user may skip the backup; the question must say so."""
+    import host
+    api, sid, path, _original = _open(tmp_path)
+    api._overwrite.mark_redacted(sid)
+    assert api.forgo_original_backup(sid, True)["ok"]
+    window = _Window(path, True)
+    h = host.HostApi(api)
+    monkeypatch.setattr(h, "_win", lambda: window)
+    assert h.export_dialog(sid)["ok"]
+    assert "Es wird keine Sicherungskopie angelegt." in window.asked[0][1]
+    assert not os.path.exists(path + ".original.bak")
+
+
 # --- 3: reopening forgets consent and backup ------------------------------------
 
 def test_reopening_a_file_asks_again_and_backs_up_again(tmp_path):

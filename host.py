@@ -759,9 +759,13 @@ class HostApi:
                         + "\n" + "\n".join(os.path.basename(p) for p in result.get("existing", [])))
             else:
                 title = tr(self._lang, "Originaldatei überschreiben?")
-                text = tr(self._lang, "„{name}“ wird durch den Export ersetzt. Vorher wird die "
-                          "Sicherungskopie „{backup}“ angelegt.",
-                          name=result["name"], backup=result["backup"])
+                if result["backup"]:
+                    text = tr(self._lang, "„{name}“ wird durch den Export ersetzt. Vorher wird die "
+                              "Sicherungskopie „{backup}“ angelegt.",
+                              name=result["name"], backup=result["backup"])
+                else:
+                    text = tr(self._lang, "„{name}“ wird durch den Export ersetzt. Es wird keine "
+                              "Sicherungskopie angelegt.", name=result["name"])
             try:
                 confirmed = win.create_confirmation_dialog(title, text)
             except Exception as e:

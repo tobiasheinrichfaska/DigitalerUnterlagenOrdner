@@ -91,6 +91,8 @@ def test_forgoing_the_backup_after_confirmation_leaves_no_unredacted_copy(tmp_pa
     assert api.forgo_original_backup(sid)["ok"] is False  # needs explicit confirmation
     r = api.forgo_original_backup(sid, confirmed=True)
     assert r["ok"] is True
+    ask = api.save(sid, str(path))
+    assert ask["code"] == "confirm_overwrite" and ask["backup"] is None  # audit 22: promised a backup nobody makes
     assert api.confirm_overwrite(sid, str(path))
     assert api.save(sid, str(path))["ok"]
     assert _leftovers(tmp_path) == []

@@ -60,6 +60,12 @@ describe('openOverwriteDialog', () => {
       expect(await p).toBe(value)
       expect(document.querySelector('[role="dialog"]')).toBeNull()
     })
+  it('promises no backup when none will be made (audit round 22)', async () => {
+    const p = openOverwriteDialog({ ...ASK, backup: null })
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Es wird keine Sicherungskopie angelegt.')
+    button('Abbrechen').click()
+    await p
+  })
   it('Escape cancels', async () => {
     const p = openOverwriteDialog(ASK)
     document.querySelector('#ow-overlay').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

@@ -140,18 +140,35 @@ def _path_free_text(path: str, exc: Exception) -> str:
     return probe
 
 
-_WRITE_ERRORS = {
-    **dict.fromkeys((errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY),
-                    "{name}: Datei ist in einem anderen Programm geöffnet oder schreibgeschützt – bitte dort schließen oder einen anderen Namen wählen"),
-    errno.ENOENT: "{name}: Zielordner nicht gefunden – bitte einen anderen Ort wählen",
-    errno.ENOSPC: "{name}: Auf dem Laufwerk ist kein Platz mehr frei",
-}
+_KEPT_VERSION = re.compile(r"\(vorherige Fassung: .+\)")  # formats/pdf_storage.swap_file_in
 
 
 def _write_error(path: str, exc: Exception) -> str:
     """Why writing `path` failed: in German for the usual causes, else the exception's own text."""
-    text = _WRITE_ERRORS.get(exc.errno) if isinstance(exc, OSError) else None
-    return text.format(name=os.path.basename(path)) if text else str(exc)
+    if not isinstance(exc, OSError):
+        return str(exc)
+    failed = exc.filename if isinstance(exc.filename, str) else ""  # a part of a split export
+    if os.path.splitext(failed)[1] == os.path.splitext(path)[1] and os.path.isfile(failed):
+        path = failed
+    folder = os.path.dirname(os.path.abspath(path))
+    denied = "{name}: Im Zielordner darf nicht geschrieben werden – bitte einen anderen Ort wählen"
+    if exc.errno == errno.ENOSPC:
+        text = "{name}: Auf dem Laufwerk ist kein Platz mehr frei"
+    elif exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY):
+        text = ("{name}: Datei ist in einem anderen Programm geöffnet oder schreibgeschützt – bitte dort schließen oder einen anderen Namen wählen"
+                if os.path.exists(path) else denied)
+    elif exc.errno in (errno.ENOENT, errno.ENAMETOOLONG):
+        # Windows says "not found" for a path that is too long and for a folder it protects
+        if not os.path.isdir(folder):
+            text = "{name}: Zielordner nicht gefunden – bitte einen anderen Ort wählen"
+        elif exc.errno == errno.ENAMETOOLONG or len(os.path.abspath(path)) > 240:
+            text = "{name}: Pfad ist zu lang – bitte einen kürzeren Namen oder anderen Ort wählen"
+        else:
+            text = denied
+    else:
+        return str(exc)
+    kept = _KEPT_VERSION.search(str(exc))  # the target may be damaged then: say where the good one is
+    return text.format(name=os.path.basename(path)) + (f" {kept[0]}" if kept else "")
 
 
 def _friendly_import_error(path: str, exc: Exception) -> str:

@@ -12,9 +12,8 @@ from core.api import CoreApi
 from tests.helpers import create_valid_pdf
 
 CASES = [
-    (PermissionError(errno.EACCES, "Permission denied", "x"), "in einem anderen Programm geöffnet oder schreibgeschützt"),
-    (OSError(errno.EROFS, "Read-only file system", "x"), "in einem anderen Programm geöffnet oder schreibgeschützt"),
-    (FileNotFoundError(errno.ENOENT, "No such file", "x"), "Zielordner nicht gefunden"),
+    (PermissionError(errno.EACCES, "Permission denied", "x"), "Im Zielordner darf nicht geschrieben werden"),
+    (OSError(errno.EROFS, "Read-only file system", "x"), "Im Zielordner darf nicht geschrieben werden"),
     (OSError(errno.ENOSPC, "No space left on device", "x"), "kein Platz mehr frei"),
 ]
 
@@ -58,3 +57,73 @@ def test_other_failures_keep_their_reason(opened, monkeypatch):
     monkeypatch.setattr("core.bridge.save_belegtool", _raising(ValueError("Baum zu tief")))
     assert api.save(sid, str(tmp / "a.belegtool"))["error"] == "Baum zu tief"
     assert os.listdir(tmp) == ["in"]
+
+
+HELD = PermissionError(errno.EACCES, "Permission denied")
+
+
+def test_a_file_that_is_there_may_be_open_elsewhere(opened, monkeypatch):
+    api, sid, tmp = opened
+    (tmp / "a.belegtool").write_bytes(b"x")
+    monkeypatch.setattr("core.bridge.save_belegtool", _raising(HELD))
+    assert "in einem anderen Programm geöffnet" in api.save(sid, str(tmp / "a.belegtool"))["error"]
+
+
+# --- audit round 59: the first version of these texts named the wrong file or the wrong cause ---
+
+def test_a_split_export_names_the_part_that_is_held_open(opened, monkeypatch):
+    api, sid, tmp = opened
+    beleg = tmp / "in" / "Zwei.pdf"
+    beleg.write_bytes(create_valid_pdf())
+    assert api.import_paths(sid, [str(beleg)])["ok"]
+    target, options = str(tmp / "Export.pdf"), {"split_pages": 1}
+    first = api.export(sid, target, None, options)
+    assert first["ok"], first
+    held = str(tmp / "Export_Teil_2.pdf")
+    assert os.path.isfile(held)
+    real = os.replace
+
+    def replace(src, dst):
+        if dst == held:
+            raise PermissionError(errno.EACCES, "Permission denied", src, None, dst)
+        return real(src, dst)
+    monkeypatch.setattr(os, "replace", replace)
+    answer = api.export(sid, target, None, {**options, "overwrite": True})
+    assert answer["error"].startswith("Export_Teil_2.pdf: ") and "geöffnet" in answer["error"]
+
+
+@pytest.mark.parametrize("where,text", [("fehlt/a.belegtool", "Zielordner nicht gefunden"),
+                                        ("a.belegtool", "Im Zielordner darf nicht geschrieben werden"),
+                                        ("M" * 240 + ".belegtool", "Pfad ist zu lang")])
+def test_not_found_is_told_apart(opened, monkeypatch, where, text):
+    api, sid, tmp = opened
+    monkeypatch.setattr("core.bridge.save_belegtool", _raising(FileNotFoundError(errno.ENOENT, "No such file")))
+    assert text in api.save(sid, str(tmp / where))["error"]
+
+
+def test_the_place_of_the_only_good_version_is_named(opened, monkeypatch):
+    from formats import pdf_storage
+    api, sid, tmp = opened
+    target = tmp / "M.belegtool"
+    target.write_bytes(b"alte Fassung")
+    monkeypatch.setattr(pdf_storage.os, "replace", _raising(HELD))
+    monkeypatch.setattr(pdf_storage, "_overwrite_in_place", _raising(OSError(errno.ENOSPC, "No space left")))
+    real = os.fsync
+
+    def fsync(fd):  # the drive is full once the target itself is being written
+        if target.read_bytes() != b"alte Fassung":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(fd)
+    monkeypatch.setattr(pdf_storage.os, "fsync", fsync)
+    answer = api.save(sid, str(target))
+    baks = [f for f in os.listdir(tmp) if f.endswith(".bak")]
+    assert len(baks) == 1 and (tmp / baks[0]).read_bytes() == b"alte Fassung"
+    assert "kein Platz mehr frei" in answer["error"] and f"vorherige Fassung: {tmp / baks[0]}" in answer["error"]
+
+
+def test_a_name_near_the_length_limit_can_be_saved_and_exported(opened):
+    api, sid, tmp = opened  # the temporary name was 37 characters longer than the target
+    name = "M" * 240
+    for answer in (api.save(sid, str(tmp / f"{name}.belegtool")), api.export(sid, str(tmp / f"{name}.pdf"))):
+        assert answer["ok"], answer
+    assert sorted(os.listdir(tmp)) == [f"{name}.belegtool", f"{name}.pdf", "in"]

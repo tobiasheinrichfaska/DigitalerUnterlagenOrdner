@@ -142,7 +142,7 @@ def test_io2_embed_failure_never_reports_ok_with_corrupt_file(tmp_path):
     api, sid = _api_with_doc(tmp_path)
     nid = api._sessions[sid].document.root.children[0].id
     src = api._sessions[sid].document.find(nid).original_data
-    api._engine.seed_variants(src, {150: {"jpg": b"V" * 5000, "pikepdf": b"W" * 5000}})
+    api._engine.seed_variants(src, {150: {"jpg": b"V" * 500, "pikepdf": b"W" * 500}})
     tgt = str(tmp_path / "out.belegtool")
     assert api.save(sid, tgt)["ok"]
     for n in range(1, 14):
@@ -170,7 +170,7 @@ def test_io2_embed_atomic_swap_failure_is_reported_not_swallowed(tmp_path):
     api, sid = _api_with_doc(tmp_path)
     doc = api._sessions[sid].document
     nid = doc.root.children[0].id
-    api._engine.seed_variants(doc.find(nid).original_data, {150: {"jpg": b"V" * 5000}})
+    api._engine.seed_variants(doc.find(nid).original_data, {150: {"jpg": b"V" * 500}})
     tgt = str(tmp_path / "base.belegtool")
     document_to_storage(doc).save(tgt)
     good = _sha(tgt)
@@ -210,7 +210,7 @@ def test_io7_keyboardinterrupt_in_embed_swap_leaves_no_tmp(tmp_path):
     api, sid = _api_with_doc(tmp_path)
     nid = api._sessions[sid].document.root.children[0].id
     api._engine.seed_variants(api._sessions[sid].document.find(nid).original_data,
-                              {150: {"jpg": b"V" * 5000}})
+                              {150: {"jpg": b"V" * 500}})
     tgt = str(tmp_path / "out.belegtool")
     assert api.save(sid, tgt)["ok"]
     _dirty_edit(api, sid, "x")

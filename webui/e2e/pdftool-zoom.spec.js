@@ -58,6 +58,23 @@ test('Ctrl+wheel zooms, a plain wheel does not', async ({ page }) => {
   await expect(label).toHaveText(after)
 })
 
+test('the place under the pointer stays there while zooming with the wheel', async ({ page }) => {
+  const view = await page.locator('#viewerContainer').boundingBox()
+  await page.locator('#viewerContainer').evaluate((n) => { n.scrollTop = 200 })
+  const y = view.y + 200
+  const place = () => page.locator('.page').first().evaluate((n, at) => {
+    const box = n.getBoundingClientRect()
+    return (at - box.top) / box.height
+  }, y)
+  await page.mouse.move(view.x + view.width / 2, y)
+  const before = await place()
+  await page.keyboard.down('Control')
+  for (let i = 0; i < 4; i += 1) { await page.mouse.wheel(0, -300); await page.waitForTimeout(50) }
+  await page.keyboard.up('Control')
+  await expect(page.locator('#zoom-label')).not.toHaveText('100 %')
+  await expect.poll(async () => Math.abs(await place() - before)).toBeLessThan(0.015)
+})
+
 test('PgDn/PgUp and the jump box navigate pages; zooming never marks the document dirty', async ({ page }) => {
   const input = page.locator('#page-input')
   await expect(input).toHaveValue('1')

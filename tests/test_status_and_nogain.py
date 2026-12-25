@@ -14,8 +14,9 @@ from core.model import Document, Node, STATUS_NONE, STATUS_DONE, STATUS_TODO, ST
 from core.session import DocumentSession
 
 
-def _pdf(n=1):
+def _pdf(n=1, title=""):
     doc = fitz.open()
+    doc.set_metadata({"title": title})
     for i in range(n):
         doc.new_page(width=300, height=300).insert_text((40, 60), f"S{i}" * 30)
     data = doc.tobytes()
@@ -162,11 +163,11 @@ def test_undecided_false_when_smaller_applied(tmp_path):
     sid = api.open()["session"]
     p = str(tmp_path / "applied.pdf")
     with open(p, "wb") as f:
-        f.write(_pdf())
+        f.write(_pdf(title="larger than its variant"))
     api.import_paths(sid, [p])
     leaf = next(n for n in api._sessions[sid].document.root.iter() if not n.is_folder)
     api._engine.seed_variants(leaf.original_data, {150: {"jpg": _pdf()}})
-    api.dispatch(sid, {"type": "Compress", "node_id": leaf.id, "dpi": 150, "method": "jpg"})
+    assert api.dispatch(sid, {"type": "Compress", "node_id": leaf.id, "dpi": 150, "method": "jpg"})["ok"]
     assert _flag(api, sid, leaf.id) is False     # applied ('Lesbarkeit geprüft') -> decided
 
 
@@ -264,7 +265,7 @@ def test_compressible_leaf_is_not_marked_no_gain(tmp_path):
     api = CoreApi()
     sid = api.open()["session"]
     (leaf,) = _import_updfs(api, sid, tmp_path, 1)
-    api._engine.seed_variants(leaf.original_data, {150: {"jpg": _pdf()}})
+    api._engine.seed_variants(leaf.original_data, {150: {"jpg": b"smaller"}})
     res = api.compress_options(sid, leaf.id, 150)
     assert res["options"]                                      # a smaller method exists
     assert api._sessions[sid].document.find(leaf.id).compression_no_gain is False

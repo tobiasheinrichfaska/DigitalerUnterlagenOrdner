@@ -434,6 +434,8 @@ class RealEngine:
             src_pages = None  # unreadable source: nothing to compare against
 
         def _ok(vb) -> bool:
+            if len(vb) >= len(pdf_bytes):
+                return False  # saving packs the original too: found smaller before, larger now
             # same guard as fresh candidates (SV-4): a variant whose page count
             # differs from the source would shift every following node on reload
             if src_pages is None:

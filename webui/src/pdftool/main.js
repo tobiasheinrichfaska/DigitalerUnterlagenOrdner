@@ -148,7 +148,8 @@ container.addEventListener('wheel', (e) => {
   if (!scaleReady) return
   const f = wheelFactor(curScale(), e.deltaY, e.deltaMode)
   if (f === 1) return
-  if (typeof pdfViewer.updateScale === 'function') pdfViewer.updateScale({ scaleFactor: f, origin: [e.clientX, e.clientY] })
+  const view = container.getBoundingClientRect()  // PDF.js measures from the container's own parent
+  if (typeof pdfViewer.updateScale === 'function') pdfViewer.updateScale({ scaleFactor: f, origin: [e.clientX - view.left, e.clientY - view.top] })
   else setScale(curScale() * f)
 }, { passive: false })
 // PgUp/PgDn = previous/next page (never while typing in a field / editing text); Ctrl +/−/0 = zoom.

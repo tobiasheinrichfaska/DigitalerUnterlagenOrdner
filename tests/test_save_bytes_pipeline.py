@@ -14,8 +14,9 @@ from core.bridge import document_to_storage
 from services.variant_store import embed_variants, embed_variants_bytes
 
 
-def _pdf(n=1):
+def _pdf(n=1, title=""):
     d = fitz.open()
+    d.set_metadata({"title": title})
     for i in range(n):
         d.new_page(width=300, height=300).insert_text((40, 60), f"p{i}" * 20)
     b = d.tobytes()
@@ -58,7 +59,7 @@ def test_embed_variants_bytes_matches_path_embed(tmp_path):
     sid = api.open()["session"]
     p = str(tmp_path / "src.pdf")
     with open(p, "wb") as f:
-        f.write(_pdf(1))
+        f.write(_pdf(1, "larger than its variant"))
     api.import_paths(sid, [p])
     leaf = next(n for n in api._sessions[sid].document.root.iter() if not n.is_folder)
     api._engine.seed_variants(leaf.original_data, {150: {"jpg": _pdf(1)}})

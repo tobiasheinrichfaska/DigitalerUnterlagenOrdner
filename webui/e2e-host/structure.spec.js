@@ -291,3 +291,22 @@ test('every item of the menu can be reached in a low window', async ({ host }) =
   await items.filter({ hasText: 'Löschen' }).click()
   await expect(row(page, 'Kontoauszug_2025-01')).toHaveCount(0)
 })
+
+// Audit round 65: passing over "Aufteilen" opened it inside the menu and moved the item aimed at.
+test('moving over the menu of a low window does not move its items', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await page.setViewportSize({ width: 960, height: 540 })
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  const items = page.getByRole('menuitem')
+  const aim = items.filter({ hasText: 'Alle zuklappen' })
+  const before = await aim.boundingBox()
+  await items.filter({ hasText: 'Aufteilen' }).hover()
+  await page.waitForTimeout(200)
+  expect(await aim.boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  await items.filter({ hasText: 'Aufteilen' }).click()
+  await page.keyboard.press('End') // the grown menu is moved back into the window
+  await expect(items.filter({ hasText: 'Löschen' })).toBeInViewport({ ratio: 1 })
+})

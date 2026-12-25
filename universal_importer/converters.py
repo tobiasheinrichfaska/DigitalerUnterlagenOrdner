@@ -174,7 +174,13 @@ def _decode_text(data: bytes, html: bool = False) -> str:
         m = _META_CHARSET.search(data[:4096])
         if m:
             try:
-                return data.decode(m.group(1).decode("ascii"))
+                label = codecs.lookup(m.group(1).decode("ascii")).name
+                # as browsers do (WHATWG): Latin-1/ASCII labels mean Windows-1252, and a <meta>
+                # that is readable as ASCII proves that the file is not UTF-16/32
+                if label in ("iso8859-1", "ascii"):
+                    return data.decode("cp1252", errors="replace")
+                if not label.startswith(("utf-16", "utf-32")):
+                    return data.decode(label)
             except (LookupError, UnicodeDecodeError):
                 pass
     try:

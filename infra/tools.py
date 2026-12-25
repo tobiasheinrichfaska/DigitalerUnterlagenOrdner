@@ -7,6 +7,7 @@ from pypdf.errors import PdfReadError
 from pypdf.generic import NameObject
 from infra.limits import BOMB_CAP_BYTES
 from infra.log_config import logger
+from infra.pdf_pages import copy_pages
 
 # Deflate-bomb guard for the repair step: pikepdf re-encodes (and may inflate)
 # streams without a decoded-size bound. A genuine repaired PDF stays within a small
@@ -22,8 +23,7 @@ def _rewrite_tolerant(data: bytes) -> bytes:
     try:
         reader = PdfReader(io.BytesIO(data), strict=False)
         writer = PdfWriter()
-        for page in reader.pages:
-            writer.add_page(page)
+        copy_pages(writer, reader)
         if not writer.pages:
             raise ValueError("keine Seiten")
         _keep_form(reader, writer)

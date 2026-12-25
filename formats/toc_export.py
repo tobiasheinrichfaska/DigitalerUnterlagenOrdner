@@ -12,6 +12,7 @@ import os
 import unicodedata
 import shutil
 from infra.log_config import logger
+from infra.pdf_pages import copy_pages
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
@@ -130,13 +131,18 @@ def _get_pdf_page_count(data: bytes) -> int:
         return 1
 
 
-def _export_nodes_to_bytes(nodes: List[PDFNode]) -> bytes:
+def _pages_missing(name) -> str:
+    return f"{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)"
+
+
+def _export_nodes_to_bytes(nodes: List[PDFNode], problems: list = None) -> bytes:
     """Rendert alle Knoten als flaches PDF ohne Metadaten.
 
-    Limitation (audit finding 7): pages are copied via ``PdfWriter.add_page``,
-    which drops source named destinations, link annotations and outlines. Fine
-    for image-only receipts; lossy for structured text PDFs. Form fields are kept: with a
-    form among the leaves the pages are copied by :func:`formats.pdf_forms.concat_pages`.
+    Limitation (audit finding 7): a page copy drops named destinations and outlines; links
+    to a page of the same document keep working (:func:`infra.pdf_pages.copy_pages`). Form
+    fields are kept: with a form among the leaves the pages are copied by
+    :func:`formats.pdf_forms.concat_pages`. ``problems`` collects documents whose pages could
+    not be copied, for the caller's warning.
     """
     leaves: list = []  # (name, bytes)
 
@@ -154,6 +160,8 @@ def _export_nodes_to_bytes(nodes: List[PDFNode]) -> bytes:
 
     def _failed(i, e):
         logger.warning("Export: Seiten von '%s' konnten nicht angehängt werden: %s", leaves[i][0], e)
+        if problems is not None:
+            problems.append(_pages_missing(leaves[i][0]))
 
     if any_form(data for _, data in leaves):
         content = concat_pages([(data, None) for _, data in leaves], on_error=_failed)
@@ -163,8 +171,7 @@ def _export_nodes_to_bytes(nodes: List[PDFNode]) -> bytes:
     writer = PdfWriter()
     for i, (_, data) in enumerate(leaves):
         try:
-            for page in PdfReader(io.BytesIO(data)).pages:
-                writer.add_page(page)
+            copy_pages(writer, PdfReader(io.BytesIO(data)))
         except Exception as e:
             _failed(i, e)
 
@@ -689,7 +696,8 @@ def _write_atomic(path: str, data: bytes) -> None:
     _commit_files([(_stage_tmp(path, data), path)])
 
 
-def export_pdf(nodes: List[PDFNode], path: str, options: Optional[dict] = None) -> None:
+def export_pdf(nodes: List[PDFNode], path: str, options: Optional[dict] = None,
+               problems: list = None) -> None:
     """Single-file export. ``options`` (see DEFAULT_EXPORT_OPTIONS) toggles the printed
     TOC (+links), the tag index (+links, only when tags exist) and the PDF bookmarks.
     Front matter is [TOC][index] before the content; page numbers and links account for it."""
@@ -729,7 +737,7 @@ def export_pdf(nodes: List[PDFNode], path: str, options: Optional[dict] = None) 
                 link_records.append(r)
         page_cursor += _get_pdf_page_count(idx_bytes)
 
-    content = _export_nodes_to_bytes(top)
+    content = _export_nodes_to_bytes(top, problems)
     result = _assemble(prepend_pdfs, content, link_records, toc_items,
                        prepend_count, with_bookmarks=bool(opts["bookmarks"]))
     _write_atomic(path, result)
@@ -884,8 +892,7 @@ def _page_cutter(data):
 
     def cut(indices):
         writer = PdfWriter()
-        for i in indices:
-            writer.add_page(reader.pages[i])
+        copy_pages(writer, reader, indices)
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue(), len(writer.pages)
@@ -917,8 +924,7 @@ def _slice_leaf(leaf, indices, problems=None, cutters=None):
     except Exception as e:  # keep the export going; the missing pages are reported
         logger.warning("Seiten-Split von '%s' fehlgeschlagen: %s", leaf.name, e)
         if problems is not None:
-            problems.append(
-                f"{leaf.name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)")
+            problems.append(_pages_missing(leaf.name))
     finally:
         if cutters is None:
             for owned in cache.values():
@@ -1033,7 +1039,7 @@ def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
     if len(groups) == 1:
         # ONE part only: this is a plain single-file export — honour the user's options
         # (toc/index/bookmarks) instead of the all-on defaults (audit C5).
-        export_pdf(top, base_path, options)
+        export_pdf(top, base_path, options, problems)
         return [base_path]
 
     paths = _part_paths(base_path, len(groups))
@@ -1070,7 +1076,7 @@ def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
 
     staged = []
     try:
-        _render_split_parts(groups, full_lists, paths, toc_counts, offsets, staged)
+        _render_split_parts(groups, full_lists, paths, toc_counts, offsets, staged, problems)
         _commit_files(staged)
     except BaseException:
         for tmp, _ in staged:
@@ -1082,12 +1088,12 @@ def export_pdf_split_with_toc(nodes: List[PDFNode], base_path: str,
     return paths
 
 
-def _render_split_parts(groups, full_lists, paths, toc_counts, offsets, staged):
+def _render_split_parts(groups, full_lists, paths, toc_counts, offsets, staged, problems=None):
     for idx, (group, full_items, path) in enumerate(zip(groups, full_lists, paths)):
         subtitle = f"Teil {idx + 1} von {len(groups)}"
         final_toc, link_records = _render_toc_pdf(
             full_items, toc_offset=toc_counts[idx], subtitle=subtitle, other_offsets=offsets)
-        content = _export_nodes_to_bytes(group)
+        content = _export_nodes_to_bytes(group, problems)
 
         result = _assemble_pdf(final_toc, content, link_records, full_items, toc_counts[idx])
         staged.append((_stage_tmp(path, result), path))

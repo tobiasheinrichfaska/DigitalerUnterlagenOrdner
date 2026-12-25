@@ -124,7 +124,7 @@ Ein Klick auf einen Link im PDF-Tool darf das BelegTool-Fenster nicht verlassen;
 - Schritt 4: Gezoomt wird um die Stelle unter dem Mauszeiger.
 - Schritt 5: Es geht eine Seite vor und wieder zurück; das Seitenfeld zeigt die aktuelle Seite, daneben steht **/ 5**.
 - Schritt 6: Seite 4 wird angezeigt.
-- *Nicht offensichtlich:* Zoomen und Blättern gelten nicht als Änderung – **💾 Speichern** bleibt ausgegraut.
+- *Nicht offensichtlich:* Zoomen und Blättern gelten nicht als Änderung – ein Klick auf **💾 Speichern** meldet „Keine Änderungen zu speichern.“
 
 **Hinweis:** Erst in Versionen **nach 3.11.4** enthalten. Mit einer älteren Version bitte „Nicht durchführbar“ ankreuzen.
 

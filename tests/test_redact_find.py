@@ -205,9 +205,11 @@ def test_api_search_changes_nothing(tmp_path):
     api, sid, nid = _open(tmp_path, make_text_pdf([[LINE]]))
     node = api._sessions[sid].document.find(nid)
     before = node.original_data
+    api._sessions[sid].mark_saved()  # the import made it dirty; the search must not
+    undo = len(api._sessions[sid]._undo)
     api.find_redaction_matches(sid, nid)
     assert api._sessions[sid].document.find(nid).original_data is before
-    assert api.get_state(sid)["dirty"] is True or True  # import itself made it dirty; the search adds no undo step
+    assert len(api._sessions[sid]._undo) == undo
     assert not api._sessions[sid]._redo
 
 

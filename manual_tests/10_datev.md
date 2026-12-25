@@ -35,8 +35,9 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 **Voraussetzungen:** DATEV-Modus **ein**; DATEVconnect erreichbar. In DATEV ist ein **Testdokument ausgecheckt** – DATEV legt dessen Datei dabei in einem Ordner mit der Dokumentkennung ab.
 
 **Schritte:**
-1. Die ausgecheckte Datei in BelegTool **öffnen** (mit **📂 Öffnen** oder per Doppelklick).
-2. Die Kopfzeile ansehen.
+1. BelegTool starten und warten, bis neben **DATEV ●** kein **⏳ verbinde…** mehr steht.
+2. Die ausgecheckte Datei mit **📂 Öffnen** öffnen.
+3. Die Kopfzeile ansehen.
 
 **Erwartet:**
 - Es erscheint das Kennzeichen **🔗 Mit DATEV verknüpft** mit dem Namen der Quelldatei.
@@ -53,15 +54,15 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Schritte:**
 1. Auf **Nach DATEV zurückschreiben** klicken.
-2. Die Rückfrage „Nach DATEV zurückschreiben?“ mit **Ja** bestätigen.
-3. Den Test wiederholen und die Rückfrage mit **Nein** beantworten.
+2. Die Rückfrage „In DATEV aktualisieren?“ mit **OK** bestätigen.
+3. Den Test wiederholen und die Rückfrage mit **Abbrechen** beantworten.
 
 **Erwartet:**
 - Schritt 2: Es erscheint die Meldung **„✓ Nach DATEV zurückgeschrieben“**.
 - In DATEV zeigt die Datei des Dokuments die Änderung; das **Änderungsdatum ist neuer**.
 - Die zugehörige lokale Datei wird **im selben Schritt mitgespeichert** – es gibt keine Nachfrage „Speichern unter…“, und das **„•“** verschwindet.
 - Unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des **vorherigen** DATEV-Stands, angelegt **vor** dem Überschreiben.
-- Schritt 3: **Nein** schreibt **nichts** nach DATEV. Sie können stattdessen normal mit **💾** lokal speichern.
+- Schritt 3: **Abbrechen** schreibt **nichts** nach DATEV; BelegTool speichert stattdessen gleich die lokale Datei.
 
 **Hinweis:** Ist das Dokument von **Ihnen selbst ausgecheckt**, nimmt DATEV das Zurückschreiben nicht an. BelegTool speichert dann nur die ausgecheckte Datei und meldet „In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken“; eine Sicherung entsteht dabei nicht.
 
@@ -174,13 +175,15 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Schritt 1: Die Datei öffnet im **PDF-Tool** (Einzel-PDF-Ansicht), **nicht** im Hauptfenster mit dem Baum.
 - ⚠️ Das Fenster erscheint **sofort** und zeigt das PDF – es hängt **nicht** 10–20 Sekunden, bis die DATEV-Verbindung steht.
 - ⚠️ Der **Seiteninhalt ist sichtbar** – keine leere weiße Seite. DATEV-Dokumente sind meist Scans; eine leere Seite bei richtiger Seitenzahl wäre ein Fehler.
-- Schritt 2: Es steht dort **🔗 Mit DATEV verknüpft · <Datei> · ausgecheckt (💾 Speichern → in DATEV einchecken)**. Eine Schaltfläche **🔗 Nach DATEV zurückschreiben** gibt es **nicht** (sie ist bei ausgecheckten Dokumenten ausgeblendet).
+- Schritt 2: Es steht dort **🔗 Mit DATEV verknüpft · <Datei>**. Beide folgenden Anzeigen sind richtig:
+  - Stand die DATEV-Verbindung beim Öffnen schon: zusätzlich **· ausgecheckt (💾 Speichern → in DATEV einchecken)** und **keine** Schaltfläche **🔗 Nach DATEV zurückschreiben**.
+  - Stand sie noch nicht (nach einem Doppelklick der häufigere Fall): kein Zusatz, die Schaltfläche ist da. Ein Klick darauf überschreibt nichts in DATEV, sondern speichert nur die Arbeitskopie.
 - Schritt 3: Der Statustext zeigt **„Gespeichert ✓“**; die Änderung steht in der lokalen **Arbeitskopie**. Ist die Arbeitskopie gesperrt oder schreibgeschützt, meldet Speichern den Fehler und nichts wurde gespeichert.
 - Schritt 4: Nach dem Einchecken zeigt der neue Stand in DATEV die Notiz.
 
 **Schritte (B – verknüpftes, aber nicht ausgechecktes Dokument):**
 5. Ein verknüpftes, **einseitiges** `.pdf` öffnen, das **nicht** ausgecheckt ist (ein mehrseitiges PDF, das nicht aus DATEV ausgecheckt ist, öffnet im Hauptfenster).
-6. Eine Notiz einfügen, auf **🔗 Nach DATEV zurückschreiben** klicken und mit **Ja** bestätigen.
+6. Eine Notiz einfügen, auf **🔗 Nach DATEV zurückschreiben** klicken und mit **OK** bestätigen.
 
 **Erwartet (B):**
 - Die Schaltfläche **🔗 Nach DATEV zurückschreiben** **ist** vorhanden.
@@ -232,7 +235,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 2. Auf **Nach DATEV ablegen** klicken, den **Testmandanten** wählen und auf **Ablegen** klicken.
 3. In DATEV nachsehen, mit welchem Dateinamen das neue Dokument abgelegt ist.
 4. Das Dokument aus DATEV auschecken und die Datei in BelegTool öffnen.
-5. Das Dokument in DATEV ohne Änderung wieder freigeben (nicht ausgecheckt). Dann in BelegTool einen weiteren Eintrag umbenennen und auf **Nach DATEV zurückschreiben** klicken, mit **Ja** bestätigen.
+5. Das Dokument in DATEV ohne Änderung wieder freigeben (nicht ausgecheckt). Dann in BelegTool einen weiteren Eintrag umbenennen und auf **Nach DATEV zurückschreiben** klicken, mit **OK** bestätigen.
 6. Erneut aus DATEV auschecken und öffnen.
 
 **Erwartet:**
@@ -252,7 +255,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Schritte:**
 1. Das Dokument im Baum mit **F2** umbenennen.
-2. Auf **Nach DATEV zurückschreiben** klicken und mit **Ja** bestätigen.
+2. Auf **Nach DATEV zurückschreiben** klicken und mit **OK** bestätigen.
 
 **Erwartet:**
 - Die Meldung „Nach DATEV zurückgeschrieben“ erscheint.

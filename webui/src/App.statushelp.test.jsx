@@ -2,7 +2,7 @@
 // (1) the proactive no-gain sweep clearing a leaf's front "undecided" dot, and
 // (2) the lazy Help modal opening + the 🇩🇪/🇬🇧 flag switching the text.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import App from './App'
 
 const undecidedLeaf = { id: 'L', name: 'beleg', is_folder: false, pdf_length: 1, has_source: true, compression_undecided: true, children: [] }
@@ -17,6 +17,7 @@ function installApi(overrides = {}) {
     page_count: () => ({ ok: true, count: 1 }),
     page_dims: () => ({ ok: true, dims: [] }),
     render_window: () => ({ ok: true, pages: [] }),
+    render_compressed_window: () => ({ ok: true, pages: [] }),
     compress_options: () => ({ ok: true, options: [], original_size: 100 }), // no gain by default
   }
   const api = new Proxy({ calls }, {
@@ -51,6 +52,33 @@ describe('proactive no-gain sweep', () => {
     await screen.findByText(/beleg/)
     await waitFor(() => expect(callsOf(calls, 'compress_options').length).toBeGreaterThan(0))
     expect(container.querySelector('.alt-dot')).not.toBeNull() // still undecided → red dot stays
+  })
+})
+
+describe('a late evaluation of an entry decided meanwhile (audit round 32)', () => {
+  it.each([
+    ['applied', { is_compressed: true, compression_method: 'jpg', dpi_current: 150 }],
+    ['marked as not compressible', { no_compression: true }],
+  ])('leaves an entry %s without the dot', async (_name, decided) => {
+    const answers = []
+    installApi({
+      compress_options: () => new Promise((r) => { answers.push(r) }),
+      dispatch: () => ({
+        ok: true, session: 's', can_undo: true, can_redo: false,
+        tree: { ...TREE, children: [{ ...undecidedLeaf, ...decided, compression_undecided: false }] },
+      }),
+    })
+    const { container } = render(<App />)
+    await screen.findByText(/beleg/)
+    await waitFor(() => expect(answers.length).toBeGreaterThan(0))
+    expect(container.querySelector('.alt-dot')).not.toBeNull()
+    fireEvent.click(screen.getByText(/beleg/))
+    fireEvent.click(await screen.findByText('↻')) // any command: the core answers "decided"
+    await waitFor(() => expect(container.querySelector('.alt-dot')).toBeNull())
+    await act(async () => {
+      answers.forEach((r) => r({ ok: true, options: [{ method: 'jpg', size: 40 }], original_size: 100 }))
+    })
+    expect(container.querySelector('.alt-dot')).toBeNull()
   })
 })
 

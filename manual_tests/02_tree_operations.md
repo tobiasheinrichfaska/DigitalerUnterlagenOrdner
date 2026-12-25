@@ -148,7 +148,7 @@ Aufteilen, Zusammenführen, Ordner, Umbenennen, Löschen und Verschieben mit der
 
 **Erwartet:**
 - Der Baum bleibt **unverändert**.
-- Es erscheint die rote Meldung „⚠ Ein Eintrag kann nicht in sich selbst oder seinen eigenen Teilbaum verschoben werden.“
+- Ablegen ist dort nicht möglich: Der Unterordner wird beim Ziehen nicht als Ziel angezeigt, und es erscheint **keine** Meldung.
 - **↶ Rückgängig** bleibt so, wie es vorher war (es ist kein neuer Schritt entstanden).
 
 ---

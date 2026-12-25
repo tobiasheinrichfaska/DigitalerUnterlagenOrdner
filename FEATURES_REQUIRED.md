@@ -112,7 +112,7 @@ package is never imported and none of this is reachable.
   reports „nicht verknüpft"); an in-place save keeps the link. DATEV provenance is also not part
   of undo/redo (undo/redo never drops or rewinds it). Guards: `test_save_as_clears_datev_link_and_copy_carries_none`,
   `test_save_in_place_keeps_datev_link`, `test_provenance_survives_undo_redo` (`tests/test_datev_coreapi.py`).
-- **Filing dialog (v3.11.0)**: „Nach DATEV ablegen" and the export-to-DATEV action open a filing
+- **Filing dialog (v3.11.0)**: „Nach DATEV ablegen" opens a filing
   dialog (searchable Mandant, folder/register, Belegdatum, Veranlagungsjahr/-monat). A **Bezeichnung**
   (the DATEV document name, prefilled) is required; filing without one is refused.
 - **No connection or no client list → no DATEV write**: with no live connection, or when the

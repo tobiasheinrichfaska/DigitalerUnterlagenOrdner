@@ -165,6 +165,52 @@ def _same_resource(a, b) -> bool:
         return False
 
 
+def _asks_for_redraw(pdf):
+    """``/NeedAppearances`` of a source with form fields; None without fields."""
+    form = pdf.Root.get("/AcroForm")
+    if not isinstance(form, Dictionary) or not len(form.get("/Fields", [])):
+        return None
+    return bool(form.get("/NeedAppearances", False))
+
+
+def _keep_drawn(data, pdf):
+    """Give the fields of ``pdf`` (opened from ``data``) the look the preview draws for them, so the
+    source no longer needs ``/NeedAppearances``. The flag counts for a whole file: it would make
+    viewers redraw the fields of every other source from their raw values, too. Returns the file the
+    looks come from: to be closed only after saving."""
+    import pypdfium2
+    import pypdfium2.raw as pdfium_c
+    from belegtool_compress import cpu, raster
+    drawn = None
+    try:
+        with raster._pdfium_call(cpu.is_background_thread()):
+            doc = pypdfium2.PdfDocument(data)
+            try:
+                for i in range(len(doc)):
+                    page = doc[i]
+                    bitmap = pypdfium2.PdfBitmap.new_native(8, 8, pdfium_c.FPDFBitmap_BGRA)
+                    try:  # drawing the annotations makes pdfium write the looks into the document
+                        pdfium_c.FPDF_RenderPageBitmap(bitmap, page, 0, 0, 8, 8, 0, pdfium_c.FPDF_ANNOT)
+                    finally:
+                        bitmap.close()
+                        page.close()
+                buf = io.BytesIO()
+                doc.save(buf)
+            finally:
+                doc.close()
+        drawn = pikepdf.open(buf, suppress_warnings=True)
+        if len(drawn.pages) != len(pdf.pages):
+            raise ValueError("Seitenzahl")
+        for page, twin in zip(pdf.pages, drawn.pages):
+            for widget, look in zip(page.obj.get("/Annots", []), twin.obj.get("/Annots", [])):
+                if look.get("/Subtype") == Name.Widget and "/AP" in look:
+                    widget["/AP"] = _foreign(pdf, drawn, look["/AP"])
+        del pdf.Root.AcroForm["/NeedAppearances"]
+    except Exception as e:
+        logger.warning("Formularfelder nicht vorgezeichnet: %s", type(e).__name__)
+    return drawn
+
+
 class _Form:
     """The /AcroForm being assembled for the destination."""
 
@@ -451,12 +497,27 @@ def concat_pages(selections, *, passthrough: bool = False, on_error=None) -> byt
     try:
         with pikepdf.new() as dst:
             form = _Form(dst)
+            sources = []
             for position, (data, indices) in enumerate(selections):
                 try:
                     src = pikepdf.open(io.BytesIO(data), suppress_warnings=True)
                     opened.append(src)  # stays open: stream data is read at save time
+                    sources.append((position, src))
                     if passthrough and len(selections) == 1 and indices is None and _passes_through(src):
                         return data
+                except Exception as exc:
+                    if on_error is None:
+                        raise
+                    on_error(position, exc)
+            redraw = {position: _asks_for_redraw(src) for position, src in sources}
+            mixed = False in redraw.values()
+            for position, src in sources:
+                try:
+                    data, indices = selections[position]
+                    if mixed and redraw[position]:
+                        drawn = _keep_drawn(data, src)
+                        if drawn is not None:
+                            opened.append(drawn)
                     _append(dst, form, _Source(src), indices)
                 except Exception as exc:
                     if on_error is None:

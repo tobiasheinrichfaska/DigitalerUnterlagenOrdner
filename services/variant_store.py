@@ -123,7 +123,7 @@ def embed_variants(path, doc, engine, budget_bytes: int = DEFAULT_BUDGET) -> int
             # (umask-mode) file over it
             fd = os.open(tmp, os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
             with os.fdopen(fd, "wb") as out:
-                pdf.save(out)
+                pdf.save(out, linearize=True)  # a file cut off at the end stays repairable
         with pikepdf.open(tmp):  # verify the finished temp before it may replace anything
             pass
     except Exception as e:  # building the temp failed: file untouched, variants just not embedded
@@ -162,7 +162,7 @@ def embed_variants_bytes(pdf_bytes: bytes, doc, engine,
         with pikepdf.open(io.BytesIO(pdf_bytes)) as pdf:
             _attach_blobs(pdf, blobs)
             out = io.BytesIO()
-            pdf.save(out)
+            pdf.save(out, linearize=True)
             return out.getvalue(), len(blobs)
     except Exception as e:
         logger.warning("[variants] embed (bytes) failed: %s", e)

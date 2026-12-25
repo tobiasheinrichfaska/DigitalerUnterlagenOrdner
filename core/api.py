@@ -3572,10 +3572,12 @@ class CoreApi:
         return [node_from_pdfnode(pn)]
 
     def import_paths(self, session: str, paths, parent_id: str = None, index: int = None,
-                     expect=None) -> dict:
+                     expect=None, after=None, before=None) -> dict:
         """Import real file paths (from the native dialog) under a folder (or root),
         optionally at a position (index) within that folder. ``expect``: the document the
-        import was started for — nothing lands in one opened meanwhile."""
+        import was started for — nothing lands in one opened meanwhile. ``after`` / ``before``:
+        ids of the neighbours the user aimed at; they win over ``index``, because the folder may
+        have changed while the files were converted."""
         from core.commands import InsertNodes
         doc_session = expect if expect is not None else self.session_token(session)
         paths = list(paths)
@@ -3608,7 +3610,15 @@ class CoreApi:
                     resp["repair"] = repairs
                 return resp
             node = s.document.find(parent_id) if parent_id else None
-            target = parent_id if (node is not None and node.is_folder) else s.document.root.id
+            into = node if (node is not None and node.is_folder) else s.document.root
+            target = into.id
+            siblings = [c.id for c in into.children]
+            if after is not None and after in siblings:
+                index = siblings.index(after) + 1
+            elif before is not None and before in siblings:
+                index = siblings.index(before)
+            elif parent_id and target != parent_id:
+                index = None  # that folder is gone: its position means nothing here
             nodes = _reid_conflicts(s.document, nodes)  # C1: a re-imported .belegtool keeps its uids
             try:
                 s.dispatch(InsertNodes(parent_id=target, nodes=tuple(nodes), index=index))
@@ -3616,6 +3626,7 @@ class CoreApi:
                 return {"ok": False, "error": str(e)}
             resp = self._doc_response_locked(session)
             resp["imported"] = [os.path.basename(p) for p in paths]
+            resp["imported_last"] = nodes[-1].id  # the next file of the same drop goes behind it
         # re-importing a persisted uid that was deleted elsewhere (set token) must
         # leave the node compressible — same revive as dispatch/undo/redo.
         self._revive_cancel_tokens(session)
@@ -3654,7 +3665,8 @@ class CoreApi:
         except ValueError:
             return False
 
-    def import_bytes(self, session: str, name: str, data_b64: str, parent_id: str = None, index: int = None) -> dict:
+    def import_bytes(self, session: str, name: str, data_b64: str, parent_id: str = None, index: int = None,
+                     after: str = None, before: str = None) -> dict:
         """Import a single dropped file given as base64 / data-URL — written to a
         temp file (keeping its name) so the path pipeline (and COM) handle it."""
         import base64
@@ -3685,7 +3697,8 @@ class CoreApi:
                     f.write(data)
             except OSError as e:  # R9-E2: never reject with the raw temp path
                 return {"ok": False, "error": f"{leaf[:80]}: nicht importiert ({e.strerror})"}
-            return self.import_paths(session, [path], parent_id, index, expect=doc_session)
+            return self.import_paths(session, [path], parent_id, index, expect=doc_session,
+                                     after=after, before=before)
         except OSError as e:
             return {"ok": False, "error": f"Datei nicht importierbar: {e}"}
         finally:

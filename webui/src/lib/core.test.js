@@ -41,7 +41,7 @@ describe('core.js → window.pywebview.api mapping', () => {
     expect((await core.exportPdf('s1', ['a', 'b'])).method).toBe('export_dialog')
     expect((await core.renderCompressedWindow('s1', 'n1', 150, 'jpg')).method).toBe('render_compressed_window')
     expect((await core.importBytes('s1', 'f.pdf', 'data', 'p1', 2)).args)
-      .toEqual(['s1', 'f.pdf', 'data', 'p1', 2])
+      .toEqual(['s1', 'f.pdf', 'data', 'p1', 2, null, null])
 
     // export_dialog forwarded session + node ids + options (null by default)
     expect(api.calls.find((c) => c.method === 'export_dialog').args).toEqual(['s1', ['a', 'b'], null])

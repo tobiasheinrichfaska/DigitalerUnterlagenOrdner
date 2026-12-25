@@ -6,7 +6,7 @@
 // slide the cursor left/right to choose the nesting LEVEL (child of the deepest
 // folder → … → root). The drop only dispatches a Move/MoveMany — the tree
 // re-renders from the core's returned state (no optimistic local mutation).
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { findNode, isAncestorOf } from './lib/tree'
 import { displayName } from './lib/displayName'
@@ -66,7 +66,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
   // (documented bug). Don't steal focus from an input (rename / search) or an open
   // dialog/menu.
   useEffect(() => {
-    if (node.id !== primaryId || editing === rowId) return
+    if (node.id !== primaryId) return
     const ae = document.activeElement
     if (ae) {
       // grouped by tag an entry has several rows: the one in use keeps the focus
@@ -77,7 +77,14 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
     }
     const el = rowRef.current
     if (el && ae !== el && !el.contains(ae)) el.focus()
-  }, [primaryId, node.id, editing, rowId])
+  }, [primaryId, node.id])
+  // After renaming the edited row takes the focus back, unless the user clicked elsewhere.
+  const refocus = useRef(false)
+  useLayoutEffect(() => {
+    if (editing === rowId || !refocus.current) return
+    refocus.current = false
+    rowRef.current?.focus({ preventScroll: true })
+  }, [editing, rowId])
 
   const carried = (id) => id === drag || (selectedIds.includes(drag) && selectedIds.includes(id)) // moves itself
   const handleDragOver = (e) => {
@@ -175,6 +182,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
           if (!mods.ctrl && !mods.shift && node.id === primaryId && selectedIds.length <= 1) {
             // Store the expected primary id alongside the timer so the callback can
             // verify it is still the primary when it fires (navigation may have moved it).
+            onSelect(node, { ...mods, again: true })
             const expected = node.id
             renameTimerRef.current = setTimeout(() => {
               // Re-read the CURRENT primaryId via the ref — arrow-key navigation
@@ -218,10 +226,12 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
             onMouseDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter') { onRename(node.id, e.target.value); setEditing(null) }
-              else if (e.key === 'Escape') setEditing(null)
+              if (e.key !== 'Enter' && e.key !== 'Escape') return
+              refocus.current = true
+              if (e.key === 'Enter') onRename(node.id, e.target.value)
+              setEditing(null)
             }}
-            onBlur={(e) => { onRename(node.id, e.target.value); setEditing(null) }}
+            onBlur={(e) => { refocus.current ||= !e.relatedTarget; onRename(node.id, e.target.value); setEditing(null) }}
           />
         ) : (
           <span className={node.is_folder ? 'name folder' : 'name leaf'} dir="auto">

@@ -246,6 +246,36 @@ test('02 MT-09: below the header of an open folder the line and the entry are in
   expect(names[folder + 1]).toContain('Deckblatt') // exactly where the line was
 })
 
+// every import takes a moment, like a real conversion
+const slowImports = (page) => page.evaluate(() => {
+  const { api } = window.pywebview
+  const real = api.import_bytes
+  api.import_bytes = async (...a) => { await new Promise((r) => setTimeout(r, 700)); return real(...a) }
+})
+const dropFiles = async (host, page, names, target) => {
+  const transfer = await fileDrag(host, page, names)
+  const spot = await point(page, target, 'before')
+  await over(page, target, transfer, spot)
+  await row(page, target).dispatchEvent('drop', { dataTransfer: transfer, ...spot })
+}
+
+test('05 MT-31: dropped files stay together while the tree changes under them (audit round 50)', async ({ host }) => {
+  const page = await openMappe(host)
+  for (const name of ['Notiz.txt', 'Foto_Kassenbon.jpg', RECHNUNG, 'Kontoauszug_8_Seiten.pdf']) await host.sample(name)
+  await slowImports(page)
+  await dropFiles(host, page, ['Notiz.txt', 'Foto_Kassenbon.jpg', RECHNUNG], '02 Bank')
+  await expect(page.locator('.row:not(.pending)', { hasText: 'Notiz' })).toHaveCount(1)
+  // meanwhile an entry above goes away and another drop lands above
+  page.on('dialog', (d) => d.accept())
+  await select(page, 'Deckblatt')
+  await page.keyboard.press('Delete')
+  await dropFiles(host, page, ['Kontoauszug_8_Seiten.pdf'], '01 Eingangsrechnungen')
+  await expect(page.locator('.row.pending')).toHaveCount(0, { timeout: 15000 })
+  await saveDocument(page)
+  const top = (await tree(host)).filter((p) => !p.replace(/\/$/, '').includes('/')).map((p) => p.slice(0, 12))
+  expect(top).toEqual(['Kontoauszug_', '01 Eingangsr', 'Notiz.pdf', 'Foto_Kassenb', 'Rechnung_5_S', '02 Bank/', '03 Vorjahr 2'])
+})
+
 test('05 MT-31: several files dropped between two rows land there, in order (audit round 49)', async ({ host }) => {
   const page = await openMappe(host)
   const names = [RECHNUNG, 'Belege_mit_Unterordnern.zip', 'Notiz.txt']

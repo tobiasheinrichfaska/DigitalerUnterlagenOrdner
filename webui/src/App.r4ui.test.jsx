@@ -98,6 +98,51 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).toMatch(/Yankee/)
     expect(selText(container)).not.toMatch(/Zulu/)
   })
+  it('a click on the other row of the chosen entry moves the start of a range there (audit round 50)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    fireEvent.click(screen.getAllByText(/Xray/)[0])
+    fireEvent.click(screen.getAllByText(/Xray/)[1])
+    fireEvent.click(screen.getByText(/Zulu/), { shiftKey: true })
+    expect(selText(container)).not.toMatch(/Yankee/)
+  })
+  it('after renaming the focus stays on the row that was edited (audit round 50)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const row = () => screen.getAllByText(/Xray/)[1].closest('[data-row]')
+    for (const key of ['Enter', 'Escape']) {
+      row().focus()
+      fireEvent.click(row())
+      press('F2'); await waitFor(() => expect(container.querySelector('.rename-input')).not.toBeNull())
+      fireEvent.keyDown(container.querySelector('.rename-input'), { key })
+      await waitFor(() => expect(container.querySelector('.rename-input')).toBeNull())
+      expect(document.activeElement).toBe(row())
+    }
+  })
+  it('a range starts at the marked entry after deleting, and nowhere after opening (audit round 50)', async () => {
+    const all = [leaf('x', 'Xray', []), leaf('y', 'Yankee', []), leaf('z', 'Zulu', [])]
+    installApi(root(all))
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    const { api } = window.pywebview
+    window.pywebview.api = new Proxy(api, { get: (t, p) => (p === 'dispatch'
+      ? () => ({ ok: true, session: 's', tree: root(all.slice(1)), can_undo: true, can_redo: false })
+      : p === 'open_file' ? () => ({ ok: true, session: 's', tree: root(all), can_undo: false, can_redo: false }) : t[p]) })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByText(/Xray/))
+    press('Delete'); await waitFor(() => expect(selText(container)).toMatch(/Yankee/))
+    fireEvent.click(screen.getByText(/Zulu/), { shiftKey: true })
+    expect(selText(container)).toMatch(/Yankee.*Zulu/)
+    fireEvent.click(screen.getByText(/Zulu/))
+    fireEvent.click(screen.getByRole('button', { name: /Öffnen/ }))
+    await screen.findByText(/Xray/)
+    fireEvent.click(screen.getByText(/Yankee/), { shiftKey: true })
+    expect(selText(container)).not.toMatch(/Zulu/)
+  })
   it('← and → stay in the group they start in (audit round 48)', async () => {
     const folder = { id: 'f', name: 'Folder', is_folder: true, tags: ['A', 'B'], children: [leaf('x', 'Xray', [])] }
     installApi(root([folder]))

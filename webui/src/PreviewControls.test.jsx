@@ -268,3 +268,68 @@ describe('PreviewControls — a failed evaluation reaches the user', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Komprimierung fehlgeschlagen.'))
   })
 })
+
+describe('the entry changes under the controls (audit round 30)', () => {
+  const api = (answer) => {
+    const calls = []
+    window.pywebview = { api: new Proxy({}, { get(_, prop) {
+      if (prop === 'then') return undefined
+      return async (...args) => { if (prop === 'compress_options') { calls.push(args); return answer(calls.length) } return { ok: true } }
+    } }) }
+    return calls
+  }
+  const both = { ok: true, options: [{ method: 'png', size: 10 }, { method: 'jpg', size: 20 }], original_size: 100 }
+  const update = (utils, node, extra) => utils.rerender(<PreviewControls node={node} session="s1" dispatch={utils.dispatch}
+    onPreview={utils.onPreview} defaultDpi={150} onResolved={utils.onResolved} {...extra} />)
+  const flush = () => act(async () => { await new Promise((r) => { setTimeout(r, 10) }) })
+
+  it('undoing an applied compression also ends the preview of another method', async () => {
+    api(() => both)
+    const utils = setup(makeNode({ id: 'undo30', is_compressed: true, compression_method: 'jpg' }))
+    await flush()
+    expect(utils.onPreview).not.toHaveBeenCalled() // mounting starts nothing
+    update(utils, makeNode({ id: 'undo30' }))
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('original')
+    expect(utils.onPreview).toHaveBeenLastCalledWith(null)
+  })
+
+  it('a short entry is evaluated again after a rotation withdrew „nothing smaller“', async () => {
+    const calls = api(() => ({ ok: true, options: [], original_size: 100 }))
+    const utils = setup(makeNode({ id: 'rot30', compression_no_gain: true }))
+    await flush()
+    expect(calls).toHaveLength(0)
+    update(utils, makeNode({ id: 'rot30' }))
+    await flush()
+    expect(calls).toHaveLength(1)
+    expect(utils.onResolved).toHaveBeenLastCalledWith('rot30', false)
+  })
+
+  it('the sizes of a short entry follow its new content; a method that is gone is not kept', async () => {
+    api((n) => (n === 1 ? both : { ok: true, options: [{ method: 'jpg', size: 30720 }], original_size: 102400 }))
+    const utils = setup(makeNode({ id: 'size30' }))
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('png')
+    update(utils, makeNode({ id: 'size30' }))
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('jpg')
+    expect(screen.getByRole('option', { name: /JPEG \(Graustufen\) — 30 KB/ })).toBeInTheDocument()
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 150, method: 'jpg' })
+  })
+
+  it('a long entry drops its old list and computes only when the list is opened', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'long30', pdf_length: 50 }))
+    act(() => { screen.getByRole('combobox').focus() })
+    await flush()
+    expect(calls).toHaveLength(1)
+    act(() => { screen.getByRole('combobox').blur() })
+    update(utils, makeNode({ id: 'long30', pdf_length: 50 }))
+    await flush()
+    expect(calls).toHaveLength(1)
+    expect(screen.queryByRole('option', { name: /PNG/ })).toBeNull()
+    act(() => { screen.getByRole('combobox').focus() })
+    await flush()
+    expect(calls).toHaveLength(2)
+  })
+})

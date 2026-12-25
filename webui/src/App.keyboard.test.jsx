@@ -159,3 +159,18 @@ describe('App keyboard — carry is cleared by whole-document changes (AP-1)', (
     expect(screen.queryByText(/alpha/)).toBeNull()
   })
 })
+
+describe('App keyboard: a control that takes no text keeps its own keys, not the Ctrl shortcuts (audit round 30)', () => {
+  it('Ctrl+S works from the method list, arrows and Delete stay with it', async () => {
+    const calls = await renderApp({ save_info: () => ({ ok: true }) })
+    fireEvent.click(screen.getByText(/beta/))
+    const list = await screen.findByRole('combobox', { name: 'Komprimierungsmethode' })
+    list.focus()
+    fireEvent.keyDown(list, { key: 'ArrowUp' })
+    fireEvent.keyDown(list, { key: 'Delete' })
+    expect(screen.getByRole('treeitem', { selected: true })).toHaveTextContent('beta')
+    expect(calls.filter((c) => c.method === 'dispatch')).toHaveLength(0)
+    fireEvent.keyDown(list, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(calls.some((c) => c.method === 'save_info')).toBe(true))
+  })
+})

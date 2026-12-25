@@ -4,7 +4,7 @@ import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop
 
 // Global keyboard: arrow navigation, Insert carry-move (optical grab → drop, one
 // undoable Move), and Ctrl shortcuts (save/open/export/new-window/undo/redo/delete).
-// Ignored while typing in INPUT/TEXTAREA/SELECT. Re-binds each render to close over
+// Ignored while typing in a text field. Re-binds each render to close over
 // current state/handlers.
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'])
 const OWN_KEYS_REGION = '[role="region"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="textbox"], [contenteditable="true"]'
@@ -32,7 +32,11 @@ export function useKeyboard({
     if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen || redactDialogOpen) return undefined
     const onKey = (e) => {
       const tag = e.target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      // Text fields keep every key. A checkbox, slider or select takes no text: it keeps its own keys,
+      // but Ctrl+S / Ctrl+Z & co. work there as everywhere else.
+      const control = tag === 'SELECT' || (tag === 'INPUT' && /^(checkbox|radio|range|button)$/.test(e.target.type))
+      if (tag === 'TEXTAREA' || (tag === 'INPUT' && !control)) return
+      if (control && (!(e.ctrlKey || e.metaKey) || NAV_KEYS.has(e.key) || e.key === 'Delete' || e.key === 'Insert')) return
       // R6-A3: a key already handled by a widget (roving menu focus) is not ours; Delete/arrows
       // typed on a button or inside a menu belong to that control (tree rows/chevrons excepted).
       if (e.defaultPrevented) return

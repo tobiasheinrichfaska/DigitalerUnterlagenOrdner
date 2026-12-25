@@ -41,7 +41,10 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
   // pure state, never triggers compression
   /* eslint-disable react-hooks/set-state-in-effect -- intentionally re-sync local controls from the model */
+  const synced = useRef(false)
   useEffect(() => {
+    if (synced.current) onPreview(null) // e.g. an undo: a method tried out before must not stay on screen
+    synced.current = true
     setMethod(node.compression_method ?? 'original')
     setDpi(node.dpi_current ?? defaultDpi)
   }, [node.is_compressed, node.compression_method, node.dpi_current]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,7 +61,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     setLoading(false)
     return ok ? r.options : []
   }
-  const loadOptions = (d) => {
+  const loadOptions = (d, then) => {
     if (off) return
     // Bump the request id so that an earlier in-flight call (e.g. a prior DPI value)
     // can detect it has been superseded and drop its result (last-response-wins guard).
@@ -73,6 +76,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
         // Only when the call SUCCEEDED — a failed/cancelled {ok:false} proves nothing,
         // so leave the undecided dot (and the persisted no-gain verdict) untouched.
         if (r?.ok && !node.is_compressed) onResolved?.(node.id, opts.length > 0)
+        if (r?.ok) then?.(opts)
       })
       .catch(() => { if (reqId === loadReqId.current) takeResult(null) })
   }
@@ -84,27 +88,48 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   // Only auto-compute for small nodes — on a big node the all-methods compute is
   // expensive, so >5 pages just shows the original (compress manually via the dropdown).
   const AUTO_MAX_PAGES = 5
+  const picked = useRef(false)
+  const pickMethod = (d, opts) => {
+    picked.current = true
+    const remembered = methodMemory.get(node.id)
+    const valid = remembered === 'original' || opts.some((o) => o.method === remembered)
+    const pick = valid ? remembered : opts[0]?.method // options are smallest-first
+    if (pick && pick !== 'original') { setMethod(pick); preview(d, pick) }
+  }
+  const methodRef = useRef(method)
+  useEffect(() => { methodRef.current = method })
   /* eslint-disable react-hooks/set-state-in-effect -- async result drives the controls */
   useEffect(() => {
     if (off || node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) return
-    let alive = true
     const d = node.dpi_current ?? defaultDpi
-    setLoading(true)
-    core.compressOptions(session, node.id, d)
-      .then((r) => {
-        if (!alive) return
-        const opts = takeResult(r)
-        // no gain → clear the front "undecided" dot, but only on a SUCCESSFUL evaluation:
-        // a failed/cancelled {ok:false} must not clear the dot or bake a false no-gain verdict.
-        if (r?.ok) onResolved?.(node.id, opts.length > 0)
-        const remembered = methodMemory.get(node.id)
-        const valid = remembered === 'original' || opts.some((o) => o.method === remembered)
-        const pick = valid ? remembered : opts[0]?.method // options are smallest-first
-        if (pick && pick !== 'original') { setMethod(pick); preview(d, pick) }
-      })
-      .catch(() => { if (alive) takeResult(null) })
-    return () => { alive = false }
+    loadOptions(d, (opts) => pickMethod(d, opts))
+    return () => { loadReqId.current += 1 } // left: a late answer is dropped
   }, [node.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The same entry can get other bytes (rotated, saved in the PDF-Tool, undone): its list and sizes
+  // are then those of the old content. The tree does not say WHAT changed, so any new version of the
+  // entry counts; for unchanged bytes the core answers from its memo.
+  const seen = useRef(node)
+  useEffect(() => {
+    const before = seen.current
+    seen.current = node
+    if (before === node || off) return
+    if (node.is_compressed && !before.is_compressed) return // just applied: same source, same list
+    if (node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) {
+      loadReqId.current += 1 // drop a running answer; the list is computed again when it is opened
+      setLoading(false); setOptions(null); setOrigSize(null)
+      return
+    }
+    if (before.is_compressed) picked.current = true // undone on purpose: propose nothing again
+    loadOptions(dpi, (opts) => {
+      if (!picked.current) { pickMethod(dpi, opts); return }
+      const current = methodRef.current
+      if (current === 'original' || opts.some((o) => o.method === current)) return
+      const next = opts[0]?.method ?? 'original' // the shown method is no longer smaller
+      setMethod(next)
+      onPreview(next === 'original' ? null : { dpi, method: next })
+    })
+  }, [node]) // eslint-disable-line react-hooks/exhaustive-deps
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const onDpi = (d) => {

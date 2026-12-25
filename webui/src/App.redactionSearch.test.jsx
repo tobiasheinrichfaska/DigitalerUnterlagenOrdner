@@ -115,6 +115,19 @@ describe('result', () => {
     expect(screen.getByTestId('redact-search')).toHaveTextContent('ohne Gewähr auf Vollständigkeit')
   })
 
+  it('Ctrl+Z right after unticking a hit brings its bar back (audit round 30)', async () => {
+    await startMode()
+    find()
+    await waitFor(() => expect(hits()).toHaveLength(2))
+    const before = bars().length
+    const box = boxOf(hits()[1])
+    box.focus()
+    fireEvent.click(box)
+    expect(bars().length).toBeLessThan(before)
+    fireEvent.keyDown(boxOf(hits()[1]), { key: 'z', ctrlKey: true })
+    expect(bars()).toHaveLength(before)
+  })
+
   it('every hit can be unticked and ticked; only ticked ones are sent, and only after the dialog', async () => {
     const calls = await startMode({
       redact: (s, id, regions, mode, all, tok) => (tok

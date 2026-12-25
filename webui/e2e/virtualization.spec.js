@@ -72,4 +72,28 @@ test.describe('windowed preview virtualization', () => {
       expect(await top(), `visit ${visit}: back where it was`).toBe(position)
     }
   })
+
+  // Audit round 30: at the top nothing scrolls when more pages come into view, so only a scroll fetched them.
+  for (const [name, height, reveal] of [
+    ['zooming out', 1000, async (page) => { for (let i = 0; i < 3; i++) await page.locator('.zoom-bar button').first().click() }],
+    ['a taller window', 600, (page) => page.setViewportSize({ width: 1280, height: 2600 })],
+  ]) {
+    test(`${name} at the top loads the pages that come into view`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height })
+      await installBridge(page, { pageCount: 60 })
+      await page.goto('/')
+      await page.getByText('alpha').click()
+      await expect(page.locator('[data-page="0"] img')).toBeVisible()
+      await page.waitForTimeout(300)
+      await reveal(page)
+      const missing = () => page.locator('.win-preview').evaluate((root) => {
+        const box = root.getBoundingClientRect()
+        const seen = [...root.querySelectorAll('.win-page')].filter((el) => el.getBoundingClientRect().top < box.bottom - 5)
+        return { seen: seen.length, missing: seen.filter((el) => !el.querySelector('img')).length }
+      })
+      await expect.poll(async () => (await missing()).missing).toBe(0)
+      expect((await missing()).seen).toBeGreaterThan(2)
+      expect(await page.locator('.win-preview').evaluate((el) => el.scrollTop)).toBe(0)
+    })
+  }
 })

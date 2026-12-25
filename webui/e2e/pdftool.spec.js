@@ -43,3 +43,17 @@ test.describe('PDF-Tool external links', () => {
     await expect(link).toHaveAttribute('rel', /noopener/)
   })
 })
+
+test('„✎ Text“ waits until the document can take text (audit round 53)', async ({ page }) => {
+  let release
+  const held = new Promise((r) => { release = r })
+  await page.route((url) => url.pathname === '/spike-link.pdf', async (route) => { await held; await route.continue() })
+  await page.goto('/pdf-tool.html?file=/spike-link.pdf')
+  const button = page.locator('#btn-text')
+  await expect(button).toBeDisabled()
+  release()
+  await expect(button).toBeEnabled({ timeout: 20000 })
+  await button.click()
+  await page.locator('.annotationEditorLayer.freetextEditing').first().click({ position: { x: 200, y: 300 } })
+  await expect(page.locator('.freeTextEditor')).toHaveCount(1)
+})

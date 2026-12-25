@@ -1,6 +1,6 @@
 // Tests for PreviewControls: auto-compute, methodMemory, applied/isBest, DPI guard.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import { PreviewControls } from './PreviewControls'
 
 // Minimal node shape used across tests
@@ -424,5 +424,66 @@ describe('the entry changes under the controls (audit round 30)', () => {
     await flush()
     expect(utils.container.textContent).toContain('KB')
     expect(calls).toHaveLength(1)
+  })
+
+  // audit round 53: „Lesbarkeit geprüft“ may only confirm the version that is on screen
+  const slide = (to, up = (s) => fireEvent.mouseUp(s)) => {
+    const slider = screen.getByRole('slider')
+    fireEvent.change(slider, { target: { value: String(to) } })
+    up(slider)
+  }
+  const shownIsApplied = (utils, dpi, method) => {
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi, method })
+    act(() => { screen.getByRole('button', { name: /Lesbarkeit/ }).click() })
+    expect(utils.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Compress', dpi, method }))
+  }
+
+  it('the slider moved while the first evaluation runs: shown, listed and applied at the same DPI', async () => {
+    const waiting = []
+    const calls = api(() => new Promise((r) => { waiting.push(r) }))
+    const utils = setup(makeNode({ id: 'race53' }))
+    await flush()
+    slide(50)
+    await flush()
+    expect(calls.map((c) => c[2])).toEqual([150, 50])
+    await act(async () => { waiting[1](both) })
+    await act(async () => { waiting[0]({ ...both, options: [{ method: 'jpg', size: 1 }] }) })
+    shownIsApplied(utils, 50, 'png')
+  })
+
+  it('the slider moved with the keyboard shows the new version too', async () => {
+    api(() => both)
+    const utils = setup(makeNode({ id: 'keys53' }))
+    await flush()
+    slide(100, (s) => fireEvent.keyUp(s, { key: 'ArrowLeft' }))
+    await flush()
+    shownIsApplied(utils, 100, 'png')
+  })
+
+  it('with the uncompressed version chosen the list follows the slider and nothing is proposed', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'orig53' }))
+    await flush()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'original' } })
+    slide(80)
+    await flush()
+    expect(calls.map((c) => c[2])).toEqual([150, 80])
+    expect(screen.getByRole('combobox').value).toBe('original')
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 150, method: 'original' })
+  })
+
+  it('a method the new DPI does not offer is replaced by one that is listed; the red dot stays', async () => {
+    api((n) => (n === 1 ? both : { ok: true, options: n === 2 ? [{ method: 'jpg', size: 30 }] : [], original_size: 100 }))
+    const utils = setup(makeNode({ id: 'gone53' }))
+    await flush()
+    slide(200)
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('jpg')
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 200, method: 'jpg' })
+    slide(300)
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('original')
+    expect(utils.onPreview).toHaveBeenLastCalledWith(null)
+    expect(utils.onResolved).not.toHaveBeenCalledWith('gone53', false) // 300 DPI decides nothing
   })
 })

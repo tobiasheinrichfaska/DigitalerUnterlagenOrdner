@@ -165,6 +165,8 @@ document.addEventListener('keydown', (e) => {
 
 // Toggle the FreeText (typewriter) tool. NONE = selection/idle, FREETEXT = place text.
 let textOn = false
+// PDF.js can take text only from here on; without permission to edit the event never comes
+eventBus.on('annotationeditoruimanager', () => { if (textBtn) textBtn.disabled = false })
 textBtn?.addEventListener('click', () => {
   textOn = !textOn
   textBtn.classList.toggle('on', textOn)
@@ -584,7 +586,6 @@ resolveDocumentArgs()
   })
   .catch((err) => {
     window.__viewerError = String(err)
-    if (textBtn) textBtn.disabled = true  // PT-7: nothing to edit after a failed load
     console.error('pdf-tool load failed', err)
     // Show the real reason in the status bar instead of a blank window.
     setStatus(toolT('Fehler: {error}', { error: te((err && err.message) || err) }))

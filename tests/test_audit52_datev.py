@@ -13,6 +13,7 @@ from datev.writeback import decide_save_back
 
 class Server(FakeService):
     """Holds one document: its bytes and its change stamp."""
+    stamp_unread = False  # the package's last read after a successful write failed
 
     def __init__(self, content=None):
         super().__init__(prov={"doc_guid": GUID, "file_id": 1, "structure_item_id": 2})
@@ -36,7 +37,8 @@ class Server(FakeService):
         if verdict != "ok":
             return {"ok": False, "verdict": verdict}
         self.content, self.stamp = edited, self.stamp + "+"
-        return {"ok": True, "verdict": "ok", "new_change_dt": self.stamp, "provenance": prov}
+        return {"ok": True, "verdict": "ok", "provenance": prov,
+                "new_change_dt": None if self.stamp_unread else self.stamp}
 
 
 def _filed(tmp_path):
@@ -69,6 +71,19 @@ def test_a_filed_document_changed_by_someone_else_is_not_overwritten(tmp_path):
     res = core.datev_save_back(sid, confirmed=True)
     assert not res["ok"] and res["verdict"] == "conflict_content"
     assert server.content == b"%PDF-fremd"
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_a_stamp_that_could_not_be_read_after_writing_is_read_next_time(tmp_path, foreign):
+    server, core, sid = _filed(tmp_path)
+    server.stamp_unread = True
+    _edit(core, sid, "eins")
+    assert core.datev_save_back(sid, confirmed=True)["ok"]
+    _edit(core, sid, "zwei")
+    if foreign:
+        server.content = b"%PDF-fremd"
+    res = core.datev_save_back(sid, confirmed=True)
+    assert res["verdict"] == ("conflict_content" if foreign else "ok"), res
 
 
 @pytest.mark.parametrize("foreign", [False, True])

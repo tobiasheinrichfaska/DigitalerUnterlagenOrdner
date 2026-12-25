@@ -139,6 +139,8 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
       />
       <div ref={menuRef} className="context-menu" role="menu" aria-label={t('Kontextmenü')}
         tabIndex={-1} onKeyDown={onMenuKey}
+        // the second click of a double click may meet another item: the first one can move the menu
+        onClickCapture={(e) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation() } }}
         style={{ left: pos ? pos.left : x, top: pos ? pos.top : y }}>
         {!editLocked && !draftHere && (mergeHere || groupHere) && (
           <>

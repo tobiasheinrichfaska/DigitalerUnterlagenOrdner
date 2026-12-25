@@ -92,6 +92,18 @@ describe('Tree', () => {
     expect(onRename).toHaveBeenCalledWith('L2', 'neuerName')
   })
 
+  it.each([
+    ['a key', (row) => fireEvent.keyDown(row, { key: 'Insert' })],
+    ['a right click', (row) => fireEvent.contextMenu(row)],
+    ['a click elsewhere', () => fireEvent.mouseDown(document.body)],
+  ])('%s right after the second click cancels the scheduled rename', async (_what, act) => {
+    renderTree({ primaryId: 'L2' })
+    fireEvent.click(screen.getByText(/doc2/))
+    act(screen.getByText(/doc2/))
+    await new Promise((done) => setTimeout(done, 450))
+    expect(document.querySelector('.rename-input')).toBeNull()
+  })
+
   it('Escape in the rename input cancels (no onRename)', async () => {
     const { onRename } = renderTree({ primaryId: 'L2' })
     fireEvent.click(screen.getByText(/doc2/))

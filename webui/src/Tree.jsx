@@ -313,6 +313,13 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   const [drag, setDrag] = useState(null)
   const [editing, setEditing] = useState(null) // row being inline-renamed (a row, not a node: an entry can be listed twice)
   const renameTimerRef = useRef(0) // shared: click-marked-again schedules a rename
+  // whatever the user does next wins over a rename still waiting
+  useEffect(() => {
+    const cancel = () => clearTimeout(renameTimerRef.current)
+    const events = ['keydown', 'mousedown', 'contextmenu']
+    events.forEach((name) => window.addEventListener(name, cancel, true))
+    return () => events.forEach((name) => window.removeEventListener(name, cancel, true))
+  }, [])
   // A ref that always holds the CURRENT primaryId so the rename-timer callback can
   // re-read it at fire-time instead of relying on a stale click-time closure.
   const primaryIdRef = useRef(primaryId)

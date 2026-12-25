@@ -14,7 +14,6 @@ import { savePdf } from './overwrite.js'
 import { openOverwriteDialog } from './overwriteDialog.js'
 import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
-import { exclusive } from '../lib/exclusive.js'
 import { openPasswordDialog } from './passwordDialog.js'
 import { toolT, applyStaticText } from './lang.js'
 import { localizeMessage } from '../lib/messages.js'
@@ -184,6 +183,18 @@ textBtn?.addEventListener('click', () => {
 // after a save, exactly the bytes' snapshot — set only once the bridge reported success.
 let dirty = false
 let saving = false
+// One at a time for everything that saves (save, DATEV write-back, DATEV filing): the DATEV actions
+// take their bytes at the start and may write them to the file at the end, which would replace what
+// was saved in between; a double click would write to DATEV twice.
+const whileSaving = (action) => async () => {
+  if (saving) return
+  saving = true
+  if (saveBtn) saveBtn.disabled = true
+  try { await action() } finally {
+    saving = false
+    if (saveBtn) saveBtn.disabled = !hasBinding()
+  }
+}
 let editVersion = 0          // ++ on every onSetModified
 let baseline = null          // storage snapshot considered "saved"; null until first render
 let userTouched = false      // the user edited something (input/change/key/pointer on a widget)
@@ -259,10 +270,11 @@ function hasBinding() {
 // session (save_pdf_bytes — the bridge open creates NO node binding, so save_node_back rejects
 // it). Returns the bridge result.
 // A cancelled overwrite carries a local_error so the DATEV fallbacks report that nothing was written.
+const NOT_OVERWRITTEN = 'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.'
 async function saveLocalPdf(b64) {
   const res = await savePdf({ bridge, session: boundSession, b64, ask: openOverwriteDialog })
   return res && res.error === 'cancelled'
-    ? { ...res, local_error: 'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.' }
+    ? { ...res, local_error: NOT_OVERWRITTEN }
     : res
 }
 async function bakeEdits() {
@@ -282,15 +294,12 @@ async function bakeForDatev() {
   return bridge.update_pdf_bytes(boundSession, b64)
 }
 
-async function saveBack() {
-  if (saving) return  // PT-7: no concurrent saves
+const saveBack = whileSaving(async () => {
   if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
   recheckDirty()  // the click may have committed an editor just now
   // PT-4: nothing edited → nothing to write (a save would replace the node's source and reset
   // its compression decision for byte-identical content).
   if (!dirty) { setStatus(toolT('Keine Änderungen zu speichern.')); return }
-  saving = true
-  saveBtn.disabled = true
   setStatus(toolT('Speichern…'))
   try {
     const tok = bakeToken()
@@ -301,11 +310,8 @@ async function saveBack() {
     setStatus(fail === null ? datevSavedNotice(`${toolT('Gespeichert')} ✓`, res) : toolT('Fehler: {error}', { error: te(fail) }))
   } catch (e) {
     setStatus(toolT('Fehler: {error}', { error: te(e) }))
-  } finally {
-    saving = false
-    saveBtn.disabled = !hasBinding()
   }
-}
+})
 saveBtn?.addEventListener('click', saveBack)
 
 // --- DATEV (mode only; this surface opens a DATEV checkout .pdf) -------------
@@ -313,8 +319,7 @@ saveBtn?.addEventListener('click', saveBack)
 // them), then run the guarded write-back. save_to_datev shows a native confirm before the
 // (revision-less, permanent) overwrite. The result names the locally-saved file so the format
 // (a plain .pdf for a checkout) is explicit.
-// exclusive: a second click while the question is open would write back twice
-const datevWriteBack = exclusive(async () => {
+const datevWriteBack = whileSaving(async () => {
   if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
   setStatus(toolT('Speichern…'))
   try {
@@ -372,7 +377,7 @@ const datevWriteBack = exclusive(async () => {
 // Not-connected .pdf → file it as a NEW DATEV document. Opens the same filing dialog as the
 // organizer (searchable Mandant + folder/register + Belegdatum + Veranlagung year/month). No
 // client data ⇒ filing is refused (the user's rule) rather than a blind prompt.
-const datevFileNew = exclusive(async () => {
+const datevFileNew = whileSaving(async () => {
   if (!hasBinding()) { setStatus(toolT('Kein gebundener Beleg')); return }
   setStatus(toolT('Mandanten werden geladen…'))
   let clientsRes, placeRes
@@ -390,6 +395,8 @@ const datevFileNew = exclusive(async () => {
   if (!opts) { setStatus(''); return }  // cancelled
   setStatus(toolT('Ablegen…'))
   try {
+    recheckDirty()
+    const edited = dirty
     const tok = bakeToken()
     const saved = await bakeForDatev()  // session only; abort if it fails so we never file unedited bytes
     if (!saved || !saved.ok) { setStatus(toolT('Fehler: {error}', { error: te((saved && saved.error) || toolT('unbekannt')) })); return }
@@ -400,8 +407,9 @@ const datevFileNew = exclusive(async () => {
     // .pdf wasn't updated → now stale). Surface res.local_error too, never a bare "✓" — mirrors
     // App.jsx fileToDatev and datevWriteBack's ok-path so the user knows to re-save locally.
     if (res && res.ok) {
-      if (!res.local_error) markSaved(tok)
-      setStatus(withLocalError(datevSavedNotice(`${toolT('In DATEV abgelegt')} ✓`, res), res.local_error))
+      const localError = !edited && res.local_error === NOT_OVERWRITTEN ? null : res.local_error  // nothing to save
+      if (!localError) markSaved(tok)
+      setStatus(withLocalError(datevSavedNotice(`${toolT('In DATEV abgelegt')} ✓`, res), localError))
       if (datevBtn) datevBtn.hidden = true  // linked now — a second click would file a duplicate (R7-D2)
     } else setStatus(toolT('DATEV: {error}', { error: te((res && res.error) || toolT('fehlgeschlagen')) }))
   } catch (e) { setStatus(toolT('Fehler: {error}', { error: te(e) })) }

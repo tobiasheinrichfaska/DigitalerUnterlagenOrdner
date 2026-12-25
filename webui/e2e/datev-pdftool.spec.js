@@ -76,6 +76,35 @@ test.describe('PDF-Tool DATEV', () => {
     expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual(['update_pdf_bytes', 'save_to_datev'])
   })
 
+  test('nothing else is saved while a write-back is under way (the older state would replace it)', async ({ page }) => {
+    await installBridge(page, { connected: true, datevMode: true })
+    await page.addInitScript(() => {
+      window.pywebview.api.save_to_datev = () => new Promise((r) => { window.__answer = () => r({ ok: false, verdict: 'declined' }) })
+    })
+    await page.goto('/pdf-tool.html')
+    const field = page.locator('.annotationLayer input').first()
+    await field.fill('ALT', { timeout: 20000 })
+    await page.locator('#btn-datev').click()
+    await page.waitForFunction(() => window.__answer)
+    await field.fill('NEU')
+    await expect(page.locator('#btn-save')).toBeDisabled()
+    await page.evaluate(() => window.__answer())
+    await expect(page.locator('#pdf-status')).toHaveText(/Nur lokal gespeichert/)
+    await page.locator('#btn-save').click() // the newer state is saved last
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert ✓/)
+    expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual(['update_pdf_bytes', 'save_pdf_bytes', 'save_pdf_bytes'])
+  })
+
+  test('filing an unedited file says nothing about a local file that needs no saving', async ({ page }) => {
+    await installBridge(page, { connected: false, datevMode: true })
+    await page.addInitScript(() => { window.__fileResult = { ok: true, provenance: {}, local_error: 'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.', local_kind: 'pdf' } })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    await page.locator('[role="dialog"]').getByRole('button', { name: 'Ablegen' }).click()
+    await expect(page.locator('#pdf-status')).toHaveText(/In DATEV abgelegt ✓/)
+    await expect(page.locator('#pdf-status')).not.toHaveText(/überschreiben/i)
+  })
+
   test('a refused write-back shows the LOCALIZED conflict AND falls back to a local save', async ({ page }) => {
     // Regression (round 10): a guard verdict must show its localized German message (datevVerdictKey),
     // NOT the raw internal code 'conflict_changed' — mirrors the organizer (App.jsx).

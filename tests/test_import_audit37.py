@@ -198,6 +198,15 @@ def test_a_cell_taller_than_a_page_moves_no_other_row():
     assert _position(data, "lang")[0] == page  # no gap before the tall row
 
 
+def test_the_head_of_a_table_stands_once_on_a_page_with_a_cut_row():
+    rows = "".join(f"<tr><td>{i}.</td><td>Buchung</td></tr>" for i in range(4))
+    html = (f"<table><thead><tr><th>Datum</th><th>Beschreibung</th></tr></thead>{rows}"
+            f"<tr><td>5.</td><td>{''.join(f'Zeile {i};<br>' for i in range(120))}</td></tr></table>")
+    pages = pdfium_page_texts(C.html_to_pdf(html).data.getvalue())
+    assert [page.count("Beschreibung") for page in pages] == [1] * len(pages)
+    assert all("".join(pages).count(f"Zeile {i};") == 1 for i in range(120))
+
+
 def test_text_the_page_itself_prints_over_other_text_is_not_announced():
     html = '<div style="position:absolute;top:50px;left:50px">Stempel</div>' * 2
     assert C.html_to_pdf(html).warning is None

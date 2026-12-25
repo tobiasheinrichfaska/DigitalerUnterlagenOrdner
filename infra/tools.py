@@ -123,13 +123,17 @@ class _Look(NamedTuple):
     lost: int = 0
     doubtful: bool = True   # pikepdf had to work around damage
     attachments: tuple = ()
+    rebuilt: bool = False   # its table of objects was damaged: pdfium may have found others
 
 
 def _attachment_names(pdf) -> tuple:
     if "/Names" not in pdf.Root or "/EmbeddedFiles" not in pdf.Root.Names:
         return ()
     try:
-        return tuple(str(spec.filename or key) for key, spec in pdf.attachments.items())
+        names = tuple(str(spec.filename or key) for key, spec in pdf.attachments.items())
+        if "/JSONStructure" in pdf.docinfo:  # our own file: its stored variants are nothing to keep
+            names = tuple(n for n in names if not n.startswith("variant_"))
+        return names
     except Exception as e:
         logger.warning("Eingebettete Dateien nicht lesbar: %s", type(e).__name__)
         return ("?",)
@@ -142,7 +146,11 @@ def _look(data: bytes) -> _Look:
             pages = len(pdf.pages)
             warnings = pdf.get_warnings()  # asking empties the list
             return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)), bool(warnings),
-                         _attachment_names(pdf))
+                         _attachment_names(pdf),
+                         # a page listed twice stays as it is: the redaction refuses such a file,
+                         # and a rewrite would hide it by turning the page into two
+                         any("reconstruct" in w for w in warnings)
+                         and len({p.obj.objgen for p in pdf.pages}) == pages)
     except pikepdf.PasswordError:
         raise ValueError("Datei ist passwortgeschützt") from None
     except Exception as e:
@@ -186,12 +194,30 @@ def _copyable(data: bytes) -> bool:
         return False
 
 
+def _emptied_pages(original: bytes, repaired: bytes) -> int:
+    """Pages that showed something in the damaged file and have no content left after the repair."""
+    from belegtool_compress import raster
+    try:
+        with pikepdf.open(io.BytesIO(repaired), suppress_warnings=True) as pdf:
+            bare = [i for i, p in enumerate(pdf.pages) if p.obj.get("/Contents") is None]
+        if not bare:
+            return 0
+        doc = raster.open_pdf(original)
+        try:
+            return sum(doc.render(i, 20, True).getextrema()[0] < 250 for i in bare)
+        finally:
+            doc.close()
+    except Exception as e:
+        logger.warning("Vergleich mit der beschädigten Datei nicht möglich: %s", type(e).__name__)
+        return 0
+
+
 def prepare_import(data: bytes) -> ImportedPdf:
     """The one check for a PDF that becomes an entry, whichever way it came (file, archive, mail):
     repaired if damaged, refused (ValueError, German reason) if it has no page or its pages cannot
     be copied. An entry that cannot be copied would keep the whole document from being saved.
-    A file in which the preview and the page copy see different pages is written anew: otherwise
-    the user would sort and delete pages other than those that get saved."""
+    A file with a damaged table of objects, or one in which the preview and the page copy see different pages, is written
+    anew: otherwise the user would see and sort something else than what gets saved."""
     original, data = data, sanitize_pdf(data)
     look = _look(data)
     shown = _pdfium_pages(data)
@@ -205,9 +231,16 @@ def prepare_import(data: bytes) -> ImportedPdf:
             data = repair_pdf(data) if look.pages else _rewrite_tolerant(data)
         except ValueError:
             raise ValueError("beschädigte oder ungültige Datei") from None
+    elif look.rebuilt and data is original:
+        try:
+            data = repair_pdf(data)
+        except ValueError as e:
+            logger.warning("Beschädigtes PDF bleibt, wie es ist: %s", e)
     if not _copyable(data):
         raise ValueError("beschädigte oder ungültige Datei")
     lost = max(look.lost, lost_pages(original, page_count(data))) if damaged else 0
+    if damaged and not lost and data is not original:
+        lost = _emptied_pages(original, data)
     return ImportedPdf(data, look.encrypted, lost, look.attachments)
 
 

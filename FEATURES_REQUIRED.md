@@ -132,8 +132,8 @@ package is never imported and none of this is reachable.
 
 ## 8. Language, status bar & windows
 - **Language switcher** (22 entries incl. Deutsch and English (US)/(UK); the others fall
-  back to German for any untranslated string) translates all UI text live and persists the
-  choice; document content/names are not translated.
+  back to German for any untranslated string) translates all UI text live (the choice is
+  not yet kept across a restart); document content/names are not translated.
 - **Status bar**: background activity (Komprimiere N by node / Vorschau lädt / Cache füllt) and
   the render-cache gauge (used/budget MB · cached/total pages) with **＋ / −** to grow/shrink
   the budget (shrink evicts immediately).

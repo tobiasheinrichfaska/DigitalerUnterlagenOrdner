@@ -26,7 +26,7 @@ def _record_import(monkeypatch):
     seen = []
     api = CoreApi()
 
-    def fake_import_paths(session, paths, parent_id=None, index=None, expect=None):
+    def fake_import_paths(session, paths, parent_id=None, index=None, expect=None, after=None, before=None):
         seen.extend(paths)
         return {"ok": True}
     monkeypatch.setattr(api, "import_paths", fake_import_paths)

@@ -734,8 +734,8 @@ class HostApi:
         return self._core.forgo_original_backup(session, confirmed)
 
     # import (drop path uses bytes; the button uses the native dialog → real paths)
-    def import_bytes(self, session, name, data, parent_id=None, index=None):
-        return self._core.import_bytes(session, name, data, parent_id, index)
+    def import_bytes(self, session, name, data, parent_id=None, index=None, after=None, before=None):
+        return self._core.import_bytes(session, name, data, parent_id, index, after, before)
 
     def export_dialog(self, session, node_ids=None, options=None):
         win = self._win()

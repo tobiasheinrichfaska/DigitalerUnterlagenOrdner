@@ -108,7 +108,8 @@ export const core = {
   exportPdf: (session, nodeIds = null, options = null) => call('export_dialog', session, nodeIds, options),
   openNodeInPdftool: (session, nodeId) => call('open_node_in_pdftool', session, nodeId),
   importDialog: (session, parentId = null) => call('import_dialog', session, parentId),
-  importBytes: (session, name, data, parentId = null, index = null) => call('import_bytes', session, name, data, parentId, index),
+  importBytes: (session, name, data, parentId = null, index = null, after = null, before = null) =>
+    call('import_bytes', session, name, data, parentId, index, after, before),
   // DATEV mode (lazy on the host; these are no-ops when DATEV mode is off)
   datevStatus: () => call('datev_status'),
   setDatevMode: (on) => call('set_datev_mode', on),

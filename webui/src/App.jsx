@@ -172,6 +172,7 @@ export default function App() {
     fileDlgTok.current += 1
     setGrab(null)
     setSelected(null); setSelectedIds([]); setPages(null); setPreviewFor(null); setDirty(!!resp.dirty)
+    setAnchorId(null) // a range starts at a row clicked in THIS document
     setTagSearch(''); setGroupBy(false) // a search for the previous file's tags could hide everything
     setDatevOpen(resp.datev || null) // DATEV provenance/checked-out hint captured at open
     if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
@@ -395,8 +396,9 @@ export default function App() {
     const target = parentId || state?.tree?.id
     const list = Array.from(files || [])
     const stamp = Date.now()
-    let at = index
-    let known = new Set(findNode(state?.tree, target)?.children?.map((c) => c.id))
+    // The place is kept by neighbour, not by number: the tree may change while files convert.
+    const before = index === null ? null : findNode(state?.tree, target)?.children?.[index]?.id ?? null
+    let after = null // the last entry this drop added
     const items = list.map((file, i) => ({ key: `pending-${stamp}-${i}`, file, name: file.name }))
     // show ALL dropped files in the tree immediately as progress placeholders
     setPending((p) => [...p, ...items.map(({ key, name }) => ({ key, name, parentId: target }))])
@@ -420,7 +422,8 @@ export default function App() {
         await openingRef.current
         aborted = epoch !== docEpoch.current
           || await handleImport(
-            core.importBytes(session, it.name, data, parentId, at)
+            core.importBytes(session, it.name, data, parentId, index, after, before)
+              .then((resp) => { after = resp?.imported_last ?? after; return resp })
               .catch((err) => ({ ok: false, error: `${it.name}: ${err?.message || err}` })), it.name, batch)
       } catch (err) { // the file itself could not be read
         batch.push({ name: it.name, resp: { ok: false, error: `${it.name}: ${err?.message || err}` } })
@@ -435,11 +438,6 @@ export default function App() {
         return
       }
       showBatch()
-      const now = at !== null && findNode(batch.at(-1)?.resp?.tree, target)?.children
-      if (now) { // one file can become several entries
-        while (now[at] && !known.has(now[at].id)) at += 1
-        known = new Set(now.map((c) => c.id))
-      }
     }
     shared.running -= 1
     if (shared.running) return // the last drop offers the repairs of all
@@ -530,6 +528,11 @@ export default function App() {
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
     const { ctrl = false, shift = false, draftSpent = false, path = null } = mods
+    if (mods.again) { // the chosen entry clicked once more: only the row a range starts at
+      setAnchorId(node.id)
+      anchorPath.current = path
+      return
+    }
     if (draftSpent) redactDraftRef.current = null // the draft was applied: nothing left to discard
     else if (refuseWhileRedacting()) return false // the running copy selects its result itself
     // leaving the draft's entry: another entry, or Ctrl-deselecting the entry itself
@@ -665,9 +668,10 @@ export default function App() {
         const focusId = keepId || nextId
         setSelectedIds(focusId ? [focusId] : [])
         showPrimary(focusId ? findNode(resp.tree, focusId) : null)
+        setAnchorId(focusId)
       }
     })
-  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, showPrimary, setSelectedIds, confirmDiscard, refuseWhileRedacting])
+  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in

@@ -165,7 +165,7 @@
 1. **▮ Schwärzen** klicken, einen Balken auf Seite 1 ziehen, das Kästchen **Ganze Datei rastern (auch Seiten ohne Balken werden zu Bildern)** anhaken, **Auf Original anwenden…** und **Unwiderruflich schwärzen** klicken.
 2. Den Ergebnisdialog mit **Schließen** schließen, dann Seite 2 im PDF-Tool prüfen (siehe Einleitung).
 
-**Erwartet:** Auch Seite 2 ist jetzt ein Bild (im PDF-Tool kein Text mehr markierbar, siehe Einleitung); die Datei ist größer als bei der Schwärzung nur der betroffenen Seite.
+**Erwartet:** Auch Seite 2 ist jetzt ein Bild (im PDF-Tool kein Text mehr markierbar, siehe Einleitung).
 
 ## MT-S6: Sicherungskopie der Originaldatei nach dem Schwärzen
 

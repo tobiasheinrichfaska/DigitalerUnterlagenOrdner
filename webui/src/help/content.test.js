@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'fs'
+import { dirname, resolve } from 'path'
+import { fileURLToPath } from 'url'
 import { HELP, helpFor } from './content'
+
+// labels of the context menu, read from its source: t('…') keys without placeholders
+const menuLabels = () => {
+  const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'ContextMenu.jsx'), 'utf8')
+  return [...src.matchAll(/t\('([^']+)'/g)].map((m) => m[1].replace(/\{[^}]*\}|[()→…]|\d+ PDF/g, '').trim())
+}
 
 describe('help content', () => {
   it('authored languages exist and share the same section set', () => {
@@ -33,6 +42,18 @@ describe('help content', () => {
       expect(body, l).toMatch(l === 'de' ? /Auf Original anwenden/ : /Apply to original/)
       expect(text(l, menu).toLowerCase(), l).toContain(word.toLowerCase())
     }
+  })
+
+  it('the right-click help names only entries the context menu really has (audit round 21)', () => {
+    const labels = menuLabels().filter(Boolean)
+    const line = HELP.de.find((s) => s.t === 'Rechtsklick-Menü').items[0]
+    const entries = line.replace(/\([^)]*\)/g, '').split(',').map((e) => e.replace(/[.…]+$/, '').trim())
+    for (const entry of entries) {
+      expect(labels.some((l) => entry.startsWith(l) || l.startsWith(entry)), entry).toBe(true)
+    }
+    const en = HELP.en.find((s) => s.t === 'Right-click menu').items[0]
+    expect(en.replace(/\([^)]*\)/g, '').split(',')).toHaveLength(entries.length)
+    expect(en.toLowerCase()).not.toContain('rotate')
   })
 
   it('every section has a title and at least one item', () => {

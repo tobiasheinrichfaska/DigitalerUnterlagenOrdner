@@ -136,6 +136,22 @@ def _expand_belegtool_members(container: PDFNode, warnings: list) -> None:
             used += size
             replacement.parent = folder
             folder.children[index] = replacement
+    _fresh_duplicate_uids(container)  # two versions of one document share their ids: nothing is damaged
+
+
+def _fresh_duplicate_uids(root: PDFNode) -> int:
+    """Give every repeated uid (pre-order) a fresh one; returns how many there were."""
+    seen = set()
+    fixed = 0
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        if n.uid in seen:
+            n.uid = str(uuid.uuid4())
+            fixed += 1
+        seen.add(n.uid)
+        stack.extend(reversed(n.children))
+    return fixed
 
 
 def _carry_acroform(writer: PdfWriter, sources) -> None:
@@ -578,16 +594,7 @@ class PDFStorage:
         """Audit r6 (R5N-1): a crafted/damaged file can persist the same node uid twice.
         Duplicates make parent maps cyclic and Delete/Move ambiguous, so every repeat
         (pre-order) gets a fresh uid; one warning is added."""
-        seen = set()
-        fixed = 0
-        stack = [self.root]
-        while stack:
-            n = stack.pop()
-            if n.uid in seen:
-                n.uid = str(uuid.uuid4())
-                fixed += 1
-            seen.add(n.uid)
-            stack.extend(reversed(n.children))
+        fixed = _fresh_duplicate_uids(self.root)
         if fixed:
             self.load_warnings.append(f"Knoten-ID doppelt – {fixed} neu vergeben")
 

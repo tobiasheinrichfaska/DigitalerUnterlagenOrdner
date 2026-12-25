@@ -222,6 +222,8 @@ def _decode_html(b: bytes) -> str:
 _BIDI_AND_ZW = list(range(0x200B, 0x2010)) + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)) + [0xFEFF]
 _CTRL_DELETE = dict.fromkeys(
     [c for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)] + [0x7F] + _BIDI_AND_ZW)
+# Vertical tab, form feed, NEL and the Unicode separators end a line or a page: "A\fB" must not become "AB".
+_CTRL_DELETE.update(dict.fromkeys((0x0B, 0x0C, 0x85, 0x2028, 0x2029), "\n"))
 _NAME_CTRL_DELETE = dict.fromkeys(list(range(0x20)) + [0x7F] + _BIDI_AND_ZW)
 _TXT_MAX_CHARS = 1_000_000   # layout is O(n) per char in Python: ~3 s per MB
 _HTML_MAX_BYTES = 2 * 1024 * 1024

@@ -183,6 +183,7 @@ _MISMATCH_TEXT = {
     sniff.MAIL: "Endung passt nicht zum Inhalt – als E-Mail importiert",
 }
 _REPAIRED_SUFFIX = " (repariert)"
+_CUT_OFF_NOTE = "Datei war abgeschnitten – Seiten können fehlen oder leer sein"
 _MAX_REPAIR_CANDIDATES = 8
 _MAX_REPAIR_BYTES = 600 * 1024 * 1024
 
@@ -766,7 +767,8 @@ class CoreApi:
             return None  # the loader reports it
         found = sniff.sniff_bytes(data, ext)
         refused = _refusal(name, ext, found, data)
-        if refused is None and found.kind in (sniff.ZIP, sniff.MAIL):
+        tar = (data[257:262] == b"ustar" or path.lower().endswith(_TAR_SUFFIXES)) and not data.startswith(b"%PDF-")
+        if tar or refused is None and found.kind in (sniff.ZIP, sniff.MAIL):
             refused = _Refused(f"{name}: Archiv oder E-Mail – bitte über „Importieren“ hinzufügen")
         if refused is None:
             return None
@@ -836,6 +838,8 @@ class CoreApi:
             path = os.path.join(view_dir, stem + _REPAIRED_SUFFIX + ".pdf")
             with open(path, "wb") as f:
                 f.write(repair_pdf(data))
+            if sniff.NO_EOF in sniff.sniff_bytes(data, ext).defects:
+                warnings.append(_CUT_OFF_NOTE)
         with open(path, "rb") as f:
             found = sniff.sniff_bytes(f.read(), os.path.splitext(path)[1])
         if found.kind not in (sniff.PDF, sniff.BELEGTOOL) or found.defects:
@@ -1685,6 +1689,13 @@ class CoreApi:
         """``path`` is the damaged original this session holds the repaired copy of."""
         return self._same_path(self._protected.get(session), path)
 
+    def _is_open_document(self, path: str) -> bool:
+        """``path`` is a BelegTool working document open in some window."""
+        with self._lock:
+            bound = [p for sid, p in self._paths.items()
+                     if p and sid in self._sessions and self._sessions[sid].belegtool_file]
+        return any(self._same_path(p, path) for p in bound)
+
     def _secure_original(self, session: str, path: str):
         """Backup before the first overwrite. Returns None, or the reason nothing may be written."""
         try:
@@ -2097,6 +2108,9 @@ class CoreApi:
         targets = planned if will_split else [path]  # every file this export writes
         if any(self._is_protected(session, t) for t in targets):
             return {"ok": False, "error": self._PROTECTED_MSG}
+        if any(self._is_open_document(t) for t in targets):
+            return {"ok": False, "error": "Diese Datei ist das geöffnete Dokument – der Export würde Ordner "
+                                          "und Namen verwerfen. Bitte einen anderen Namen wählen."}
         # Guard the ACTUAL part files (not just the base name) against overwriting —
         # the host confirms before we clobber them, then re-calls with overwrite=True.
         if will_split and not opts.get("overwrite"):

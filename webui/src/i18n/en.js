@@ -506,6 +506,8 @@ export const en = {
   'Die reparierte Kopie wurde in einem neuen Fenster geöffnet.': 'The repaired copy was opened in a new window.',
   'Reparierte Kopie – noch nicht gespeichert. Die Originaldatei wurde nicht verändert.': 'Repaired copy – not saved yet. The original file was not changed.',
   'Mehrseitiges PDF als neues, noch nicht gespeichertes Dokument geöffnet. Die Originaldatei wurde nicht verändert.': 'Multi-page PDF opened as a new, not yet saved document. The original file was not changed.',
+  'Datei war abgeschnitten – Seiten können fehlen oder leer sein': 'The file was cut off – pages may be missing or empty',
+  'Diese Datei ist das geöffnete Dokument – der Export würde Ordner und Namen verwerfen. Bitte einen anderen Namen wählen.': 'This file is the open document – the export would discard folders and names. Please choose another name.',
   'Die beschädigte Originaldatei wird nicht überschrieben – bitte einen anderen Namen wählen.': 'The damaged original file will not be overwritten – please choose another name.',
   'Die Datei steht nicht mehr zur Reparatur bereit – bitte erneut öffnen oder importieren.': 'The file is no longer available for repair – please open or import it again.',
   '{name}: Datei ist leer': '{name}: file is empty',

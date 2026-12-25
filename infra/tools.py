@@ -113,6 +113,7 @@ class ImportedPdf(NamedTuple):
     data: bytes         # repaired where needed, else unchanged
     encrypted: bool     # opened with the empty password: the owner's restrictions get lost
     lost_pages: int     # pages the file lists but no longer holds
+    attachments: tuple = ()  # names of embedded files (e-invoice XML, portfolio): not copied with the pages
 
 
 class _Look(NamedTuple):
@@ -121,6 +122,17 @@ class _Look(NamedTuple):
     encrypted: bool = False
     lost: int = 0
     doubtful: bool = True   # pikepdf had to work around damage
+    attachments: tuple = ()
+
+
+def _attachment_names(pdf) -> tuple:
+    if "/Names" not in pdf.Root or "/EmbeddedFiles" not in pdf.Root.Names:
+        return ()
+    try:
+        return tuple(str(spec.filename or key) for key, spec in pdf.attachments.items())
+    except Exception as e:
+        logger.warning("Eingebettete Dateien nicht lesbar: %s", type(e).__name__)
+        return ("?",)
 
 
 def _look(data: bytes) -> _Look:
@@ -129,7 +141,8 @@ def _look(data: bytes) -> _Look:
             lost = missing_pages(pdf)
             pages = len(pdf.pages)
             warnings = pdf.get_warnings()  # asking empties the list
-            return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)), bool(warnings))
+            return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)), bool(warnings),
+                         _attachment_names(pdf))
     except pikepdf.PasswordError:
         raise ValueError("Datei ist passwortgeschützt") from None
     except Exception as e:
@@ -181,9 +194,10 @@ def prepare_import(data: bytes) -> ImportedPdf:
     the user would sort and delete pages other than those that get saved."""
     original, data = data, sanitize_pdf(data)
     look = _look(data)
-    if look.pages and not look.doubtful and not look.lost and data is original:
-        return ImportedPdf(data, look.encrypted, 0)  # healthy: unchanged, no trial copy
     shown = _pdfium_pages(data)
+    damaged = look.doubtful or bool(look.lost) or data is not original
+    if look.pages and not damaged and shown == look.pages:
+        return ImportedPdf(data, look.encrypted, 0, look.attachments)  # healthy: unchanged, no trial copy
     if not look.pages and not shown:
         raise ValueError("Datei enthält keine lesbaren Seiten")
     if look.lost or shown != look.pages:
@@ -193,7 +207,15 @@ def prepare_import(data: bytes) -> ImportedPdf:
             raise ValueError("beschädigte oder ungültige Datei") from None
     if not _copyable(data):
         raise ValueError("beschädigte oder ungültige Datei")
-    return ImportedPdf(data, look.encrypted, max(look.lost, lost_pages(original, page_count(data))))
+    lost = max(look.lost, lost_pages(original, page_count(data))) if damaged else 0
+    return ImportedPdf(data, look.encrypted, lost, look.attachments)
+
+
+def attachments_text(names) -> str:
+    shown = ", ".join("".join(c for c in n if c.isprintable() and c != ";")[:60] for n in names[:3])
+    more = ", …" if len(names) > 3 else ""
+    return (f"enthält eingebettete Dateien ({shown}{more}), die beim Speichern und Exportieren "
+            "entfallen – Originaldatei aufbewahren")
 
 
 def lost_pages_text(count: int) -> str:

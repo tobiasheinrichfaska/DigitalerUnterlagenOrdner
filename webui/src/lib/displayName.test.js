@@ -8,6 +8,7 @@ describe('displayName (TX-4: archive labels baked into node names)', () => {
   it('localizes archive member labels at display time', () => {
     expect(displayName(t, 'a.zip – nicht importierbar')).toBe('a.zip – not importable')
     expect(displayName(t, 'a.zip – nicht importierbar (zu groß)')).toBe('a.zip – not importable (too large)')
+    expect(displayName(t, 'p.exe – nicht importierbar (Nicht unterstützter Dateityp: .exe)')).toBe('p.exe – not importable (unsupported file type: .exe)')
     expect(displayName(t, 'x.msg – nicht importierbar (Limit überschritten)')).toContain('not importable (')
     expect(displayName(t, 'x.msg – nicht importierbar (zu tief verschachtelt)')).not.toContain('zu tief')
     expect(displayName(t, 'Weitere Einträge')).toBe('More entries')

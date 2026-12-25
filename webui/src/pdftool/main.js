@@ -89,6 +89,7 @@ const statusEl = document.getElementById('pdf-status')
 // mirror the full text into the tooltip so the user can still read all of it on hover.
 // "<msg> — lokal: <err>" tail for a parallel local save that failed (err is German backend text).
 const withLocalError = (msg, err) => (err ? toolT('{message} — lokal: {error}', { message: msg, error: te(err) }) : msg)
+let loadWarning = ''  // what a damaged file has lost, shown once it is on screen
 const setStatus = (t) => { if (statusEl) { statusEl.textContent = t; statusEl.title = t || '' } }
 
 // --- zoom + page navigation (pure logic in zoom.js) ------------------------------------------
@@ -531,6 +532,7 @@ async function resolveDocumentArgs() {
       throw new Error(toolT('Öffnen fehlgeschlagen: {error}', { error: te((opened && opened.error) || toolT('unbekannt')) }))
     }
     boundSession = opened.session
+    if (opened.warning) loadWarning = `Datei beschädigt geladen: ${opened.warning} — Speichern legt eine neue Datei an.`
     // default Bezeichnung for a file-anew = the source file's name (without the .pdf extension)
     suggestedName = withoutPdf(String(src.path).split(/[\\/]/).pop())
     // a DATEV checkout path captures provenance on open → the open response flags it
@@ -576,6 +578,7 @@ resolveDocumentArgs()
     // Save only makes sense when bound to a node/file in the host (not the URL sample).
     if (saveBtn) saveBtn.disabled = !(bridge && boundSession)
     setupDatevUi()  // reveal the DATEV action for a checkout .pdf opened in DATEV mode
+    if (loadWarning) setStatus(te(loadWarning))
   })
   .catch((err) => {
     window.__viewerError = String(err)

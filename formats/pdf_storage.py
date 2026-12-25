@@ -10,7 +10,7 @@ import stat
 import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
-from formats.pdf_forms import any_form, concat_pages
+from formats.pdf_forms import any_form, concat_pages, layer_state
 from formats.pdf_node import PDFNode
 from core.model import STATUSES
 import os
@@ -21,7 +21,7 @@ import os
 from pikepdf import open as pike_open
 import pikepdf
 from core.sniff import has_structure
-from infra.tools import lost_pages_text, prepare_import
+from infra.tools import attachments_text, lost_pages_text, prepare_import
 from infra.log_config import logger
 from infra.pdf_pages import append_document, copy_pages
 from core.model import normalize_tag
@@ -152,6 +152,32 @@ def _fresh_duplicate_uids(root: PDFNode) -> int:
         seen.add(n.uid)
         stack.extend(reversed(n.children))
     return fixed
+
+
+def _carry_layers(writer: PdfWriter, reader: PdfReader) -> None:
+    """The state (on/off) of the layers the copied pages use; see formats.pdf_forms."""
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject
+    try:
+        properties = reader.trailer["/Root"].get("/OCProperties")
+        if properties is None:
+            return
+        layers, hidden, automatic = layer_state(properties.get_object())
+        used = {k[0] for k in writer._id_translated.get(id(reader), {}) if isinstance(k, tuple)}  # came with the pages
+
+        def copied(refs):
+            return ArrayObject(r.clone(writer) for r in refs if getattr(r, "idnum", None) in used)
+
+        state = DictionaryObject({NameObject("/OFF"): copied(hidden), NameObject("/Order"): copied(layers)})
+        rules = [DictionaryObject({NameObject("/Event"): event, NameObject("/Category"): category.clone(writer),
+                                   NameObject("/OCGs"): copied(own)})
+                 for event, category, own in automatic if event is not None and category is not None]
+        if rules:
+            state[NameObject("/AS")] = ArrayObject(rules)
+        if state["/Order"]:
+            writer._root_object[NameObject("/OCProperties")] = writer._add_object(DictionaryObject(
+                {NameObject("/OCGs"): copied(layers), NameObject("/D"): state}))
+    except Exception as e:  # never lose the pages over it
+        logger.warning("Ebenen nicht übernommen: %s", type(e).__name__)
 
 
 def _carry_acroform(writer: PdfWriter, sources) -> None:
@@ -719,7 +745,7 @@ class PDFStorage:
             # when the file already reads cleanly, so .belegtool/structured PDFs
             # (handled above) never reach this and valid plain PDFs are untouched.
             # IM-1: it must yield >=1 page that can be copied, else it is refused.
-            data, encrypted, lost = prepare_import(data)
+            data, encrypted, lost, attachments = prepare_import(data)
             shown = os.path.basename(self.filename) if self.filename else "PDF"
             if encrypted:
                 # opened with the EMPTY user password: derived data (preview,
@@ -728,6 +754,8 @@ class PDFStorage:
                 self.load_notices.append(
                     f"{shown}: verschlüsseltes PDF – Einschränkungen des Eigentümers "
                     "(Drucken/Kopieren) gehen beim Bearbeiten verloren")
+            if attachments:
+                self.load_notices.append(f"{shown}: {attachments_text(attachments)}")
             if lost:
                 self.content_warnings.append(f"{shown}: {lost_pages_text(lost)}")
             self.root = PDFNode(name="root", is_folder=True)
@@ -1072,6 +1100,7 @@ class PDFStorage:
         writer = PdfWriter()
         copy_pages(writer, reader, range(max(start, 0), min(end + 1, len(reader.pages))))
         _carry_acroform(writer, [reader])
+        _carry_layers(writer, reader)
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()

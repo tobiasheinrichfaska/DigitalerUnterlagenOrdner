@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""Copy PDF pages without losing form fields.
+"""Copy PDF pages without losing form fields and the state of layers.
 
 A page copy takes the widgets along but never the catalog ``/AcroForm``; without it viewers
 (pdfium, i.e. the preview and Chrome/Edge) show the fields empty and rasterising compression
@@ -11,6 +11,10 @@ form keep the code path they always had.
 Across sources, a top-level field name already used by an earlier source gets a ``_n`` suffix
 (equal names are ONE field to a viewer, so values would bleed), and a ``/DR`` resource name
 that means something else in a later source is renamed together with the ``/DA`` using it.
+
+Layers (optional content) work the same way: the pages name them, but only the catalog's
+``/OCProperties`` says which are switched off. Without it a hidden watermark or draft shows, so a
+document with layers takes this path too (:func:`has_form` answers for both).
 """
 import io
 import re
@@ -18,6 +22,7 @@ import re
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
+from infra.log_config import logger
 from infra.pdf_pages import resolve_links
 
 _MAX_DEPTH = 64  # bound against cyclic /Parent and /Kids chains
@@ -25,12 +30,13 @@ _NAME_END = r"(?![^\s/\[\]()<>{}%])"
 
 
 def has_form(data) -> bool:
-    """Whether the catalog carries an ``/AcroForm``. Unreadable input counts as "no form"."""
+    """Whether the catalog carries something the pages need: an ``/AcroForm`` or the state of
+    layers. Unreadable input counts as "no"."""
     if not data:
         return False
     try:
         with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pdf:
-            return "/AcroForm" in pdf.Root
+            return "/AcroForm" in pdf.Root or "/OCProperties" in pdf.Root
     except Exception:
         return False
 
@@ -164,6 +170,7 @@ class _Form:
 
     def __init__(self, dst):
         self.dst = dst
+        self.layers = _Layers(dst)
         self.fields = []
         self.resources = Dictionary()
         self.defaults = {}
@@ -234,6 +241,7 @@ class _Form:
         self.claimed |= own
 
     def attach(self):
+        self.layers.attach()
         if not self.fields:
             return
         form = Dictionary(Fields=Array(self.fields))
@@ -244,6 +252,60 @@ class _Form:
         if self.need_appearances:
             form["/NeedAppearances"] = True
         self.dst.Root.AcroForm = self.dst.make_indirect(form)
+
+
+def layer_state(properties):
+    """``(all, hidden, automatic)`` of an ``/OCProperties`` read with pikepdf or pypdf: the layers,
+    those switched off, and ``(event, category, layers)`` of the usage rules (print/view)."""
+    layers = list(properties.get("/OCGs") or [])
+    config = properties.get("/D") or {}
+    if config.get("/BaseState") == "/OFF":
+        shown = list(config.get("/ON") or [])
+        hidden = [o for o in layers if o not in shown]
+    else:
+        hidden = list(config.get("/OFF") or [])
+    automatic = [(a.get("/Event"), a.get("/Category"), list(a.get("/OCGs") or []))
+                 for a in config.get("/AS") or []]
+    return layers, hidden, automatic
+
+
+class _Layers:
+    """The /OCProperties being assembled: only layers the copied pages use, each in the state its
+    own source gave it."""
+
+    def __init__(self, dst):
+        self.dst = dst
+        self.sources = []
+
+    def add(self, src):
+        if "/OCProperties" in src.Root:
+            self.sources.append(src)
+
+    def attach(self):
+        if not self.sources:
+            return
+        used = {o.objgen for o in self.dst.objects
+                if isinstance(o, Dictionary) and o.get("/Type") == Name.OCG}
+        every, off, rules = [], [], []
+
+        def copied(src, layers):
+            return [c for c in (_foreign(self.dst, src, o) for o in layers
+                                if isinstance(o, Dictionary)) if c.objgen in used]
+
+        for src in self.sources:
+            try:
+                layers, hidden, automatic = layer_state(src.Root.OCProperties)
+                every += copied(src, layers)
+                off += copied(src, hidden)
+                rules += [Dictionary(Event=event, Category=category, OCGs=Array(copied(src, own)))
+                          for event, category, own in automatic if event is not None and category is not None]
+            except Exception as e:  # never lose the pages over it
+                logger.warning("Ebenen nicht übernommen: %s", type(e).__name__)
+        if every:
+            state = Dictionary(OFF=Array(off), Order=Array(every))
+            if rules:
+                state["/AS"] = Array(rules)
+            self.dst.Root.OCProperties = self.dst.make_indirect(Dictionary(OCGs=Array(every), D=state))
 
 
 class _Source:
@@ -305,6 +367,7 @@ def _append(dst, form, source, indices) -> list:
             top = _top_field(w)
             tops.setdefault(top.objgen, top)
     form.add(src, list(tops.values()))
+    form.layers.add(src)
     return former
 
 

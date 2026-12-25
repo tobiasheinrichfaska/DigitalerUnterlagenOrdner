@@ -29,7 +29,7 @@ export function useKeyboard({
   useEffect(() => {
     const onDown = (e) => {
       const row = e.target?.closest?.('[data-path]')
-      if (row) navRow.current = { id: row.dataset.node, key: row.dataset.path }
+      if (row && e.button === 0) navRow.current = { id: row.dataset.node, key: row.dataset.path }
     }
     window.addEventListener('mousedown', onDown)
     return () => window.removeEventListener('mousedown', onDown)
@@ -111,7 +111,12 @@ export function useKeyboard({
         const fromKey = navRow.current && navRow.current.id === selected?.id ? navRow.current.key : null
         const next = selected ? navStepEntry(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down', fromKey) : order[0]
         const nn = next && findNode(tree, next.id)
-        if (nn) { navRow.current = { id: next.id, key: next.key }; select(nn) }
+        if (nn) {
+          navRow.current = { id: next.id, key: next.key }
+          // grouped by tag an entry has several rows: focus (and scroll to) the one that is meant
+          ;[...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path === next.key)?.focus()
+          select(nn)
+        }
         return
       }
       if (e.key === 'ArrowRight' && selected?.is_folder && tree) {

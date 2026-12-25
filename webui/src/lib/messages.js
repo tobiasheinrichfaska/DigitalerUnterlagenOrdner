@@ -32,8 +32,10 @@ export const MESSAGE_TEMPLATES = [
   // audit r7 D7: split export → DATEV partial failure (core/api.py datev_export)
   { tpl: 'Zu viele Teile ({n}, höchstens {max}) – bitte größere Seitenzahl wählen' },
   { tpl: '{name}: Office-Programm zum Konvertieren nicht verfügbar (Word/Excel/PowerPoint erforderlich)' },
+  { tpl: 'Nicht unterstützter Dateityp: {ext}' },
   { tpl: '{name}: Dateityp {ext} wird nicht unterstützt' },
   { tpl: '{name}: Datei ist passwortgeschützt' },
+  { tpl: '{name}: enthält eingebettete Dateien ({files}), die beim Speichern und Exportieren entfallen – Originaldatei aufbewahren' },
   { tpl: '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren' },
   { tpl: '{name}: Datei enthält keine lesbaren Seiten' },
   // content check + repair (core/sniff.py via core/api.py)

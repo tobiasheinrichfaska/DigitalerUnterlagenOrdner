@@ -157,7 +157,11 @@ test('PDF tool: Backspace in a multi-line form field spares the note', async ({ 
   await page.mouse.click(layer.x + 200, layer.y + 300)
   await page.keyboard.type('Wichtige Notiz')
   await page.keyboard.press('Escape') // the note is selected now
-  await field.focus()
+  await expect(async () => { // PDF.js focuses the note once more some 20 ms later: no user is that fast
+    await field.focus()
+    await page.waitForTimeout(60)
+    await expect(field).toBeFocused({ timeout: 1 })
+  }).toPass()
   await page.keyboard.press('Control+a')
   await page.keyboard.type('Abx')
   await page.keyboard.press('Backspace')

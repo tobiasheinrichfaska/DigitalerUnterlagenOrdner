@@ -55,12 +55,14 @@ def test_pt1_pdftool_never_reduces_a_structured_document_to_sheet_one(tmp_path, 
 
 def test_pt1_single_pdf_still_works(tmp_path):
     p = tmp_path / "ok.pdf"
-    p.write_bytes(create_valid_pdf(pages=2))
+    p.write_bytes(create_valid_pdf(pages=1))  # more pages open without a path: the save asks for a name
+    before = p.read_bytes()
     api = CoreApi()
     sid = api.open(path=str(p))["session"]
     assert api.get_pdf_bytes(sid)["ok"]
     assert api.confirm_overwrite(sid, str(p))  # a plain PDF is only replaced after the user's consent
     assert api.save_pdf_bytes(sid, _b64(3))["ok"]
+    assert p.read_bytes() != before  # it really reached the file
 
 
 def test_pt1_host_routes_a_structured_pdf_to_the_organizer(tmp_path):

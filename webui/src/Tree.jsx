@@ -79,6 +79,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
     if (el && ae !== el && !el.contains(ae)) el.focus()
   }, [primaryId, node.id, editing, rowId])
 
+  const carried = (id) => id === drag || (selectedIds.includes(drag) && selectedIds.includes(id)) // moves itself
   const handleDragOver = (e) => {
     if (reorderDisabled) return // filtered view: positions are virtual, no drops
     const files = hasFiles(e)
@@ -93,7 +94,10 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
     e.stopPropagation()
     const zone = dropZone(e, node.is_folder)
     if (zone !== 'after') { setOver({ zone, files }); return }
-    if (isLast) {
+    if (node.is_folder && !closed && node.children?.length && !carried(node.id)) {
+      // the line below the header of an open folder is above its first entry: that is where it goes
+      setOver({ zone: 'after', target: { parentId: node.id, index: 0 }, depth: depth + 1, ghost: false, files })
+    } else if (isLast) {
       // bottom of a level → choose the nesting level from the cursor's X, show ghost
       const levels = levelsFor(node.id) // deepest → shallowest
       const treeLeft = e.currentTarget.closest('ul.tree').getBoundingClientRect().left
@@ -103,9 +107,6 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
       d = Math.max(minD, Math.min(maxD, d))
       const target = levels.find((l) => l.depth === d) || levels[0]
       setOver({ zone: 'after', target, depth: d, ghost: true, files })
-    } else if (node.is_folder && !closed && node.children?.length) {
-      // the line below the header of an open folder is above its first entry: that is where it goes
-      setOver({ zone: 'after', target: { parentId: node.id, index: 0 }, depth: depth + 1, ghost: false, files })
     } else {
       setOver({ zone: 'after', target: { parentId, index: index + 1 }, depth, ghost: false, files })
     }

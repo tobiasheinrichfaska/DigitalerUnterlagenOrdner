@@ -520,4 +520,20 @@ describe('the entry changes under the controls (audit round 30)', () => {
     await flush()
     expect(list.value).toBe('original')
   })
+
+  it('the applied method also comes back after another change of the entry (audit round 55)', async () => {
+    const at = { 150: both, 300: { ok: true, options: [], original_size: 100 } }
+    const calls = api(() => at[calls.at(-1)[2]])
+    const node = makeNode({ id: 'status55', is_compressed: true, compression_method: 'png' })
+    const utils = setup(node)
+    slide(300)
+    await flush()
+    utils.rerender(<PreviewControls node={{ ...node, status: 'erfasst' }} session="s1" dispatch={utils.dispatch}
+      onPreview={utils.onPreview} defaultDpi={150} onResolved={utils.onResolved} />)
+    await flush()
+    slide(150)
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('png')
+    expect(screen.getByRole('button', { name: /übernommen/ })).toBeDisabled()
+  })
 })

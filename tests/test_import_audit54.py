@@ -42,3 +42,54 @@ def test_a_picture_with_one_transparent_colour_gets_a_white_ground(tmp_path, mod
     assert page.getpixel((page.width // 2, 5 + page.height // 3)) > 240
     if mode != "1":
         assert page.getextrema()[0] < 60  # the line itself
+
+
+# --- audit round 55: the values of a saved form ----------------------------------
+
+def test_every_field_shows_its_own_value():
+    """Two fields of one name showed the first value twice; fields without a name were left out."""
+    shown = _shown('<p>Miete <input name="betrag[]" value="100,00"></p><p>Strom <input type="number" '
+                   'name="betrag[]" value="250,00"></p><p>Konto <input value="IBAN &lt;DE89&gt;"></p>')
+    assert "Miete 100,00" in shown and "Strom 250,00" in shown and "Konto IBAN <DE89>" in shown
+
+
+def test_long_and_multi_line_values_are_complete():
+    shown = _shown('<p><input name="a" value="Musterstraße 12, 76133 Karlsruhe, Hinterhaus, zweiter Stock">'
+                   '</p><textarea name="t">Zeile eins &amp; mehr\nZeile <b>zwei</textarea>')
+    assert "zweiter Stock" in shown and "Zeile eins & mehr Zeile <b>zwei" in shown
+
+
+def test_a_list_shows_what_was_chosen():
+    options = "<option>Januar<option value=2 {}>Februar</option><option {}>März</option>"
+    assert _shown(f"<p>Monat <select>{options.format('selected', '')}</select></p>") == "Monat Februar"
+    assert _shown(f"<p>Monat <select name=m>{options.format('', '')}</select></p>") == "Monat Januar"
+    assert _shown(f"<p>Monate <select multiple>{options.format('selected', 'selected')}</select></p>") \
+        == "Monate Februar, März"
+
+
+def test_secrets_and_hidden_values_stay_out():
+    shown = _shown('<p>A<input type="password" name="p" value="geheim1"><input type="hidden" name="h" value="geheim2">'
+                   '<input name="s" value="geheim3" style="display: none">B</p>')
+    assert "geheim" not in shown
+
+
+@pytest.mark.parametrize("style, tag", [
+    ("", '<input type="checkbox" id="nav" style="display:none !important">'),
+    ("#nav{display:none}", '<input type="checkbox" id="nav">'),
+    (".menu > input.nav {color:red; display : none}", '<input type="checkbox" class="big nav">'),
+    ("p{color:red} /* x */ input, b {display:none!important}", '<input type="checkbox">'),
+    ('input[type="checkbox"]{display:none}', '<input type="checkbox">'),
+])
+def test_a_hidden_menu_switch_is_no_field(style, tag):
+    assert _shown(f"<style>{style}</style><p>{tag}Neues im Mai</p>") == "Neues im Mai"
+
+
+@pytest.mark.parametrize("style", [
+    ".c{position:absolute;left:0;z-index:-1;opacity:0}", "@media print{.c{display:none}}", ".c:focus{display:none}",
+    ".c{display:none}",  # drawn by the page itself: what was ticked must stay visible
+])
+def test_a_styled_box_stands_before_its_label(style):
+    page = (f"<style>{style}</style><div style='position:relative'><input type=checkbox class=c checked>"
+            "<label>Einverstanden</label></div>")
+    assert _shown(page).replace("] ", "]") == "[x]Einverstanden"
+    assert not html_to_pdf(page, "x.html").warning

@@ -147,3 +147,21 @@ def test_a_server_error_while_opening_does_not_block_every_write_back(tmp_path):
     server.down = False
     _edit(core, sid, "neu")
     assert core.datev_save_back(sid, confirmed=True)["verdict"] == "ok"
+
+
+@pytest.mark.parametrize("mode", [False, True])
+def test_a_checkout_shows_the_same_notices_as_any_other_file(tmp_path, mode):
+    """Audit round 55: the link was added to a fresh answer, and the notice got lost."""
+    import pikepdf
+    folder = tmp_path / GUID
+    folder.mkdir()
+    checkout = folder / "1.pdf"
+    pdf = pikepdf.new()
+    pdf.add_blank_page()
+    pdf.attachments["factur-x.xml"] = b"<a/>"
+    pdf.save(checkout)
+    core = _core_with_service(Server(checkout.read_bytes()))
+    core._datev_mode = mode
+    resp = core.open(path=str(checkout))
+    assert resp["tree"]["datev"]["doc_guid"] == GUID
+    assert "factur-x.xml" in resp["notice"]

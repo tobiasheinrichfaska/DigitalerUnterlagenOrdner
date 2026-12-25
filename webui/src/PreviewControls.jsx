@@ -165,7 +165,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     setDpi(d)
     if (off) return
     if (method === 'original') {
-      if (!options && pendingDpi.current == null) return // no list yet: computed when it is opened
+      // no list yet: computed when it is opened, unless a method waits for its DPI to return
+      if (!options && pendingDpi.current == null && !lost.current) return
       // the first proposal may still be running: it is made for the DPI the slider shows now
       const propose = !picked.current && !node.is_compressed && node.pdf_length <= AUTO_MAX_PAGES
       loadOptions(d, (opts) => (propose ? pickMethod(d, opts) : keepOrReplace(d, opts)))

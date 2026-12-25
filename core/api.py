@@ -2776,13 +2776,26 @@ class CoreApi:
             return None
         from core.bridge import document_to_storage
         if not belegtool:
-            return document_to_storage(doc).root.current_pdf_data
+            root = document_to_storage(doc).root
+            data = root.current_pdf_data
+            if root.missing:
+                raise ValueError("pages missing: " + ", ".join(root.missing))
+            return data
         storage = document_to_storage(self._bake_no_gain(doc))
         if not storage.root.current_pdf_data:
             return b""  # no pages: never file or write back an empty document
         from services.variant_store import embed_variants_bytes
         data, _ = embed_variants_bytes(storage.to_bytes(), doc, self._engine)
         return data
+
+    def _datev_upload_bytes(self, session):
+        """``(bytes, None)`` or ``(None, answer)``: never send a document with pages missing."""
+        try:
+            return self._datev_effective_bytes(session), None
+        except Exception:
+            logger.exception("[datev] document could not be put together")
+            return None, {"ok": False, "error": "Nicht alle Seiten konnten übernommen werden "
+                                                "– nichts nach DATEV gesendet."}
 
     def _datev_is_belegtool(self, session) -> bool:
         with self._lock:
@@ -2845,7 +2858,7 @@ class CoreApi:
                 with open(path, "rb") as f:
                     opened = f.read()
             except OSError:
-                opened = self._datev_effective_bytes(session)  # fallback (in-memory effective)
+                opened, _ = self._datev_upload_bytes(session)  # fallback (in-memory effective)
         if svc is not None:
             try:
                 prov, baseline = svc.capture_provenance(path, opened)  # non-checkout → (None, None)
@@ -3054,9 +3067,11 @@ class CoreApi:
                     if self._sessions.get(session) is doc_session:
                         self._datev_baseline.setdefault(session, baseline)
         snapshot = doc_session.document if doc_session else None
-        edited = self._datev_effective_bytes(session)
+        edited, incomplete = self._datev_upload_bytes(session)
         if self._replaced(session, doc_session):  # nothing was sent yet
             return swapped
+        if incomplete:
+            return incomplete
         if not edited:
             diag("[datev] save_back ABORT: empty effective bytes (Keine Daten)")
             return {"ok": False, "error": "Keine Daten zum Zurückschreiben."}
@@ -3135,7 +3150,7 @@ class CoreApi:
         content guard will compare server bytes to the current effective bytes, which only
         matches when the file is byte-identical to the DATEV original — otherwise the guard
         safely reports conflict_content and the UI falls back to a filesystem save."""
-        edited = self._datev_effective_bytes(session)
+        edited, _ = self._datev_upload_bytes(session)
         baseline = {"open_change_dt": None, "was_checked_out_at_open": False,
                     "opened_sha256": hashlib.sha256(edited or b"").hexdigest()}
         try:
@@ -3280,7 +3295,9 @@ class CoreApi:
         if not guid:
             return {"ok": False, "error": "Kein Mandant angegeben."}
         snapshot = doc_session.document if doc_session else None
-        data = self._datev_effective_bytes(session)
+        data, incomplete = self._datev_upload_bytes(session)
+        if incomplete:
+            return incomplete
         if not data:
             return {"ok": False, "error": "Keine Daten zum Ablegen."}
         name = (self.document_name(session) or "Beleg").strip() or "Beleg"

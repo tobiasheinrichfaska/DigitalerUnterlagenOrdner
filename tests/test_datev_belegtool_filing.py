@@ -207,3 +207,39 @@ def test_datev_export_of_a_belegtool_file_stays_a_flat_pdf(tmp_path):
     assert core.datev_export(sid, client_guid="c")["ok"]
     assert svc.filed[0]["structure_name"].endswith(".pdf")
     assert b"/JSONStructure" not in svc.filed[0]["data"]
+
+
+@pytest.mark.parametrize("form", [False, True])
+@pytest.mark.parametrize("way", ["file", "save_back"])
+def test_nothing_is_sent_when_pages_would_be_missing(tmp_path, monkeypatch, way, form):
+    """Audit round 33: an entry whose pages cannot be copied was only logged; DATEV got the rest."""
+    import formats.pdf_node as pdf_node
+    prov = {"doc_guid": GUID, "file_id": 9085411, "structure_item_id": 9085409}
+    svc = FakeService(prov=None if way == "file" else prov,
+                      writeback_result={"ok": True, "verdict": "ok", "provenance": prov})
+    core = _core_with_service(svc)
+    sid = core.open(path=_plain(tmp_path))["session"]
+    extra = tmp_path / "zwei.pdf"
+    extra.write_bytes(_pdf(2))
+    assert core.import_paths(sid, [str(extra)])["ok"]
+    if way == "save_back":
+        core._datev_set_provenance(sid, prov)
+    if form:
+        monkeypatch.setattr(pdf_node, "any_form", lambda _data: True)
+
+        def concat(_parts, passthrough, on_error):
+            on_error(1, RecursionError("x"))
+            return _pdf(1)
+        monkeypatch.setattr(pdf_node, "concat_pages", concat)
+    else:
+        real = pdf_node.copy_pages
+
+        def copy(writer, reader, indices=None):
+            if len(reader.pages) == 2:
+                raise RecursionError("x")
+            real(writer, reader, indices)
+        monkeypatch.setattr(pdf_node, "copy_pages", copy)
+    res = core.datev_file(sid, client_guid="c") if way == "file" else core.datev_save_back(sid, confirmed=True)
+    assert res == {"ok": False,
+                   "error": "Nicht alle Seiten konnten übernommen werden – nichts nach DATEV gesendet."}
+    assert not svc.filed and not getattr(svc, "writeback_bytes", None)

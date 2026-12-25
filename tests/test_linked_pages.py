@@ -161,3 +161,81 @@ def test_a_document_missing_in_the_export_is_reported(tmp_path, monkeypatch):
     res = api.export(sid, str(tmp_path / "out.pdf"))
     assert res["ok"]
     assert "Handbuch.pdf: Seiten fehlen im Export" in res["warning"].replace("Handbuch:", "Handbuch.pdf:")
+
+
+def _with_direct_annotations(n=2):
+    """Annotations written INTO the page (as fpdf2 does), not as objects of their own."""
+    with pikepdf.open(io.BytesIO(make_pdf(pages=n))) as pdf:
+        for i, page in enumerate(pdf.pages):
+            look = pdf.make_stream(b"1 0 0 rg 0 0 200 60 re f")
+            look.Type, look.Subtype, look.BBox = Name.XObject, Name.Form, Array([0, 0, 200, 60])
+            page.obj.Annots = Array([
+                Dictionary(Type=Name.Annot, Subtype=Name.FreeText, Rect=Array([100, 400, 300, 460]),
+                           Contents="Bezahlt", DA="/Helv 12 Tf", AP=Dictionary(N=look)),
+                Dictionary(Type=Name.Annot, Subtype=Name.Text, Rect=Array([10, 10, 30, 30]), Contents="Notiz"),
+                Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=Array([72, 60, 200, 90]),
+                           A=Dictionary(S=Name.URI, URI="https://example.com/")),
+                Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=Array([72, 20, 200, 50]),
+                           Dest=Array([pdf.pages[(i + 1) % n].obj, Name.Fit])),
+            ])
+        buf = io.BytesIO()
+        pdf.save(buf)
+        return buf.getvalue()
+
+
+def _kinds(data):
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        return [[str(a.Subtype) + str(a.get("/Contents", "")) for a in p.obj.get("/Annots", [])] for p in pdf.pages]
+
+
+@pytest.mark.parametrize("way", ["export", "save", "merge"])
+def test_annotations_written_into_the_page_are_kept(tmp_path, way):
+    """Audit round 33: they were dropped without a word."""
+    data = _with_direct_annotations()
+    expected = [["/FreeTextBezahlt", "/TextNotiz", "/Link", "/Link"]] * 2
+    assert _kinds(data) == expected
+    if way == "merge":
+        out = RealEngine().merge([data, make_pdf(pages=1)])
+    else:
+        api, sid = _session(tmp_path, ("Rechnung.pdf", data), ("b.pdf", make_pdf(pages=1)))
+        path = tmp_path / ("x.pdf" if way == "export" else "x.belegtool")
+        if way == "export":
+            assert api.export(sid, str(path), options={"toc": False, "index": False, "bookmarks": False})["ok"]
+            out = path.read_bytes()
+        else:
+            assert api.save(sid, str(path))["ok"]
+            again = CoreApi()
+            doc = again._sessions[again.open(path=str(path))["session"]].document
+            out = next(n for n in doc.root.iter() if not n.is_folder).original_data
+    assert _kinds(out)[:2] == expected
+    assert _link_targets(out)[0] == [1]
+
+
+def test_an_annotation_that_cannot_be_adapted_is_copied_as_it_is(monkeypatch):
+    import infra.pdf_pages as pages
+
+    def broken(*_args):
+        raise AttributeError("x")
+
+    monkeypatch.setattr(pages, "_copy_annotation", broken)
+    out = RealEngine().merge([make_pdf(pages=2, link_uri=True), make_pdf(pages=1)])
+    assert _kinds(out) == [["/Link"], ["/Link"], []]
+
+
+def _chained_open_actions(n=N):
+    with pikepdf.open(io.BytesIO(make_pdf(pages=n))) as pdf:
+        for i, page in enumerate(pdf.pages):
+            page.obj.AA = Dictionary(O=pdf.make_indirect(
+                Dictionary(S=Name.GoTo, D=Array([pdf.pages[(i + 1) % n].obj, Name.Fit]))))
+        buf = io.BytesIO()
+        pdf.save(buf)
+        return buf.getvalue()
+
+
+def test_pages_chained_by_open_actions_are_complete(tmp_path):
+    api, sid = _session(tmp_path, ("a.pdf", _chained_open_actions()), ("b.pdf", make_pdf(pages=2)))
+    assert api.save(sid, str(tmp_path / "x.belegtool"))["ok"]
+    out = tmp_path / "x.pdf"
+    res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
+    assert res["ok"] and not res.get("warning")
+    assert len(_texts(out.read_bytes())) == N + 2

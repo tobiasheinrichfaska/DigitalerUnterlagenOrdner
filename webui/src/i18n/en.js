@@ -408,6 +408,8 @@ export const en = {
   'Dieses Dokument ist nicht (gültig) mit DATEV verknüpft.': 'This document is not (validly) linked to DATEV.',
   'Keine Daten zum Zurückschreiben.': 'No data to write back.',
   'Keine Daten zum Ablegen.': 'No data to file.',
+  'Nicht alle Seiten konnten übernommen werden – nichts nach DATEV gesendet.':
+    'Not all pages could be taken over – nothing was sent to DATEV.',
   'Kein Mandant angegeben.': 'No client specified.',
   'Keine Verbindung zur DATEV-Schnittstelle.': 'No connection to the DATEV interface.',
   'Export lieferte keine Datei.': 'The export produced no file.',

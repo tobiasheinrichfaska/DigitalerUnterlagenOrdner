@@ -169,7 +169,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     } else {
       dispatch({ type: 'Compress', node_id: node.id, dpi, method })
     }
-    onPreview(null) // show the now-stored bytes via plain render (no recompute)
+    // the stored bytes are shown once the model has changed (sync effect above); a refused
+    // command leaves the tried version on screen
   }
 
   return (

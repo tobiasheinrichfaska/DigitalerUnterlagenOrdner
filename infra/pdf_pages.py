@@ -12,8 +12,9 @@ from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObj
 
 from infra.log_config import logger
 
-# only at the first level of the page: its annotations (added below) and article threads
-_LATER = (1, "/B", 1, "/Annots")
+# Left out at the first level of the page: its annotations (added below), article threads and
+# the page's open/close actions, which may lead to other pages as well.
+_LATER = (1, "/B", 1, "/Annots", 1, "/AA")
 
 
 def _link_target(annotation):
@@ -30,6 +31,11 @@ def _link_target(annotation):
         dest, key = action.get("/D"), "/A"
     dest = dest.get_object() if dest is not None else None
     return (key, dest) if isinstance(dest, ArrayObject) and dest else (None, None)
+
+
+def _reference(writer, copy):
+    # an annotation written into the page itself (fpdf2 does so) has no reference of its own
+    return getattr(copy, "indirect_reference", None) or writer._add_object(copy)
 
 
 def _copy_annotation(writer, ref, copies):
@@ -51,7 +57,7 @@ def _copy_annotation(writer, ref, copies):
         target = ArrayObject([page, *[item.clone(writer) for item in position]])
         holder = copy if key == "/Dest" else copy["/A"].get_object()
         holder[NameObject("/Dest" if key == "/Dest" else "/D")] = target
-    return copy.indirect_reference or writer._add_object(copy)
+    return _reference(writer, copy)
 
 
 def copy_pages(writer, reader, indices=None) -> None:
@@ -76,9 +82,13 @@ def copy_pages(writer, reader, indices=None) -> None:
         for ref in annotations:
             try:
                 new = _copy_annotation(writer, ref, copies)
-            except Exception as e:  # one broken annotation must not cost the page
-                logger.warning("Anmerkung nicht übernommen: %s", type(e).__name__)
-                continue
+            except Exception as e:  # unusual structure: take it over as it is
+                logger.warning("Anmerkung unverändert übernommen: %s", type(e).__name__)
+                try:
+                    new = _reference(writer, ref.get_object().clone(writer))
+                except Exception as e2:  # one broken annotation must not cost the page
+                    logger.warning("Anmerkung nicht übernommen: %s", type(e2).__name__)
+                    continue
             if new is not None:
                 kept.append(new)
         if kept:

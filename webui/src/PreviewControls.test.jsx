@@ -377,4 +377,20 @@ describe('the entry changes under the controls (audit round 30)', () => {
     await act(async () => { answer(both) })
     expect(utils.onPreview).not.toHaveBeenCalledWith(expect.objectContaining({ dpi: 150 }))
   })
+
+  it('a refused apply leaves the tried version on screen, next to its name in the list (audit round 33)', async () => {
+    api(() => both)
+    const dispatch = vi.fn(() => Promise.resolve({ ok: false, error: 'x' }))
+    const utils = setup(makeNode({ id: 'refused33' }), { dispatch })
+    await flush()
+    const button = screen.getByRole('button', { name: /Lesbarkeit|Readab|legib/i })
+    await act(async () => { button.click() })
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('combobox').value).toBe('png')
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 150, method: 'png' })
+    // the accepted one shows the stored bytes as soon as the model has changed
+    update(utils, makeNode({ id: 'refused33', is_compressed: true, compression_method: 'png' }))
+    await flush()
+    expect(utils.onPreview).toHaveBeenLastCalledWith(null)
+  })
 })

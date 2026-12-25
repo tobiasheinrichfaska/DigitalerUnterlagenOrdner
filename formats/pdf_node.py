@@ -32,6 +32,7 @@ class PDFNode:
         self.uid = str(uuid.uuid4())
         self.is_folder = is_folder
         self.children: List[PDFNode] = []
+        self.missing: List[str] = []  # entries whose pages the last concatenation could not take
         self.pdf_length: int = 0  # always present, also for folders
         self.status = ""  # no status by default (see core.model.STATUS_NONE)
         self.position: Optional[int] = None
@@ -122,21 +123,29 @@ class PDFNode:
         Knoten und Unterordner.
 
         With a form anywhere the pages go through :func:`formats.pdf_forms.concat_pages`,
-        which hands a lone child through unchanged.
+        which hands a lone child through unchanged. Entries that could not be copied are named
+        in ``missing`` (sub-folders included), for a caller that needs every page.
         """
+        self.missing = []
+
+        def failed(child, error):
+            logger.warning("Fehler beim Zusammenfügen von %s: %s", child.name, error)
+            self.missing.append(child.name)
+
         pairs = [(child, getattr(child, attr, None)) for child in self.children]
+        for child in self.children:
+            self.missing.extend(child.missing)
         pairs = [(child, data) for child, data in pairs if isinstance(data, bytes)]
         if any_form(data for _, data in pairs):
             return concat_pages(
                 [(data, None) for _, data in pairs], passthrough=True,
-                on_error=lambda i, e: logger.warning(
-                    "Fehler beim Zusammenfügen von %s: %s", pairs[i][0].name, e)) or None
+                on_error=lambda i, e: failed(pairs[i][0], e)) or None
         writer = PdfWriter()
         for child, data in pairs:
             try:
                 copy_pages(writer, PdfReader(io.BytesIO(data)))
             except Exception as e:
-                logger.warning("Fehler beim Zusammenfügen von %s: %s", child.name, e)
+                failed(child, e)
 
         if writer.pages:
             buf = io.BytesIO()

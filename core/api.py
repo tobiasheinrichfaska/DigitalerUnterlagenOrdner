@@ -779,6 +779,8 @@ class CoreApi:
         self._revive_cancel_tokens(sid)
         self._refresh_live_bytes()
         self._prewarm_cache(sid)  # start warming the cache immediately (no click needed)
+        if path and self._in_other_window(sid, path):
+            load_notices.append(self._ALSO_OPEN_MSG)
         if degraded:
             resp["warning"] = "; ".join(load_warnings)
         elif load_notices:  # a hint only: the path stays bound, the session healthy
@@ -1734,12 +1736,17 @@ class CoreApi:
 
     _OPEN_ELSEWHERE_MSG = "Diese Datei ist in einem anderen Fenster geöffnet. Bitte einen anderen Namen wählen."
 
+    _ALSO_OPEN_MSG = ("Diese Datei ist bereits in einem anderen Fenster geöffnet. "
+                      "Bitte nur in einem Fenster ändern: Wer zuletzt speichert, ersetzt den Stand des anderen.")
+
     def _open_elsewhere(self, session: str, path: str) -> bool:
-        """``path`` is bound in ANOTHER window, whose next save would replace what is written now."""
+        """A save to ``path`` would hit a file only ANOTHER window has open: its next save replaces it."""
+        return not self._same_path(self.document_path(session), path) and self._in_other_window(session, path)
+
+    def _in_other_window(self, session: str, path: str) -> bool:
         with self._lock:
-            own = self._paths.get(session)
             others = [p for sid, p in self._paths.items() if p and sid != session and sid in self._sessions]
-        return not self._same_path(own, path) and any(self._same_path(p, path) for p in others)
+        return any(self._same_path(p, path) for p in others)
 
     def _secure_original(self, session: str, path: str):
         """Backup before the first overwrite. Returns None, or the reason nothing may be written."""

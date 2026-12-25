@@ -163,3 +163,12 @@ def test_r3n_5_16bit_grey_is_scaled_not_clipped(tmp_path):
         _, img = _first_page(res.data.getvalue())
         got = img.getpixel((img.width // 2, img.height // 2))[0]  # Y-1: image sits centred on an A4 page
         assert abs(got - expect) <= 3, (value, got)
+
+
+@pytest.mark.parametrize("order", ["I;16", "I;16B"])
+def test_16_bit_grey_in_either_byte_order_is_scaled(order):
+    """Audit round 61: Pillow cannot scale the big-endian mode, so such a TIFF was refused."""
+    img = Image.new("I;16", (1, 1), 40000)
+    if order == "I;16B":
+        img = Image.frombytes(order, (1, 1), (40000).to_bytes(2, "big"))
+    assert converters._to_rgb(img).getpixel((0, 0)) == (156, 156, 156)

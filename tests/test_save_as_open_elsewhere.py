@@ -56,3 +56,16 @@ def test_the_pdf_tool_refuses_it_too(two, tmp_path):
     answer = api.save_pdf_as(tool, data, str(second))
     assert (answer["ok"], answer["error"]) == (False, REFUSED)
     assert api.save_pdf_as(tool, data, str(tmp_path / "drei.pdf"))["ok"]
+
+
+def test_opening_a_file_another_window_has_open_says_so(two):
+    """Audit round 61: both windows saved over each other without a word."""
+    api, a, _b, target = two
+    assert api.save(a, str(target))["ok"]
+    assert "bereits in einem anderen Fenster geöffnet" in api.open(path=str(target))["notice"]
+
+
+def test_opening_it_again_in_its_own_window_says_nothing(two):
+    api, a, _b, target = two
+    assert api.save(a, str(target))["ok"]
+    assert "notice" not in api.open(a, str(target))

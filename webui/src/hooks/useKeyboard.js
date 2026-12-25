@@ -25,6 +25,8 @@ export function useKeyboard({
   // Row the last arrow step landed on: a leaf listed under several groups has one id but
   // several rows, so the id alone can't say which one we are on (would ping-pong).
   const navRow = useRef(null)
+  const dropNow = useRef(null)
+  const calls = useRef(0)
   // a clicked row is the one the arrows go on from (grouped by tag an entry has several)
   useEffect(() => {
     const onDown = (e) => {
@@ -36,6 +38,7 @@ export function useKeyboard({
   }, [])
   // layout effect: bound together with the paint, so a key pressed right then is not lost
   useLayoutEffect(() => {
+    dropNow.current = null
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
     if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen || redactDialogOpen) return undefined
@@ -184,15 +187,18 @@ export function useKeyboard({
       e.stopPropagation()
       drop(() => button.click())
     }
-    // the menu of an entry works on the document as well
-    const onMenu = (e) => { if (grab && e.target?.closest?.('[role="tree"]')) drop() }
+    dropNow.current = grab ? drop : null
     window.addEventListener('keydown', onKey)
-    window.addEventListener('contextmenu', onMenu, true)
     window.addEventListener('click', onButton, true)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('contextmenu', onMenu, true)
       window.removeEventListener('click', onButton, true)
     }
   })
+  /** Runs `next` on the order shown: an entry still carried is dropped first. */
+  return (next) => {
+    const call = ++calls.current
+    const run = () => { if (call === calls.current) next() } // a later click wins over one still waiting
+    if (dropNow.current) dropNow.current(run); else run()
+  }
 }

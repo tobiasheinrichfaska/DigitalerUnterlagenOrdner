@@ -255,3 +255,58 @@ test('exporting a folder from its menu takes the entry carried into it along', a
   await expect(page.locator('.row.grabbed')).toHaveCount(0)
   expect((await host.inspect('Ordner.pdf')).pages.length).toBe(4) // contents, cover sheet, two documents
 })
+
+// Audit round 63: the drop came before the click reached its row, which had moved: no menu opened.
+for (const [where, prepare, target] of [
+  ['the carried row in its new folder', async () => {}, 'Deckblatt'],
+  ['a row of a folder that closes again', async (page) => { await row(page, '02 Bank').click(); await page.keyboard.press('ArrowLeft') }, 'Kontoauszug_2025-01'],
+]) {
+  test(`the menu opens while an entry is carried: ${where}`, async ({ host }) => {
+    const page = await start(host)
+    await openSample(host, page, MAPPE)
+    await prepare(page)
+    await row(page, 'Deckblatt').click()
+    await page.keyboard.press('Insert')
+    await page.keyboard.press('ArrowRight')
+    await row(page, target).click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'Umbenennen' })).toBeVisible()
+    await expect(page.locator('.row.grabbed')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await saveDocument(page)
+    expect((await tree(host)).filter((p) => p.includes('Deckblatt'))).toEqual(['03 Vorjahr 2024/Deckblatt.pdf'])
+  })
+}
+
+// Audit round 64: 200 % scaling leaves a low window; the menu ran out of it and could not be scrolled.
+test('every item of the menu can be reached in a low window', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await page.setViewportSize({ width: 960, height: 410 })
+  const items = page.getByRole('menuitem')
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  await page.keyboard.press('End')
+  await expect(items.filter({ hasText: 'Löschen' })).toBeInViewport({ ratio: 1 })
+  await items.filter({ hasText: 'Aufteilen' }).click()
+  await page.getByText('N Seiten pro Eintrag…').click({ trial: true })
+  await items.filter({ hasText: 'Löschen' }).click()
+  await expect(row(page, 'Kontoauszug_2025-01')).toHaveCount(0)
+})
+
+// Audit round 65: passing over "Aufteilen" opened it inside the menu and moved the item aimed at.
+test('moving over the menu of a low window does not move its items', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await page.setViewportSize({ width: 960, height: 540 })
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  const items = page.getByRole('menuitem')
+  const aim = items.filter({ hasText: 'Alle zuklappen' })
+  const before = await aim.boundingBox()
+  await items.filter({ hasText: 'Aufteilen' }).hover()
+  await page.waitForTimeout(200)
+  expect(await aim.boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  await items.filter({ hasText: 'Aufteilen' }).click()
+  await page.keyboard.press('End') // the grown menu is moved back into the window
+  await expect(items.filter({ hasText: 'Löschen' })).toBeInViewport({ ratio: 1 })
+})

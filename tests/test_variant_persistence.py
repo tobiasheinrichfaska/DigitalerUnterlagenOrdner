@@ -34,6 +34,26 @@ def test_engine_seed_serves_without_recompute():
     assert eng.variants_for(src) == {150: {"jpg": b"X", "png": b"YY"}}
 
 
+def test_a_version_larger_than_the_saved_original_is_not_offered(tmp_path):
+    """Audit round 65: saving packs the original itself, so a variant found before can be the larger one."""
+    api = CoreApi()
+    pdf = tmp_path / "Rechnung.pdf"
+    pdf.write_bytes(_make_pdf())
+    sid = api.open(None, None)["session"]
+    api.import_paths(sid, [str(pdf)])
+    leaf = next(n for n in api._sessions[sid].document.root.iter() if not n.is_folder)
+    larger = {150: {"pikepdf": leaf.original_data + b" " * 50_000}}
+    api._engine._mcache[(api._engine._digest(leaf.original_data), 150)] = larger[150]
+    saved = str(tmp_path / "a.belegtool")
+    assert api.save(sid, saved)["ok"]
+
+    again = CoreApi()
+    sid = again.open(None, saved)["session"]
+    leaf = next(n for n in again._sessions[sid].document.root.iter() if not n.is_folder)
+    answer = again.compress_options(sid, leaf.id, 150)
+    assert all(o["size"] < answer["original_size"] for o in answer["options"])
+
+
 def _first_leaf(tree):
     if not tree.get("is_folder"):
         return tree
@@ -131,13 +151,15 @@ def test_applied_compression_offers_no_alternatives(tmp_path):
     in memory until save and the variant memo was keyed off it."""
     import pikepdf
     pdf_path = tmp_path / "src.pdf"
-    pdf_path.write_bytes(_make_pdf(2))
+    variant_pdf = _make_pdf(2)  # a real PDF with the source's page count (R7-M1 guard)
+    with fitz.open(stream=variant_pdf) as larger:
+        larger.embfile_add("x", bytes(range(256)) * 40)
+        pdf_path.write_bytes(larger.tobytes())
     api = CoreApi()
     sid = api.open()["session"]
     api.import_paths(sid, [str(pdf_path)])
     leaf = next(n for n in api._sessions[sid].document.root.iter()
                 if not n.is_folder and n.original_data)
-    variant_pdf = _make_pdf(2)  # a real PDF with the source's page count (R7-M1 guard)
     api._engine.seed_variants(leaf.original_data, {150: {"jpg": variant_pdf}})
 
     # uncommitted node with a computed alternative → the dialog IS offered

@@ -278,7 +278,7 @@ Complete overview of the tracked tree (checked against `git ls-files` on 2026-12
 | `formats/` | `.belegtool`/PDF I/O and conversion: `pdf_node`, `pdf_storage`, `pdf_forms`, `toc_export`, `compress_pdf_bytes`, redaction engine (`redact_pdf`, `redact_copy`, `redact_content`, `redact_budget`, `redact_find`) |
 | `services/` | Stateful infrastructure: `render`, `render_service` (LRU cache), `cpu`, `variant_store`, `variant_blobs` |
 | `infra/` | Ports and per-user state: `settings`, `file_lock`, `window_geometry`, `log_config`, `limits`, `tools`, `dialog_text` |
-| `universal_importer/` | Multi-format import (`importer`, `converters`, `archives` shim, `office_process`) |
+| `universal_importer/` | Multi-format import (`importer`, `converters`, `html_fields`, `html_styles` (applicable `@media` rules, colour notation), `archives` shim, `office_process`) |
 | `tools/datev_probe/` | Maintained research tool for live DATEVconnect (not shipped) |
 | `webui/` | React/Vite SPA: `src/` (components, `hooks/`, `lib/` UI-free logic, `i18n/` one file per language, `help/`, `pdftool/` second surface), `e2e/` (Playwright, stub bridge), `e2e-host/` (Playwright against the real host), `public/`, `index.html`, `pdf-tool.html`, Vite/ESLint/Playwright configs |
 | `tests/` | pytest suite (`data/input` + `data/expected` fixtures, `e2e_host/` shim, `make_fixtures.py`, `conftest.py`) |
@@ -1618,11 +1618,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**594 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**595 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
-AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing (2026-12-25); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 594`), which also asserts every full-coverage language's
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing and the notice about pictures of an HTML page that are files of their own (2026-12-25); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 595`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

@@ -194,3 +194,14 @@ describe('TagEditor — a button pressed while a tag is typed (audit 43)', () =>
     expect(lastTags(dispatch)).toEqual(['fav', 'neu'])
   })
 })
+
+describe('TagEditor — Backspace before the answer (audit 63)', () => {
+  it('takes the tag typed last, not the one before it', () => {
+    const { dispatch } = renderEditor({ tags: ['Bank'] })
+    const input = screen.getByPlaceholderText('+ Tag')
+    fireEvent.change(input, { target: { value: 'Zinz' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(lastTags(dispatch)).toEqual(['Bank'])
+  })
+})

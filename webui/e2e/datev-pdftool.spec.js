@@ -67,6 +67,22 @@ test.describe('PDF-Tool DATEV', () => {
     expect(calls).toEqual(['update_pdf_bytes', 'save_to_datev'])
   })
 
+  test('a refusal can be read in a narrow window', async ({ page }) => {
+    await page.setViewportSize({ width: 853, height: 480 })
+    await installBridge(page, { connected: true, datevMode: true })
+    await page.addInitScript(() => { window.pywebview.api.save_to_datev = () => ({ ok: false, verdict: 'conflict_content' }) })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    const status = page.locator('#pdf-status')
+    await expect(status).toHaveText(/Der Serverstand weicht/, { timeout: 20000 })
+    const { text, box } = await status.evaluate((n) => ({ text: n.scrollWidth, box: n.clientWidth }))
+    expect(text).toBeLessThanOrEqual(box)
+    const bar = await page.locator('#pdftoolbar').boundingBox()
+    const view = await page.locator('#viewerContainer').boundingBox()
+    expect(view.y).toBeCloseTo(bar.y + bar.height, 0) // the bar covers nothing of the page
+    expect(view.y + view.height).toBeCloseTo(480, 0)
+  })
+
   test('a double click writes back only once', async ({ page }) => {
     await installBridge(page, { connected: true, datevMode: true })
     await page.goto('/pdf-tool.html')

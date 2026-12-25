@@ -11,8 +11,9 @@ from core.engine import RealEngine
 from core.model import Document, Node
 
 
-def _pdf(n):
+def _pdf(n, title=""):
     p = pikepdf.new()
+    p.docinfo["/Title"] = title
     for _ in range(n):
         p.add_blank_page()
     b = io.BytesIO()
@@ -21,7 +22,7 @@ def _pdf(n):
 
 
 def test_seeded_variant_with_wrong_page_count_is_dropped():
-    src, bad, good = _pdf(3), _pdf(1), _pdf(3)
+    src, bad, good = _pdf(3, "a source larger than its variants"), _pdf(1), _pdf(3)
     leaf = Node(name="a", pdf_length=3, original_data=src)
     doc = Document(root=Node(name="root", children=(leaf,), is_folder=True))
     e = RealEngine()

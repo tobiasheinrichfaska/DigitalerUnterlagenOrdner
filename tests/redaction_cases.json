@@ -35,6 +35,7 @@
     {"id": "ustid-nl", "text": "NL123456789B01", "expect": [["ustid", "NL123456789B01"]]},
 
     {"id": "bic-with-context", "text": "BIC: COBADEFFXXX", "expect": [["bic", "COBADEFFXXX"]]},
+    {"id": "bic-code", "text": "BIC-Code: COBADEFFXXX", "expect": [["bic", "COBADEFFXXX"]]},
     {"id": "bic-8-chars", "text": "SWIFT-Code GENODEF1", "expect": [["bic", "GENODEF1"]]},
     {"id": "bic-without-context", "text": "ABSENDER BEZAHLUNG COBADEFFXXX", "expect": []},
     {"id": "bic-unknown-country", "text": "BIC: ABCDQQ12", "expect": []},
@@ -55,6 +56,7 @@
     {"id": "phone-not-inside-steuer-id", "text": "65 929 970 489", "expect": [["steuer_id", "65 929 970 489"]]},
 
     {"id": "dob-geb", "text": "geb. 12.03.1980", "expect": [["geburtsdatum", "12.03.1980"]]},
+    {"id": "dob-geb-dat", "text": "Geb.-Dat.: 01.02.1980", "expect": [["geburtsdatum", "01.02.1980"]]},
     {"id": "dob-geboren-am", "text": "geboren am 1.2.1975", "expect": [["geburtsdatum", "1.2.1975"]]},
     {"id": "dob-geburtsdatum-colon", "text": "Geburtsdatum: 31.12.1999", "expect": [["geburtsdatum", "31.12.1999"]]},
     {"id": "dob-star", "text": "* 07.07.1990", "expect": [["geburtsdatum", "07.07.1990"]]},

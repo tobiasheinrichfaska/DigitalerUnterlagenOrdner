@@ -9,6 +9,10 @@ import { rovingFocusKeydown, tagMenuItems } from './hooks/useMenu'
 const STATUS_DE = { '': 'Kein Status', erfasst: 'Erfasst', 'zu erfassen': 'Zu erfassen', vorjahreswert: 'Vorjahr' }
 const statusLabel = (t, key) => t(STATUS_DE[key] ?? key)  // internal helper; not exported (keeps fast-refresh happy)
 
+// A low window shows the submenu inside the menu (App.css, same limit): there it opens only by
+// click or key, because opening while the mouse passes over would move the items below.
+const submenuInside = () => window.innerHeight <= 560
+
 export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport, confirmHidden = () => true, onDelete, onGroup, onOpenInPdfTool, onRedact, selectedIds, onSetCollapsed, onExpandAll, onCollapseAll, statuses = [], editLocked = false, draftId = null }) {
   const { t } = useT()
   const [splitOpen, setSplitOpen] = useState(false)
@@ -29,7 +33,16 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
     }
   }, [isOpen])
   // clamp the menu into the viewport so a right-click near the bottom/right edge
-  // isn't cut off (flip up / pull left to fit). useLayoutEffect runs pre-paint.
+  // isn't cut off (flip up / pull left to fit). useLayoutEffect runs pre-paint. In a low
+  // window the opened submenu makes the menu taller, so it is placed again.
+  useLayoutEffect(() => {
+    if (!menuRef.current) return
+    const { width, height } = menuRef.current.getBoundingClientRect()
+    setPos({
+      left: Math.max(4, Math.min(x, window.innerWidth - width - 4)),
+      top: Math.max(4, Math.min(y, window.innerHeight - height - 4)),
+    })
+  }, [menu, x, y, splitOpen])
   useLayoutEffect(() => {
     const el = menuRef.current
     if (!el) {
@@ -40,11 +53,6 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
       return
     }
     if (!returnFocusRef.current) returnFocusRef.current = document.activeElement
-    const { width, height } = el.getBoundingClientRect()
-    setPos({
-      left: Math.max(4, Math.min(x, window.innerWidth - width - 4)),
-      top: Math.max(4, Math.min(y, window.innerHeight - height - 4)),
-    })
     // Reset the split flyout whenever the menu target changes
     setSplitOpen(false)
     // a11y (F-3): tag items as menuitems and move focus into the menu so it's
@@ -147,8 +155,8 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
           <button onClick={() => { onRedact(node); onClose() }}>{t('Schwärzen…')}</button>
         )}
         {!editLocked && !onDraft && isLeaf && node.pdf_length > 1 && (
-          <div className="cm-haschild" onMouseEnter={() => setSplitOpen(true)} onMouseLeave={() => setSplitOpen(false)}>
-            <button className="cm-trigger" onClick={() => setSplitOpen(true)}>
+          <div className="cm-haschild" onMouseEnter={() => { if (!submenuInside()) setSplitOpen(true) }} onMouseLeave={() => { if (!submenuInside()) setSplitOpen(false) }}>
+            <button className="cm-trigger" onClick={() => setSplitOpen((open) => !submenuInside() || !open)}>
               {t('Aufteilen')}<span className="cm-arrow">▸</span>
             </button>
             {splitOpen && (

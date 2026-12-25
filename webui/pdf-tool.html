@@ -6,9 +6,10 @@
     <title>BelegTool — PDF-Tool</title>
     <style>
       html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+      body { display: flex; flex-direction: column; }
       #pdftoolbar {
-        position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 5;
-        display: flex; align-items: center; gap: 8px; padding: 0 10px;
+        position: relative; flex: 0 0 auto; min-height: 40px; z-index: 5;
+        display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 10px;
         background: #f3f4f6; border-bottom: 1px solid #d1d5db; box-sizing: border-box;
       }
       #pdftoolbar button {
@@ -25,6 +26,7 @@
         -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
       #pdf-status { margin-left: auto; color: #4b5563; white-space: nowrap;
         flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      #pdf-status:empty { display: none; }  /* a message that does not fit gets a line of its own */
       .tb-group { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
       #zoom-label { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
       #page-input { width: 3em; font: inherit; padding: 3px 4px; text-align: center;
@@ -35,7 +37,8 @@
       html[data-text-dir="rtl"] #page-input, html[data-text-dir="rtl"] #zoom-label,
       html[data-text-dir="rtl"] #page-total { unicode-bidi: isolate; direction: ltr; }
       /* PDF.js PDFViewer requires an absolutely-positioned, scrollable container. */
-      #viewerContainer { position: absolute; inset: 40px 0 0 0; overflow: auto; background: #525659; }
+      #viewerArea { position: relative; flex: 1 1 auto; min-height: 0; }
+      #viewerContainer { position: absolute; inset: 0; overflow: auto; background: #525659; }
     </style>
   </head>
   <body>
@@ -58,7 +61,7 @@
       <span id="datev-link" dir="auto" hidden></span>
       <span id="pdf-status" dir="auto"></span>
     </div>
-    <div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div>
+    <div id="viewerArea"><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></div>
     <script type="module" src="/src/pdftool/main.js"></script>
   </body>
 </html>

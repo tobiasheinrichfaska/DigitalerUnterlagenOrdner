@@ -17,20 +17,32 @@ from infra.log_config import logger
 _LATER = (1, "/B", 1, "/Annots", 1, "/AA")
 
 
-def _link_target(annotation):
-    """``(holder key, destination array)`` of an internal link, else ``(None, None)``."""
-    if annotation.get("/Subtype") != "/Link":
-        return None, None
-    dest = annotation.get("/Dest")
-    key = "/Dest"
-    if dest is None:
-        action = annotation.get("/A")
-        action = action.get_object() if action is not None else None
-        if not isinstance(action, DictionaryObject) or action.get("/S") != "/GoTo":
-            return None, None
-        dest, key = action.get("/D"), "/A"
-    dest = dest.get_object() if dest is not None else None
-    return (key, dest) if isinstance(dest, ArrayObject) and dest else (None, None)
+class _Targets:
+    """Finds the copy of the page an internal link of ``reader`` leads to."""
+
+    def __init__(self, reader, copies):
+        self.reader, self.copies, self._named = reader, copies, None
+
+    def array(self, dest):
+        """The destination array of ``dest``; a name is looked up in the document, because the
+        copy has no table of names (and two documents may use the same ones)."""
+        dest = dest.get_object() if dest is not None else None
+        if isinstance(dest, (str, bytes)):
+            if self._named is None:
+                self._named = self.reader.named_destinations
+            found = self._named.get(dest)
+            dest = found.dest_array if found is not None else None
+        return dest if isinstance(dest, ArrayObject) and dest else None
+
+    def page(self, page):
+        """The reference to the copy, or None when that page is not copied."""
+        if isinstance(page, int):  # a page number instead of a reference
+            if not 0 <= page < len(self.reader.pages):
+                return None
+            page = self.reader.pages[page].indirect_reference
+        if not isinstance(page, IndirectObject):
+            return None
+        return self.copies.get((page.idnum, page.generation))
 
 
 def _reference(writer, copy):
@@ -38,25 +50,35 @@ def _reference(writer, copy):
     return getattr(copy, "indirect_reference", None) or writer._add_object(copy)
 
 
-def _copy_annotation(writer, ref, copies):
+def _copy_annotation(writer, ref, targets):
     """The copy of one annotation as a reference, or None for a link to a page left out."""
     annotation = ref.get_object()
     if not isinstance(annotation, DictionaryObject):
         return None
-    key, dest = _link_target(annotation)
-    if key is None:
-        copy = annotation.clone(writer)
+    action, dest = None, None
+    if annotation.get("/Subtype") == "/Link":
+        dest = targets.array(annotation.get("/Dest"))
+        if dest is None and "/A" in annotation:
+            action = annotation["/A"].get_object()
+            if isinstance(action, DictionaryObject) and action.get("/S") == "/GoTo":
+                dest = targets.array(action.get("/D"))
+    if dest is None:
+        return _reference(writer, annotation.clone(writer))
+    page, *position = list.__iter__(dest)  # the references, not what they point to
+    page = targets.page(page)
+    if page is None:
+        return None
+    target = ArrayObject([page, *[item.clone(writer) for item in position]])
+    # each name is left out at the first level only: /D also is a dash pattern and an appearance
+    if action is None:
+        copy = annotation.clone(writer, ignore_fields=(1, "/Dest", 1, "/PA"))
+        copy[NameObject("/Dest")] = target
     else:
-        page, *position = list.__iter__(dest)  # the references, not what they point to
-        if isinstance(page, IndirectObject):
-            page = copies.get((page.idnum, page.generation))
-            if page is None:
-                return None
+        copy = annotation.clone(writer, ignore_fields=(1, "/A", 1, "/PA"))
         # the structure destination (/SD) of a tagged PDF would lead to the whole document
-        copy = annotation.clone(writer, ignore_fields=("/Dest", "/D", "/SD", "/PA"))
-        target = ArrayObject([page, *[item.clone(writer) for item in position]])
-        holder = copy if key == "/Dest" else copy["/A"].get_object()
-        holder[NameObject("/Dest" if key == "/Dest" else "/D")] = target
+        new_action = action.clone(writer, ignore_fields=(1, "/D", 1, "/SD"))
+        new_action[NameObject("/D")] = target
+        copy[NameObject("/A")] = getattr(new_action, "indirect_reference", None) or new_action
     return _reference(writer, copy)
 
 
@@ -73,6 +95,7 @@ def copy_pages(writer, reader, indices=None) -> None:
         ref = page.indirect_reference
         if ref is not None:
             copies[(ref.idnum, ref.generation)] = copy.indirect_reference
+    targets = _Targets(reader, copies)
     for page, copy in copied:
         annotations = page.get("/Annots")
         annotations = annotations.get_object() if annotations is not None else None
@@ -81,7 +104,7 @@ def copy_pages(writer, reader, indices=None) -> None:
         kept = ArrayObject()
         for ref in annotations:
             try:
-                new = _copy_annotation(writer, ref, copies)
+                new = _copy_annotation(writer, ref, targets)
             except Exception as e:  # unusual structure: take it over as it is
                 logger.warning("Anmerkung unverändert übernommen: %s", type(e).__name__)
                 try:

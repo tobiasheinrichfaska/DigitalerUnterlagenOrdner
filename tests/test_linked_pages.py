@@ -43,7 +43,8 @@ def _link_targets(data):
                     dest = a.A.get("/D")
                 if dest is not None:
                     out.setdefault(i, []).append(
-                        index.get(dest[0].objgen) if isinstance(dest[0], Dictionary) else None)
+                        index.get(dest[0].objgen)
+                        if isinstance(dest, Array) and isinstance(dest[0], Dictionary) else None)
         return out
 
 
@@ -239,3 +240,76 @@ def test_pages_chained_by_open_actions_are_complete(tmp_path):
     res = api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})
     assert res["ok"] and not res.get("warning")
     assert len(_texts(out.read_bytes())) == N + 2
+
+
+def _named_links(kind, n=4, size=(595, 842)):
+    """Links by NAME (LaTeX writes them so); every page to the next one."""
+    with pikepdf.open(io.BytesIO(make_pdf(pages=n, size=size))) as pdf:
+        dests = [Array([p.obj, Name.XYZ, 0, 800, 0]) for p in pdf.pages]
+        if kind == "old":  # PDF 1.1: a dictionary in the catalog, names instead of strings
+            pdf.Root.Dests = Dictionary({f"/k{i}": d for i, d in enumerate(dests)})
+        else:
+            names = Array()
+            for i, d in enumerate(dests):
+                names.extend([pikepdf.String(f"k{i}"), Dictionary(D=d) if i % 2 else d])
+            pdf.Root.Names = Dictionary(Dests=Dictionary(Names=names))
+        for i, page in enumerate(pdf.pages):
+            name = f"k{(i + 1) % n}"
+            name = Name("/" + name) if kind == "old" else pikepdf.String(name)
+            link = Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=Array([72, 20, 200, 50]))
+            if kind == "goto":
+                link.A = pdf.make_indirect(Dictionary(S=Name.GoTo, D=name))
+            else:
+                link.Dest = name
+            page.obj.Annots = Array([pdf.make_indirect(link)])
+        buf = io.BytesIO()
+        pdf.save(buf)
+        return buf.getvalue()
+
+
+@pytest.mark.parametrize("kind", ["dest", "goto", "old"])
+def test_links_by_name_keep_their_target(tmp_path, kind):
+    """Audit round 34. Two documents may use the same names for their own pages."""
+    a, b = _named_links(kind), _named_links(kind, n=3)
+    expected = {0: [1], 1: [2], 2: [3], 3: [0], 4: [5], 5: [6], 6: [4]}
+    assert _link_targets(RealEngine().merge([a, b])) == expected
+    api, sid = _session(tmp_path, ("a.pdf", a), ("b.pdf", b))
+    out = tmp_path / "x.pdf"
+    assert api.export(sid, str(out), options={"toc": False, "index": False, "bookmarks": False})["ok"]
+    assert _link_targets(out.read_bytes()) == expected
+    path = tmp_path / "x.belegtool"
+    assert api.save(sid, str(path))["ok"]
+    again = CoreApi()
+    doc = again._sessions[again.open(path=str(path))["session"]].document
+    leaves = [n.original_data for n in doc.root.iter() if not n.is_folder]
+    assert [_link_targets(d) for d in leaves] == [{0: [1], 1: [2], 2: [3], 3: [0]}, {0: [1], 1: [2], 2: [0]}]
+
+
+def test_an_unknown_name_and_a_page_number_are_harmless():
+    with pikepdf.open(io.BytesIO(make_pdf(pages=3))) as pdf:
+        for page, dest in zip(pdf.pages, (pikepdf.String("fehlt"), Array([2, Name.Fit]), Array([99, Name.Fit]))):
+            page.obj.Annots = Array([Dictionary(Type=Name.Annot, Subtype=Name.Link,
+                                                Rect=Array([0, 0, 9, 9]), Dest=dest)])
+        buf = io.BytesIO()
+        pdf.save(buf)
+    merged = RealEngine().merge([make_pdf(pages=2), buf.getvalue()])
+    assert _link_targets(merged)[3] == [4]  # „page 3“ of the own document, not of the merged one
+    assert len(_texts(merged)) == 5
+
+
+@pytest.mark.parametrize("how", ["dest", "goto"])
+def test_an_internal_link_keeps_its_look(how):
+    with pikepdf.open(io.BytesIO(_chained(2, how))) as pdf:
+        for page in pdf.pages:
+            link = page.obj.Annots[1]
+            link.BS = Dictionary(W=2, S=Name.D, D=Array([6, 2]))
+            look = pdf.make_stream(b"0 0 9 9 re f")
+            look.Type, look.Subtype, look.BBox = Name.XObject, Name.Form, Array([0, 0, 9, 9])
+            link.AP = Dictionary(N=look, D=look)
+        buf = io.BytesIO()
+        pdf.save(buf)
+    merged = RealEngine().merge([buf.getvalue(), make_pdf(pages=1)])
+    with pikepdf.open(io.BytesIO(merged)) as pdf:
+        link = pdf.pages[0].obj.Annots[1]
+        assert list(link.BS.D) == [6, 2] and "/D" in link.AP
+    assert _link_targets(merged) == {0: [1], 1: [0]}

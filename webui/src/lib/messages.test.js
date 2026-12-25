@@ -127,6 +127,8 @@ describe('r4: user-visible backend strings are localized', () => {
     ['a.pdf – nicht importierbar (Datei enthält keine lesbaren Seiten)', 'a.pdf – not importable (file has no readable pages)'],
     ['a.pdf – nicht importierbar (beschädigte oder ungültige Datei)', 'a.pdf – not importable (damaged or invalid file)'],
     ['a.pdf: In der Datei beschädigte Seiten fehlen (Anzahl: 1)', 'a.pdf: Pages damaged in the file are missing (count: 1)'],
+    ['M.belegtool: Auf dem Laufwerk ist kein Platz mehr frei (vorherige Fassung: C:\\A\\M.belegtool.1.bak)',
+      'M.belegtool: there is no space left on the drive (previous version: C:\\A\\M.belegtool.1.bak)'],
     // I18N-1 load warnings (also nested in the degraded-open banner)
     ['Knoten A: Tags ungültig – verworfen', 'Knoten A: invalid tags – discarded'],
     ['Knoten A: ungültige Tags verworfen', 'Knoten A: invalid tags discarded'],

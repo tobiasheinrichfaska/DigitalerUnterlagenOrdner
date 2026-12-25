@@ -700,4 +700,7 @@ export const en = {
   '{name}: Datei ist in einem anderen Programm geöffnet oder schreibgeschützt – bitte dort schließen oder einen anderen Namen wählen': '{name}: the file is open in another program or write-protected – please close it there or choose another name',
   '{name}: Zielordner nicht gefunden – bitte einen anderen Ort wählen': '{name}: target folder not found – please choose another place',
   '{name}: Auf dem Laufwerk ist kein Platz mehr frei': '{name}: there is no space left on the drive',
+  '{name}: Im Zielordner darf nicht geschrieben werden – bitte einen anderen Ort wählen': '{name}: writing to the target folder is not allowed – please choose another place',
+  '{name}: Pfad ist zu lang – bitte einen kürzeren Namen oder anderen Ort wählen': '{name}: the path is too long – please choose a shorter name or another place',
+  '{reason} (vorherige Fassung: {file})': '{reason} (previous version: {file})',
 }

@@ -309,7 +309,10 @@ def make_private_tmp(target: str, kind: str = "tmp") -> str:
     — never follows a pre-planted link (bb3 SE-1). Raises like open() when the directory
     takes no new files."""
     import uuid
-    p = f"{os.path.abspath(target)}.{kind}-{uuid.uuid4().hex}"
+    target, unique = os.path.abspath(target), uuid.uuid4().hex
+    p = f"{target}.{kind}-{unique}"
+    if len(p) > 250:  # Windows ends a path at 260 characters: a target that fits must be writable
+        p = os.path.join(os.path.dirname(target), f"~{unique[:8]}.{kind}")
     with open(p, "wb", opener=_excl_opener):
         pass
     return p

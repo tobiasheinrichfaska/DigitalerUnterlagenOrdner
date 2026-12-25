@@ -38,6 +38,7 @@ export function localBaseName(path) {
 // so the user can always tell which format landed on disk. Falls back to the bare message
 // when nothing was saved locally.
 export function datevSavedNotice(message, res) {
-  const name = localBaseName(res && res.local_saved)
+  // filed from an entry opened in the PDF-Tool: `local_saved` is the entry's id, no file
+  const name = res && res.local_kind === 'node' ? '' : localBaseName(res && res.local_saved)
   return name ? `${message} · ${name}` : message
 }

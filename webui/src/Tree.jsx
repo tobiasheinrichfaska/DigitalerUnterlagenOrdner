@@ -6,7 +6,7 @@
 // slide the cursor left/right to choose the nesting LEVEL (child of the deepest
 // folder → … → root). The drop only dispatches a Move/MoveMany — the tree
 // re-renders from the core's returned state (no optimistic local mutation).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { findNode, isAncestorOf } from './lib/tree'
 import { displayName } from './lib/displayName'
@@ -50,6 +50,7 @@ const DOT_SHAPE = { red: 'square', yellow: 'triangle', green: 'circle', black: '
 
 function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
   const [over, setOver] = useState(null) // { zone, target, depth, ghost } | null
+  const rowId = useId()
   const rowRef = useRef(null)
   const { t } = useT()
 
@@ -63,16 +64,18 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
   // (documented bug). Don't steal focus from an input (rename / search) or an open
   // dialog/menu.
   useEffect(() => {
-    if (node.id !== primaryId || editing === node.id) return
+    if (node.id !== primaryId || editing === rowId) return
     const ae = document.activeElement
     if (ae) {
+      // grouped by tag an entry has several rows: the one in use keeps the focus
+      if (ae.dataset?.node === node.id && ae.dataset.row) return
       const tag = ae.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || ae.isContentEditable) return
       if (ae.closest && ae.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
     }
     const el = rowRef.current
     if (el && ae !== el && !el.contains(ae)) el.focus()
-  }, [primaryId, node.id, editing])
+  }, [primaryId, node.id, editing, rowId])
 
   const handleDragOver = (e) => {
     if (reorderDisabled) return // filtered view: positions are virtual, no drops
@@ -141,6 +144,8 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
     <li role="none">
       <div
         ref={rowRef}
+        data-row={rowId}
+        data-node={node.id}
         className={cls.join(' ')}
         role="treeitem"
         aria-selected={selectedIds.includes(node.id)}
@@ -148,7 +153,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
         aria-level={depth + 1}
         tabIndex={node.id === tabStopId ? 0 : -1}
         style={{ paddingLeft: `${depth * INDENT + 6}px` }}
-        draggable={editing !== node.id && !reorderDisabled}
+        draggable={editing !== rowId && !reorderDisabled}
         onDragStart={(e) => { e.stopPropagation(); setDrag(node.id); e.dataTransfer.effectAllowed = 'move' }}
         onDragEnd={() => { setDrag(null); setOver(null) }}
         onDragOver={handleDragOver}
@@ -168,7 +173,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
               // Re-read the CURRENT primaryId via the ref — arrow-key navigation
               // updates it synchronously (state → re-render → primaryIdRef.current)
               // before this 350ms timer fires.
-              if (expected === primaryIdRef.current) setEditing(expected)
+              if (expected === primaryIdRef.current) setEditing(rowId)
             }, 350)
           } else onSelect(node, mods)
         }}
@@ -199,7 +204,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
             {node.collapsed ? '▸' : '▾'}
           </button>
         ) : <span className="tw-chevron" />}
-        {editing === node.id ? (
+        {editing === rowId ? (
           <input className="rename-input" defaultValue={node.name} autoFocus aria-label={t('Umbenennen')}
             onFocus={(e) => e.target.select()}
             onClick={(e) => e.stopPropagation()}
@@ -284,7 +289,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   // `node` is the implicit root container — don't render it; show its children.
   const { t } = useT()
   const [drag, setDrag] = useState(null)
-  const [editing, setEditing] = useState(null) // node id being inline-renamed
+  const [editing, setEditing] = useState(null) // row being inline-renamed (a row, not a node: an entry can be listed twice)
   const renameTimerRef = useRef(0) // shared: click-marked-again schedules a rename
   // A ref that always holds the CURRENT primaryId so the rename-timer callback can
   // re-read it at fire-time instead of relying on a stale click-time closure.
@@ -311,7 +316,9 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       e.preventDefault()
-      setEditing(primaryId)
+      const rows = [...document.querySelectorAll('.tree [data-row]')].filter((el) => el.dataset.node === primaryId)
+      const row = rows.find((el) => el.contains(document.activeElement)) ?? rows[0]
+      if (row) setEditing(row.dataset.row)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

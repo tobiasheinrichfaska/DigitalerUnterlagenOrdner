@@ -2964,8 +2964,16 @@ class CoreApi:
                 owner = self._sessions.get(binding[0]) if binding else None
                 node_id = binding[1] if binding else None
                 if owner is not None and node_id is not None and owner.document.find(node_id) is not None:
+                    # Unedited in the tool → nothing to write: it would reset the compression decision
+                    # and drop the source. Compare the tool's own bytes; ``edited`` is re-serialised.
+                    target = owner.document.find(node_id)
+                    tool = self._sessions.get(session)
+                    leaf = next((n for n in tool.document.root.iter() if not n.is_folder), None) if tool else None
+                    raw = (leaf.current_data or leaf.original_data) if leaf else None
+                    if raw and raw == (target.current_data or target.original_data):
+                        return {"local_saved": node_id, "local_error": None, "local_kind": "node"}
                     try:
-                        owner.dispatch(SetNodeBytes(node_id, edited or b""))
+                        owner.dispatch(SetNodeBytes(node_id, raw or edited or b""))
                         return {"local_saved": node_id, "local_error": None, "local_kind": "node"}
                     except CommandError as e:
                         return {"local_saved": None, "local_error": str(e), "local_kind": "node"}

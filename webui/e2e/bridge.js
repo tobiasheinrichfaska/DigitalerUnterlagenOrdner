@@ -2,13 +2,14 @@
 // in a plain browser with no Python host. Every call is recorded on `window.__beleg.calls`
 // so tests can assert what the UI dispatched. Canned data: a small tree plus a
 // multi-page leaf whose pages render as a 1×1 PNG (enough for layout/virtualization).
-export async function installBridge(page, { pageCount = 30, pageCounts = {} } = {}) {
-  await page.addInitScript(({ pageCount, pageCounts }) => {
+export async function installBridge(page, { pageCount = 30, pageCounts = {}, more = 0 } = {}) {
+  await page.addInitScript(({ pageCount, pageCounts, more }) => {
     const pagesOf = (id) => pageCounts[id] ?? pageCount
     const leaf = (id, name) => ({ id, name, is_folder: false, pdf_length: pagesOf(id), has_source: true, children: [] })
     const TREE = {
       id: 'root', name: 'Dok', is_folder: true,
-      children: [leaf('A', 'alpha'), leaf('B', 'beta'), leaf('C', 'gamma')],
+      children: [leaf('A', 'alpha'), leaf('B', 'beta'), leaf('C', 'gamma'),
+        ...Array.from({ length: more }, (_, i) => leaf(`M${i}`, `mehr ${i}`))],
     }
     const calls = []
     window.__beleg = { calls }
@@ -39,5 +40,5 @@ export async function installBridge(page, { pageCount = 30, pageCounts = {} } = 
       },
     })
     window.pywebview = { api }
-  }, { pageCount, pageCounts })
+  }, { pageCount, pageCounts, more })
 }

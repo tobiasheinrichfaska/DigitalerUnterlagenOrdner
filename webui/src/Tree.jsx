@@ -78,6 +78,11 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
     const el = rowRef.current
     if (el && ae !== el && !el.contains(ae)) el.focus()
   }, [primaryId, node.id])
+  // Carried with the keyboard the entry keeps its id, so nothing above runs: keep it in view here.
+  const grabbed = node.id === grabbedId
+  useLayoutEffect(() => {
+    if (grabbed) rowRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [grabbed, parentId, index])
   // After renaming the edited row takes the focus back, unless the user clicked elsewhere.
   const refocus = useRef(false)
   useLayoutEffect(() => {
@@ -145,7 +150,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
   const cls = ['row']
   if (selectedIds.includes(node.id)) cls.push('selected')
   if (node.id === primaryId) cls.push('primary')
-  if (node.id === grabbedId) cls.push('grabbed')
+  if (grabbed) cls.push('grabbed')
   if (over && (over.zone === 'before' || over.zone === 'into')) cls.push(`drop-${over.zone}`)
   if (over?.zone === 'after' && !over.ghost) cls.push('drop-after')
 

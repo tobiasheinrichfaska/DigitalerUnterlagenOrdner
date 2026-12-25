@@ -20,7 +20,7 @@ import { pageFraction, scrollForAnchor } from './lib/zoomAnchor'
 import { useT } from './i18n/LanguageProvider'
 import { RedactionOverlay } from './RedactionOverlay'
 
-const scrollMemory = new Map() // nodeId -> scrollTop (survives remounts)
+const scrollMemory = new Map() // nodeId -> { top, zoom, anchor } (survives remounts)
 
 // The rendered page bitmaps live in ONE place: the middleware RenderService cache
 // (source of truth, content-versioned, 200 MB LRU). The UI keeps only the current
@@ -209,14 +209,15 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
 
   const onScroll = useCallback(() => {
     if (nodeId && ready && scrollRef.current) {
-      scrollMemory.set(nodeId, scrollRef.current.scrollTop)
+      captureAnchor()
+      scrollMemory.set(nodeId, { top: scrollRef.current.scrollTop, zoom, anchor: anchorRef.current })
       // Keep scrollMemory bounded (cap at 64 entries, same as geomCache) so
       // it doesn't grow unbounded across a long session with many nodes.
       if (scrollMemory.size > 64) scrollMemory.delete(scrollMemory.keys().next().value)
     }
     if (raf.current) return
     raf.current = requestAnimationFrame(() => { raf.current = 0; captureAnchor(); update() })
-  }, [nodeId, ready, update, captureAnchor])
+  }, [nodeId, ready, zoom, update, captureAnchor])
 
   // Cancel any pending rAF on unmount to avoid calling update() on an unmounted component.
   useEffect(() => () => { if (raf.current) cancelAnimationFrame(raf.current) }, [])
@@ -229,7 +230,10 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   // browser's scroll event must already find the restored value.
   useLayoutEffect(() => {
     const root = scrollRef.current
-    if (root && ready && count > 0) root.scrollTop = scrollMemory.get(nodeId) || 0
+    if (!root || !ready || count === 0) return
+    const { top = 0, zoom: then, anchor } = scrollMemory.get(nodeId) || {}
+    const el = anchor && then !== zoom ? pageEls.current[anchor.index] : null // zoomed meanwhile: pixels say nothing
+    root.scrollTop = el ? scrollForAnchor(el.offsetTop, el.offsetHeight, anchor.fraction) : top
   }, [ready, count, node, reqKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -251,7 +255,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     if (!el) return
     root.scrollTop = scrollForAnchor(el.offsetTop, el.offsetHeight, a.fraction)
     root.scrollLeft = scrollForAnchor(el.offsetLeft, el.offsetWidth, a.across) - root.clientWidth / 2
-    if (nodeId && ready) scrollMemory.set(nodeId, root.scrollTop)
+    if (nodeId && ready) scrollMemory.set(nodeId, { top: root.scrollTop, zoom, anchor: a })
   }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // More pages can come into view without any scroll event (at the top scrollTop stays 0): after a

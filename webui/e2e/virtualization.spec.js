@@ -150,4 +150,21 @@ test.describe('windowed preview virtualization', () => {
     await zoomIn(3)
     expect(Math.abs(await middle() - before)).toBeLessThan(0.02)
   })
+
+  // Audit round 59: the place was kept in pixels, so it was another page once the zoom had changed.
+  test('the place in a document survives a zoom change made elsewhere', async ({ page }) => {
+    await installBridge(page, { pageCount: 60, pageCounts: { B: 3 } })
+    await page.goto('/')
+    const scroller = page.locator('.win-preview')
+    await page.getByText('alpha').click()
+    await expect(scroller.locator('.win-page')).toHaveCount(60)
+    await scroller.locator('[data-page="30"]').evaluate((el) => { el.parentElement.scrollTop = el.offsetTop })
+    await expect(scroller.locator('[data-page="30"] img')).toBeVisible()
+    await page.getByText('beta').click()
+    await expect(scroller.locator('.win-page')).toHaveCount(3)
+    for (let i = 0; i < 4; i += 1) await page.getByRole('button', { name: /^(größer|larger|zoom in)$/i }).click()
+    await page.getByText('alpha').click()
+    await expect(scroller.locator('.win-page')).toHaveCount(60)
+    await expect(page.locator('.page-info')).toContainText('31 / 60')
+  })
 })

@@ -67,3 +67,20 @@ test('a double click on a button leaves the dialog it opens on the screen', asyn
   await page.mouse.click(5, 700) // a click of its own still closes it
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+// Audit round 59: an entry carried with the keyboard left the visible part of a long list.
+test('an entry carried with the keyboard stays in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await installBridge(page, { more: 60 })
+  await page.goto('/')
+  await row(page, 'alpha').click()
+  const inView = () => page.locator('.tree-pane').evaluate((pane) => {
+    const [r, p] = [pane.querySelector('.row.grabbed').getBoundingClientRect(), pane.getBoundingClientRect()]
+    return r.top >= p.top && r.bottom <= p.bottom
+  })
+  await page.keyboard.press('Insert')
+  for (let i = 0; i < 40; i += 1) await page.keyboard.press('ArrowDown')
+  expect(await inView()).toBe(true)
+  for (let i = 0; i < 39; i += 1) await page.keyboard.press('ArrowUp')
+  expect(await inView()).toBe(true)
+})

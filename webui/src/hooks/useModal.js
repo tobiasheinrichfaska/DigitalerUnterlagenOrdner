@@ -5,7 +5,8 @@
 //   - Traps Tab within the dialog (Shift+Tab wraps from first → last, Tab wraps last → first).
 //   - Closes on Escape by calling onClose().
 //   - Restores focus to the element that was active before the dialog opened. If that element is gone
-//     or disabled by then (e.g. the button that opened the dialog is spent), `restoreFocus()` names
+//     or disabled by then (e.g. the button that opened the dialog is spent), or if nothing had focus
+//     (<body>: where a browser puts it once the focused button is disabled), `restoreFocus()` names
 //     the element to focus instead, so focus never falls back to <body>.
 //
 // Usage:
@@ -63,7 +64,7 @@ export function useModal({ onClose, restoreFocus }) {
       window.removeEventListener('keydown', onKey)
       // Restore focus to whoever had it before the dialog opened.
       const prev = previousFocus.current
-      const usable = prev && typeof prev.focus === 'function' && prev.isConnected && !prev.disabled
+      const usable = prev && prev !== document.body && typeof prev.focus === 'function' && prev.isConnected && !prev.disabled
       const target = usable ? prev : restoreRef.current?.()
       target?.focus?.()
     }

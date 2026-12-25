@@ -53,6 +53,22 @@ describe('useModal — Tab trap', () => {
   })
 })
 
+// Browsers move focus to <body> when the focused button is disabled (Chromium and jsdom >= 31, not at once
+// but a moment later). A dialog opened then remembered <body> as "previous focus" and never asked restoreFocus().
+describe('useModal — nothing had focus before the dialog', () => {
+  it('asks restoreFocus() instead of handing focus back to <body>', () => {
+    const panel = document.createElement('section')
+    panel.tabIndex = -1
+    document.body.appendChild(panel)
+    expect(document.activeElement).toBe(document.body)
+    const Dialog = () => <div ref={useModal({ onClose: () => {}, restoreFocus: () => panel })}><button>OK</button></div>
+    const { unmount } = render(<Dialog />)
+    unmount()
+    expect(document.activeElement).toBe(panel)
+    panel.remove()
+  })
+})
+
 describe('useModal — focus restore on unmount', () => {
   it('restores focus to the element that had it before the dialog opened', () => {
     const onClose = vi.fn()

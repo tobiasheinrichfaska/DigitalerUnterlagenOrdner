@@ -520,7 +520,7 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
             return pikepdf.Array([pages[i].obj, pikepdf.Name.Fit])
 
         if with_bookmarks and toc_items and n_pages > 0:
-            with pdf.open_outline() as outline:
+            with pdf.open_outline(max_depth=200) as outline:  # as deep as a document can be
                 outline.root.clear()
                 depth_parents: dict = {-1: outline.root}
 

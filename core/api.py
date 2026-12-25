@@ -2223,7 +2223,7 @@ class CoreApi:
         def prune(n):
             return replace(n, children=tuple(prune(c) for c in n.children if c.id in ids))
 
-        new_root = prune(document.root)
+        new_root = replace(prune(document.root), datev=None)  # a part is not the document DATEV holds
         if not new_root.children:
             return {"ok": False, "error": "nichts angezeigt"}
         import tempfile

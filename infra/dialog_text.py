@@ -22,6 +22,8 @@ EN = {
     "Originaldatei überschreiben?": "Overwrite the original file?",
     "„{name}“ wird durch den Export ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.":
         "“{name}” will be replaced by the export. The backup copy “{backup}” is created first.",
+    "„{name}“ wird durch den Export ersetzt. Es wird keine Sicherungskopie angelegt.":
+        "“{name}” will be replaced by the export. No backup copy will be created.",
     "In DATEV aktualisieren?": "Update in DATEV?",
     "OK:  Änderungen nach DATEV zurückschreiben (einchecken). DATEV Dokumentenablage behält "
     "keine Revision — der alte Stand wird überschrieben; eine lokale Sicherung wird vorher angelegt.":

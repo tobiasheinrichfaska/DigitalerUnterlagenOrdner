@@ -216,3 +216,19 @@ def test_windows_runbook_checks_licenses_and_svglib_py():
     assert "licenses" in ps and "svglib" in ps
     md_ = _read("docs/windows-pc-testlauf.md")
     assert "licenses" in md_ and "svglib" in md_
+
+
+def test_versions_in_the_notices_are_the_pinned_ones():
+    """Audit round 22: a version bump left the hand-written table (which no build refreshes) behind."""
+    pins = dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.M))
+    rows = [[c.strip() for c in line.strip("|\n").split("|")]
+            for line in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8").splitlines() if line.startswith("| ")]
+    seen, wrong = set(), []
+    for row in rows:
+        name = row[0].split(" ")[0].lower()
+        for pin, version in pins.items():
+            if name == pin.lower():
+                seen.add(pin)
+                if row[1] != version:
+                    wrong.append(f"{pin}: {row[1]} != {version}")
+    assert seen == set(pins) and not wrong, (set(pins) - seen, wrong)

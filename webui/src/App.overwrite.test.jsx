@@ -51,6 +51,12 @@ beforeEach(() => { try { localStorage.clear() } catch { /* ignore */ } })
 afterEach(() => { delete window.pywebview })
 
 describe('overwriting an opened plain PDF', () => {
+  it('promises no backup when none will be made (audit round 22: skipped after a redaction)', async () => {
+    const { dialog } = await saveOnce({ save_file: () => ({ ...ASK, backup: null }) })
+    expect(dialog.textContent).toContain('Es wird keine Sicherungskopie angelegt.')
+    expect(dialog.textContent).not.toContain('Vorher wird')
+  })
+
   it('names the file and the backup and offers three choices', async () => {
     const { dialog } = await saveOnce()
     expect(dialog.textContent).toContain('scan.pdf')

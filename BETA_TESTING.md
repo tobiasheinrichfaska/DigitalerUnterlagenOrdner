@@ -96,9 +96,9 @@ are the most valuable additions.
 ## 3. Recommended test path
 
 Walk through the manual tests in [`manual_tests/`](manual_tests/README.md) — they are
-written in **German** (the app's source language) and cover 11 areas, from installation
-(`00`) through import, tree editing, preview/compression, export, the PDF tool and the
-DATEV mode (`10`, needs a DATEV workstation). Each test is self-contained; a good first
+written in **German** (the app's source language) and cover 12 areas, from installation
+(`00`) through import, tree editing, preview/compression, export, the PDF tool, the
+DATEV mode (`10`, needs a DATEV workstation) and redaction (`11`). Each test is self-contained; a good first
 pass is `01_import`, `02_tree_operations` and `04_export_persistence`.
 
 > Tests marked **„erst ab Version … testbar"** need at least that version — tick
@@ -116,11 +116,11 @@ contents and bookmarks), and **save & reload** a `.belegtool` file.
 1. **Compression is irreversible after saving.** Once you apply compression to a
    node and save, the original source is dropped — you can't undo it later, and
    the option shows *"bereits komprimiert (keine Quelle)"*. This is by design.
-2. **Single-file `.pdf` import is not content-checked.** An executable renamed to `.pdf` becomes an empty node (no warning); a password-protected PDF imports silently but cannot be previewed; a multi-page TIFF imports only its first page; `.rtf` is imported as plain text. Known, being triaged.
-3. **A node open in the PDF tool is locked.** Changing it, undo and redo are refused ("Dieser Knoten wird gerade im PDF-Tool bearbeitet …") until you close the PDF tool. The PDF tool refuses multi-sheet or structured documents (open them in the organizer).
+2. **TIFF and RTF import is limited.** A multi-page TIFF imports only its first page (no warning); `.rtf` is imported as plain text.
+3. **A node open in the PDF tool is locked.** Changing it, undo and redo are refused ("Dieser Eintrag wird gerade im PDF-Tool bearbeitet …") until you close the PDF tool. The PDF tool refuses multi-sheet or structured documents (open them in the organizer).
 4. **"Save as…" breaks the DATEV link** (the copy is unlinked, the original stays linked), and "Write back to DATEV" is hidden for a checked-out document (save locally, check in via DATEV).
 5. **Save in a tag-view window, an unsaved document or a file opened damaged always asks for a name** (Save as).
-6. **Open + Save on a plain `.pdf`** writes the BelegTool-structured PDF over that file.
+6. **Open + Save on a plain `.pdf`** asks before it replaces that file and first writes a backup copy next to it (`<file>.original.bak`; after a redaction you can skip the backup). A `.pdf` with more than one page opens as a new, unsaved document, so Save asks for a name.
 
 > Large exports now offer a split: the export dialog lets you split into multiple
 > PDFs by page count and break level (top-level folders / any folder boundary / mid-document), so a

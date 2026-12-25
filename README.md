@@ -16,7 +16,7 @@ The interface is available in 22 languages (German and English fully native; see
 - Microsoft Office files (Word, Excel, PowerPoint), converted via the installed Office apps.
 - E-mail — `.eml` and Outlook `.msg` — with attachments extracted into a subtree.
 - Archives — ZIP and TAR/TGZ — with their folder structure preserved (and a zip-bomb guard).
-- An import safety screen rejects executables and files masquerading as images, Office files, archives or mail members (a single file named .pdf is not content-checked yet, see Known limitations).
+- An import safety screen rejects executables and files masquerading as images, Office files, archives or mail members.
 
 **Organize**
 - Arrange documents in a foldered tree: create folders, rename, delete.
@@ -80,7 +80,7 @@ Open a file on launch with `python host.py yourfile.belegtool`.
 
 - **Split export has its own table of contents.** When an export is split into several files, each file gets its own TOC with cross-references; the tag-index/bookmark/TOC-link options apply to single-file export only.
 - **Compression is irreversible once saved.** When you commit compression on a document and save, the original bytes are dropped to keep the file small — that node can't be reset afterward.
-- **Single-file PDF import is not content-checked.** A file named .pdf that is not a PDF (e.g. an executable) is imported as an empty node without a warning; password-protected PDFs import silently but cannot be previewed; a multi-page TIFF imports only its first page; .rtf is imported as plain text.
+- **TIFF and RTF import is limited.** A multi-page TIFF imports only its first page, without a warning; .rtf is imported as plain text.
 - See [BETA_TESTING.md](BETA_TESTING.md) for the full current list and what to expect while testing.
 
 ## Feedback & contributing

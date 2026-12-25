@@ -12,7 +12,9 @@ export function OverwriteDialog({ name, backup, onOverwrite, onSaveAs, onCancel 
     <div className="modal-backdrop" onClick={onCancel}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('Originaldatei überschreiben?')}</h2>
-        <p>{t('„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.', { name, backup })}</p>
+        <p>{backup
+          ? t('„{name}“ wird durch die bearbeitete Fassung ersetzt. Vorher wird die Sicherungskopie „{backup}“ angelegt.', { name, backup })
+          : t('„{name}“ wird durch die bearbeitete Fassung ersetzt. Es wird keine Sicherungskopie angelegt.', { name })}</p>
         <div className="modal-actions">
           {/* first = focused on open: Enter never overwrites by accident */}
           <button className="primary" onClick={onSaveAs}>{t('Speichern unter…')}</button>

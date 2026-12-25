@@ -109,7 +109,7 @@ Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches
 **Schritte:**
 1. Rechtsklick auf den Farbscan → **Aufteilen ▸** → **pro Seite**.
 2. Einen der entstandenen Einseiter anklicken und die Auswahlliste öffnen.
-3. `Grosses_Dokument_120_Seiten` anklicken, die Auswahlliste der Verfahren öffnen (links unten erscheint **⚙ Komprimiere 1**) und den Eintrag **sofort** mit **Entf** löschen.
+3. `Grosses_Dokument_120_Seiten` anklicken, die Auswahlliste der Verfahren öffnen (links unten erscheint **⚙ Komprimiere 1**) die Liste mit **Esc** schließen und den Eintrag **sofort** per Rechtsklick → **Löschen** entfernen.
 
 **Erwartet:**
 - Schritt 1–2: Die Teile kommen **bereits komprimiert** an (gleiche Qualität) und bleiben bearbeitbar; es muss nichts neu berechnet werden.

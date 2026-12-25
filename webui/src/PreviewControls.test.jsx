@@ -332,4 +332,25 @@ describe('the entry changes under the controls (audit round 30)', () => {
     await flush()
     expect(calls).toHaveLength(2)
   })
+
+  it.each([100, 200])('an undone compression at %i DPI is evaluated at the DPI the slider shows (audit round 31)', async (dpi) => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: `dpi31-${dpi}`, is_compressed: true, compression_method: 'jpg', dpi_current: dpi }))
+    update(utils, makeNode({ id: `dpi31-${dpi}`, dpi_current: null }))
+    await flush()
+    expect(screen.getByRole('slider').value).toBe('150')
+    expect(calls.map((c) => c[2])).toEqual([150])
+  })
+
+  it('opening the list while the evaluation runs neither repeats it nor loses the proposal (audit round 31)', async () => {
+    let answer
+    const calls = api(() => new Promise((r) => { answer = r }))
+    const utils = setup(makeNode({ id: 'open31' }))
+    act(() => { screen.getByRole('combobox').focus() })
+    await flush()
+    expect(calls).toHaveLength(1)
+    await act(async () => { answer(both) })
+    expect(screen.getByRole('combobox').value).toBe('png')
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 150, method: 'png' })
+  })
 })

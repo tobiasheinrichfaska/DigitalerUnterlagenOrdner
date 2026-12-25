@@ -177,6 +177,22 @@ def _export_nodes_to_bytes(nodes: List[PDFNode]) -> bytes:
 # TOC-Seiten rendern (mit Positions-Tracking für Links)
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _fit(c, text: str, font: str, size: float, width: float, keep_end: bool = False) -> str:
+    """``text`` made printable and cut with an ellipsis to at most ``width`` points."""
+    text = _pdf_safe(text)
+    if c.stringWidth(text, font, size) <= width:
+        return text
+    lo, hi = 0, min(len(text), 400)  # number of characters that stay; far more never fit a line
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        cut = "…" + text[-mid:] if keep_end else text[:mid] + "…"
+        if c.stringWidth(cut, font, size) <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return "…" + text[len(text) - lo:] if keep_end else text[:lo].rstrip() + "…"
+
+
 def _render_toc_pdf(items: List[_TocItem],
                     toc_offset: int = 0,
                     title: str = "Inhaltsverzeichnis",
@@ -232,9 +248,9 @@ def _render_toc_pdf(items: List[_TocItem],
             current_toc_page += 1
             y = _A4_H - _MT
 
-        x = _ML + item.depth * _INDENT
-        name = item.name if len(item.name) <= 74 else item.name[:72] + "…"
-        name = _pdf_safe(name)
+        right = _A4_W - _MR
+        # a very deep entry is indented by at most a third of the line, so its name stays readable
+        x = _ML + min(item.depth * _INDENT, (right - _ML) / 3)
 
         if item.other_file:
             # ── Querverweis auf andere Datei ─────────────────────────────────
@@ -243,12 +259,18 @@ def _render_toc_pdf(items: List[_TocItem],
                 section = 'other'
             c.setFont("Helvetica-Oblique", 9)
             c.setFillColorRGB(0.55, 0.55, 0.55)
-            c.drawString(x, y, name)
             # the entry's printed page lives in the OTHER file → add THAT part's
             # TOC offset (parts do not share one TOC page count)
             off = (other_offsets or {}).get(item.other_file, toc_offset)
             ref = item.other_file if item.is_folder else f"{item.other_file}, S. {item.page_start + off}"
-            c.drawRightString(_A4_W - _MR, y, "→ " + _pdf_safe(ref))
+            # the reference keeps its end (part number, page) and leaves the name half of the line
+            font = "Helvetica-Oblique"
+            arrow = "→ "
+            name = _fit(c, item.name, font, 9, right - x)
+            free = max(right - x - c.stringWidth(name, font, 9), (right - x) / 2)
+            ref = arrow + _fit(c, ref, font, 9, free - c.stringWidth(arrow, font, 9) - 10, keep_end=True)
+            c.drawString(x, y, _fit(c, name, font, 9, right - x - c.stringWidth(ref, font, 9) - 8))
+            c.drawRightString(right, y, ref)
 
         elif item.is_folder:
             # ── Ordner-Überschrift ────────────────────────────────────────────
@@ -257,7 +279,7 @@ def _render_toc_pdf(items: List[_TocItem],
                 section = 'this'
             c.setFont("Helvetica-Bold", 10)
             c.setFillColorRGB(0, 0, 0)
-            c.drawString(x, y, name)
+            c.drawString(x, y, _fit(c, item.name, "Helvetica-Bold", 10, right - x))
 
         else:
             # ── Dokumenteintrag mit Seitennummer und Link ─────────────────────
@@ -267,14 +289,15 @@ def _render_toc_pdf(items: List[_TocItem],
             c.setFont("Helvetica", 10)
             c.setFillColorRGB(0, 0, 0)
             page_text = f"S. {item.page_start + toc_offset}"
-            nw = c.stringWidth(name, "Helvetica", 10)
             pw = c.stringWidth(page_text, "Helvetica", 10)
+            name = _fit(c, item.name, "Helvetica", 10, right - x - pw - 8)
+            nw = c.stringWidth(name, "Helvetica", 10)
 
             c.drawString(x, y, name)
 
             # Punktlinie
             dx1 = x + nw + 5
-            dx2 = _A4_W - _MR - pw - 6
+            dx2 = right - pw - 6
             if dx2 > dx1 + 8:
                 c.setDash([1, 3], 0)
                 c.setLineWidth(0.4)
@@ -283,7 +306,7 @@ def _render_toc_pdf(items: List[_TocItem],
                 c.setDash([], 0)
                 c.setStrokeColorRGB(0, 0, 0)
 
-            c.drawRightString(_A4_W - _MR, y, page_text)
+            c.drawRightString(right, y, page_text)
 
             # Link-Daten für spätere Annotierung (0-basiert im Inhaltsteil)
             link_records.append(_LinkRecord(
@@ -385,17 +408,16 @@ def _render_index_pdf(items: List[_IndexEntry], toc_offset: int,
             y -= 4
             c.setFont("Helvetica-Bold", 11)
             c.setFillColorRGB(0, 0, 0)
-            c.drawString(_ML, y, _pdf_safe(item.text))
+            c.drawString(_ML, y, _fit(c, item.text, "Helvetica-Bold", 11, _A4_W - _MR - _ML))
             y -= _ROW
             continue
 
-        name = item.text if len(item.text) <= 74 else item.text[:72] + "…"
-        name = _pdf_safe(name)
         c.setFont("Helvetica", 10)
         page_text = f"S. {item.page + toc_offset}"
-        nw = c.stringWidth(name, "Helvetica", 10)
         pw = c.stringWidth(page_text, "Helvetica", 10)
         x = _ML + _INDENT
+        name = _fit(c, item.text, "Helvetica", 10, _A4_W - _MR - x - pw - 8)
+        nw = c.stringWidth(name, "Helvetica", 10)
         c.drawString(x, y, name)
         dx1 = x + nw + 5
         dx2 = _A4_W - _MR - pw - 6

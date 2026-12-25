@@ -503,6 +503,13 @@ export default function App() {
     const busy = t('Schwärzen läuft – bitte warten.')
     setError((e) => (e === busy ? null : e))
   }, [t, setError])
+  // Another entry in the preview starts plain; its PreviewControls set the compressed preview on
+  // mount. The SAME entry keeps its preview: the controls stay mounted and still show that method.
+  const primaryId = selected?.id
+  const showPrimary = useCallback((n) => {
+    setSelected(n)
+    if (n?.id !== primaryId) { setPages(null); setPreviewReq(null) }
+  }, [primaryId, setSelected])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
     const { ctrl = false, shift = false, draftSpent = false } = mods
@@ -524,22 +531,20 @@ export default function App() {
         // a real leaf under several tags — keep only real, unique ids so the selection
         // count matches what export / SetStatusMany actually process.
         setSelectedIds(realSelectionIds(range))
-        setSelected(node); setPages(null); setPreviewReq(null)
+        showPrimary(node)
         return
       }
     }
     if (ctrl && selectedIds.includes(node.id)) {
       const next = selectedIds.filter((i) => i !== node.id)
       setSelectedIds(next)
-      setSelected(next.length ? findNode(state.tree, next[next.length - 1]) : null)
+      showPrimary(next.length ? findNode(state.tree, next[next.length - 1]) : null)
     } else {
       setSelectedIds(ctrl ? [...selectedIds, node.id] : [node.id])
-      setSelected(node)
+      showPrimary(node)
     }
     setAnchorId(node.id)
-    setPages(null)
-    setPreviewReq(null) // PreviewControls re-sets it on mount for a leaf
-  }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
+  }, [showPrimary, selectedIds, state, anchorId, viewActive, treeForView, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
 
   const watchDocument = useCallback(() => {
     const epoch = docEpoch.current
@@ -639,12 +644,10 @@ export default function App() {
         setDirty(true)
         const focusId = keepId || nextId
         setSelectedIds(focusId ? [focusId] : [])
-        setSelected(focusId ? findNode(resp.tree, focusId) : null)
-        setPages(null)
-        setPreviewReq(null)
+        showPrimary(focusId ? findNode(resp.tree, focusId) : null)
       }
     })
-  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, setSelected, setSelectedIds, confirmDiscard, refuseWhileRedacting])
+  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, showPrimary, setSelectedIds, confirmDiscard, refuseWhileRedacting])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in

@@ -202,3 +202,33 @@ def test_toc_and_index_render_nfd_umlauts(tmp_path):
     front = _text(target.read_bytes())
     assert "M?" not in front and "u?" not in front
     assert front.count("Müller Grüße") >= 3  # TOC line, index heading, index entry
+
+
+@pytest.mark.parametrize("name", ["Belege MÜLLER 2024.ZIP", "Belege MÜLLER 2024.TAR", "Mail Frau Müller.EML"])
+def test_a_container_keeps_the_spelling_of_its_file_name(tmp_path, name):
+    """Audit round 31: the folder got the lower-case copy meant for comparing the extension."""
+    import tarfile
+    pdf = create_valid_pdf()
+    path = tmp_path / name
+    if name.endswith("ZIP"):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("a.pdf", pdf)
+    elif name.endswith("TAR"):
+        with tarfile.open(path, "w") as t:
+            info = tarfile.TarInfo("a.pdf")
+            info.size = len(pdf)
+            t.addfile(info, io.BytesIO(pdf))
+    else:
+        msg = EmailMessage()
+        msg["Subject"] = "x"
+        msg.set_content("Hallo")
+        path.write_bytes(msg.as_bytes())
+    _resp, doc = _import(path)
+    assert [c.name for c in doc.root.children] == [name]
+
+
+def test_the_import_dialog_offers_tar_gz():
+    import host
+    from webview.util import parse_file_type
+    label = host._import_file_types()[0]
+    assert "*.tar.gz" in parse_file_type(label)[1].split(";")

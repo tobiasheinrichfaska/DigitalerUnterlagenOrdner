@@ -51,7 +51,8 @@
   background: none; padding: 0; margin-right: 3px; color: var(--muted); cursor: pointer; font-size: 24px; line-height: 1;
 }
 .tw-chevron:hover { color: var(--accent); }
-.rename-input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 4px; }
+/* never squeezed by tags or depth: the tree scrolls sideways */
+.rename-input { flex: 1 0 12em; min-width: 12em; font: inherit; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 4px; }
 .error {
   color: #b4232c;
   background: #fdecee;

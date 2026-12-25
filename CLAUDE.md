@@ -1328,13 +1328,13 @@ when it ships, update the named `manual_tests` cases and rebuild the kit in the 
      variants; a later evaluation at 150 returns options but the flag stays, the red dot stays
      cleared, and auto-evaluation skips the node. Fix: derive the verdict only from the
      reference DPI (or the lowest), or keep it per DPI, and clear it when any DPI finds a variant.
-   - b. **[FIXED 2026-11-29, audit R2-C2: `_compress` raises a CommandError; the UI-side fallback of the dropdown (3b second half) is still open]** **Applying a method that is not offered at the current DPI is a silent no-op.**
+   - b. **[FIXED 2026-11-29, audit R2-C2: `_compress` raises a CommandError; the dropdown falls back to a listed version since 2026-12-25]** **Applying a method that is not offered at the current DPI is a silent no-op.**
      `_compress` returns the document unchanged when `engine.compress` yields `None` → `ok: true`,
      no undo step, no message. In the UI the slider reloads the list, the selected method can
      drop out of it, the `<select>` then *shows* „unkomprimierte Fassung" while its state still
      holds the old method, and the apply button stays clickable. Fix: on reload fall back to
      the best/original and say so; make `_compress` raise a `CommandError`.
-   - c. **The slider only takes effect on mouse-up/touch-end.** Keyboard changes move the
+   - c. **[FIXED 2026-12-25, audit 53: keyboard too, and the list follows the slider in every state]** **The slider only takes effect on mouse-up/touch-end.** Keyboard changes move the
      number but neither reload the list nor the preview; with „unkomprimierte Fassung" selected
      the slider does nothing, so the list keeps the previous DPI's sizes. The apply button then
      uses the slider value even if that DPI was never previewed.

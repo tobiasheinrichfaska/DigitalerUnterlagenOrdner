@@ -161,3 +161,12 @@ test('05 MT-41 (C): a filtered view locks the structure, content edits stay poss
   await saveDocument(page)
   expect(await tree(host, name)).toEqual(before.map((p) => p.replace('Kontoauszug_2025-01.pdf', 'Auszug Januar')))
 })
+
+test('the name stays readable while renaming an entry with several tags (audit round 53)', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, 'Beispielmappe_mit_Tags.belegtool')
+  await row(page, 'Telefon_2025').click()
+  await page.keyboard.press('F2')
+  const field = page.getByRole('textbox', { name: 'Umbenennen' })
+  expect((await field.boundingBox()).width).toBeGreaterThan(150)
+})

@@ -79,7 +79,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
         // refresh the front dot: no smaller option → decided; else still undecided.
         // Only when the call SUCCEEDED — a failed/cancelled {ok:false} proves nothing,
         // so leave the undecided dot (and the persisted no-gain verdict) untouched.
-        if (r?.ok && !node.is_compressed) onResolved?.(node.id, opts.length > 0)
+        // Nothing smaller ABOVE the default DPI decides nothing either (the core sees it the same way).
+        if (r?.ok && !node.is_compressed && (opts.length || d <= defaultDpi)) onResolved?.(node.id, opts.length > 0)
         if (r?.ok) then?.(opts)
       })
       .catch(() => { if (reqId === loadReqId.current) takeResult(null) })
@@ -103,6 +104,14 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     const valid = remembered === 'original' || opts.some((o) => o.method === remembered)
     const pick = valid ? remembered : opts[0]?.method // options are smallest-first
     if (pick && pick !== 'original') { setMethod(pick); preview(d, pick) }
+  }
+  // The shown method may be missing from a new list: go on with the smallest one listed.
+  const keepOrReplace = (d, opts) => {
+    const current = methodRef.current
+    if (current === 'original' || opts.some((o) => o.method === current)) return
+    const next = opts[0]?.method ?? 'original'
+    setMethod(next)
+    onPreview(next === 'original' ? null : { dpi: d, method: next })
   }
   const methodRef = useRef(method)
   useEffect(() => { methodRef.current = method })
@@ -139,20 +148,23 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
       || before.dpi_current !== node.dpi_current
     const d = reset ? node.dpi_current ?? defaultDpi : dpi
     loadOptions(d, (opts) => {
-      if (!picked.current) { pickMethod(d, opts); return }
-      const current = methodRef.current
-      if (current === 'original' || opts.some((o) => o.method === current)) return
-      const next = opts[0]?.method ?? 'original' // the shown method is no longer smaller
-      setMethod(next)
-      onPreview(next === 'original' ? null : { dpi: d, method: next })
+      if (picked.current) keepOrReplace(d, opts)
+      else pickMethod(d, opts)
     })
   }, [node]) // eslint-disable-line react-hooks/exhaustive-deps
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const onDpi = (d) => {
     setDpi(d)
-    if (off || method === 'original') return
-    loadOptions(d)       // sizes depend on DPI → refresh
+    if (off) return
+    if (method === 'original') {
+      if (!options && pendingDpi.current == null) return // no list yet: computed when it is opened
+      // the first proposal may still be running: it is made for the DPI the slider shows now
+      const propose = !picked.current && !node.is_compressed && node.pdf_length <= AUTO_MAX_PAGES
+      loadOptions(d, (opts) => { if (propose) pickMethod(d, opts) })
+      return
+    }
+    loadOptions(d, (opts) => keepOrReplace(d, opts)) // sizes and methods depend on the DPI
     preview(d, method)
   }
   const onMethod = (m) => { setMethod(m); methodMemory.set(node.id, m); preview(dpi, m) }
@@ -186,6 +198,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
           type="range" min="50" max="300" step="10" value={dpi} disabled={off}
           onChange={(e) => setDpi(Number(e.target.value))}
           onMouseUp={(e) => onDpi(Number(e.target.value))} onTouchEnd={(e) => onDpi(Number(e.target.value))}
+          onKeyUp={(e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) onDpi(Number(e.target.value)) }}
         />
       </label>
 

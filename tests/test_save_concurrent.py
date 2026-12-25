@@ -48,10 +48,9 @@ def test_eight_threads_saving_the_same_session_all_succeed(tmp_path):
 
 def test_concurrent_saves_of_two_sessions_to_one_path_do_not_error(tmp_path):
     core = CoreApi()
-    sids = []
-    for i in range(2):
-        sids.append(_open_new(core, tmp_path, str(i)))
     path = str(tmp_path / "shared.belegtool")
+    assert core.save(_open_new(core, tmp_path, "0"), path)["ok"]
+    sids = [core.open(None, path)["session"] for _ in range(2)]  # the same file open in two windows
     for _ in range(10):
         out = [None, None]
 

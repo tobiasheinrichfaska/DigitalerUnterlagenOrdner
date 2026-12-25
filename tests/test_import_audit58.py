@@ -59,3 +59,12 @@ def test_a_blank_page_of_an_encrypted_file_is_no_damage():
             pdf.pages[0].Contents = pdf.make_stream(b"")
             pdf.save(out, encryption=pikepdf.Encryption(owner="o", user="", R=revision, aes=aes, metadata=aes))
         assert tools.prepare_import(out.getvalue())[1:3] == (True, 0), revision
+
+
+def test_a_soft_hyphen_in_a_text_file_is_not_shown():
+    """Audit round 60: it marks where a word MAY be divided; the page showed "Rechts-schutz"."""
+    from pypdf import PdfReader
+    from universal_importer.converters import txt_to_pdf
+    pdf = txt_to_pdf("Rechts\u00adschutz, E-Mail".encode())
+    text = PdfReader(pdf.data).pages[0].extract_text()
+    assert "Rechtsschutz, E-Mail" in text

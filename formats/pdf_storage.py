@@ -487,7 +487,8 @@ def _make_guard(target: str):
         except BaseException as e:
             _quiet_remove(bak)
             _quiet_remove(wip)
-            if not _is_denied(e):
+            too_long = isinstance(e, OSError) and len(wip) > 250  # the names in the guard dir are short
+            if not _is_denied(e) and not too_long:
                 raise  # e.g. ENOSPC: a full disk is no reason to switch location
             last = last or e
     raise last

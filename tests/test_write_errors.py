@@ -127,3 +127,21 @@ def test_a_name_near_the_length_limit_can_be_saved_and_exported(opened):
     for answer in (api.save(sid, str(tmp / f"{name}.belegtool")), api.export(sid, str(tmp / f"{name}.pdf"))):
         assert answer["ok"], answer
     assert sorted(os.listdir(tmp)) == [f"{name}.belegtool", f"{name}.pdf", "in"]
+
+
+def test_a_held_file_with_a_long_path_is_reported_as_held(opened, monkeypatch):
+    """Audit round 60: the names of the safety copy were still too long, which hid the real reason."""
+    from formats import pdf_storage
+    api, sid, tmp = opened
+    target = tmp / ("M" * 215 + ".belegtool")
+    target.write_bytes(b"alte Fassung")
+    monkeypatch.setattr(pdf_storage.os, "replace", _raising(HELD))
+    real = open
+
+    def held(path, mode="r", *a, **k):
+        if str(path) == str(target) and "+" in mode:
+            raise HELD
+        return real(path, mode, *a, **k)
+    monkeypatch.setattr(pdf_storage, "open", held, raising=False)
+    assert "in einem anderen Programm geöffnet" in api.save(sid, str(target))["error"]
+    assert target.read_bytes() == b"alte Fassung" and sorted(os.listdir(tmp)) == [target.name, "in"]

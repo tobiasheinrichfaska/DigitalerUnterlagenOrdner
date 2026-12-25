@@ -1732,6 +1732,15 @@ class CoreApi:
                      if p and sid in self._sessions and self._sessions[sid].belegtool_file]
         return any(self._same_path(p, path) for p in bound)
 
+    _OPEN_ELSEWHERE_MSG = "Diese Datei ist in einem anderen Fenster geöffnet. Bitte einen anderen Namen wählen."
+
+    def _open_elsewhere(self, session: str, path: str) -> bool:
+        """``path`` is bound in ANOTHER window, whose next save would replace what is written now."""
+        with self._lock:
+            own = self._paths.get(session)
+            others = [p for sid, p in self._paths.items() if p and sid != session and sid in self._sessions]
+        return not self._same_path(own, path) and any(self._same_path(p, path) for p in others)
+
     def _secure_original(self, session: str, path: str):
         """Backup before the first overwrite. Returns None, or the reason nothing may be written."""
         try:
@@ -1797,6 +1806,8 @@ class CoreApi:
             return {"ok": False, "stale": True, "error": self._SWAPPED_NOT_SAVED}
         if self._is_protected(session, path):
             return {"ok": False, "error": self._PROTECTED_MSG}
+        if self._open_elsewhere(session, path):
+            return {"ok": False, "error": self._OPEN_ELSEWHERE_MSG}
         ask = self._ask_overwrite(session, path)
         if ask is not None:
             return ask
@@ -2612,6 +2623,8 @@ class CoreApi:
             return err
         if self._is_protected(session, path):
             return {"ok": False, "error": self._PROTECTED_MSG}
+        if self._open_elsewhere(session, path):
+            return {"ok": False, "error": self._OPEN_ELSEWHERE_MSG}
         ask = self._ask_overwrite(session, path)
         if ask is not None:
             return ask

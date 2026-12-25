@@ -190,3 +190,49 @@ describe('selection — a change landing late keeps the newer selection (F4, aud
     expect(pc[pc.length - 1].args[1]).toBe('C')
   })
 })
+
+describe('the preview follows the method list when only the selection changes (audit round 31)', () => {
+  // The list said „PNG“ and offered to apply it, while the pages were the uncompressed ones again.
+  const setup31 = async () => {
+    installApi()
+    const inner = window.pywebview.api
+    const shown = []
+    const px = 'data:image/png;base64,AAAA'
+    window.pywebview = { api: new Proxy({}, { get(_, prop) {
+      if (prop === 'then') return undefined
+      if (prop === 'compress_options') return () => ({ ok: true, options: [{ method: 'png', size: 10 }], original_size: 100 })
+      if (prop === 'page_count') return () => ({ ok: true, count: 1 })
+      if (prop === 'page_dims') return () => ({ ok: true, dims: [[595, 842]] })
+      if (prop === 'render_window') return () => { shown.push('plain'); return { ok: true, pages: [px] } }
+      if (prop === 'render_compressed_window') return (_s, _id, _d, m) => { shown.push(m); return { ok: true, pages: [px] } }
+      return inner[prop]
+    } }) }
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    fireEvent.click(screen.getByText(/beta/), { ctrlKey: true })
+    await waitFor(() => expect(shown.at(-1)).toBe('png'))
+    expect(primaryText()).toMatch(/beta/)
+    return shown
+  }
+  it.each([
+    ['clicking the shown entry again', () => fireEvent.click(screen.getByText(/beta/)), /beta/],
+    ['deselecting another entry', () => fireEvent.click(screen.getByText(/alpha/), { ctrlKey: true }), /beta/],
+    ['deleting the entry above (context menu)', async () => {
+      fireEvent.click(screen.getByText(/alpha/), { ctrlKey: true }) // only beta is selected
+      fireEvent.contextMenu(screen.getByText(/alpha/))
+      const { id, children, ...rest } = TREE
+      window.pywebview.api = new Proxy(window.pywebview.api, { get: (t, p) => (p === 'dispatch'
+        ? () => ({ ok: true, session: 's', tree: { id, ...rest, children: children.slice(1) } }) : t[p]) })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Löschen' }))
+      await waitFor(() => expect(screen.queryByText(/alpha/)).toBeNull())
+    }, /beta/],
+  ])('%s keeps the compressed preview', async (_n, act31, primary) => {
+    const shown = await setup31()
+    await act31()
+    await new Promise((r) => { setTimeout(r, 60) })
+    expect(primaryText()).toMatch(primary)
+    expect(selCount()).toBe(1)
+    expect(screen.getByRole('combobox', { name: 'Komprimierungsmethode' }).value).toBe('png')
+    expect(shown.at(-1)).toBe('png')
+  })
+})

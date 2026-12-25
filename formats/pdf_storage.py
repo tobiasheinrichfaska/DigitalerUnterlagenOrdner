@@ -618,7 +618,7 @@ class PDFStorage:
                 from universal_importer.archives import collect_notices, collect_warnings
                 with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_zip_to_structure(data)
-                node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
+                node = PDFNode.from_recursive_array(name=os.path.basename(self.filename), structure=struktur)
                 node.konstruktor_ergebnis = "ZIP-Datei erfolgreich geladen"
                 _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
@@ -630,7 +630,7 @@ class PDFStorage:
                 from universal_importer.archives import collect_notices, collect_warnings
                 with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_tar_to_structure(data)
-                node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
+                node = PDFNode.from_recursive_array(name=os.path.basename(self.filename), structure=struktur)
                 node.konstruktor_ergebnis = "TAR-Archiv erfolgreich geladen"
                 _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)
@@ -642,7 +642,7 @@ class PDFStorage:
                 from universal_importer.archives import collect_notices, collect_warnings
                 with collect_notices(self.load_notices), collect_warnings(self.content_warnings):
                     struktur = extract_email_to_structure(data)
-                node = PDFNode.from_recursive_array(name=os.path.basename(filename), structure=struktur)
+                node = PDFNode.from_recursive_array(name=os.path.basename(self.filename), structure=struktur)
                 node.konstruktor_ergebnis = "E-Mail erfolgreich geladen"
                 _expand_belegtool_members(node, self.content_warnings)
                 self.root = PDFNode(name="root", is_folder=True)

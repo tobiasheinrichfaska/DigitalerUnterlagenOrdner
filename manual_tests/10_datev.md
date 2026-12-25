@@ -4,7 +4,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 > ⚠️ **Umgebung:** Diese Tests brauchen einen PC mit laufendem **DATEVconnect** und eine Windows-Anmeldung als DATEV-Benutzer – in der Regel den Kanzlei-Arbeitsplatz. Ohne erreichbares DATEVconnect sind nur **MT-DATEV-01** und **MT-DATEV-07** durchführbar; alle anderen im Testprotokoll als „Nicht durchführbar“ ankreuzen.
 
-> ⚠️ **Echte Daten:** Das Zurückschreiben **überschreibt** das Dokument in DATEV (die Dokumentenablage führt keine Versionen). Verwenden Sie ausschließlich einen **Testmandanten** und **Testdokumente** („ZZZ TEST“), niemals echte Mandantenunterlagen. Vor jedem Überschreiben legt BelegTool eine Sicherung des bisherigen Stands unter `%APPDATA%\DigitalerUnterlagenOrdner\datev_backups\` ab.
+> ⚠️ **Echte Daten:** Das Zurückschreiben **überschreibt** das Dokument in DATEV (die Dokumentenablage führt keine Versionen). Verwenden Sie ausschließlich einen **Testmandanten** und **Testdokumente** („ZZZ TEST“), niemals echte Mandantenunterlagen. Vor jedem Überschreiben legt BelegTool eine Sicherung des bisherigen Stands unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` ab.
 
 ---
 
@@ -49,7 +49,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Ab Version:** 3.10.0
 
-**Voraussetzungen:** MT-DATEV-02 ist durchgeführt: Ein verknüpftes Testdokument ist geöffnet und von niemand anderem ausgecheckt. Eine kleine Änderung ist vorgenommen (z. B. eine Textnotiz über das PDF-Tool).
+**Voraussetzungen:** Ein verknüpftes Testdokument ist geöffnet, das in DATEV **nicht ausgecheckt** ist – auch nicht von Ihnen selbst. Am einfachsten: ein neues Dokument als `.belegtool` speichern und wie in MT-DATEV-05 ablegen; danach ist es verknüpft. Eine kleine Änderung ist vorgenommen (z. B. eine Textnotiz über das PDF-Tool).
 
 **Schritte:**
 1. Auf **Nach DATEV zurückschreiben** klicken.
@@ -60,8 +60,10 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Schritt 2: Es erscheint die Meldung **„✓ Nach DATEV zurückgeschrieben“**.
 - In DATEV zeigt die Datei des Dokuments die Änderung; das **Änderungsdatum ist neuer**.
 - Die zugehörige lokale Datei wird **im selben Schritt mitgespeichert** – es gibt keine Nachfrage „Speichern unter…“, und das **„•“** verschwindet.
-- Unter `%APPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des **vorherigen** DATEV-Stands, angelegt **vor** dem Überschreiben.
+- Unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des **vorherigen** DATEV-Stands, angelegt **vor** dem Überschreiben.
 - Schritt 3: **Nein** schreibt **nichts** nach DATEV. Sie können stattdessen normal mit **💾** lokal speichern.
+
+**Hinweis:** Ist das Dokument von **Ihnen selbst ausgecheckt**, nimmt DATEV das Zurückschreiben nicht an. BelegTool speichert dann nur die ausgecheckte Datei und meldet „In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken“; eine Sicherung entsteht dabei nicht.
 
 **Hinweis:** Sonderfall „DATEV gelingt, lokales Speichern scheitert“ (z. B. die lokale Datei liegt auf einem schreibgeschützten Laufwerk): Die Meldung „Nach DATEV zurückgeschrieben“ erscheint trotzdem, **zusätzlich** nennt eine Fehlermeldung das gescheiterte lokale Speichern. Die Änderung geht nicht stillschweigend verloren.
 
@@ -182,7 +184,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Erwartet (B):**
 - Die Schaltfläche **🔗 Nach DATEV zurückschreiben** **ist** vorhanden.
-- Der Statustext zeigt **„Nach DATEV zurückgeschrieben ✓ · <Datei>.pdf“**; die Datei in DATEV enthält die Notiz; unter `%APPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des vorherigen Stands.
+- Der Statustext zeigt **„Nach DATEV zurückgeschrieben ✓ · <Datei>.pdf“**; die Datei in DATEV enthält die Notiz; unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` liegt eine Sicherung des vorherigen Stands.
 
 **Schritte (C – weitere Zustände):**
 7. `ZZZ_TEST_Dokument.pdf` (nicht aus DATEV, **eine Seite**) per Doppelklick bzw. „Öffnen mit → BelegTool“ öffnen.

@@ -37,6 +37,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   const [error, setError] = useState(null) // the last evaluation failed (not "nothing smaller")
   const [method,setMethod] = useState(node.compression_method ?? 'original')
   const loadReqId = useRef(0) // bumped on each loadOptions call — last-response-wins guard
+  const pendingDpi = useRef(null) // DPI of the evaluation that is running, else null
 
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
   // pure state, never triggers compression
@@ -54,6 +55,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   // Stores an evaluation result and returns its options. A failure leaves the list unloaded
   // (null), so opening the dropdown again retries.
   const takeResult = (r) => {
+    pendingDpi.current = null
     const ok = !!r?.ok
     setError(ok ? null : r?.error || 'Komprimierung fehlgeschlagen.')
     setOptions(ok ? r.options : null)
@@ -67,6 +69,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     // can detect it has been superseded and drop its result (last-response-wins guard).
     loadReqId.current += 1
     const reqId = loadReqId.current
+    pendingDpi.current = d
     setLoading(true)
     core.compressOptions(session, node.id, d)
       .then((r) => {
@@ -80,6 +83,10 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
       })
       .catch(() => { if (reqId === loadReqId.current) takeResult(null) })
   }
+
+  // Opening the list: nothing to do while the same evaluation already runs (a second one would
+  // supersede it, and with it the proposal it makes).
+  const openList = () => { if (!options && pendingDpi.current !== dpi) loadOptions(dpi) }
 
   // On displaying a (compressible, not-yet-committed) node: eagerly compute its
   // options and default to the previously chosen method, else the smallest one —
@@ -117,17 +124,22 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     if (node.is_compressed && !before.is_compressed) return // just applied: same source, same list
     if (node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) {
       loadReqId.current += 1 // drop a running answer; the list is computed again when it is opened
+      pendingDpi.current = null
       setLoading(false); setOptions(null); setOrigSize(null)
       return
     }
     if (before.is_compressed) picked.current = true // undone on purpose: propose nothing again
-    loadOptions(dpi, (opts) => {
-      if (!picked.current) { pickMethod(dpi, opts); return }
+    // the slider was just set back to the entry's own value (see the sync effect above)
+    const reset = before.is_compressed !== node.is_compressed || before.compression_method !== node.compression_method
+      || before.dpi_current !== node.dpi_current
+    const d = reset ? node.dpi_current ?? defaultDpi : dpi
+    loadOptions(d, (opts) => {
+      if (!picked.current) { pickMethod(d, opts); return }
       const current = methodRef.current
       if (current === 'original' || opts.some((o) => o.method === current)) return
       const next = opts[0]?.method ?? 'original' // the shown method is no longer smaller
       setMethod(next)
-      onPreview(next === 'original' ? null : { dpi, method: next })
+      onPreview(next === 'original' ? null : { dpi: d, method: next })
     })
   }, [node]) // eslint-disable-line react-hooks/exhaustive-deps
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -171,8 +183,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
       </label>
 
       <select className="compress-select" aria-label={t('Komprimierungsmethode')} value={method} disabled={off}
-        onMouseDown={() => { if (!options) loadOptions(dpi) }}
-        onFocus={() => { if (!options) loadOptions(dpi) }}
+        onMouseDown={() => { openList() }}
+        onFocus={() => { openList() }}
         onChange={(e) => onMethod(e.target.value)}>
         <option value="original">{
           noSource ? t('bereits komprimiert (keine Quelle)')

@@ -102,7 +102,9 @@ def _import_file_types(lang="de"):
     must stay off the startup path (see _prewarm)."""
     try:
         from universal_importer import UniversalImporter
-        all_pattern = ";".join(f"*{e}" for e in UniversalImporter.get_supported_extensions())
+        # .tar.gz is recognised by the archive import, not by the (single) extension list
+        extensions = [*UniversalImporter.get_supported_extensions(), ".tar.gz"]
+        all_pattern = ";".join(f"*{e}" for e in extensions)
         return (tr(lang, "Unterstützte Dateien ({pattern})", pattern=all_pattern), tr(lang, "Alle Dateien (*.*)"))
     except Exception:
         return (tr(lang, "Alle Dateien (*.*)"),)

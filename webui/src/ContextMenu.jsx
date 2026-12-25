@@ -9,7 +9,7 @@ import { rovingFocusKeydown, tagMenuItems } from './hooks/useMenu'
 const STATUS_DE = { '': 'Kein Status', erfasst: 'Erfasst', 'zu erfassen': 'Zu erfassen', vorjahreswert: 'Vorjahr' }
 const statusLabel = (t, key) => t(STATUS_DE[key] ?? key)  // internal helper; not exported (keeps fast-refresh happy)
 
-export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport, onDelete, onGroup, onOpenInPdfTool, onRedact, selectedIds, onSetCollapsed, onExpandAll, onCollapseAll, statuses = [], editLocked = false, draftId = null }) {
+export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport, confirmHidden = () => true, onDelete, onGroup, onOpenInPdfTool, onRedact, selectedIds, onSetCollapsed, onExpandAll, onCollapseAll, statuses = [], editLocked = false, draftId = null }) {
   const { t } = useT()
   const [splitOpen, setSplitOpen] = useState(false)
   const menuRef = useRef(null)
@@ -173,6 +173,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
         {(() => {
           const multi = selectedIds?.includes(node.id) && selectedIds.length > 1
           const setStatus = (key) => {
+            if (!confirmHidden(multi ? selectedIds : [node.id], multi ? null : node)) { onClose(); return }
             if (multi) { dispatch({ type: 'SetStatusMany', node_ids: selectedIds, status: key }); onClose() }
             else run({ type: 'SetStatus', status: key })
           }
@@ -192,7 +193,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
           )
         })()}
         <div className="cm-sep" />
-        <button onClick={() => { onExport(exportIds); onClose() }}>
+        <button onClick={() => { if (exportIds.length > 1) onExport(exportIds); else onExport(exportIds, node); onClose() }}>
           {exportIds.length > 1 ? t('Auswahl als PDF exportieren ({count})', { count: exportIds.length }) : t('Als PDF exportieren')}
         </button>
         {!editLocked && (

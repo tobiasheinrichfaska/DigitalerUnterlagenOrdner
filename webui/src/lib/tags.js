@@ -99,6 +99,24 @@ export function displayedNodeIds(view) {
   return [...ids]
 }
 
+/** How many documents an operation on `ids` (null = everything) reaches that the view does not
+ *  show: a filtered folder still stands for ALL its contents. `shown` = the displayed subtree to
+ *  compare with (one row, or the whole view). */
+export function countHiddenLeaves(root, shown, ids = null) {
+  const visible = new Set()
+  const see = (n) => { if (!n) return; if (!n.is_folder) visible.add(n.id); (n.children || []).forEach(see) }
+  see(shown)
+  const wanted = ids && new Set(ids)
+  const hidden = new Set()
+  const walk = (n, inside) => {
+    const hit = inside || !wanted || wanted.has(n.id)
+    if (hit && !n.is_folder && !visible.has(n.id)) hidden.add(n.id)
+    ;(n.children || []).forEach((c) => walk(c, hit))
+  }
+  if (root) walk(root, false)
+  return hidden.size
+}
+
 /** View-only reshape: one synthetic folder per OWN tag (sorted). Inside each tag's
  *  folder is a pruned copy of the document showing the **paths** to every node that
  *  carries that tag — a tagged FOLDER is kept whole (all children come with it), a

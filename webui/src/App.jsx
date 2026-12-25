@@ -48,8 +48,14 @@ const noop = () => {}
 export default function App() {
   const { t, lang, setLang } = useT()
   const [state, setState] = useState(null) // { session, tree, can_undo, can_redo }
-  const [error, setError] = useState(null)
+  const [error, showError] = useState(null)
   const [notice, setNotice] = useState(null) // transient success message (e.g. export)
+  // a new failure ends the success message of the action before it; whoever reports both at once
+  // (a partial import with a notice) sets the error first
+  const setError = useCallback((value) => {
+    if (typeof value === 'string' && value) setNotice(null)
+    showError(value)
+  }, [])
   const { selected, setSelected, selectedIds, setSelectedIds, anchorId, setAnchorId } = useSelection()
   const [pages, setPages] = useState(null) // null = nothing rendered yet, [] = no preview
   const [busy, setBusy] = useState(0) // active async core calls (counter)
@@ -101,7 +107,7 @@ export default function App() {
     return promise
       .catch((e) => { setError(String(e?.message || e)); return null })
       .finally(() => setBusy((n) => Math.max(0, n - 1)))
-  }, [])
+  }, [setError])
 
   // stable identity (only stable state setters inside) so callbacks that depend
   // on it don't get re-created every render.
@@ -114,7 +120,7 @@ export default function App() {
     setError(null)
     setNotice(null)
     setState(resp)
-  }, [])
+  }, [setError])
 
   // Live-update a leaf's front "undecided" dot once compression options resolve:
   // auto-compute/loadOptions run AFTER the tree response was built, so the engine now
@@ -362,6 +368,10 @@ export default function App() {
 
   // read each dropped file's content and import it under parentId at index (null =
   // append). Multiple files keep their order (index bumps per file).
+  // Several drops can run at once: they share one list, so no answer wipes another one's refusal.
+  const dropRun = useRef({ epoch: -1, running: 0, batch: [] })
+  const problemsOf = (batch) => batch.map(({ resp }) => resp?.error || resp?.warning).filter(Boolean)
+    .map((m) => localizeMessage(t, m)).join('; ') // each on its own: some templates take the whole text
   const onDropFiles = async (files, parentId, index = null) => {
     setDropActive(false)
     if (viewActive) return // structural add disabled while a filtered view is active
@@ -376,11 +386,14 @@ export default function App() {
     setPending((p) => [...p, ...items.map(({ key, name }) => ({ key, name, parentId: target }))])
     // import sequentially (keeps order); drop each placeholder as it finishes
     const epoch = docEpoch.current
-    const batch = []
+    if (!dropRun.current.running || dropRun.current.epoch !== epoch) dropRun.current = { epoch, running: 0, batch: [] }
+    const shared = dropRun.current
+    const { batch } = shared
+    shared.running += 1
     const showBatch = () => {
-      const problems = batch.map(({ resp }) => resp?.error || resp?.warning).filter(Boolean).join('; ')
+      const problems = problemsOf(batch)
       const partial = batch.some(({ resp }) => resp?.ok)
-      if (problems) setError(partial ? `Teilweise importiert — ${problems}` : problems)
+      if (problems) setError(partial ? t('Teilweise importiert — {warning}', { warning: problems }) : problems)
       const notices = batch.map(({ resp }) => resp?.notice).filter(Boolean).join('; ')
       if (notices) setNotice(localizeMessage(t, notices))
     }
@@ -399,6 +412,7 @@ export default function App() {
         setPending((p) => p.filter((x) => x.key !== it.key))
       }
       if (aborted) {
+        shared.running -= 1
         const rest = items.slice(i)
         importAborted(rest.map((x) => x.name).join(', '))
         setPending((p) => p.filter((x) => !rest.some((r) => r.key === x.key)))
@@ -406,7 +420,17 @@ export default function App() {
       }
       showBatch()
     }
-    for (const { resp } of batch) await offerRepair(resp, session)
+    shared.running -= 1
+    if (shared.running) return // the last drop offers the repairs of all
+    for (const entry of [...batch]) {
+      await offerRepair(entry.resp, session)
+      if (epoch !== docEpoch.current) {
+        // the repaired copy opened in this (empty) window: keep naming the other refused files
+        const others = problemsOf(batch.filter((b) => b !== entry))
+        if (others) showError((cur) => (cur ? `${localizeMessage(t, cur)}; ${others}` : others))
+        return
+      }
+    }
   }
 
   // OS file drag onto the window: tree rows handle precise targeting (drop onto a
@@ -469,11 +493,11 @@ export default function App() {
     if (!redactWorkingRef.current) return false
     setError(t('Schwärzen läuft – bitte warten.'))
     return true
-  }, [t])
+  }, [t, setError])
   const clearRedactionBusy = useCallback(() => {
     const busy = t('Schwärzen läuft – bitte warten.')
     setError((e) => (e === busy ? null : e))
-  }, [t])
+  }, [t, setError])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
     const { ctrl = false, shift = false, draftSpent = false } = mods
@@ -713,6 +737,7 @@ export default function App() {
       else if (res) setError(res.error || t(datevVerdictKey(res.verdict)))
     } else if (res?.ok) {
       if (res.provenance) patchProvenance(res.provenance)
+      setError(null) // the refusal of an earlier attempt is over
       if (res.verdict === 'checked_out_self') {
         // The DATEV doc is checked out by ME → an API write-back is impossible; the local working
         // copy was saved instead and the user checks it in via DATEV.

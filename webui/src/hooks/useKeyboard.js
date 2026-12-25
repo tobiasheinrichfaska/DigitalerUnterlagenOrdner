@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { findNode, findParent } from '../lib/tree'
 import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
 
@@ -25,7 +25,8 @@ export function useKeyboard({
   // Row the last arrow step landed on: a leaf listed under several groups has one id but
   // several rows, so the id alone can't say which one we are on (would ping-pong).
   const navRow = useRef(null)
-  useEffect(() => {
+  // layout effect: bound together with the paint, so a key pressed right then is not lost
+  useLayoutEffect(() => {
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
     if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen || redactDialogOpen) return undefined

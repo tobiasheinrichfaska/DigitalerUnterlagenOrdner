@@ -65,7 +65,7 @@ const de = [
   { t: 'DATEV-Modus', items: [
     'Der Schalter „DATEV" oben aktiviert die Anbindung an die DATEV-Dokumentenablage (nur für Ihr Benutzerkonto, standardmäßig aus).',
     '„Nach DATEV ablegen" legt das Dokument als neues DATEV-Dokument ab; Bezeichnung und Mandant sind Pflicht, ein angegebenes Belegdatum muss gültig sein.',
-    '„Nach DATEV zurückschreiben" überschreibt das verknüpfte DATEV-Dokument (DATEV führt keine Versionen; vorher wird eine Sicherung angelegt). Es erscheint nur, wenn das Dokument nicht ausgecheckt ist – ein ausgechecktes Dokument speichern Sie lokal und checken es in DATEV wieder ein.',
+    '„Nach DATEV zurückschreiben" überschreibt das verknüpfte DATEV-Dokument (DATEV führt keine Versionen; vorher wird eine Sicherung angelegt). Haben Sie das Dokument selbst ausgecheckt, wird stattdessen die ausgecheckte Datei gespeichert – checken Sie sie danach in DATEV wieder ein. Im PDF-Tool fehlt die Schaltfläche in diesem Fall, dort genügt „Speichern“.',
     '„Speichern unter…" löst die DATEV-Verknüpfung: Die Kopie ist unverknüpft, das Original bleibt verknüpft.',
   ] },
   { t: 'PDF-Tool', items: [
@@ -144,7 +144,7 @@ const en = [
   { t: 'DATEV mode', items: [
     'The "DATEV" toggle at the top enables the connection to the DATEV document filing (per user account, off by default).',
     '"File to DATEV" files the document as a new DATEV document; name and client are required, a given receipt date must be valid.',
-    '"Write back to DATEV" overwrites the linked DATEV document (DATEV keeps no versions; a backup is made first). It only appears when the document is not checked out – save a checked-out document locally and check it in again via DATEV.',
+    '"Write back to DATEV" overwrites the linked DATEV document (DATEV keeps no versions; a backup is made first). If you have checked the document out yourself, the checked-out file is saved instead – check it in again via DATEV afterwards. The PDF tool hides the button in this case; there "Save" is enough.',
     '"Save as…" breaks the DATEV link: the copy is unlinked, the original stays linked.',
   ] },
   { t: 'PDF tool', items: [

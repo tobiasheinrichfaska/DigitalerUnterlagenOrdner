@@ -54,6 +54,9 @@ describe('datevSavedNotice', () => {
     expect(datevSavedNotice('Nach DATEV zurückgeschrieben', { local_saved: '/t/9085411.pdf' }))
       .toBe('Nach DATEV zurückgeschrieben · 9085411.pdf')
   })
+  it('never shows the internal id of an entry as a file name', () => { // audit round 27
+    expect(datevSavedNotice('In DATEV abgelegt ✓', { local_saved: '54762d650e15', local_kind: 'node' })).toBe('In DATEV abgelegt ✓')
+  })
   it('is the bare message when nothing was saved locally', () => {
     expect(datevSavedNotice('In DATEV abgelegt', { local_saved: null })).toBe('In DATEV abgelegt')
     expect(datevSavedNotice('In DATEV abgelegt', {})).toBe('In DATEV abgelegt')

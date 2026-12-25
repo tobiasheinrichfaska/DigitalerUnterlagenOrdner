@@ -621,6 +621,24 @@ def test_datev_file_from_pdftool_node_binding_pushes_to_owner(tmp_path):
     assert core._datev_service.filed[-1]["description"] == "Eingangsrechnung"  # Bezeichnung reached DATEV
 
 
+def test_datev_file_of_an_unedited_compressed_node_keeps_its_source(tmp_path):
+    """Audit round 27: filing without an edit wrote the compressed bytes back as the new source."""
+    core = _core_with_service(FakeService(prov=None))
+    owner = core.open(path=_belegtool(tmp_path))["session"]
+    session = core._sessions[owner]
+    leaf_id = [n for n in session.document.root.iter() if not n.is_folder][0].id
+    source, small = _pdf(2), _pdf(2) + b"\n"
+    session._doc = session._doc.update_node(leaf_id, original_data=source, current_data=small,
+                                            is_compressed=True, compression_method="jpg", dpi_current=150)
+    pt = core.open_node_in_pdftool(owner, leaf_id)["session"]
+    core.update_pdf_bytes(pt, core.get_pdf_bytes(pt)["data_b64"])  # what the PDF-Tool sends when nothing was edited
+    res = core.datev_file(pt, client_guid="cli", description="x")
+    assert res["ok"] and res["local_kind"] == "node" and res["local_error"] is None
+    node = session.document.find(leaf_id)
+    assert node.is_compressed and node.compression_method == "jpg"
+    assert node.original_data == source and node.current_data == small
+
+
 def test_save_back_ok_updates_provenance_and_marks_saved(tmp_path):
     prov = {"doc_guid": GUID, "file_id": 9085411, "structure_item_id": 9085409}
     wb = {"ok": True, "verdict": "ok", "new_file_id": 9001, "new_change_dt": "t1",

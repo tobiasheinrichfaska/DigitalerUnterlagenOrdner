@@ -154,30 +154,38 @@ def _fresh_duplicate_uids(root: PDFNode) -> int:
     return fixed
 
 
-def _carry_layers(writer: PdfWriter, reader: PdfReader) -> None:
+def _outline_title(node) -> str:
+    return re.sub("[\ud800-\udfff]", "\ufffd", node.name)  # R6-I-4: outline strings must encode
+
+
+def _carry_layers(writer: PdfWriter, sources) -> None:
     """The state (on/off) of the layers the copied pages use; see formats.pdf_forms."""
     from pypdf.generic import ArrayObject, DictionaryObject, NameObject
-    try:
-        properties = reader.trailer["/Root"].get("/OCProperties")
-        if properties is None:
-            return
-        layers, hidden, automatic = layer_state(properties.get_object())
-        used = {k[0] for k in writer._id_translated.get(id(reader), {}) if isinstance(k, tuple)}  # came with the pages
+    every, off, rules = ArrayObject(), ArrayObject(), ArrayObject()
+    for reader in sources:
+        try:
+            properties = reader.trailer["/Root"].get("/OCProperties")
+            if properties is None:
+                continue
+            layers, hidden, automatic = layer_state(properties.get_object())
+            used = {k[0] for k in writer._id_translated.get(id(reader), {}) if isinstance(k, tuple)}
 
-        def copied(refs):
-            return ArrayObject(r.clone(writer) for r in refs if getattr(r, "idnum", None) in used)
+            def copied(refs):  # only layers that came with the pages
+                return ArrayObject(r.clone(writer) for r in refs if getattr(r, "idnum", None) in used)
 
-        state = DictionaryObject({NameObject("/OFF"): copied(hidden), NameObject("/Order"): copied(layers)})
-        rules = [DictionaryObject({NameObject("/Event"): event, NameObject("/Category"): category.clone(writer),
-                                   NameObject("/OCGs"): copied(own)})
-                 for event, category, own in automatic if event is not None and category is not None]
+            every += copied(layers)
+            off += copied(hidden)
+            rules += [DictionaryObject({NameObject("/Event"): event, NameObject("/Category"): category.clone(writer),
+                                        NameObject("/OCGs"): copied(own)})
+                      for event, category, own in automatic if event is not None and category is not None]
+        except Exception as e:  # never lose the pages over it
+            logger.warning("Ebenen nicht übernommen: %s", type(e).__name__)
+    if every:
+        state = DictionaryObject({NameObject("/OFF"): off, NameObject("/Order"): ArrayObject(every)})
         if rules:
-            state[NameObject("/AS")] = ArrayObject(rules)
-        if state["/Order"]:
-            writer._root_object[NameObject("/OCProperties")] = writer._add_object(DictionaryObject(
-                {NameObject("/OCGs"): copied(layers), NameObject("/D"): state}))
-    except Exception as e:  # never lose the pages over it
-        logger.warning("Ebenen nicht übernommen: %s", type(e).__name__)
+            state[NameObject("/AS")] = rules
+        writer._root_object[NameObject("/OCProperties")] = writer._add_object(DictionaryObject(
+            {NameObject("/OCGs"): every, NameObject("/D"): state}))
 
 
 def _carry_acroform(writer: PdfWriter, sources) -> None:
@@ -877,8 +885,7 @@ class PDFStorage:
         writer: PdfWriter,
         node: PDFNode,
         page_offset: int = 0,
-        parent_outline: Optional[object] = None,
-        add_pages: bool = True
+        parent_outline: Optional[object] = None
     ) -> int:
         """Fügt Seiten und Lesezeichen rekursiv in das PDF ein.
 
@@ -887,27 +894,22 @@ class PDFStorage:
             node: Aktueller PDFNode.
             page_offset: Startseite im Writer.
             parent_outline: Optionaler Elterneintrag für verschachtelte Bookmarks.
-            add_pages: False, wenn die Seiten schon im Writer stehen (nur Lesezeichen).
 
         Returns:
             Neue Seitenzahl nach Einfügen der Inhalte.
         """
         current_page_index = page_offset
-        title = re.sub("[\ud800-\udfff]", "\ufffd", node.name)  # R6-I-4: outline strings must encode
+        title = _outline_title(node)
 
         if not node.is_folder and node.current_pdf_data:
-            if add_pages:
-                try:
-                    reader = append_document(writer, node.current_pdf_data)
-                except Exception as e:  # say WHICH entry keeps the document from being saved
-                    raise ValueError(f"{node.name}: beschädigte oder ungültige Datei") from e
-                num_pages = len(reader.pages)
-                if not hasattr(writer, '_beleg_forms'):
-                    writer._beleg_forms = []
-                writer._beleg_forms.append(reader)
-            else:  # copied with pikepdf, so counted with it
-                with pikepdf.open(io.BytesIO(node.current_pdf_data), suppress_warnings=True) as pdf:
-                    num_pages = len(pdf.pages)
+            try:
+                reader = append_document(writer, node.current_pdf_data)
+            except Exception as e:  # say WHICH entry keeps the document from being saved
+                raise ValueError(f"{node.name}: beschädigte oder ungültige Datei") from e
+            num_pages = len(reader.pages)
+            if not hasattr(writer, '_beleg_forms'):
+                writer._beleg_forms = []
+            writer._beleg_forms.append(reader)
 
             # Lesezeichen für Dokument
             outline_entry = writer.add_outline_item(
@@ -927,36 +929,45 @@ class PDFStorage:
 
         for child in node.children:
             current_page_index = self._append_pages_with_outline(
-                writer, child, current_page_index, outline_entry, add_pages
+                writer, child, current_page_index, outline_entry
             )
 
         return current_page_index
 
 
-    def _writer_with_forms(self) -> Optional[PdfWriter]:
-        """With a form among the leaves: a writer whose pages AND /AcroForm come from
-        :func:`formats.pdf_forms.concat_pages` (per-source fonts and names), outline added.
-        None without forms, or if that copy fails (then :func:`_carry_acroform` applies)."""
-        leaves = []
-
-        def collect(node):
-            if not node.is_folder and node.current_pdf_data:
-                leaves.append(node.current_pdf_data)
-            for child in node.children:
-                collect(child)
-
-        collect(self.root)
+    def _bytes_with_forms(self, structure_json: str) -> Optional[bytes]:
+        """With form fields or layers among the leaves: the whole file, its pages and their catalog
+        entries from :func:`formats.pdf_forms.concat_pages`, outline and structure added with pikepdf
+        (pypdf's ``clone_from`` follows page links recursively and fails on a long linked document).
+        None without them, or if that copy fails (then pypdf copies the pages)."""
+        leaves = [n.current_pdf_data for n in self.get_all_nodes() if not n.is_folder and n.current_pdf_data]
         if not any_form(leaves):
             return None
         try:
-            base = concat_pages([(data, None) for data in leaves])
-            writer = PdfWriter(clone_from=io.BytesIO(base))
-            if len(writer.pages) != self._append_pages_with_outline(writer, self.root, add_pages=False):
-                raise ValueError("Seitenzahl weicht ab")
-            return writer
+            with pikepdf.open(io.BytesIO(concat_pages([(data, None) for data in leaves]))) as pdf:
+                with pdf.open_outline() as outline:
+                    if self._outline_entries(outline.root, self.root, 0) != len(pdf.pages):
+                        raise ValueError("Seitenzahl weicht ab")
+                pdf.docinfo["/JSONStructure"] = pikepdf.String(structure_json)
+                out = io.BytesIO()
+                pdf.save(out)
+                return out.getvalue()
         except Exception as e:  # never fail a save over form metadata
             logger.warning("[save] Formularfelder: Ersatzweg nach Fehler: %s", e)
             return None
+
+    def _outline_entries(self, siblings: list, node: PDFNode, page: int) -> int:
+        """The outline of ``node`` appended to ``siblings``; returns the page after it."""
+        if node is not self.root or not node.is_folder:
+            entry = pikepdf.OutlineItem(_outline_title(node), page)
+            siblings.append(entry)
+            siblings = entry.children
+        if not node.is_folder and node.current_pdf_data:  # copied with pikepdf, so counted with it
+            with pikepdf.open(io.BytesIO(node.current_pdf_data), suppress_warnings=True) as pdf:
+                page += len(pdf.pages)
+        for child in node.children:
+            page = self._outline_entries(siblings, child, page)
+        return page
 
     def to_bytes(self) -> bytes:
         """Build the .belegtool PDF bytes (pages + /JSONStructure + lossless pikepdf
@@ -967,15 +978,17 @@ class PDFStorage:
         structure_json = json.dumps(self.root.to_dict())
 
         # 2. PDF in den RAM schreiben über PdfWriter (interner Aufbau bleibt)
-        buffer = io.BytesIO()
-        writer = self._writer_with_forms()
-        if writer is None:
+        raw_pdf = self._bytes_with_forms(structure_json)
+        if raw_pdf is None:
+            buffer = io.BytesIO()
             writer = PdfWriter()
             self._append_pages_with_outline(writer, self.root)
-            _carry_acroform(writer, getattr(writer, '_beleg_forms', []))
-        writer.add_metadata({"/JSONStructure": structure_json})
-        writer.write(buffer)
-        raw_pdf = buffer.getvalue()
+            sources = getattr(writer, '_beleg_forms', [])
+            _carry_acroform(writer, sources)
+            _carry_layers(writer, sources)
+            writer.add_metadata({"/JSONStructure": structure_json})
+            writer.write(buffer)
+            raw_pdf = buffer.getvalue()
 
         # 3. Versuch: verlustfreie Re-Komprimierung via pikepdf
         try:
@@ -1100,7 +1113,7 @@ class PDFStorage:
         writer = PdfWriter()
         copy_pages(writer, reader, range(max(start, 0), min(end + 1, len(reader.pages))))
         _carry_acroform(writer, [reader])
-        _carry_layers(writer, reader)
+        _carry_layers(writer, [reader])
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()

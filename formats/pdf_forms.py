@@ -254,14 +254,19 @@ class _Form:
         self.dst.Root.AcroForm = self.dst.make_indirect(form)
 
 
+def _identity(layer):
+    """Which object it is: two layers may have the same content (pikepdf's ``==`` compares that)."""
+    return getattr(layer, "objgen", None) or getattr(layer, "idnum", None)
+
+
 def layer_state(properties):
     """``(all, hidden, automatic)`` of an ``/OCProperties`` read with pikepdf or pypdf: the layers,
     those switched off, and ``(event, category, layers)`` of the usage rules (print/view)."""
     layers = list(properties.get("/OCGs") or [])
     config = properties.get("/D") or {}
     if config.get("/BaseState") == "/OFF":
-        shown = list(config.get("/ON") or [])
-        hidden = [o for o in layers if o not in shown]
+        shown = {_identity(o) for o in config.get("/ON") or []}
+        hidden = [o for o in layers if _identity(o) not in shown]
     else:
         hidden = list(config.get("/OFF") or [])
     automatic = [(a.get("/Event"), a.get("/Category"), list(a.get("/OCGs") or []))
@@ -297,7 +302,8 @@ class _Layers:
                 layers, hidden, automatic = layer_state(src.Root.OCProperties)
                 every += copied(src, layers)
                 off += copied(src, hidden)
-                rules += [Dictionary(Event=event, Category=category, OCGs=Array(copied(src, own)))
+                rules += [Dictionary(Event=Name(str(event)), Category=Array([Name(str(c)) for c in category]),
+                                     OCGs=Array(copied(src, own)))
                           for event, category, own in automatic if event is not None and category is not None]
             except Exception as e:  # never lose the pages over it
                 logger.warning("Ebenen nicht übernommen: %s", type(e).__name__)

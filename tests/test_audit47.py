@@ -16,7 +16,7 @@ from tests.test_audit45 import _file, _import, _pdf, _zip
 from tests.test_audit46 import _entry, _lose
 
 
-def _layered(pages=2, base_off=False, shown=False):
+def _layered(pages=2, base_off=False, shown=False, automatic=False, linked=False, twins=0):
     """A black square on every page in one shared layer (switched off unless ``shown``)."""
     pdf = pikepdf.open(io.BytesIO(_pdf(pages)))
     layer = pdf.make_indirect(Dictionary(Type=Name.OCG, Name=String("Entwurf")))
@@ -25,11 +25,21 @@ def _layered(pages=2, base_off=False, shown=False):
         state.BaseState = Name.OFF
     elif not shown:
         state.OFF = Array([layer])
-    pdf.Root.OCProperties = Dictionary(OCGs=Array([layer]), D=state)
+    others = [pdf.make_indirect(Dictionary(Type=Name.OCG, Name=String("Entwurf"))) for _ in range(twins)]
+    if others:
+        state.ON = Array(others)
+    if automatic:  # what Acrobat writes for watermarks and headers
+        state.AS = Array([Dictionary(Event=Name.Print, Category=Array([Name.Print]), OCGs=Array([layer]))])
+    pdf.Root.OCProperties = Dictionary(OCGs=Array([layer, *others]), D=state)
     for page in pdf.pages:
-        page.obj.Resources.Properties = Dictionary(MC0=layer)
+        page.obj.Resources.Properties = Dictionary({f"/MC{i}": o for i, o in enumerate([layer, *others])})
         page.obj.Contents = Array([page.obj.Contents, pdf.make_stream(
             b"/OC /MC0 BDC 0 g 100 100 300 300 re f EMC")])
+    if linked:  # "next page" on every page
+        all_pages = [p.obj for p in pdf.pages]
+        for page, following in zip(all_pages, all_pages[1:]):
+            page.Annots = Array([Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[0, 0, 9, 9],
+                                            Dest=Array([following, Name.Fit]))])
     out = io.BytesIO()
     pdf.save(out)
     return out.getvalue()

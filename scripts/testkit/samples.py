@@ -14,6 +14,7 @@ Two properties the tests rely on, both guarded by tests/test_testkit_samples.py:
 
 import hashlib
 import io
+import itertools
 import os
 import random
 import re
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import Callable, Dict, Sequence, Tuple
 
 import fitz
+import pymupdf
 import pikepdf
 from PIL import Image, ImageDraw, ImageFont
 
@@ -53,9 +55,18 @@ class Sample:
 
 # --- PDF building blocks -----------------------------------------------------------
 
+# PyMuPDF >= 2.3 names annotations and images with a random id per process plus a running number, so the
+# same sample came out different in every run. There is no public switch; numbering per document instead
+# keeps the samples reproducible (guard: test_samples_are_reproducible). No effect on older versions.
+_names = itertools.count(1)
+pymupdf._make_unique_id = lambda: f"beleg-{next(_names)}"
+
+
 def _pdf_bytes(doc) -> bytes:
+    global _names
     data = doc.tobytes(deflate=True, garbage=3, no_new_id=True)
     doc.close()
+    _names = itertools.count(1)
     return data
 
 

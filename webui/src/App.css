@@ -67,6 +67,8 @@
   border-radius: 6px;
   padding: 8px 12px;
 }
+/* many refused files at once: the message scrolls, tree and preview keep their room */
+.error, .notice { flex: 0 0 auto; max-height: 22vh; overflow: auto; }
 /* The error/notice live regions stay permanently mounted (aria-live only reliably
    announces text inserted into an EXISTING region). When empty, collapse them
    visually — never display:none, which would drop them from the accessibility tree. */
@@ -328,11 +330,12 @@ ul.tree { padding-bottom: 24px; }
   border: 1px solid var(--line); border-radius: 8px;
   padding: 18px 20px; max-width: 460px; width: calc(100% - 40px);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  max-height: calc(100vh - 24px); overflow: auto; /* a small window: the text scrolls, the buttons stay */
 }
 .modal h2 { margin: 0 0 8px; font-size: 1.05rem; }
 .modal p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .modal .muted { color: var(--muted); font-size: 0.9em; }
-.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin: 6px 0 -18px; padding: 8px 0 18px; flex-wrap: wrap; position: sticky; bottom: -18px; background: var(--bg, #fff); }
 .modal-actions .primary { font-weight: 600; }
 /* DATEV filing dialog — keep the layout from jumping when a long client name appears.
    Every control is width-capped to the modal and flex children may shrink (min-width:0),

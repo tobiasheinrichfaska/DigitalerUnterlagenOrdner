@@ -79,3 +79,16 @@ test.describe('header layout', () => {
     await expect(link).toHaveAttribute('title', /A_very_long_name\.pdf/)
   })
 })
+
+test('a very long message leaves room for tree and preview (audit round 56)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await installBridge(page)
+  await page.goto('/')
+  await expect(page.locator('.tree-pane')).toBeVisible()
+  for (const kind of ['error', 'notice']) {
+    await page.locator(`p.${kind}`).evaluate((el) => { el.textContent = 'Film.mp4: Dateityp nicht unterstützt; '.repeat(300) })
+  }
+  expect((await page.locator('.tree-pane').boundingBox()).height).toBeGreaterThan(150)
+  const scrolls = await page.locator('p.error').evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto')
+  expect(scrolls).toBe(true) // still readable to the end
+})

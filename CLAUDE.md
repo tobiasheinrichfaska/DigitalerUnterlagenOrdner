@@ -777,7 +777,7 @@ request's CI (windows-latest) decides.
 | Step | Where |
 |---|---|
 | Development, audits, Dependabot bundles, pull request → `test` | cloud session |
-| Tester kit after a `manual_tests/*.md` change | CI job „Testpaket bauen (manuell)“ (windows-latest has Edge): start the workflow CI by hand on the branch, download the artifact `testpaket`, copy its `manual_tests/` and `docs/` over the checkout, commit |
+| Tester kit after a `manual_tests/*.md` change | CI job „Testpaket bauen (manuell)“ (windows-latest has Edge): start the workflow CI by hand on the branch, download the artifact `testpaket`, copy its `manual_tests/` and `docs/` over the checkout, delete the files marked ` D` in `aenderungen.txt` (do not commit that list), commit |
 | Exe to try the state of `test` | same manual run, artifact `BelegTool-exe` (14 days) |
 | Office conversion with real Office, DATEVconnect, look and feel in WebView2/RDP, printing, Store upload | Tobias' PC |
 
@@ -813,7 +813,8 @@ index) and the Store installation guide
 `docs/Installation_Microsoft_Store.pdf`, copied into the kit).
 
 ```powershell
-.build_venv\Scripts\python.exe scripts\build_testkit.py            # samples + all PDFs
+.build_venv\Scripts\python.exe scripts\build_testkit.py            # samples + PDFs whose source changed
+.build_venv\Scripts\python.exe scripts\build_testkit.py --all      # every PDF (after a change to scripts/testkit/pdf.py)
 .build_venv\Scripts\python.exe scripts\build_testkit.py --check    # validate sources only
 ```
 
@@ -1679,7 +1680,7 @@ report known gaps, give the wrong version, etc.).
   export split) shipped on the v3.10 branch. **If this gap is fixed, remove it from
   the checkbox, BETA_TESTING.md §4, and CONTRIBUTING.md** — otherwise testers are
   told a working feature is broken.
-- **Manual tests `00`–`10` are German and describe the current UI** (rewritten 2026-10-10
+- **Manual tests `00`–`11` are German and describe the current UI** (rewritten 2026-10-10
   against the source; UI labels checked against `en.js` and the components). Testers get the
   generated kit `manual_tests/testpakete/` (one PDF + sample files per case) — BETA_TESTING.md
   §2/§3 point there.

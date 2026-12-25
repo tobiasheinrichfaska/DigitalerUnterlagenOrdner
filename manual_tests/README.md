@@ -88,7 +88,8 @@ Bitte melden Sie jede Abweichung unter https://github.com/tobiasheinrichfaska/Di
 Die Markdown-Dateien in diesem Ordner sind die **einzige Quelle**. Die PDFs und Beispieldateien unter `testpakete/` werden daraus erzeugt und nie von Hand bearbeitet:
 
 ```
-.build_venv\Scripts\python.exe scripts\build_testkit.py            # Beispieldateien + alle PDFs
+.build_venv\Scripts\python.exe scripts\build_testkit.py            # Beispieldateien + PDFs mit geänderter Quelle
+.build_venv\Scripts\python.exe scripts\build_testkit.py --all      # alle PDFs neu (nach Änderungen an scripts/testkit/pdf.py)
 .build_venv\Scripts\python.exe scripts\build_testkit.py --check    # nur die Quellen prüfen
 ```
 

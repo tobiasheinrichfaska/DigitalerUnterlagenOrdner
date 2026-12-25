@@ -216,8 +216,8 @@ jobs:
           retention-days: 7
 
   # Optional/manuell: baut das Testpaket (manual_tests/testpakete) mit Edge und legt die geaenderten Dateien als
-  # Artefakt ab. So braucht eine Aenderung an manual_tests/*.md keinen PC: Artefakt laden, im Repo-Wurzelordner
-  # entpacken, committen. Der Job schreibt selbst nichts ins Repo (Token nur lesend).
+  # Artefakt ab. So braucht eine Aenderung an manual_tests/*.md keinen PC: Artefakt laden, manual_tests/ und
+  # docs/ ins Repo kopieren, die in aenderungen.txt mit " D" markierten Dateien loeschen, committen. Der Job schreibt selbst nichts ins Repo (Token nur lesend).
   testpaket:
     name: Testpaket bauen (manuell)
     if: github.event_name == 'workflow_dispatch'
@@ -258,6 +258,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash # bricht beim ersten Fehler ab; pwsh wertet nur den letzten Befehl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -288,7 +291,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           foreach ($p in 'dist\BelegTool\BelegTool.exe',
                          'dist\BelegTool\_internal\webui\dist\index.html',
-                         'dist\BelegTool\_internal\webui\dist\pdfjs\wasm') {
+                         'dist\BelegTool\_internal\webui\dist\pdfjs\wasm',
+                         'dist\BelegTool\_internal\licenses\pikepdf') {
             if (-not (Test-Path $p)) { throw "fehlt im Bundle: $p" }
           }
           foreach ($f in 'COPYING', 'LICENSE', 'THIRD_PARTY_NOTICES.md') { Copy-Item $f dist\BelegTool }

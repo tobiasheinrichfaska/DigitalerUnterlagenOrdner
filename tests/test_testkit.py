@@ -294,6 +294,29 @@ def test_kit_on_disk_matches_the_sources(areas):
             folder = build_testkit.case_folder(area, case) / build_testkit.SAMPLE_DIR
             on_disk = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
             assert on_disk == set(case.samples), folder
+    # a renamed or deleted test must not leave its old instruction behind
+    known = {doc.pdf for doc in docs} | {build_testkit.KIT / build_testkit.GUIDE_NAME}
+    assert {p for p in build_testkit.KIT.rglob("*.pdf")
+            if p.parent.name != build_testkit.SAMPLE_DIR} <= known
+
+
+def test_an_aborted_print_is_printed_again(tmp_path, monkeypatch):
+    """Audit round 23: a run that dies while printing left a broken PDF the next run took for current."""
+    doc = build_testkit.Doc("a", "html", tmp_path / "a.pdf", "a")
+    keep = build_testkit.Doc("b", "html b", tmp_path / "b.pdf", "b")
+    keep.pdf.write_bytes(b"%PDF-1.4 ok")
+    manifest_file = tmp_path / "m.json"
+    manifest_file.write_text(json.dumps(build_testkit.manifest([doc, keep], tmp_path)), encoding="utf-8")
+    monkeypatch.setattr(build_testkit, "MANIFEST", manifest_file)
+
+    def dies(jobs, _scratch):
+        doc.pdf.write_bytes(b"%PDF-1.4 cut off")
+        raise RuntimeError("Edge")
+    monkeypatch.setattr(build_testkit.pdf, "print_all", dies)
+    with pytest.raises(RuntimeError):
+        build_testkit.print_outdated([doc, keep], tmp_path / "scratch", root=tmp_path)
+    recorded = json.loads(manifest_file.read_text(encoding="utf-8"))
+    assert build_testkit.outdated([doc, keep], recorded, tmp_path) == [doc]
 
 
 def test_only_pdfs_with_a_changed_source_are_printed_again(tmp_path):

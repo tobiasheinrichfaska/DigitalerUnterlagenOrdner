@@ -68,7 +68,7 @@ PDF test fixtures live in **`tests/data/input/`** (e.g. `sample.pdf`,
 Regenerate them with `python tests/make_fixtures.py`.
 
 **Manual tests** (human tester, no coding): see
-[`manual_tests/`](manual_tests/README.md). All files **`00`–`10`** (German, 85 test cases) **describe the current
+[`manual_tests/`](manual_tests/README.md). All files **`00`–`11`** (German) **describe the current
 React/pywebview UI** (toolbar + right-click menu; no menu bar).
 
 ---

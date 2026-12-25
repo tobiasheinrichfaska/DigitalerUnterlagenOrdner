@@ -95,6 +95,24 @@ def outdated(docs: List[Doc], recorded: Dict[str, str], root: Path = ROOT) -> Li
             if recorded.get(doc.pdf.relative_to(root).as_posix()) != _digest(doc) or not _is_pdf(doc.pdf)]
 
 
+def _record(entries: Dict[str, str]) -> None:
+    MANIFEST.write_text(json.dumps(entries, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+
+
+def print_outdated(docs: List[Doc], scratch: Path, everything: bool = False, root: Path = ROOT) -> int:
+    """Print what is outdated (or everything) and record it. The entries go BEFORE the print:
+    a run that dies half way must not leave a broken PDF that counts as current."""
+    recorded = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.is_file() and not everything else {}
+    to_print = outdated(docs, recorded, root)
+    stale = {doc.pdf.relative_to(root).as_posix() for doc in to_print}
+    if stale:
+        _record({name: digest for name, digest in recorded.items() if name not in stale})
+    pdf.print_all([(_write(scratch / "html" / f"{doc.name}.html", doc.html.encode("utf-8")), doc.pdf, doc.title)
+                   for doc in to_print], scratch)
+    _record(manifest(docs, root))
+    return len(to_print)
+
+
 def _write(path: Path, data: bytes) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -141,17 +159,12 @@ def main(argv=None) -> int:
         return 0
 
     docs = documents(areas)
-    recorded = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.is_file() and not args.all else {}
-    to_print = outdated(docs, recorded)
-    jobs = [(_write(SCRATCH / "html" / f"{doc.name}.html", doc.html.encode("utf-8")), doc.pdf, doc.title)
-            for doc in to_print]
-    pdf.print_all(jobs, SCRATCH)
+    printed = print_outdated(docs, SCRATCH, everything=args.all)
     written.update(doc.pdf for doc in docs if KIT in doc.pdf.parents)
     written.add(_write(KIT / GUIDE_NAME, GUIDE_PDF.read_bytes()))
     removed = _prune(KIT, written)
-    MANIFEST.write_text(json.dumps(manifest(docs), indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     size = sum(path.stat().st_size for path in written) / 1024 / 1024
-    print(f"{len(to_print)} von {len(docs)} PDFs gedruckt, {len(written)} Dateien im Testpaket ({size:.1f} MB), {removed} veraltete entfernt")
+    print(f"{printed} von {len(docs)} PDFs gedruckt, {len(written)} Dateien im Testpaket ({size:.1f} MB), {removed} veraltete entfernt")
     return 0
 
 

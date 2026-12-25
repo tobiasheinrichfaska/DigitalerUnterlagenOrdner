@@ -759,6 +759,28 @@ against the real `HostApi`/`CoreApi`; `BELEG_PYTHON` picks the interpreter, defa
 random token, temp directories, DATEV refused; guard `tests/test_e2e_host.py` (product and build never include it).
 Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu).
 
+### Cloud session (Linux) — what runs there and what does not (checked 2026-12-25)
+
+```bash
+python3 -m venv /opt/belegvenv && sed '/^pywin32/d' requirements.txt > /tmp/req.txt
+/opt/belegvenv/bin/pip install -r /tmp/req.txt -r requirements-dev.txt && git lfs pull
+/opt/belegvenv/bin/python -m pytest                     # whole suite; run it in 4 parts side by side (~2 min)
+cd webui && npm ci && npm run lint && npm test && npm run build
+export PW_CHROMIUM=/opt/pw-browsers/chromium BELEG_PYTHON=/opt/belegvenv/bin/python
+npm run test:e2e -- --trace off && npm run test:csp && npm run test:host -- --trace off
+```
+
+`tests/conftest.py` installs placeholders for the COM modules when pywin32 is missing. Tests that need Windows (file
+lock, named pipe, Office, backslash paths) skip with a reason: **a green Linux run is no Windows run** — the pull
+request's CI (windows-latest) decides.
+
+| Step | Where |
+|---|---|
+| Development, audits, Dependabot bundles, pull request → `test` | cloud session |
+| Tester kit after a `manual_tests/*.md` change | CI job „Testpaket bauen (manuell)“ (windows-latest has Edge): start the workflow CI by hand on the branch, download the artifact `testpaket`, copy its `manual_tests/` and `docs/` over the checkout, commit |
+| Exe to try the state of `test` | same manual run, artifact `BelegTool-exe` (14 days) |
+| Office conversion with real Office, DATEVconnect, look and feel in WebView2/RDP, printing, Store upload | Tobias' PC |
+
 ### What each layer covers
 
 Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_storage`, the `pdf_node` round-trip), compression/import (incl. `test_compress_parallel` — content+order match of the multi-worker path), the data-driven `core/` (model, commands, engine, session, bridge, api, ipc, **render_policy**), the render helpers, the CPU-fairness primitives (`test_cpu`), and the pywebview host glue (`test_host.py`). A real-Office COM round-trip is in `test_office_golden.py` (marked `office`; runs by default, auto-skips without Office; fixtures from `make_office_fixtures.py`). The legacy PDFNode-operation/eager-preview unit tests were removed — those operations now live in and are tested through `core/engine`/`core/commands` (`test_split_merge`, `test_engine_commands`, …). Run `pytest` for the current pass count.

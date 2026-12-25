@@ -215,7 +215,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Optional/manuell: baut die Exe wie build.ps1 (ohne venv-Neuaufbau) und prueft das Bundle.
+  # Optional/manuell: baut das Testpaket (manual_tests/testpakete) mit Edge und legt die geaenderten Dateien als
+  # Artefakt ab. So braucht eine Aenderung an manual_tests/*.md keinen PC: Artefakt laden, im Repo-Wurzelordner
+  # entpacken, committen. Der Job schreibt selbst nichts ins Repo (Token nur lesend).
+  testpaket:
+    name: Testpaket bauen (manuell)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true # ohne echte PDFs wuerde jedes PDF als veraltet neu gedruckt
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: python scripts/build_testkit.py
+      - run: python -m pytest -q tests/test_testkit.py
+      - name: Geaenderte Dateien sammeln
+        shell: bash
+        run: |
+          git -c core.quotepath=off status --porcelain --untracked-files=all -- manual_tests docs/Installation_Microsoft_Store.pdf | tee aenderungen.txt
+          git -c core.quotepath=off ls-files -z --modified --others --exclude-standard --deduplicate -- manual_tests docs/Installation_Microsoft_Store.pdf |
+            while IFS= read -r -d '' f; do if [ -f "$f" ]; then mkdir -p "paket/$(dirname "$f")" && cp "$f" "paket/$f"; fi; done
+          mkdir -p paket && mv aenderungen.txt paket/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testpaket
+          path: paket
+          retention-days: 14
+
+  # Optional/manuell: baut die Exe wie build.ps1 (ohne venv-Neuaufbau), prueft das Bundle und legt es als
+  # Artefakt ab, damit der Stand von test ohne PC-Bau ausprobiert werden kann.
   # Startet die GUI NICHT (dafuer ist ein spaeterer GUI-Job vorgesehen, siehe Plan).
   exe-smoke:
     name: PyInstaller-Exe bauen + Bundle pruefen (manuell)
@@ -244,6 +280,7 @@ jobs:
       - name: PyInstaller
         run: |
           python -m pip install -r requirements.txt
+          python scripts/gen_third_party_notices.py
           python -m PyInstaller belegtool.spec --distpath dist --workpath build --noconfirm
       - name: Bundle pruefen
         shell: pwsh
@@ -254,4 +291,11 @@ jobs:
                          'dist\BelegTool\_internal\webui\dist\pdfjs\wasm') {
             if (-not (Test-Path $p)) { throw "fehlt im Bundle: $p" }
           }
+          foreach ($f in 'COPYING', 'LICENSE', 'THIRD_PARTY_NOTICES.md') { Copy-Item $f dist\BelegTool }
+          Copy-Item datev.config.example.json dist\BelegTool\datev.config.json
           Write-Host 'Bundle vollstaendig.'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BelegTool-exe
+          path: dist/BelegTool
+          retention-days: 14

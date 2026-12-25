@@ -3,7 +3,9 @@
 # Datei: tests/conftest.py
 import os
 import shutil
+import sys
 import tempfile
+import types
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,25 @@ for _var, _sub in (("HOME", ""), ("USERPROFILE", ""), ("APPDATA", "AppData/Roami
     _p = os.path.join(_ISOLATED_HOME, _sub) if _sub else _ISOLATED_HOME
     os.makedirs(_p, exist_ok=True)
     os.environ[_var] = _p
+
+# Ohne pywin32 (Linux, Cloud-Sitzung) sind die COM-Module nicht importierbar, universal_importer.converters
+# importiert sie aber auf Modulebene. Platzhalter hier zentral, damit die ganze Suite sammelt und nicht von
+# der Reihenfolge der Testdateien abhaengt. Unter Windows (pywin32 vorhanden) passiert nichts. win32file wird
+# absichtlich NICHT ersetzt: Named Pipe und Datei-Lock sind ohne Windows nicht pruefbar und ueberspringen sich.
+try:
+    import pythoncom  # noqa: F401
+    import win32com.client  # noqa: F401
+except ImportError:
+    def _no_com(*_a, **_k):
+        raise RuntimeError("COM is not available on this platform")
+
+    _pythoncom = types.ModuleType("pythoncom")
+    _pythoncom.com_error = type("com_error", (Exception,), {})
+    _pythoncom.CoInitialize = _pythoncom.CoUninitialize = lambda *_a, **_k: None
+    _win32com = types.ModuleType("win32com")
+    _win32com.client = types.ModuleType("win32com.client")
+    _win32com.client.Dispatch = _win32com.client.DispatchEx = _no_com
+    sys.modules.update({"pythoncom": _pythoncom, "win32com": _win32com, "win32com.client": _win32com.client})
 
 OUTPUT_DIR = Path(__file__).parent / "data" / "output"
 

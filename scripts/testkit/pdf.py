@@ -64,6 +64,9 @@ def _finish(pdf_path: Path, title: str) -> None:
 
 def print_all(jobs: Iterable[Tuple[Path, Path, str]], scratch: Path, workers: int = 4) -> None:
     """Print every (html file, pdf file, title) job; one browser profile per worker thread."""
+    jobs = list(jobs)
+    if not jobs:
+        return  # nothing to print needs no Edge
     browser = find_browser()
 
     def run(job):

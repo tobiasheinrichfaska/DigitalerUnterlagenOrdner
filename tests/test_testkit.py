@@ -296,6 +296,22 @@ def test_kit_on_disk_matches_the_sources(areas):
             assert on_disk == set(case.samples), folder
 
 
+def test_only_pdfs_with_a_changed_source_are_printed_again(tmp_path):
+    """Edge prints some pages differently from run to run; a PDF whose source did not change must stay as it is."""
+    def doc(name, html, content=b"%PDF-1.4 x"):
+        path = tmp_path / f"{name}.pdf"
+        if content is not None:
+            path.write_bytes(content)
+        return build_testkit.Doc(name, html, path, name)
+    same, changed, new = doc("same", "a"), doc("changed", "b"), doc("new", "c")
+    missing, pointer = doc("missing", "d", None), doc("pointer", "e", b"version https://git-lfs.github.com/spec/v1\n")
+    docs = [same, changed, new, missing, pointer]
+    recorded = build_testkit.manifest(docs, tmp_path)
+    recorded["changed.pdf"] = "old"
+    del recorded["new.pdf"]
+    assert build_testkit.outdated(docs, recorded, tmp_path) == [changed, new, missing, pointer]
+
+
 # --- sample files behave in the app as the tests describe ------------------------------------
 
 @pytest.fixture(scope="module")

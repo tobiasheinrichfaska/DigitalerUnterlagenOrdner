@@ -1,6 +1,7 @@
 // Accessible vanilla-DOM dialog (like passwordDialog.js) before the opened PDF is replaced.
 // Resolves to 'overwrite' | 'saveas' | null.
 import { toolT } from './lang.js'
+import { shieldDialog } from './shield.js'
 
 const el = (tag, props = {}, kids = []) => {
   const n = Object.assign(document.createElement(tag), props)
@@ -51,6 +52,7 @@ export function openOverwriteDialog({ name, backup }) {
         items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus()
       }
     })
+    shieldDialog(overlay)
     document.body.append(overlay)
     saveAs.focus()  // the harmless choice: Enter never overwrites by accident
   })

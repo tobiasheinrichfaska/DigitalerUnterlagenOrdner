@@ -4,6 +4,7 @@
 import { filterClients, registersFor, MONTHS, yearChoices, validateFiling, buildFileOpts, soleClientGuid }
   from '../lib/datevFiling.js'
 import { toolT } from './lang.js'
+import { shieldDialog } from './shield.js'
 
 const el = (tag, props = {}, kids = []) => {
   const n = Object.assign(document.createElement(tag), props)
@@ -105,7 +106,9 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     backdrop.onmousedown = (e) => { pressedInside = e.target !== backdrop }
     backdrop.onclick = (e) => { if (e.target === backdrop && !pressedInside) close(null) }
     fileBtn.onclick = () => { if (validateFiling(state).ok) close(buildFileOpts(state)) }
-    document.addEventListener('keydown', onKey)
+    backdrop.addEventListener('keydown', onKey) // shielded: these never reach the document
+    document.addEventListener('keydown', onKey) // the focus is outside
+    shieldDialog(backdrop)
     document.body.append(backdrop)
     search.focus()
   })

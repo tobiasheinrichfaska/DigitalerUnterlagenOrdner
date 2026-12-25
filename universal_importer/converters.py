@@ -26,7 +26,7 @@ from typing import Optional, Union
 import pikepdf
 import pythoncom
 import win32com.client
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pi_heif import register_heif_opener
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -106,6 +106,8 @@ def _image_to_a4_pdf(path: str) -> io.BytesIO:
         src = Image.open(path)  # lazy: reads the header only
     except Image.DecompressionBombError:
         raise ValueError("Bild zu groß (Pixel)")
+    except UnidentifiedImageError:
+        raise ValueError("beschädigte oder ungültige Datei") from None
     if src.size[0] * src.size[1] > MAX_IMAGE_PIXELS:
         src.close()
         raise ValueError("Bild zu groß (mehr als 100 Megapixel)")

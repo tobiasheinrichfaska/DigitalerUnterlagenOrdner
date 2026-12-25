@@ -13,6 +13,7 @@ import io
 import os
 
 import belegtool_archives.archives as _impl
+import pikepdf
 from belegtool_archives.archives import (  # noqa: F401  (re-exports)
     _ARCHIVE_MAX_DEPTH,
     _ARCHIVE_MAX_MEMBERS,
@@ -26,6 +27,7 @@ from belegtool_archives.archives import (  # noqa: F401  (re-exports)
 )
 
 from core import sniff
+from infra.log_config import logger
 
 from .importer import UniversalImporter
 
@@ -69,7 +71,6 @@ def _note_encrypted(data: bytes, name: str) -> None:
     if sink is None or b"/Encrypt" not in data:
         return
     try:
-        import pikepdf
         with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pk:
             enc = pk.is_encrypted
     except Exception:
@@ -93,6 +94,13 @@ def _check_pdf_member(content: bytes) -> bytes:
         return content  # not a PDF at all: the importer's own signature check words that
     if found.defects:
         raise ValueError(sniff.DEFECT_TEXT[found.defects[0]])
+    if b"/Encrypt" in content:  # one such entry (0 pages) kept the whole document from being saved
+        try:
+            pikepdf.open(io.BytesIO(content), suppress_warnings=True).close()
+        except pikepdf.PasswordError:
+            raise ValueError("Datei ist passwortgeschützt") from None
+        except Exception as e:  # unreadable for another reason: judged as before
+            logger.info("PDF im Container nicht lesbar: %s", type(e).__name__)
     return content[content.find(b"%PDF-"):]
 
 

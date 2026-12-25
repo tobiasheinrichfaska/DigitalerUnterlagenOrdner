@@ -2,6 +2,7 @@
 // openPasswordDialog({ wrong }) resolves to the typed password, or null on cancel. The password
 // only travels through the returned promise into PDF.js' updatePassword — never logged/stored.
 import { toolT } from './lang.js'
+import { shieldDialog } from './shield.js'
 
 const el = (tag, props = {}, kids = []) => {
   const n = Object.assign(document.createElement(tag), props)
@@ -52,6 +53,7 @@ export function openPasswordDialog({ wrong = false } = {}) {
         items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus()
       }
     })
+    shieldDialog(overlay)
     document.body.append(overlay)
     input.focus()
   })

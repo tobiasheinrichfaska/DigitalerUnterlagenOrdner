@@ -292,6 +292,20 @@ test('every item of the menu can be reached in a low window', async ({ host }) =
   await expect(row(page, 'Kontoauszug_2025-01')).toHaveCount(0)
 })
 
+// Audit round 66: the first click moved the menu, the second one split the entry without asking.
+test('a double click on "Aufteilen" does not split in a low window', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await page.setViewportSize({ width: 960, height: 520 })
+  const rows = await page.getByRole('treeitem').count()
+  await row(page, 'Kontoauszug_2025-01').click({ button: 'right' })
+  const box = await page.getByRole('menuitem').filter({ hasText: 'Aufteilen' }).boundingBox()
+  await page.mouse.dblclick(box.x + 30, box.y + box.height / 2, { delay: 60 })
+  await expect(page.getByText('N Seiten pro Eintrag…')).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('treeitem')).toHaveCount(rows)
+})
+
 // Audit round 65: passing over "Aufteilen" opened it inside the menu and moved the item aimed at.
 test('moving over the menu of a low window does not move its items', async ({ host }) => {
   const page = await start(host)

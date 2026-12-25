@@ -111,15 +111,15 @@
       "forms": [
         {
           "regex": "(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.[ \\u00a0]?(?:0?[1-9]|1[0-2])\\.[ \\u00a0]?(?:(?:19|20)\\d{2}|\\d{2})(?!\\d)",
-          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?dat(?:um)?|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
+          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|\\bgeb\\.\\s?-?\\s?dat(?:um)?|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         },
         {
           "regex": "(?<![\\d\\-])(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)",
-          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?dat(?:um)?|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
+          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|\\bgeb\\.\\s?-?\\s?dat(?:um)?|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         },
         {
           "regex": "(?i)(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.?[ \\u00a0]+(?:(?:Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)|(?:Jan|Feb|Mär|Mrz|Apr|Jun|Jul|Aug|Sept|Sep|Okt|Nov|Dez)\\.?)[ \\u00a0]+(?:19|20)\\d{2}(?!\\d)",
-          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|geb\\.\\s?-?\\s?dat(?:um)?|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
+          "context": {"regex": "(?i)(?:\\bgeb\\b\\.?|\\bgeboren\\b|geburtsdatum|geburtstag|\\bgeb\\.\\s?-?\\s?dat(?:um)?|date of birth|\\bdob\\b|\\bborn\\b|\\*)(?:\\s+am|\\s+on)?[\\s:.\\-]{0,6}$", "window": 30}
         }
       ]
     },

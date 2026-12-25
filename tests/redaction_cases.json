@@ -57,6 +57,8 @@
 
     {"id": "dob-geb", "text": "geb. 12.03.1980", "expect": [["geburtsdatum", "12.03.1980"]]},
     {"id": "dob-geb-dat", "text": "Geb.-Dat.: 01.02.1980", "expect": [["geburtsdatum", "01.02.1980"]]},
+    {"id": "dob-not-angeb-dat", "text": "Angeb.-Dat.: 01.02.2024", "expect": []},
+    {"id": "dob-not-angeb-datum", "text": "Angeb.-Datum: 01.02.2024", "expect": []},
     {"id": "dob-geboren-am", "text": "geboren am 1.2.1975", "expect": [["geburtsdatum", "1.2.1975"]]},
     {"id": "dob-geburtsdatum-colon", "text": "Geburtsdatum: 31.12.1999", "expect": [["geburtsdatum", "31.12.1999"]]},
     {"id": "dob-star", "text": "* 07.07.1990", "expect": [["geburtsdatum", "07.07.1990"]]},

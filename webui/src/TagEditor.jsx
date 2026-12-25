@@ -46,7 +46,7 @@ export function TagEditor({ node, nodes = null, docTags = [], dispatch }) {
 
   const add = (raw) => {
     const v = (raw || '').trim()
-    setInput('')
+    setInput((cur) => (cur === raw ? '' : cur)) // a favourite leaves the typed text alone
     if (!v) return
     if (multi) dispatch({ type: 'TagMany', node_ids: ids, tag: v, add: true })
     else if (!currentTags().includes(v)) setTagsFor([...currentTags(), v])
@@ -64,7 +64,10 @@ export function TagEditor({ node, nodes = null, docTags = [], dispatch }) {
   const quickFavs = favs.filter((tg) => !presentForAdd.includes(tg)).slice(0, 8)
 
   return (
-    <div className="tag-editor" title={t('Tags')}>
+    // A press on a button must not blur the field: adding the typed tag there would move the button
+    // away before the release, and the click would be lost.
+    <div className="tag-editor" title={t('Tags')}
+      onMouseDown={(e) => { if (e.target.closest('button')) e.preventDefault() }}>
       <span className="te-label">🏷️</span>
       {multi && <span className="te-multi">{t('{n} markiert', { n: selected.length })}</span>}
       {chips.map(({ tag, onAll }) => (

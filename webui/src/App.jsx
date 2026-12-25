@@ -63,7 +63,9 @@ export default function App() {
   const { tagsOn, setTagsOn, toggleTags, tagSearch, setTagSearch, groupBy, setGroupBy, viewActive, filterActive } = useTagView()
   const [zoom, setZoom] = useState(1) // preview zoom factor
   const [config, setConfig] = useState(null) // fixed core defaults (e.g. default_dpi)
-  const [previewReq, setPreviewReq] = useState(null) // {dpi, method} → transient compressed preview; null → plain
+  // {id, req: {dpi, method}} → transient compressed preview of entry `id`; null → plain. Bound to
+  // the entry: one that takes over the preview (undo, split) must not inherit the request.
+  const [previewFor, setPreviewFor] = useState(null)
   const [pageInfo, setPageInfo] = useState(null) // {page, total} of the windowed preview viewport
   const [dropActive, setDropActive] = useState(false) // OS file drag hovering the window
   const [dirty, setDirty] = useState(false) // unsaved changes since last open/save
@@ -169,7 +171,7 @@ export default function App() {
     docEpoch.current += 1
     fileDlgTok.current += 1
     setGrab(null)
-    setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(!!resp.dirty)
+    setSelected(null); setSelectedIds([]); setPages(null); setPreviewFor(null); setDirty(!!resp.dirty)
     setTagSearch(''); setGroupBy(false) // a search for the previous file's tags could hide everything
     setDatevOpen(resp.datev || null) // DATEV provenance/checked-out hint captured at open
     if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
@@ -243,7 +245,9 @@ export default function App() {
     return groupBy ? groupByTag(filtered, { untaggedLabel }) : filtered
   }, [grab, tagsOn, baseTree, tagSearch, groupBy, untaggedLabel])
 
-  const onPreview = useCallback((req) => setPreviewReq(req), [])
+  const selectedId = selected?.id
+  const onPreview = useCallback((req) => setPreviewFor(req && { id: selectedId, req }), [selectedId])
+  const previewReq = previewFor && previewFor.id === selectedId ? previewFor.req : null
 
   // push this window's unsaved state to the host (per-window close guard).
   // (A Python-side flag, not evaluate_js — the latter hangs during window close.)
@@ -516,7 +520,7 @@ export default function App() {
   const primaryId = selected?.id
   const showPrimary = useCallback((n) => {
     setSelected(n)
-    if (n?.id !== primaryId) { setPages(null); setPreviewReq(null) }
+    if (n?.id !== primaryId) { setPages(null); setPreviewFor(null) }
   }, [primaryId, setSelected])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
@@ -578,7 +582,7 @@ export default function App() {
     if (!node || node.is_folder || viewActive) return
     if (redaction.active && redaction.mode?.nodeId === node.id) return // already on: entering again would drop the bars
     if ((selected?.id !== node.id || selectedIds.length !== 1) && select(node) === false) return
-    setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
+    setPreviewFor(null) // redact the real (applied) version, never a transient compression preview
     setGrab(null) // the mode swallows Insert/arrows: an open keyboard carry is cancelled like Esc
     redaction.enter(node)
   }

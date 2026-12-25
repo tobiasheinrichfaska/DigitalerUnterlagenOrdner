@@ -125,7 +125,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
   color: #fff; background: var(--accent, #2b6cb0); border-radius: 9px;
 }
-.tb-btn .dirty-dot { margin-left: 2px; color: var(--accent, #2b6cb0); font-size: 18px; }
+.tb-btn .dirty-dot { position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--accent, #2b6cb0); font-size: 18px; }
 
 /* Save split-button (#3): main part + caret look like one button; the caret
    opens a small dropdown menu (Speichern unter…). */
@@ -240,6 +240,7 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 0; }
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
+.spinner.idle { visibility: hidden; animation: none; }
 .spinner.big { width: 36px; height: 36px; border-width: 3px; }
 .app.loading { align-items: center; justify-content: center; gap: 12px; }
 .app.busy, .app.busy button { cursor: progress; }

@@ -52,7 +52,8 @@ export function Toolbar({
         ))}
       </select>
       <button className="tb-btn" onClick={onHelp} title={t('Hilfe')} aria-label={t('Hilfe')}>❓</button>
-      {busy ? <span className="spinner" title={t('Arbeite…')} /> : null}
+      {/* always there, so that the right-aligned buttons never move under the pointer */}
+      <span className={busy ? 'spinner' : 'spinner idle'} title={busy ? t('Arbeite…') : undefined} />
     </div>
   )
 }

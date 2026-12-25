@@ -36,7 +36,8 @@ _MAX_TREE_DEPTH = 200
 _MAX_NODES = 50_000
 # S-1 (r20): every leaf gets its OWN page slice with every shared resource copied in, so N
 # leaves over one 2 MB image multiply to N x 2 MB. Cap the SUM of slice bytes: a generous
-# multiple of the file size, never below the floor, never above the ceiling.
+# multiple of the file size, never below the floor, never above the ceiling - but always enough
+# for a large file's own pages: what a save wrote must open again (audit round 67).
 _SLICE_BYTES_FLOOR = 128 * 1024 * 1024
 _SLICE_BYTES_CEILING = 1024 * 1024 * 1024
 _SLICE_BYTES_RATIO = 4
@@ -1079,8 +1080,8 @@ class PDFStorage:
         self._coerced = False
         self._node_count = 0
         self._slice_bytes = 0
-        self._slice_cap = min(_SLICE_BYTES_CEILING,
-                              max(_SLICE_BYTES_FLOOR, _SLICE_BYTES_RATIO * data_len))
+        self._slice_cap = max(2 * data_len, min(_SLICE_BYTES_CEILING,
+                                                max(_SLICE_BYTES_FLOOR, _SLICE_BYTES_RATIO * data_len)))
         self._limit_warned = set()
 
     def _common_fields(self, node, node_data, name):

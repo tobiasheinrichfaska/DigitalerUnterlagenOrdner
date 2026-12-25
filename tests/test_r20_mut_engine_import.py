@@ -207,13 +207,14 @@ def test_i01_square_image_gets_a_portrait_page(tmp_path):
     assert mb[2] < mb[3]                                        # h >= w  ->  portrait
 
 
-def test_i04_exif_rotated_jpeg_is_reencoded_not_embedded_raw(tmp_path):
+def test_i04_exif_rotated_jpeg_keeps_its_dct_bytes_and_is_turned_on_the_page(tmp_path):
     exif = Image.Exif()
     exif[0x0112] = 6                                            # rotate 90
     pdf = _img_pdf(tmp_path, Image.new("RGB", (60, 30), (10, 200, 10)), "rot.jpg", exif=exif)
     im = _first_image(pdf)
-    assert str(im.Filter) == "/FlateDecode"
-    assert (int(im.Width), int(im.Height)) == (30, 60)          # orientation applied
+    assert str(im.Filter) == "/DCTDecode"                       # unpacked, a photo takes 15 times the room
+    assert (int(im.Width), int(im.Height)) == (60, 30)          # as stored; turned by the page's matrix
+    assert b" 0 -1 1 0 0 1 cm" in pdf.pages[0].Contents.read_bytes()
 
 
 def test_i04_control_plain_jpeg_keeps_its_dct_bytes(tmp_path):

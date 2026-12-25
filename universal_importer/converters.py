@@ -102,10 +102,27 @@ def _pixel_ratio(img: Image.Image, turned: bool) -> float:
     return 1 / ratio if turned else ratio
 
 
+# EXIF orientation -> how the picture as stored lies in its upright box (PDF matrix of the unit square)
+_TURNED = {2: (-1, 0, 0, 1, 1, 0), 3: (-1, 0, 0, -1, 1, 1), 4: (1, 0, 0, -1, 0, 1), 5: (0, -1, -1, 0, 1, 1),
+           6: (0, -1, 1, 0, 0, 1), 7: (0, 1, 1, 0, 0, 0), 8: (0, 1, -1, 0, 1, 0)}
+_UPRIGHT = (1, 0, 0, 1, 0, 0)
+
+
+def _jpeg_bytes(path: str, img: Image.Image) -> bytes:
+    """The file; of one with several pictures (MPO, written by many phones) the first."""
+    with open(path, "rb") as f:
+        try:
+            size = int(img.mpinfo[0xB002][0]["Size"]) if img.format == "MPO" else -1
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            size = -1
+        return f.read(size if size > 0 else -1)
+
+
 def _image_to_a4_pdf(path: str) -> io.BytesIO:
     """One A4 page (portrait/landscape by image shape) with the image fitted
     and centred, never distorted/cropped. Lossless sources stay Flate;
-    an un-rotated JPEG keeps its original DCT bytes (no re-encode)."""
+    a JPEG keeps its original DCT bytes and is turned on the page as its EXIF tag says:
+    unpacked, one phone photo takes 15 times the room."""
     import zlib
 
     try:
@@ -119,9 +136,9 @@ def _image_to_a4_pdf(path: str) -> io.BytesIO:
         raise ValueError("Bild zu groß (mehr als 100 Megapixel)")
     orientation = src.getexif().get(0x0112, 1)
     raw_jpeg = None
-    if src.format == "JPEG" and src.mode in ("RGB", "L") and orientation in (0, 1, None):
-        with open(path, "rb") as f:
-            raw_jpeg = f.read()
+    stored = src.size
+    if src.format in ("JPEG", "MPO") and src.mode in ("RGB", "L"):
+        raw_jpeg = _jpeg_bytes(path, src)
     ratio = _pixel_ratio(src, turned=orientation in (5, 6, 7, 8))
     grey = src.mode in ("L", "1", "I;16", "I", "LA")
     img = _to_rgb(src)
@@ -143,12 +160,14 @@ def _image_to_a4_pdf(path: str) -> io.BytesIO:
         stream.Filter = pikepdf.Name.FlateDecode
     stream.Type = pikepdf.Name.XObject
     stream.Subtype = pikepdf.Name.Image
-    stream.Width, stream.Height = w, h
+    stream.Width, stream.Height = stored if raw_jpeg is not None else (w, h)
     stream.ColorSpace = pikepdf.Name.DeviceGray if img.mode == "L" else pikepdf.Name.DeviceRGB
     stream.BitsPerComponent = 8
     page = pdf.add_blank_page(page_size=(pw, ph))
     page.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=stream))
-    page.Contents = pikepdf.Stream(pdf, f"q {dw:.4f} 0 0 {dh:.4f} {x:.4f} {y:.4f} cm /Im0 Do Q".encode())
+    a, b, c, d, e, f = _TURNED.get(orientation, _UPRIGHT) if raw_jpeg is not None else _UPRIGHT
+    page.Contents = pikepdf.Stream(
+        pdf, f"q {dw:.4f} 0 0 {dh:.4f} {x:.4f} {y:.4f} cm {a} {b} {c} {d} {e} {f} cm /Im0 Do Q".encode())
     buffer = io.BytesIO()
     pdf.save(buffer)
     buffer.seek(0)
@@ -419,14 +438,27 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
         # re-measuring the whole prefix each step.
         if not line:
             return [""]
+        # The break goes to the last space of the row; only a word longer than a row is cut.
         out, cur, cur_w = [], "", 0.0
+        space, space_w = 0, 0.0  # end of the last space after a word: position and width up to there
         for ch in line:
             ch_w = c.stringWidth(ch, font_name, font_size)
             if cur and cur_w + ch_w > max_width:
-                out.append(cur)
-                cur, cur_w = "", 0.0
+                if ch == " ":
+                    out.append(cur)
+                    cur, cur_w, space = "", 0.0, 0
+                    continue
+                if space:
+                    out.append(cur[:space])
+                    cur, cur_w = cur[space:], cur_w - space_w
+                else:
+                    out.append(cur)
+                    cur, cur_w = "", 0.0
+                space = 0
             cur += ch
             cur_w += ch_w
+            if ch == " " and not cur.isspace():
+                space, space_w = len(cur), cur_w
         out.append(cur)
         return out
 

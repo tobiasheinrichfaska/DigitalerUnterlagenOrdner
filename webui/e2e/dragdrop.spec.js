@@ -32,4 +32,24 @@ test.describe('tree drag-and-drop', () => {
     const move = (await movesDispatched(page))[0]
     expect(move.node_id ?? move.node_ids).toBeTruthy() // a single Move (node_id) here
   })
+
+  // Audit round 55: the marker below the last row made the list longer; the browser scrolled, the
+  // row slid away under the pointer and letting go did nothing.
+  test('the marker below the last row does not change the length of the list', async ({ page }) => {
+    await installBridge(page)
+    await page.goto('/')
+    await expect(row(page, 'gamma')).toBeVisible()
+    const length = () => page.locator('.tree-pane').evaluate((pane) => {
+      pane.style.maxHeight = '60px'
+      return pane.scrollHeight
+    })
+    const before = await length()
+    await row(page, 'gamma').scrollIntoViewIfNeeded()
+    const box = await row(page, 'gamma').boundingBox()
+    const dt = await page.evaluateHandle(() => new DataTransfer())
+    await row(page, 'alpha').dispatchEvent('dragstart', { dataTransfer: dt })
+    await row(page, 'gamma').dispatchEvent('dragover', { dataTransfer: dt, clientX: box.x + 60, clientY: box.y + box.height - 2 })
+    await expect(page.locator('.drop-ghost')).toBeVisible()
+    expect(await length()).toBe(before)
+  })
 })

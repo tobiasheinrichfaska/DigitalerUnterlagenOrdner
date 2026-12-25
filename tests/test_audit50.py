@@ -212,3 +212,16 @@ def test_a_page_of_fields_only_is_no_emptied_page():
     ready = prepare_import(data[:start] + b"startxref\n9999999\n%%EOF\n")
     assert ready.lost_pages == 0
     assert _pixels(ready.data) == _pixels(data)
+
+
+def test_a_page_dropped_for_its_errors_is_counted():
+    """Audit round 53: the second page object lost its text; qpdf leaves the page out while opening."""
+    from infra.pdf_pages import dropped_pages
+    page = b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Resources<<>>>>"
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 3/Kids[3 0 R 4 0 R 5 0 R]>>",
+               page, b"<</Rotate 0>>", page]
+    data = b"%PDF-1.4\n" + b"".join(b"%d 0 obj\n%s\nendobj\n" % (i, o) for i, o in enumerate(objects, 1))
+    data += b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n9\n%%EOF\n"
+    with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
+        assert len(pdf.pages) == 2
+        assert dropped_pages(pdf.get_warnings()) == 1

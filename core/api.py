@@ -3128,6 +3128,8 @@ class CoreApi:
                         # prefer the server's stored-bytes hash (the service reads it back); fall
                         # back to the uploaded bytes only if the service didn't supply it.
                         "opened_sha256": res.get("new_sha256") or hashlib.sha256(edited).hexdigest()}
+                    if not res.get("new_change_dt"):  # written, but the stamp could not be read
+                        self._datev_baseline[session]["pending_server"] = True  # ask again next time
             # Persist the LOCAL destination alongside DATEV, in sync (no Save As prompt): a
             # .belegtool keeps its structure+provenance; a DATEV checkout .pdf is overwritten
             # with the clean effective bytes (see _datev_local_persist). local_kind tells the UI

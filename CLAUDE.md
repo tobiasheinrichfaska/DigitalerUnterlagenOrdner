@@ -1596,11 +1596,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**566 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**568 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
-AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 566`), which also asserts every full-coverage language's
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 568`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

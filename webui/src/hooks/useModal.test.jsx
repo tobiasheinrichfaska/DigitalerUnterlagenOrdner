@@ -128,3 +128,45 @@ describe('useModal — W-6 stable across onClose identity changes', () => {
     expect(b).toHaveBeenCalledTimes(1)
   })
 })
+
+// Audit round 24: a result dialog may appear over a dialog that is already open.
+describe('useModal — two dialogs at once', () => {
+  function Named({ name, onClose }) {
+    const ref = useModal({ onClose })
+    return <div ref={ref} role="dialog" aria-label={name}><button>{name}</button></div>
+  }
+
+  it('Escape closes only the dialog on top, and focus goes back into the one below', () => {
+    const closed = []
+    const ui = (top) => (
+      <>
+        <Named name="unten" onClose={() => closed.push('unten')} />
+        {top && <Named name="oben" onClose={() => closed.push('oben')} />}
+      </>
+    )
+    const { rerender } = render(ui(false))
+    rerender(ui(true))
+    expect(document.activeElement.textContent).toBe('oben')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(closed).toEqual(['oben'])
+    rerender(ui(false))
+    expect(document.activeElement.textContent).toBe('unten')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(closed).toEqual(['oben', 'unten'])
+  })
+
+  it('a dialog that opens below another one neither takes the focus nor Escape', () => {
+    const closed = []
+    const ui = (below) => (
+      <>
+        {below && <Named key="u" name="unten" onClose={() => closed.push('unten')} />}
+        <Named key="o" name="oben" onClose={() => closed.push('oben')} />
+      </>
+    )
+    const { rerender } = render(ui(false))
+    rerender(ui(true))
+    expect(document.activeElement.textContent).toBe('oben')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(closed).toEqual(['oben'])
+  })
+})

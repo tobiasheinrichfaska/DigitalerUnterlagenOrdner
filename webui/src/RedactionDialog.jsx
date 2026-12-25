@@ -81,6 +81,7 @@ const FAIL_TITLES = {
   node_locked: 'Dieser Eintrag wird gerade im PDF-Tool bearbeitet und kann nicht gleichzeitig geändert werden.',
   content_changed: 'Der Eintrag hat sich seit der Rückfrage geändert – es wurde nichts geschwärzt. Bitte erneut auf „Auf Original anwenden…“ klicken.',
   draft_gone: 'Der Beleg hat sich geändert, die Balken wurden verworfen – es wurde nichts geschwärzt. Bitte die Balken neu ziehen.',
+  doc_changed: 'Inzwischen wurde ein anderes Dokument geöffnet – die Schwärzung wurde nicht übernommen.',
 }
 
 export function RedactionResultDialog({ result, name: current, canForgoBackup, forgoBusy, onForgoBackup, onClose }) {
@@ -111,7 +112,7 @@ export function RedactionResultDialog({ result, name: current, canForgoBackup, f
         ) : (
           <>
             <p className="error" role="alert">⚠ {reason || t('Unbekannter Fehler – es wurde nichts geschwärzt.')}</p>
-            {result.code !== 'draft_gone' && (
+            {!['draft_gone', 'doc_changed'].includes(result.code) && (
               <p className="muted">{t('Das Dokument wurde nicht verändert. Die Balken bleiben stehen, Sie können es erneut versuchen.')}</p>
             )}
           </>

@@ -177,9 +177,9 @@
 1. In der Hinweisliste den Eintrag zur Sicherungskopie lesen (nennt `<Datei>.original.bak`).
 2. Den Ergebnisdialog mit **Schließen** schließen, dann **💾 Speichern** wählen und die Frage „Originaldatei überschreiben?“ bestätigen.
 3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
-4. Datei erneut über **📂 Öffnen** öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern.
+4. Eine **frische Kopie** von `Teil_A_1_Seite.pdf` aus dem Testpaket in einen leeren Ordner legen (die gespeicherte Datei aus Schritt 2 ist jetzt eine BelegTool-Datei, für sie gibt es keine Sicherungskopie). Diese Kopie über **📂 Öffnen** öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern und die Frage „Originaldatei überschreiben?“ bestätigen.
 
-**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. In Schritt 4 schließt sich der Ergebnisdialog nach dem Bestätigen, oben, direkt unter der Werkzeugleiste, erscheint die Meldung „✓ Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“ Nach dem Speichern entsteht keine neue Sicherungskopie; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
+**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. In Schritt 4 schließt sich der Ergebnisdialog nach dem Bestätigen, oben, direkt unter der Werkzeugleiste, erscheint die Meldung „✓ Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“ Die Frage beim Speichern sagt „Es wird keine Sicherungskopie angelegt.“ Nach dem Speichern liegt neben der frischen Kopie keine `.original.bak`; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
 
 ## MT-S7: Beschädigter Seitenbaum
 

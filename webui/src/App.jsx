@@ -497,12 +497,21 @@ export default function App() {
     setPreviewReq(null) // PreviewControls re-sets it on mount for a leaf
   }, [selectedIds, state, anchorId, viewActive, treeForView, setSelected, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
 
+  const watchDocument = useCallback(() => {
+    const epoch = docEpoch.current
+    return async () => {
+      await openingRef.current // a running open decides first which document the window shows
+      return epoch === docEpoch.current
+    }
+  }, [])
+
   // --- redaction ("Schwärzen"): draft bars live only in the UI until the user confirms ---
   const redaction = useRedaction({
     session, selected, run, afterChange,
     onCopyDone: (resp, nodeId) => { const n = findNode(resp.tree, nodeId); if (n) select(n, { draftSpent: true }) },
     confirmDiscard,
     onSettled: clearRedactionBusy,
+    watchDocument,
   })
   const draftNodeId = redaction.hasDraft ? redaction.mode.nodeId : null
   useLayoutEffect(() => { redactDraftRef.current = draftNodeId }, [draftNodeId])

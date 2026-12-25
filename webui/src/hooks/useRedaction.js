@@ -7,11 +7,13 @@ import { redactionReducer, emptyState, interpretSearch } from '../lib/redactionS
 import { usePatternCatalog } from './usePatternCatalog'
 import {
   interpretResult, toWire, summarize, canUndo, canRedo,
-  parsePageRange, copyToPages, DEFAULT_BAR,
+  parsePageRange, copyToPages, DEFAULT_BAR, MAX_REGIONS,
 } from '../lib/redaction'
 
+// `watchDocument()` is called when a redaction starts and answers an async check: does the window still
+// show the same document? (A file being opened may replace it while the call runs.)
 // `confirmDiscard()` asks the user before a draft that was never applied is thrown away (true = discard).
-export function useRedaction({ session, selected, run, afterChange, onCopyDone, confirmDiscard, onSettled }) {
+export function useRedaction({ session, selected, run, afterChange, onCopyDone, confirmDiscard, onSettled, watchDocument }) {
   const [mode, setMode] = useState(null) // { nodeId } while the mode is on
   const [{ draft, search }, dispatchDraft] = useReducer(redactionReducer, undefined, emptyState)
   const catalog = usePatternCatalog()
@@ -73,15 +75,18 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     }
   }, [mode, draft.regions.length, ask, selected])
 
+  const full = draft.regions.length >= MAX_REGIONS
   // While a redaction runs the draft is frozen: a bar drawn now would vanish silently when the call ends.
   const add = useCallback((page, rect) => {
     if (working) return
+    if (full) { setHint('limit'); return }
     dispatchDraft({ type: 'add', rect: { page, ...rect } })
     setHint('')
-  }, [working])
+  }, [working, full])
 
   const addDefaultBar = useCallback((page) => {
     if (working) return
+    if (full) { setHint('limit'); return }
     const onPage = draft.regions.filter((r) => r.page === page).length
     const y0 = Math.min(0.9, 0.1 + 0.07 * (onPage % 12))
     const x0 = (1 - DEFAULT_BAR.w) / 2
@@ -89,7 +94,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     setFocusBar(`r${draft.nextId}`)
     setSelectedBar(`r${draft.nextId}`)
     setHint('')
-  }, [draft, working])
+  }, [draft, working, full])
 
   const tooSmall = useCallback(() => setHint('small'), [])
   const update = useCallback((id, rect) => { if (!working) dispatchDraft({ type: 'update', id, rect }) }, [working])
@@ -110,6 +115,8 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
     const parsed = parsePageRange(text, pageCount)
     if (!parsed.ok) return parsed
     const rects = copyToPages(bar, parsed.pages)
+    // all or nothing: a shortened copy would leave pages uncovered that the user believes done
+    if (draft.regions.length + rects.length > MAX_REGIONS) return { ok: false, error: 'limit' }
     dispatchDraft({ type: 'addMany', rects, source: 'manual' }) // the user's decision: a new search keeps them
     return { ok: true, count: rects.length }
   }, [draft, selectedBar, working])
@@ -166,9 +173,15 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
       return
     }
     setWorking(true)
+    const sameDocument = watchDocument?.()
     try {
       const resp = await run(core.redact(session, selected.id, regions, m, rasterizeAll, token)
         .catch((e) => ({ ok: false, error: String(e?.message || e) })))
+      if (sameDocument && !(await sameDocument())) {
+        // the bars went with the old document; its answer must touch nothing here
+        finish(null, { kind: 'error', mode: m, code: 'doc_changed', message: '' })
+        return
+      }
       if (!resp) return
       const how = interpretResult(resp, { sentToken: !!token })
       if (how.kind === 'confirm') setAsk({ mode: m, token: how.token, warnings: how.warnings })
@@ -177,7 +190,7 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
       setWorking(false)
       onSettled?.() // also after a failure: a „bitte warten“ refusal is no longer true
     }
-  }, [active, session, selected, working, draft.regions, rasterizeAll, run, finish, onSettled])
+  }, [active, session, selected, working, draft.regions, rasterizeAll, run, finish, onSettled, watchDocument])
 
   const start = useCallback((m) => call(m, null), [call])
   const confirm = useCallback(() => (ask ? call(ask.mode, ask.token) : undefined), [ask, call])

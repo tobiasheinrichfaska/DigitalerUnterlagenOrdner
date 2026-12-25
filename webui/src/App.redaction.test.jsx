@@ -973,3 +973,30 @@ describe('audit 2026-12-24 round 15: redactionFocusTarget', () => {
     box.remove()
   })
 })
+
+describe('audit round 24', () => {
+  it.each([
+    ['Als Kopie schwärzen', { ok: false, error: 'unknown session' }],
+    ['Als Kopie schwärzen', { ok: true, session: 's', tree: TREE_COPY, mode: 'copy', node_id: 'A2', warnings: [], can_undo: true, can_redo: false }],
+    ['Auf Original anwenden…', { ok: false, code: 'needs_confirmation', confirmation: 'tok1', error: 'x', warnings: WARN }],
+  ])('„%s“ answered after another document was opened: says so, no question, no foreign tree', async (label, late) => {
+    const OTHER = { id: 'r2', name: 'Andere', is_folder: true, datev: null, children: [{ id: 'X', name: 'gamma', is_folder: false, pdf_length: 1, has_source: true, children: [] }] }
+    let answer, opened
+    await startMode({
+      open_file: () => new Promise((r) => { opened = r }),
+      redact: () => new Promise((r) => { answer = r }),
+    })
+    fireEvent.keyDown(document.body, { key: 'o', ctrlKey: true }) // a large file: still loading
+    await waitFor(() => expect(opened).toBeTypeOf('function'))
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    await waitFor(() => expect(answer).toBeTypeOf('function'))
+    opened({ ok: true, session: 's', tree: OTHER, can_undo: false, can_redo: false })
+    await screen.findByText(/gamma/)
+    answer(late)
+    const dialog = await waitFor(() => { const d = document.querySelector('[aria-modal="true"]'); expect(d).not.toBeNull(); return d })
+    expect(dialog.textContent).toContain('Inzwischen wurde ein anderes Dokument geöffnet – die Schwärzung wurde nicht übernommen.')
+    expect(dialog.textContent).not.toContain('Die Balken bleiben stehen')
+    expect(screen.getByText(/gamma/)).toBeInTheDocument()
+  })
+})

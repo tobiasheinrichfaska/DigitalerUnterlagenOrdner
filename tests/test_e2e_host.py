@@ -84,6 +84,14 @@ def _post(info, path, body, token=None, host=None):
         conn.close()
 
 
+def test_a_refusal_reads_the_request_first(shim):
+    """Closing with unread data resets the connection: on Windows the 403 was then sometimes lost (flaky CI)."""
+    _proc, info = shim
+    big = {"uid": "w1", "args": ["x" * 8_000_000]}
+    for given in ({}, {"token": "wrong"}, {"token": info["token"], "host": "evil.example"}):
+        assert _post(info, "/api/config", big, **given)[0] == 403
+
+
 def test_shim_is_local_token_guarded_and_has_no_datev(shim):
     proc, info = shim
     work = Path(info["work"])

@@ -2852,8 +2852,8 @@ class CoreApi:
         - not a checkout and no service → nothing to capture (a normal .pdf is never connected).
         Trade-off when still connecting: the up-front 'already checked out by someone else' hint
         surfaces as a LOCKED verdict at write-back instead of on open — still safe, just later."""
-        from datev.provenance import parse_checkout_path
         try:
+            from datev.provenance import parse_checkout_path
             _parsed = parse_checkout_path(path)
         except Exception:  # e.g. '²' stem: isdigit() but int() fails → just not a checkout
             logger.warning("[datev] checkout path not parseable: %r", os.path.basename(str(path)), exc_info=True)
@@ -2905,7 +2905,7 @@ class CoreApi:
             self._datev_baseline[session] = baseline
         self._datev_set_provenance(session, prov)
         with self._lock:
-            resp = self._doc_response_locked(session)  # tree now carries root.datev
+            resp = {**resp, **self._doc_response_locked(session)}  # tree now carries root.datev
         resp["datev"] = {"connected": True, "source_name": prov.get("source_name"),
                          "checked_out_at_open": baseline.get("was_checked_out_at_open", False)}
         return resp

@@ -162,14 +162,14 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
           </div>
         )}
         {!editLocked && node.is_folder && <button onClick={addFolder}>{t('Ordner anlegen')}</button>}
-        {node.is_folder && (
+        {!editLocked && node.is_folder && (
           <button onClick={() => { onSetCollapsed(node.id, !node.collapsed); onClose() }}>
             {node.collapsed ? t('Aufklappen') : t('Zuklappen')}
           </button>
         )}
-        <button onClick={() => { onExpandAll(); onClose() }}>{t('Alle aufklappen')}</button>
-        <button onClick={() => { onCollapseAll(); onClose() }}>{t('Alle zuklappen')}</button>
-        <div className="cm-sep" />
+        {!editLocked && <button onClick={() => { onExpandAll(); onClose() }}>{t('Alle aufklappen')}</button>}
+        {!editLocked && <button onClick={() => { onCollapseAll(); onClose() }}>{t('Alle zuklappen')}</button>}
+        {!editLocked && <div className="cm-sep" />}
         {(() => {
           const multi = selectedIds?.includes(node.id) && selectedIds.length > 1
           const setStatus = (key) => {

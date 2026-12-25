@@ -4,7 +4,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 > ⚠️ **Umgebung:** Diese Tests brauchen einen PC mit laufendem **DATEVconnect** und eine Windows-Anmeldung als DATEV-Benutzer – in der Regel den Kanzlei-Arbeitsplatz. Ohne erreichbares DATEVconnect sind nur **MT-DATEV-01** und **MT-DATEV-07** durchführbar; alle anderen im Testprotokoll als „Nicht durchführbar“ ankreuzen.
 
-> ⚠️ **Echte Daten:** Das Zurückschreiben **überschreibt** das Dokument in DATEV (die Dokumentenablage führt keine Versionen). Verwenden Sie ausschließlich einen **Testmandanten** und **Testdokumente** („ZZZ TEST“), niemals echte Mandantenunterlagen. Vor jedem Überschreiben legt BelegTool eine Sicherung des bisherigen Stands unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` ab.
+> ⚠️ **Echte Daten:** Das Zurückschreiben **überschreibt** das Dokument in DATEV (die Dokumentenablage führt keine Versionen). Verwenden Sie ausschließlich einen **Testmandanten** und **Testdokumente** („ZZZ TEST“), niemals echte Mandantenunterlagen. Vor jedem Überschreiben legt BelegTool eine Sicherung des bisherigen Stands unter `%LOCALAPPDATA%\DigitalerUnterlagenOrdner\datev_backups\` ab (Store-Version: in der Regel unter `%LOCALAPPDATA%\Packages\<Ordner der App>\LocalCache\Local\…`).
 
 ---
 

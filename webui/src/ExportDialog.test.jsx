@@ -76,13 +76,13 @@ describe('ExportDialog — confirm / cancel', () => {
     )
   })
 
-  it('disables and clears the index + bookmarks while splitting (split renders its own TOC)', () => {
+  it('greys out index + bookmarks while splitting but still sends them: they count if it stays one file', () => {
     const { onChoose } = renderDialog({ hasTags: true })  // index + bookmarks on by default
     fireEvent.click(screen.getByLabelText('In mehrere Dateien aufteilen'))
     expect(screen.getByLabelText('Stichwortverzeichnis (nach Tags)')).toBeDisabled()
     expect(screen.getByLabelText('PDF-Lesezeichen (Seitenleiste)')).toBeDisabled()
     fireEvent.click(screen.getByText('Exportieren'))
-    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ index: false, bookmarks: false }))
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ index: true, index_links: true, bookmarks: true }))
   })
 
   it('keeps split_pages null while splitting is off', () => {

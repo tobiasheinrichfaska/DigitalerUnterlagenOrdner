@@ -48,7 +48,7 @@ const de = [
     'Achtung: Nach dem Speichern eines komprimierten Belegs ist das Original weg – die Komprimierung ist endgültig.',
   ] },
   { t: 'Tags', items: [
-    '🏷️ schaltet Tags ein. Einträge lassen sich frei beschriften.',
+    '🏷️ schaltet Tags ein. Einträge lassen sich frei beschriften, mehrere markierte auch gemeinsam.',
     'Damit nach Tags filtern oder gruppieren; eine Tag-Ansicht lässt sich in einem neuen Fenster als eigenes Dokument öffnen.',
     'Tags werden normalisiert: überzählige Leerzeichen werden zusammengefasst, „a  b" und „a b" sind dasselbe Tag.',
     'Solange eine Tag-Suche oder Gruppierung aktiv ist, sind Struktur-Änderungen (verschieben, importieren, löschen, gruppieren, zusammenführen, aufteilen) gesperrt.',
@@ -59,7 +59,6 @@ const de = [
   ] },
   { t: 'Rechtsklick-Menü', items: [
     'Aufteilen (pro Seite oder alle N Seiten, optional in einen neuen Ordner), Zusammenführen, In neuen Ordner gruppieren, Status, Im PDF-Tool öffnen, Schwärzen….',
-    'Mehrere markierte Tags lassen sich gemeinsam setzen.',
     'Drehen geht nicht über das Rechtsklick-Menü, sondern mit ↺ / ↻ in der Leiste über der Vorschau.',
   ] },
   { t: 'DATEV-Modus', items: [
@@ -127,7 +126,7 @@ const en = [
     'Note: after saving a compressed node the original is gone – compression is final.',
   ] },
   { t: 'Tags', items: [
-    '🏷️ turns tags on. Nodes can be freely labeled.',
+    '🏷️ turns tags on. Nodes can be freely labeled, several selected ones at once.',
     'Filter or group by tag; a tag view can be opened in a new window as its own document.',
     'Tags are normalised: extra spaces are collapsed, "a  b" and "a b" are the same tag.',
     'While a tag search or group view is active, structure edits (move, import, delete, group, merge, split) are disabled.',
@@ -138,7 +137,6 @@ const en = [
   ] },
   { t: 'Right-click menu', items: [
     'Split (per page or every N pages, optionally into a new folder), merge, group into a new folder, status, open in PDF tool, redact….',
-    'Tags can be set on several selected nodes at once.',
     'Rotating is not in the right-click menu; use ↺ / ↻ in the bar above the preview.',
   ] },
   { t: 'DATEV mode', items: [

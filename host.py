@@ -29,7 +29,7 @@ from core.api import CoreApi
 from infra.dialog_text import tr
 from infra.log_config import logger
 from version_info import APP_NAME, get_full_title
-from infra.window_geometry import geometry_visible
+from infra.window_geometry import geometry_visible, maximized_geometry
 
 
 def _prewarm():
@@ -349,11 +349,15 @@ def _load_geometry():
     return None
 
 
-def _save_geometry(win):
+def _save_geometry(win, state="normal"):
     """Persist the window's size + position so the next launch restores it (incl. monitor)."""
     try:
+        if state == "minimized":
+            return  # it has no position now; what was saved before stays
         g = {"x": int(win.x), "y": int(win.y),
              "width": int(win.width), "height": int(win.height)}
+        if state == "maximized":
+            g = maximized_geometry(_load_geometry(), g)
         path = _geom_file()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -399,12 +403,18 @@ def _open_window(core, startup_path=None, restore=False,
     if geom:
         kwargs.update(width=int(geom["width"]), height=int(geom["height"]),
                       x=int(geom["x"]), y=int(geom["y"]))
+    if geom and geom.get("maximized"):
+        kwargs["maximized"] = True
     win = webview.create_window(
         get_full_title(), _entry_for_kind(startup_kind), js_api=_NO_JS_API, **kwargs)  # title: e.g. "DigitalerUnterlagenOrdner 3.11.4" (from version_info)
     api._uid = win.uid  # bind after creation (storing the window object recurses)
     _expose_api(win, api)
     if restore:
-        win.events.closing += lambda: _save_geometry(win)   # remember geometry on close
+        state = {"now": "maximized" if kwargs.get("maximized") else "normal"}
+        win.events.maximized += lambda: state.update(now="maximized")
+        win.events.minimized += lambda: state.update(now="minimized")
+        win.events.restored += lambda: state.update(now="normal")
+        win.events.closing += lambda: _save_geometry(win, state["now"])   # remember geometry on close
         # First-paint timing: the gap between 'webview.start' and this 'loaded' is the WebView2
         # init + content load — the dominant cost of a slow terminal-server startup.
         def _on_loaded():

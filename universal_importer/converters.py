@@ -8,6 +8,7 @@ into a single PDF (`ConvertedPDF`). No detection/dispatch logic lives here — t
 import base64
 import codecs
 import gc
+import html as html_entities
 import io
 import os
 import re
@@ -29,7 +30,11 @@ from pi_heif import register_heif_opener
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from xhtml2pdf import pisa
+from xhtml2pdf import tables as pisa_tables
+from xhtml2pdf.default import DEFAULT_CSS
+from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame
 
+from infra.latin_text import NOT_CP1252, to_cp1252
 from infra.limits import BOMB_CAP_BYTES, unsupported_zip_member
 from infra.log_config import logger
 from . import office_process
@@ -74,6 +79,18 @@ def _to_rgb(img: Image.Image) -> Image.Image:
 _A4_W, _A4_H = 595.28, 841.89
 
 
+def _pixel_ratio(img: Image.Image, turned: bool) -> float:
+    """Height of one pixel in pixel widths: a fax has 204 dpi across but 98 dpi down."""
+    try:
+        across, down = (float(v) for v in img.info["dpi"])
+        ratio = across / down
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return 1.0
+    if not 0.2 < ratio < 5 or abs(ratio - 1) < 0.02:  # implausible, or a rounding of square pixels
+        return 1.0
+    return 1 / ratio if turned else ratio
+
+
 def _image_to_a4_pdf(path: str) -> io.BytesIO:
     """One A4 page (portrait/landscape by image shape) with the image fitted
     and centred, never distorted/cropped. Lossless sources stay Flate;
@@ -92,14 +109,16 @@ def _image_to_a4_pdf(path: str) -> io.BytesIO:
     if src.format == "JPEG" and src.mode in ("RGB", "L") and orientation in (0, 1, None):
         with open(path, "rb") as f:
             raw_jpeg = f.read()
+    ratio = _pixel_ratio(src, turned=orientation in (5, 6, 7, 8))
     grey = src.mode in ("L", "1", "I;16", "I", "LA")
     img = _to_rgb(src)
     if grey:
         img = img.convert("L")
     w, h = img.size
-    pw, ph = (_A4_W, _A4_H) if h >= w else (_A4_H, _A4_W)
-    scale = min(pw / w, ph / h)
-    dw, dh = w * scale, h * scale
+    shown_h = h * ratio
+    pw, ph = (_A4_W, _A4_H) if shown_h >= w else (_A4_H, _A4_W)
+    scale = min(pw / w, ph / shown_h)
+    dw, dh = w * scale, shown_h * scale
     x, y = (pw - dw) / 2, (ph - dh) / 2
 
     pdf = pikepdf.new()
@@ -316,11 +335,31 @@ def _check_html_complexity(html: str) -> None:
                 raw.handle_starttag(tag, ())
 
 
-def _printable(text: str) -> str:
-    """Expand tabs and replace characters the built-in Helvetica (cp1252) cannot
-    draw with '?' (they would render as black boxes). NFC first: macOS delivers
-    umlauts decomposed, and a lone combining mark is not in cp1252."""
-    return unicodedata.normalize("NFC", text).expandtabs(4).encode("cp1252", errors="replace").decode("cp1252")
+_LOST_CHARS_NOTE = "Einige Zeichen sind im PDF nicht darstellbar und erscheinen als „?“"
+_CUT_NOTE = "Text gekürzt – die Datei ist zu lang für den Import"
+_OFF_PAGE_NOTE = "Ein Teil des Textes liegt außerhalb der Seite und ist nicht sichtbar"
+_HTML_CHAR_RE = re.compile(r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});|" + NOT_CP1252)
+
+
+def _printable_html(html: str) -> tuple:
+    """`to_cp1252` for a page: characters written as entities (&minus;, &#305;) included, and a
+    stand-in such as "<=" never becomes markup."""
+
+    def fold(match) -> str:
+        char = html_entities.unescape(match.group())
+        shown, _ = to_cp1252(char)
+        if shown == char:
+            return match.group()  # drawable (or markup such as &lt;): stays an entity
+        return html_entities.escape(shown)
+
+    text = _HTML_CHAR_RE.sub(fold, unicodedata.normalize("NFC", html).expandtabs(4))
+    return text, to_cp1252(_html_plain_text(html))[1]  # only a loss the reader sees counts
+
+
+def _notes(**shown) -> Optional[str]:
+    """The warning made of the notes that apply (the UI splits it at "; ")."""
+    texts = {"cut": _CUT_NOTE, "off_page": _OFF_PAGE_NOTE, "lost": _LOST_CHARS_NOTE}
+    return "; ".join(texts[key] for key, applies in shown.items() if applies) or None
 
 
 def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
@@ -335,7 +374,7 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
     truncated = len(text) > _TXT_MAX_CHARS
     if truncated:
         text = text[:_TXT_MAX_CHARS] + "\n\n[Text gekürzt: Datei zu groß für den Import]"
-    text = _printable(text)
+    text, lost = to_cp1252(text.expandtabs(4))
 
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
@@ -381,7 +420,7 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
 
     c.save()
     buffer.seek(0)
-    return ConvertedPDF(name=name, data=buffer)
+    return ConvertedPDF(name=name, data=buffer, warning=_notes(cut=truncated, lost=lost))
 
 
 # Harmloser Ersatz für jede blockierte Ressource: ein 1×1-transparentes PNG als data:-URI.
@@ -474,16 +513,67 @@ def _html_plain_text(html: str) -> str:
 _PLAIN_TEXT_NOTE = "[Die HTML-Ansicht konnte nicht erstellt werden – nur der Text, ohne Formatierung und Bilder.]"
 
 
-def _text_fallback(html: str, name: str, reason: str) -> ConvertedPDF:
+def _text_fallback(html: str, name: str, reason: str, lost: bool) -> ConvertedPDF:
     """A page that cannot be laid out keeps its TEXT; without any text it is refused (the
     caller then keeps the original) instead of being replaced by a placeholder page."""
     text = _html_plain_text(html)
     if not text:
         raise ValueError(f"HTML konnte nicht dargestellt werden ({reason})")
     result = txt_to_pdf(f"{_PLAIN_TEXT_NOTE}\n\n{text}", name=name)
+    notes = [result.warning or _notes(lost=lost)]
     result.warning = (f"HTML konnte nicht dargestellt werden ({reason}) – nur der Text wurde "
                       "übernommen, ohne Formatierung und Bilder")
+    result.warning = "; ".join(filter(None, [result.warning, *notes]))
     return result
+
+
+# A line that cannot be broken (<pre>, white-space:nowrap, a long link) ran off the page.
+_HTML_CSS = DEFAULT_CSS + "\nhtml { overflow-wrap: break-word; }\n"
+# A style attribute that would switch this off again (xhtml2pdf knows no !important here).
+_NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", re.I)
+
+_cells = threading.local()
+
+
+def _table_cell(maxWidth=0, maxHeight=0, mode="shrink", content=()):  # noqa: N803 - reportlab's names
+    """What xhtml2pdf puts a table cell in. Its own choice shrinks a cell taller than the page
+    until it fits (a mail in one layout table: 2 pt print); a flowing cell goes on over pages."""
+    if getattr(_cells, "flowing", False):
+        return PmlFlowingCell(content)
+    return PmlKeepInFrame(maxWidth=maxWidth, maxHeight=maxHeight, mode=mode, content=content)
+
+
+pisa_tables.PmlKeepInFrame = _table_cell
+
+
+def _text_off_page(data: bytes) -> bool:
+    """Is there text beyond the right or lower edge? (Mails hide preview text beyond the left
+    or upper one on purpose.)"""
+    import pypdfium2
+    import pypdfium2.raw as pdfium_c
+    from belegtool_compress import cpu, raster
+
+    def call():
+        return raster._pdfium_call(cpu.is_background_thread())
+
+    with call():
+        doc = pypdfium2.PdfDocument(data)
+    try:
+        for index in range(len(doc)):
+            with call():
+                page = doc[index]
+                try:
+                    width = page.get_width()
+                    for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT]):
+                        left, bottom, right, top = obj.get_bounds()
+                        if top - bottom > 0.5 and right > left and (right > width + 2 or bottom < -2):
+                            return True
+                finally:
+                    page.close()
+        return False
+    finally:
+        with call():
+            doc.close()
 
 
 def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF:
@@ -499,19 +589,26 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     if len(probe.encode("utf-8", "replace")) > _HTML_MAX_BYTES:
         raise ValueError("HTML-Datei zu groß")
     _check_html_complexity(probe)
-    html = _printable(html)
+    html, lost = _printable_html(html)
+    html = _NO_BREAK_RE.sub(r"\1break-word", html)
 
-    def _render(src: str):
+    def _render(src: str, flowing: bool = True):
         out = io.BytesIO()
+        _cells.flowing = flowing
         try:
-            return pisa.CreatePDF(src=src, dest=out, link_callback=block_remote_link), out
+            return pisa.CreatePDF(src=src, dest=out, link_callback=block_remote_link,
+                                  default_css=_HTML_CSS), out
         except Exception as e:  # e.g. ZeroDivisionError on an empty SVG data-URI
             failures.append(type(e).__name__)
             return None, out
+        finally:
+            _cells.flowing = False
 
     failures: list = []
 
     pisa_status, buffer = _render(html)
+    if pisa_status is None and failures[-1:] == ["LayoutError"]:  # a cell that cannot be cut: shrink it
+        pisa_status, buffer = _render(html, flowing=False)
     if pisa_status is None:  # retry once without the (SVG) data-URI images
         stripped = re.sub(r"<img\b[^>]*data:image/svg[^>]*>", "", html, flags=re.I)
         pisa_status, buffer = _render(stripped)
@@ -520,7 +617,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
         reason = ("Inhalt passt nicht auf die Seite" if failures[-1:] == ["LayoutError"]
                   else "Fehler beim Setzen")
         logger.warning("HTML-Konvertierung fehlgeschlagen (%s)", failures[-1:] or "pisa.err")
-        return _text_fallback(html, name, reason)
+        return _text_fallback(html, name, reason, lost)
 
     buffer.seek(0)
     raw = buffer.read()
@@ -531,11 +628,12 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             normalized = io.BytesIO()
             pdf.save(normalized, compress_streams=True)
         normalized.seek(0)
-        return ConvertedPDF(name=name, data=normalized)
+        return ConvertedPDF(name=name, data=normalized,
+                            warning=_notes(off_page=_text_off_page(raw), lost=lost))
     except _TooManyPages:
         raise ValueError("HTML-Datei zu groß")
     except Exception:
-        return ConvertedPDF(name=name, data=io.BytesIO(raw))
+        return ConvertedPDF(name=name, data=io.BytesIO(raw), warning=_notes(lost=lost))
 
 
 # --- OOXML remote-reference pre-scan ---------------------------------------

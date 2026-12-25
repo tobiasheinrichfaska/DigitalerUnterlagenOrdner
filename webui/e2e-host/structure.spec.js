@@ -2,8 +2,8 @@
 // moving on, and the structure lock of a filtered view; checked in the saved file.
 import { test, expect } from './fixture.js'
 import {
-  drop, fileDrag, idle, menu, openSample, over, paths, point, row, saveDocument, select, selected, start,
-  startDrag, undo,
+  drop, fileDrag, idle, menu, openSample, over, paths, point, row, save, saveDocument, select, selected, start,
+  startDrag, title, undo,
 } from './helpers.js'
 
 const MAPPE = 'Beispielmappe.belegtool'
@@ -189,3 +189,25 @@ test('an entry dropped with the keyboard stays in view', async ({ host }) => {
     return r.top >= p.top && r.bottom <= p.bottom
   })).toBe(true)
 })
+
+// Audit round 61: saved while an entry was still carried, the window said "Gespeichert" and showed
+// an order that was not in the file. A command button now drops the entry where it is shown.
+for (const [how, act] of [
+  ['the save button', (page) => save(page).click()],
+  ['Ctrl+S', (page) => page.keyboard.press('Control+s')],
+]) {
+  test(`an entry still carried is dropped by ${how}`, async ({ host }) => {
+    const page = await start(host)
+    await openSample(host, page, MAPPE)
+    const top = async () => (await tree(host)).filter((p) => !p.replace(/\/$/, '').includes('/'))
+    const before = await top()
+    await row(page, 'Deckblatt').click()
+    await page.keyboard.press('Insert')
+    for (let i = 0; i < before.length - 1; i += 1) await page.keyboard.press('ArrowUp')
+    await act(page)
+    await expect(page.locator('p.notice')).toContainText('Gespeichert')
+    await expect(page.locator('.row.grabbed')).toHaveCount(0)
+    expect(await top()).toEqual([before.at(-1), ...before.slice(0, -1)])
+    await expect(title(page)).not.toContainText('•')
+  })
+}

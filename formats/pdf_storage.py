@@ -21,9 +21,9 @@ import os
 from pikepdf import open as pike_open
 import pikepdf
 from core.sniff import has_structure
-from infra.tools import sanitize_pdf
+from infra.tools import lost_pages_text, prepare_import
 from infra.log_config import logger
-from infra.pdf_pages import copy_pages, open_reader
+from infra.pdf_pages import append_document, copy_pages
 from core.model import normalize_tag
 
 # Reject pathologically deep .belegtool trees at parse time: to_dict/export/prune
@@ -718,40 +718,18 @@ class PDFStorage:
             # Repair malformed PDFs first (broken xref/object streams): a no-op
             # when the file already reads cleanly, so .belegtool/structured PDFs
             # (handled above) never reach this and valid plain PDFs are untouched.
-            data = sanitize_pdf(data)
-            # IM-1: a plain PDF must yield >=1 readable page, else it would become an
-            # unrenderable 0-page ghost leaf (truncated / bit-flipped / cyclic tree).
-            try:
-                with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as _pk:
-                    _pages = len(_pk.pages)
-                    if _pk.is_encrypted:
-                        # opened with the EMPTY user password: derived data (preview,
-                        # compression, export) is written decrypted, so the owner's
-                        # restrictions (print/copy) are lost on edit — tell the user.
-                        _fn = os.path.basename(self.filename) if self.filename else "PDF"
-                        self.load_notices.append(
-                            f"{_fn}: verschlüsseltes PDF – Einschränkungen des Eigentümers "
-                            "(Drucken/Kopieren) gehen beim Bearbeiten verloren")
-            except pikepdf.PasswordError:
-                raise ValueError("Datei ist passwortgeschützt")
-            except Exception:
-                _pages = 0
-            if _pages < 1:
-                # R9-5: a tolerant reader (pdfium) may still read pages pikepdf can't
-                # (e.g. /Root /Pages pointing straight at a /Page) → accept those.
-                try:
-                    from belegtool_compress import raster
-                    _doc = raster.open_pdf(data)
-                    try:
-                        _pages = _doc.page_count
-                        if _pages >= 1:
-                            _doc.page_size(0)  # a cyclic tree counts a page that never loads
-                    finally:
-                        _doc.close()
-                except Exception:
-                    _pages = 0
-            if _pages < 1:
-                raise ValueError("Datei enthält keine lesbaren Seiten")
+            # IM-1: it must yield >=1 page that can be copied, else it is refused.
+            data, encrypted, lost = prepare_import(data)
+            shown = os.path.basename(self.filename) if self.filename else "PDF"
+            if encrypted:
+                # opened with the EMPTY user password: derived data (preview,
+                # compression, export) is written decrypted, so the owner's
+                # restrictions (print/copy) are lost on edit — tell the user.
+                self.load_notices.append(
+                    f"{shown}: verschlüsseltes PDF – Einschränkungen des Eigentümers "
+                    "(Drucken/Kopieren) gehen beim Bearbeiten verloren")
+            if lost:
+                self.content_warnings.append(f"{shown}: {lost_pages_text(lost)}")
             self.root = PDFNode(name="root", is_folder=True)
             name = os.path.splitext(os.path.basename(self.filename))[0] if self.filename else "importiert"
             node = PDFNode(name=name)
@@ -765,7 +743,7 @@ class PDFStorage:
             self.root.add_child(node)
 
         except Exception as e:
-            if "passwortgeschützt" in str(e) or "keine lesbaren Seiten" in str(e):
+            if any(t in str(e) for t in ("passwortgeschützt", "keine lesbaren Seiten", "beschädigte oder ungültige")):
                 raise ValueError(str(e))
             raise ValueError(f"Fehler beim Laden des PDFs: {e}")
 
@@ -891,9 +869,11 @@ class PDFStorage:
 
         if not node.is_folder and node.current_pdf_data:
             if add_pages:
-                reader = open_reader(node.current_pdf_data)
+                try:
+                    reader = append_document(writer, node.current_pdf_data)
+                except Exception as e:  # say WHICH entry keeps the document from being saved
+                    raise ValueError(f"{node.name}: beschädigte oder ungültige Datei") from e
                 num_pages = len(reader.pages)
-                copy_pages(writer, reader)
                 if not hasattr(writer, '_beleg_forms'):
                     writer._beleg_forms = []
                 writer._beleg_forms.append(reader)

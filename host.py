@@ -820,9 +820,23 @@ class HostApi:
             return {"ok": False, "error": "cancelled"}
         if self._win() is None:  # HA-6: the window closed while the dialog was up — no orphan session
             return {"ok": False, "error": "Fenster nicht gefunden"}
+        # The PDF-Tool windows of this document lose their entry: their text could never be saved again.
+        tools = _tool_apis_for(self._core, session)
+        if any(t._dirty for t in tools):
+            try:
+                discard = win.create_confirmation_dialog(
+                    tr(self._lang, "Ungespeicherte Änderungen"),
+                    tr(self._lang, "Ein geöffnetes PDF-Tool-Fenster hat ungespeicherte Änderungen. "
+                       "Das Fenster schließen und die Änderungen verwerfen?"))
+            except Exception as e:
+                return _dialog_error(e)
+            if not discard:
+                return {"ok": False, "error": "cancelled"}
         resp = self._core.open(session, result[0])
         if resp.get("ok"):
             self._session = resp.get("session")  # S-7: remember for close-time release
+            for t in tools:
+                _close_tool_window(self._core, t)
         return resp
 
     def repair_file(self, token, session=None):

@@ -9,11 +9,9 @@ so all former import paths keep working unchanged.
 import contextlib
 import contextvars
 import functools
-import io
 import os
 
 import belegtool_archives.archives as _impl
-import pikepdf
 from belegtool_archives.archives import (  # noqa: F401  (re-exports)
     _ARCHIVE_MAX_DEPTH,
     _ARCHIVE_MAX_MEMBERS,
@@ -27,7 +25,7 @@ from belegtool_archives.archives import (  # noqa: F401  (re-exports)
 )
 
 from core import sniff
-from infra.log_config import logger
+from infra.tools import lost_pages_text, prepare_import
 
 from .importer import UniversalImporter
 
@@ -66,50 +64,39 @@ def _warn(name: str, what) -> None:
         sink.append(msg)
 
 
-def _note_encrypted(data: bytes, name: str) -> None:
+def _note_encrypted(name: str) -> None:
     sink = _notice_sink.get()
-    if sink is None or b"/Encrypt" not in data:
-        return
-    try:
-        with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pk:
-            enc = pk.is_encrypted
-    except Exception:
-        return
-    if enc:
-        msg = (f"{os.path.basename(str(name)) or 'PDF'}: verschlüsseltes PDF – Einschränkungen des "
-               "Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren")
-        if msg not in sink:
-            sink.append(msg)
+    msg = (f"{os.path.basename(str(name)) or 'PDF'}: verschlüsseltes PDF – Einschränkungen des "
+           "Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren")
+    if sink is not None and msg not in sink:
+        sink.append(msg)
 
 
 _PDF_MEMBER_EXTENSIONS = sniff.PDF_EXTENSIONS + tuple(UniversalImporter.CUSTOM_EXTENSIONS)
 
 
-def _check_pdf_member(content: bytes) -> bytes:
-    """The content check of a single-file import, for a PDF inside a container: a damaged or
-    ambiguous one is refused (the package shows the reason on the member). Harmless blank
+def _check_pdf_member(content: bytes, name: str) -> bytes:
+    """The checks of a single-file import, for a PDF inside a container: a damaged or ambiguous
+    one is repaired or refused (the package shows the reason on the member). Harmless blank
     lines or a BOM before the header are cut, as the converter wants "%PDF" first."""
     found = sniff.sniff_bytes(content, ".pdf")
     if found.kind not in (sniff.PDF, sniff.BELEGTOOL):
         return content  # not a PDF at all: the importer's own signature check words that
     if found.defects:
         raise ValueError(sniff.DEFECT_TEXT[found.defects[0]])
-    if b"/Encrypt" in content:  # one such entry (0 pages) kept the whole document from being saved
-        try:
-            pikepdf.open(io.BytesIO(content), suppress_warnings=True).close()
-        except pikepdf.PasswordError:
-            raise ValueError("Datei ist passwortgeschützt") from None
-        except Exception as e:  # unreadable for another reason: judged as before
-            logger.info("PDF im Container nicht lesbar: %s", type(e).__name__)
-    return content[content.find(b"%PDF-"):]
+    ready = prepare_import(content[content.find(b"%PDF-"):])
+    if ready.encrypted:
+        _note_encrypted(name)
+    if ready.lost_pages:
+        _warn(name, lost_pages_text(ready.lost_pages))
+    return ready.data
 
 
 def _convert_member(content: bytes, name: str):
     """The injected converter: image / Office / HTML / ... -> PDF (BytesIO)."""
     ext = os.path.splitext(str(name))[1].lower()
-    is_pdf = ext in _PDF_MEMBER_EXTENSIONS
-    if is_pdf:
-        content = _check_pdf_member(content)
+    if ext in _PDF_MEMBER_EXTENSIONS:
+        content = _check_pdf_member(content, str(name))
     try:
         result = UniversalImporter.convert(content, name=name)
     except Exception as e:
@@ -118,10 +105,7 @@ def _convert_member(content: bytes, name: str):
         raise
     if result.warning:
         _warn(str(name), result.warning)
-    out = result.data
-    if is_pdf:
-        _note_encrypted(content, name)
-    return out
+    return result.data
 
 
 def _with_converter(fn):

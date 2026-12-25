@@ -14,7 +14,7 @@ import { savePdf } from './overwrite.js'
 import { openOverwriteDialog } from './overwriteDialog.js'
 import { datevSavedNotice, datevVerdictKey } from '../lib/datev.js'
 import { installDropGuard } from '../lib/dropGuard.js'
-import { keepClipboard } from './shield.js'
+import { shieldFields } from './shield.js'
 import { openPasswordDialog } from './passwordDialog.js'
 import { toolT, applyStaticText } from './lang.js'
 import { localizeMessage } from '../lib/messages.js'
@@ -139,7 +139,7 @@ pageInputEl?.addEventListener('keydown', (e) => {
   syncPageUi()
 })
 pageInputEl?.addEventListener('blur', syncPageUi)
-if (pageInputEl) keepClipboard(pageInputEl)
+shieldFields()
 // Ctrl + wheel zooms about the pointer (a plain wheel keeps scrolling).
 container.addEventListener('wheel', (e) => {
   if (!e.ctrlKey || !pdfDoc) return

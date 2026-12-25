@@ -146,8 +146,8 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 
 | File | Role |
 |---|---|
-| `infra/tools.py` | `sanitize_pdf`: repair broken PDFs (xref/object streams) via pikepdf — a no-op on readable files. Wired into `PDFStorage._load_pdf`'s plain-PDF branch (never the `.belegtool` path). |
-| `infra/pdf_pages.py` | The one way to copy pages with pypdf (merge, save, export, folder data): `open_reader` (links by name/number → by page, odd page tree rewritten so pypdf counts like pikepdf/pdfium) + `copy_pages` (never `writer.add_page`: it follows links recursively). The pikepdf path for forms calls `resolve_links`. Guard `tests/test_linked_pages.py` |
+| `infra/tools.py` | `prepare_import`: the ONE check for a PDF that becomes an entry (file, archive, mail): `sanitize_pdf` repairs via pikepdf (no-op on readable files), then refused if it needs a password, has no page or cannot be copied; pages the file lists but no longer holds are counted for a warning. Never on the `.belegtool` load path. |
+| `infra/pdf_pages.py` | The one way to copy pages with pypdf (merge, save, export, folder data): `open_reader` (links by name/number → by page, odd page tree rewritten so pypdf counts like pikepdf/pdfium) + `copy_pages` (never `writer.add_page`: it follows links recursively); whole documents go through `append_document`, which rewrites a file pypdf stumbles over and copies once more. The pikepdf path for forms calls `resolve_links`. Guard `tests/test_linked_pages.py` |
 | `version_info.py` | `APP_NAME`, `VERSION` (currently 3.11.4) |
 | `infra/log_config.py` | Logging setup |
 
@@ -1086,6 +1086,9 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   combined; overflow folds into names) so a crafted archive can never produce a tree the
   `.belegtool` loader (`_MAX_TREE_DEPTH = 200`) refuses to REOPEN — all guarded by
   `tests/test_zip_member_guard.py` + `tests/test_archive_total_depth.py` in `belegtool-archives`.
+- **Mail body picked HTML first (package `belegtool-archives`).** A mail whose HTML part is blank (`<body>&nbsp;</body>`)
+  shows an empty page although its text part has content, and a plain text in front of an attachment is dropped when an HTML
+  part follows it (package README, „Known limit“). Both without a notice; a change belongs into the package.
 - **Package stub reasons stay German.** The UI translates the stub label but only the reasons „zu groß“, „Limit
   überschritten“ and „zu tief verschachtelt“; all others from `belegtool-archives` (e.g. „Rechenaufwand zu hoch“, the
   extra „… (Formatierung)“ entry of a `.msg` body imported without formatting) are shown as the package writes them.
@@ -1606,11 +1609,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**576 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**580 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
-AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show (2026-12-25); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 576`), which also asserts every full-coverage language's
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened (2026-12-25); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 580`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

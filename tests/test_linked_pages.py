@@ -142,14 +142,14 @@ def test_a_page_selection_leaves_out_links_to_other_pages():
 def test_a_document_missing_in_the_export_is_reported(tmp_path, monkeypatch):
     import formats.toc_export as toc
     api, sid = _session(tmp_path, ("Handbuch.pdf", make_pdf(pages=3)), ("b.pdf", make_pdf(pages=2)))
-    real = toc.copy_pages
+    real = toc.append_document
 
-    def broken(writer, reader, indices=None):
-        if len(reader.pages) == 3:
+    def broken(writer, data):
+        if b"/Count 3" in data:
             raise RecursionError("x")
-        return real(writer, reader, indices)
+        return real(writer, data)
 
-    monkeypatch.setattr(toc, "copy_pages", broken)
+    monkeypatch.setattr(toc, "append_document", broken)
     res = api.export(sid, str(tmp_path / "out.pdf"))
     assert res["ok"]
     assert "Handbuch.pdf: Seiten fehlen im Export" in res["warning"].replace("Handbuch:", "Handbuch.pdf:")

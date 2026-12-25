@@ -23,6 +23,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: ragt über das Seitenende hinaus – gekürzt' },
   { tpl: '{name}: ungültige Seitenanzahl ({value})' },
   { tpl: '{n} Seiten mehr als die Struktur beschreibt – nicht zugeordnet' },
+  { tpl: 'In der Datei beschädigte Seiten fehlen (Anzahl: {n})' },
   { tpl: '{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)' },
   { tpl: 'ungültige Daten: {error}', whole: true },
   // another document was opened while the import ran (core/api.py import_paths)

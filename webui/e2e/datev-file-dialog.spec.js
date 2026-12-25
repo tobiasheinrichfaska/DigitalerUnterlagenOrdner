@@ -124,3 +124,47 @@ test('PDF tool: keys typed in the dialog never reach the note behind it', async 
   await expect(page.locator('#page-input')).toHaveValue('')
   await expect(note).toHaveCount(1)
 })
+
+test('PDF tool: Tab stays inside the filing dialog', async ({ page }) => {
+  const dialog = await openPdfTool(page)
+  const inside = () => dialog.evaluate((d) => d.contains(document.activeElement))
+  await expect(dialog.getByRole('searchbox')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  expect(await inside()).toBe(true)
+  await expect(dialog.getByRole('searchbox')).not.toBeFocused()
+  for (let i = 0; i < 16; i++) {
+    await page.keyboard.press('Tab')
+    expect(await inside(), `Tab ${i + 1}`).toBe(true)
+  }
+})
+
+test('PDF tool: Backspace in a multi-line form field spares the note', async ({ page }) => {
+  // the fixture's text field, made multi-line in place (same length, so the file stays intact)
+  await page.route('**/spike-form.pdf', async (route) => {
+    const resp = await route.fetch()
+    const text = (await resp.body()).toString('latin1')
+    const multi = text.replace(/\/DV \(\) (\/F 4 \/FT \/Tx\s+)\/Ff 0 /, '$1/Ff 4096     ')
+    expect(multi).not.toBe(text)
+    expect(multi.length).toBe(text.length)
+    await route.fulfill({ response: resp, body: Buffer.from(multi, 'latin1') })
+  })
+  const dialog = await openPdfTool(page)
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+  const field = page.locator('.annotationLayer textarea').first()
+  await expect(field).toBeAttached()
+  await page.locator('#btn-text').click()
+  const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+  await page.mouse.click(layer.x + 200, layer.y + 300)
+  await page.keyboard.type('Wichtige Notiz')
+  await page.keyboard.press('Escape') // the note is selected now
+  await field.focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.type('Abx')
+  await page.keyboard.press('Backspace')
+  await expect(field).toHaveValue('Ab')
+  await expect(page.locator('.freeTextEditor', { hasText: 'Wichtige Notiz' })).toHaveCount(1)
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+x')
+  await expect(field).toHaveValue('')
+  await expect(page.locator('.freeTextEditor', { hasText: 'Wichtige Notiz' })).toHaveCount(1)
+})

@@ -114,7 +114,12 @@ def _choice(_pdf, field):
     field.Opt = Array([Array([String("1"), String("Österreich")]), Array([String("2"), String("Schweiz")])])
 
 
-@pytest.mark.parametrize("change", [_filled_by_a_program, _polish, _choice])
+def _checkbox(_pdf, field):  # audit round 52: no state said which of the drawn looks counts
+    field.FT, field.V, field.Rect = Name.Btn, Name.Yes, Array([20, 130, 40, 150])
+    field.MK = Dictionary(BC=Array([0, 0, 0]), BG=Array([0.5, 1, 0.5]))
+
+
+@pytest.mark.parametrize("change", [_filled_by_a_program, _polish, _choice, _checkbox])
 def test_the_saved_look_is_the_one_the_preview_shows(change):
     """Audit round 51: pdfium's plain annotation drawing keeps an old look and drops letters."""
     asks, other = _changed(_form(True), change), _form(False)
@@ -134,6 +139,14 @@ def test_forms_that_all_ask_for_it_keep_the_flag():
     merged = RealEngine().merge([_form(True), _form(True)])
     with pikepdf.open(io.BytesIO(merged)) as pdf:
         assert bool(pdf.Root.AcroForm.NeedAppearances)
+
+
+def test_a_broken_field_list_does_not_stop_a_tolerant_copy():
+    from formats.pdf_forms import concat_pages
+    broken = _changed(_form(False), lambda pdf, _f: pdf.Root.AcroForm.__setitem__("/Fields", 5))
+    out = concat_pages([(broken, None), (_form(True), None)], on_error=lambda *_a: None)
+    with pikepdf.open(io.BytesIO(out)) as pdf:
+        assert len(pdf.pages) == 2
 
 
 # --- saved variants ---
@@ -189,3 +202,13 @@ def test_the_preview_of_a_damaged_pdf_shows_what_will_be_saved():
     assert _pixels(ready.data) == _pixels(saved)
     with pikepdf.open(io.BytesIO(ready.data)) as fixed:
         assert not fixed.get_warnings()  # both libraries read a sound file from here on
+
+
+def test_a_page_of_fields_only_is_no_emptied_page():
+    """Audit round 52: such a page has no content stream, but it shows the same as before."""
+    from infra.tools import prepare_import
+    data = _changed(_form(False), lambda pdf, _f: pdf.pages[0].obj.__delitem__("/Contents"))
+    start = data.rindex(b"startxref")
+    ready = prepare_import(data[:start] + b"startxref\n9999999\n%%EOF\n")
+    assert ready.lost_pages == 0
+    assert _pixels(ready.data) == _pixels(data)

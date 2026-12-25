@@ -202,11 +202,14 @@ def _emptied_pages(original: bytes, repaired: bytes) -> int:
             bare = [i for i, p in enumerate(pdf.pages) if p.obj.get("/Contents") is None]
         if not bare:
             return 0
-        doc = raster.open_pdf(original)
-        try:
-            return sum(doc.render(i, 20, True).getextrema()[0] < 250 for i in bare)
-        finally:
-            doc.close()
+
+        def shown(data):
+            doc = raster.open_pdf(data)
+            try:
+                return {i for i in bare if doc.render(i, 20, True).getextrema()[0] < 250}
+            finally:
+                doc.close()
+        return len(shown(original) - shown(repaired))
     except Exception as e:
         logger.warning("Vergleich mit der beschädigten Datei nicht möglich: %s", type(e).__name__)
         return 0

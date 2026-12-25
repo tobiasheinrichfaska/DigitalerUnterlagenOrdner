@@ -170,8 +170,8 @@ def _asks_for_redraw(pdf):
     form = pdf.Root.get("/AcroForm")
     if isinstance(form, Dictionary) and form.get("/NeedAppearances", False):
         return True
-    fields = isinstance(form, Dictionary) and len(form.get("/Fields", []))
-    if fields or any(a.get("/Subtype") == Name.Widget for page in pdf.pages
+    fields = form.get("/Fields") if isinstance(form, Dictionary) else None
+    if (isinstance(fields, Array) and len(fields)) or any(a.get("/Subtype") == Name.Widget for page in pdf.pages
                      for a in page.obj.get("/Annots", []) if isinstance(a, Dictionary)):
         return False
     return None
@@ -211,6 +211,10 @@ def _keep_drawn(data, pdf):
             for widget, look in zip(page.obj.get("/Annots", []), twin.obj.get("/Annots", [])):
                 if look.get("/Subtype") == Name.Widget and "/AP" in look:
                     widget["/AP"] = _foreign(pdf, drawn, look["/AP"])
+                    states = widget["/AP"].get("/N")
+                    if "/AS" not in widget and isinstance(states, Dictionary) \
+                            and not isinstance(states, pikepdf.Stream):
+                        widget["/AS"] = Name.Off  # one look per state: say which one was drawn
         del pdf.Root.AcroForm["/NeedAppearances"]
     except Exception as e:
         logger.warning("Formularfelder nicht vorgezeichnet: %s", type(e).__name__)

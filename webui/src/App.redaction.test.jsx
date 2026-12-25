@@ -1000,3 +1000,32 @@ describe('audit round 24', () => {
     expect(screen.getByText(/gamma/)).toBeInTheDocument()
   })
 })
+
+describe('audit round 26: the message about copied bars', () => {
+  const copied = /2 Balken auf weiteren Seiten angelegt/
+  const text = () => screen.getByTestId('redact-summary').textContent
+  const copyBar = async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 120])
+    fireEvent.focus(screen.getByTestId('redact-bar'))
+    fireEvent.change(document.querySelector('.redact-range'), { target: { value: '2-3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Übertragen' }))
+    expect(text()).toMatch(copied)
+  }
+
+  it('goes when the bars change', async () => {
+    await copyBar()
+    fireEvent.click(screen.getByRole('button', { name: 'Balken rückgängig' }))
+    expect(text()).not.toMatch(copied)
+  })
+
+  it('does not follow to another entry', async () => {
+    await copyBar()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.contextMenu(screen.getByText(/beta/))
+    fireEvent.click(await screen.findByText('Schwärzen…'))
+    await waitFor(() => expect(screen.getByTestId('redact-panel').querySelector('h3').textContent).toContain('beta'))
+    expect(text()).not.toMatch(copied)
+    expect(document.querySelector('.redact-range').value).toBe('')
+  })
+})

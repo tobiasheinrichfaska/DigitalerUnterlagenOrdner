@@ -3,12 +3,16 @@
 """Audit round 58: a hole (disk or transfer error) over the end of a page's content went unnoticed:
 the preview still showed the page, the saved file had it empty."""
 
+import base64
 import io
 
 import pikepdf
+import pytest
+from PIL import Image, ImageOps
 from reportlab.pdfgen import canvas
 
 from infra import tools
+from services.render import render_page
 
 
 def _pdf(pages=4) -> bytes:
@@ -68,3 +72,28 @@ def test_a_soft_hyphen_in_a_text_file_is_not_shown():
     pdf = txt_to_pdf("Rechts\u00adschutz, E-Mail".encode())
     text = PdfReader(pdf.data).pages[0].extract_text()
     assert "Rechtsschutz, E-Mail" in text
+
+
+@pytest.mark.parametrize("size, expected", [
+    ("width:100%; max-width:300px", (300, 90)), ("height:100%", (300, 90)), ("width:200px; height:100%", (150, 45)),
+])
+def test_a_picture_sized_in_percent_by_css_is_shown(size, expected):
+    """Audit round 62: such a logo was set 0 pt wide and was missing without a word."""
+    from universal_importer.converters import html_to_pdf
+    png = io.BytesIO()
+    Image.new("RGB", (400, 120), (0, 90, 160)).save(png, "PNG")
+    src = base64.b64encode(png.getvalue()).decode()
+    data = html_to_pdf(f'<p>Oben</p><img src="data:image/png;base64,{src}" style="{size}"><p>Unten</p>').data
+    box = ImageOps.invert(Image.open(io.BytesIO(render_page(data.getvalue(), 0, 72))).convert("L")).crop((0, 0, 595, 400))
+    dark = box.point(lambda v: 255 if v > 100 else 0)
+    columns = [x for x in range(595) if dark.crop((x, 0, x + 1, 400)).getbbox()]
+    rows = [y for y in range(400) if dark.crop((0, y, 595, y + 1)).histogram()[255] > expected[0] * 0.9]
+    assert abs(columns[-1] - columns[0] + 1 - expected[0]) <= 2 and abs(len(rows) - expected[1]) <= 2
+
+
+@pytest.mark.parametrize("target", ["#", "#fehlt"])
+def test_a_link_to_nowhere_in_a_button_keeps_the_layout(target):
+    """Audit round 62: one dead link in an inline block turned the whole page into plain text."""
+    from universal_importer.converters import html_to_pdf
+    page = html_to_pdf(f'<a style="display:inline-block" href="{target}">Drucken</a><p>Rechnung</p>')
+    assert page.warning is None

@@ -39,7 +39,8 @@ export function useKeyboard({
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
     if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen || redactDialogOpen) return undefined
-    const drop = () => {
+    // `next` runs once the window shows the new order.
+    const drop = (next = null) => {
       // A multi-selection carries the whole block: the primary moved optically,
       // the rest follow on drop via one MoveMany. A single node → one Move.
       let moved
@@ -56,10 +57,11 @@ export function useKeyboard({
       setGrab(null)
       // Until the answer is here the list shows the old order (and has scrolled there).
       const dropped = `/${grab.id}`
-      Promise.resolve(moved).then(() => requestAnimationFrame(() => {
+      Promise.resolve(moved).then(() => requestAnimationFrame(() => setTimeout(() => {
         const at = [...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path.endsWith(dropped))
         at?.scrollIntoView?.({ block: 'nearest' })
-      }))
+        next?.()
+      })))
     }
     const onKey = (e) => {
       const tag = e.target?.tagName
@@ -101,9 +103,13 @@ export function useKeyboard({
         return
       }
       // While carrying: arrows move optically; Esc cancels (reverts); swallow the rest.
-      // Saving and exporting mean what is shown: drop first.
-      if (grab && mod && (k === 's' || k === 'e')) drop()
-      else if (grab) {
+      if (grab) {
+        // Saving and exporting mean what is shown: drop first, then the same key again.
+        if (mod && (k === 's' || k === 'e')) {
+          e.preventDefault()
+          drop(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, ctrlKey: true })))
+          return
+        }
         if (e.key === 'Escape') { e.preventDefault(); setGrab(null); return }
         const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]
         if (dir) {
@@ -170,16 +176,22 @@ export function useKeyboard({
     }
     // A button outside the tree works on the document (save, export, DATEV, undo …): the carried
     // entry lands where it is shown, otherwise the file would hold another order than the window.
-    // `click` covers a button pressed with the keyboard; after `mousedown` nothing is carried any more.
+    // The click is held back and repeated after the drop, so that it works on the new order.
     const onButton = (e) => {
-      if (grab && e.target?.closest?.('button') && !e.target.closest('[role="tree"]')) drop()
+      const button = grab && e.target?.closest?.('button')
+      if (!button || button.closest('[role="tree"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      drop(() => button.click())
     }
+    // the menu of an entry works on the document as well
+    const onMenu = (e) => { if (grab && e.target?.closest?.('[role="tree"]')) drop() }
     window.addEventListener('keydown', onKey)
-    window.addEventListener('mousedown', onButton, true)
+    window.addEventListener('contextmenu', onMenu, true)
     window.addEventListener('click', onButton, true)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('mousedown', onButton, true)
+      window.removeEventListener('contextmenu', onMenu, true)
       window.removeEventListener('click', onButton, true)
     }
   })

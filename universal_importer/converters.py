@@ -589,6 +589,8 @@ _HTML_CSS = DEFAULT_CSS + "\nhtml { overflow-wrap: break-word; }\n"
 # A style attribute that would switch this off again (xhtml2pdf knows no !important here).
 _NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", re.I)
 
+_PAGE_LINK_RE = re.compile(r"""(<a\b[^<>]*?\s)href\s*=\s*(?:"#[^"]*"|'#[^']*'|#[^\s>]*)""", re.I)
+
 _cells = threading.local()
 
 
@@ -651,11 +653,20 @@ _MAX_PICTURE_PT = 700
 
 
 def _inline_picture(**attrs):
-    """The fragment xhtml2pdf puts an inline picture in, no taller than a page."""
+    """The fragment xhtml2pdf puts an inline picture in, visible and no taller than a page."""
     image = attrs.get("image")
-    if image is not None and image.drawHeight > _MAX_PICTURE_PT:
-        image.drawWidth *= _MAX_PICTURE_PT / image.drawHeight
-        image.drawHeight = _MAX_PICTURE_PT
+    if image is None:
+        return ABag(**attrs)
+    width, height = image.drawWidth, image.drawHeight
+    if (width <= 0 or height <= 0) and image.imageWidth and image.imageHeight:
+        # xhtml2pdf reads a percentage of a style as 0 pt: the other side or the picture itself decides
+        ratio = image.imageHeight / image.imageWidth
+        width = width if width > 0 else height / ratio if height > 0 else image.imageWidth * 0.75  # px -> pt
+        height = width * ratio
+    if height > _MAX_PICTURE_PT:
+        width, height = width * _MAX_PICTURE_PT / height, _MAX_PICTURE_PT
+    if (width, height) != (image.drawWidth, image.drawHeight):
+        image.drawWidth, image.drawHeight = width, height
         attrs.update(width=image.drawWidth, height=image.drawHeight, fontSize=image.drawHeight)
     return ABag(**attrs)
 
@@ -793,6 +804,12 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     flowed = pisa_status is not None
     if pisa_status is None and failures[-1:] == ["LayoutError"]:  # a cell that cannot be cut: shrink it
         pisa_status, buffer = _render(html, flowing=False)
+    if pisa_status is None:  # a link within the page that leads nowhere, e.g. a button with "#"
+        unlinked = _PAGE_LINK_RE.sub(r"\1", html)
+        if unlinked != html:
+            html = unlinked
+            pisa_status, buffer = _render(html)
+            flowed = pisa_status is not None
     if pisa_status is None:  # retry once without the (SVG) data-URI images
         stripped = re.sub(r"<img\b[^>]*data:image/svg[^>]*>", "", html, flags=re.I)
         if stripped != html:

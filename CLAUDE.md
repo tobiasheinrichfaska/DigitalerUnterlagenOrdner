@@ -552,7 +552,8 @@ delete, allow read) — Acrobat-like (but later openers must allow FILE_SHARE_WR
 
 Files / writes documents back into the local **DATEV Dokumentenablage** (DokAb) via
 DATEVconnect. **Off by default** behind a per-user setting; when off, the heavy `datev`
-package is **never imported** (normal launch stays lean). Authoritative design:
+package is **never imported** (normal launch stays lean; exception since 2026-12-25: opening a file from a
+DATEV checkout path records its link also with the mode off, otherwise switching on later offered a second filing). Authoritative design:
 [`docs/datev-integration-design.md`](docs/datev-integration-design.md); the live-verified
 mechanics: [`docs/datev-dokumentenablage-recipe.md`](docs/datev-dokumentenablage-recipe.md)
 and [`docs/datev-provenance.md`](docs/datev-provenance.md).

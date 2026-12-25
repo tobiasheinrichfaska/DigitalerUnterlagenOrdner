@@ -73,7 +73,7 @@ def _to_rgb(img: Image.Image) -> Image.Image:
         if img.mode != "I" or img.getextrema()[1] > 255:
             img = img.point(lambda v: v * (1 / 256), "L")
         return img.convert("RGB")
-    if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or (img.mode == "P" and "transparency" in img.info):
+    if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in img.info:
         rgba = img.convert("RGBA")
         bg = Image.new("RGB", rgba.size, (255, 255, 255))
         bg.paste(rgba, mask=rgba.getchannel("A"))
@@ -311,6 +311,36 @@ def _strip_data_uris(html: str) -> str:
     """Inline ``data:`` payloads (images in e-mail bodies) are neutralised by the link guard
     and are not markup: exclude them from the size / complexity measurement."""
     return _DATA_URI_RE.sub("data:,", html)
+
+
+_INPUT_RE = re.compile(r"<input\b[^>]{0,4000}>", re.I)
+
+
+class _Input(HTMLParser):
+    """The attributes of one ``<input>`` tag."""
+
+    def __init__(self, tag: str):
+        super().__init__()
+        self.found = {}
+        self.feed(tag)
+
+    def handle_starttag(self, tag, attrs):
+        self.found = dict(attrs)
+
+
+def _show_ticks(html: str) -> str:
+    """Check boxes and radio buttons as characters. xhtml2pdf decides by ``value`` instead of
+    ``checked`` and leaves out fields without a name, so a saved form showed other ticks."""
+    def mark(match) -> str:
+        found = _Input(match[0]).found
+        ends = {"checkbox": "[]", "radio": "()"}.get((found.get("type") or "").strip().lower())
+        if not ends:
+            return match[0]
+        if "hidden" in found:
+            return ""
+        kept = "".join(f' {k}="{html_entities.escape(found[k])}"' for k in ("class", "style") if found.get(k))
+        return f"<span{kept}>{ends[0]}{'x' if 'checked' in found else '&nbsp;'}{ends[1]}</span>"
+    return _INPUT_RE.sub(mark, html)
 
 
 def sanitize_node_name(name, strip_path: bool = True, max_len: int = 200) -> str:
@@ -765,7 +795,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     if len(probe.encode("utf-8", "replace")) > _HTML_MAX_BYTES:
         raise ValueError("HTML-Datei zu groß")
     _check_html_complexity(probe)
-    html, lost = _printable_html(html)
+    html, lost = _printable_html(_show_ticks(html))
     html = _NO_BREAK_RE.sub(r"\1break-word", html)
 
     def _render(src: str, flowing: bool = True):

@@ -44,6 +44,7 @@ Die Vorschau (rechts) mit Zoom, die Regler für DPI und Komprimierung darüber, 
 - Es erscheinen **nur** Verfahren, deren Ergebnis **kleiner als das Original** ist. Möglich sind **JPEG (Graustufen)**, **JPEG (Farbe)**, **PNG (Graustufen)** und **Struktur (Farbe erhalten)**; bei der Beispieldatei sind es die beiden JPEG-Verfahren. Das kleinste trägt den Zusatz **„· beste“**.
 - Die Größe des Originals steht am Eintrag **„unkomprimierte Fassung — … KB“**.
 - Schritt 3: Verfahren und DPI zu wechseln zeigt nur eine **Vorschau** – das Dokument ist noch nicht verändert (**↶** kommt dadurch nicht hinzu). Ein bereits angesehenes Verfahren erscheint beim Zurückwechseln sofort.
+- Schritt 3: Vorschau, Liste und Größe gehören immer zu der DPI-Zahl am Regler, auch wenn er mit den **Pfeiltasten** bewegt wird. Gibt es das gewählte Verfahren bei einer DPI-Zahl nicht, springt die Liste auf das kleinste angebotene, sonst auf „unkomprimierte Fassung“ (bei der Beispieldatei bei **300**). Zurück bei der alten DPI-Zahl ist auch das alte Verfahren wieder gewählt.
 - Schritt 4: Bei Dokumenten mit **höchstens 5 Seiten** wird automatisch berechnet und die kleinste Fassung vorausgewählt (Einzelheiten: Bereich 06, MT-43).
 
 ---

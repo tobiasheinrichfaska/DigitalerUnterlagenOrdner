@@ -486,4 +486,38 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect(utils.onPreview).toHaveBeenLastCalledWith(null)
     expect(utils.onResolved).not.toHaveBeenCalledWith('gone53', false) // 300 DPI decides nothing
   })
+
+  it('an applied entry at a DPI without a smaller version: list and preview show the same (audit round 54)', async () => {
+    const at = { 150: both, 300: { ok: true, options: [], original_size: 100 } }
+    const calls = api(() => at[calls.at(-1)[2]])
+    const utils = setup(makeNode({ id: 'applied54', is_compressed: true, compression_method: 'png' }))
+    slide(300)
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('original')
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 300, method: 'original' }) // null = the applied bytes
+    slide(150)
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('png')
+    expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 150, method: 'png' })
+    expect(screen.getByRole('button', { name: /übernommen/ })).toBeDisabled()
+  })
+
+  it('a method the slider lost comes back with it, but not over a choice made since (audit round 54)', async () => {
+    const at = { 150: both, 200: { ...both, options: [both.options[1]] }, 300: { ok: true, options: [], original_size: 100 } }
+    const calls = api(() => at[calls.at(-1)[2]])
+    setup(makeNode({ id: 'back54' }))
+    await flush()
+    const list = screen.getByRole('combobox')
+    for (const [dpi, method] of [[200, 'jpg'], [300, 'original'], [150, 'png'], [300, 'original']]) {
+      slide(dpi)
+      await flush()
+      expect(list.value).toBe(method)
+    }
+    slide(200)
+    await flush()
+    fireEvent.change(list, { target: { value: 'original' } })
+    slide(150)
+    await flush()
+    expect(list.value).toBe('original')
+  })
 })

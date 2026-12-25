@@ -751,8 +751,9 @@ class CoreApi:
             resp["warning"] = "; ".join(load_warnings)
         elif load_notices:  # a hint only: the path stays bound, the session healthy
             resp["notice"] = "; ".join(load_notices)
-        if self._datev_mode and path and not degraded:
-            # degraded content must never feed a DATEV write-back baseline
+        if path and not degraded and (self._datev_mode or save_policy.is_datev_checkout_path(path)):
+            # degraded content must never feed a DATEV write-back baseline. A checkout is linked even
+            # with the mode off: switched on later, the window would offer to file it a second time.
             resp = self._datev_capture_on_open(sid, path, resp)
         return resp
 
@@ -2883,8 +2884,11 @@ class CoreApi:
             except Exception:
                 logger.warning("[datev] capture on open failed", exc_info=True)
                 return resp
+            if prov and baseline and not (baseline.get("open_change_dt")
+                                          and prov.get("structure_item_id") is not None):
+                baseline["pending_server"] = True  # a failed server read: asked again at write-back
         elif is_checkout:
-            # connect still in flight → cheap, service-free capture so the file opens instantly
+            # mode off, or connect still in flight → cheap, service-free capture so the file opens instantly
             # and write-back stays enabled; the server half is filled at write-back.
             parsed = _parsed
             prov = {"doc_guid": parsed.get("doc_guid"), "file_id": parsed.get("file_id"),

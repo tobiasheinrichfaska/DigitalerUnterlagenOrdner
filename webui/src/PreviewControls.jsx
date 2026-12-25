@@ -38,6 +38,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   const [method,setMethod] = useState(node.compression_method ?? 'original')
   const loadReqId = useRef(0) // bumped on each loadOptions call — last-response-wins guard
   const applying = useRef(null) // the choice „Lesbarkeit geprüft“ just sent, else null
+  const lost = useRef(null) // the method the slider's DPI does not offer, else null
   const pendingDpi = useRef(null) // DPI of the evaluation that is running, else null
 
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
@@ -47,6 +48,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   useEffect(() => {
     if (synced.current) onPreview(null) // e.g. an undo: a method tried out before must not stay on screen
     synced.current = true
+    lost.current = null
     setMethod(node.compression_method ?? 'original')
     setDpi(node.dpi_current ?? defaultDpi)
   }, [node.is_compressed, node.compression_method, node.dpi_current]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -105,13 +107,18 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     const pick = valid ? remembered : opts[0]?.method // options are smallest-first
     if (pick && pick !== 'original') { setMethod(pick); preview(d, pick) }
   }
-  // The shown method may be missing from a new list: go on with the smallest one listed.
+  // The shown method may be missing from a new list: go on with the smallest one listed, and
+  // return to it once a list has it again.
   const keepOrReplace = (d, opts) => {
-    const current = methodRef.current
-    if (current === 'original' || opts.some((o) => o.method === current)) return
-    const next = opts[0]?.method ?? 'original'
+    const wanted = lost.current ?? methodRef.current
+    if (wanted === 'original') return
+    const offered = opts.some((o) => o.method === wanted)
+    const next = offered ? wanted : opts[0]?.method ?? 'original'
+    lost.current = offered ? null : wanted
+    if (next === methodRef.current) return
     setMethod(next)
-    onPreview(next === 'original' ? null : { dpi: d, method: next })
+    if (next === 'original' && !node.is_compressed) onPreview(null) // the stored bytes ARE the original
+    else preview(d, next)
   }
   const methodRef = useRef(method)
   useEffect(() => { methodRef.current = method })
@@ -161,13 +168,13 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
       if (!options && pendingDpi.current == null) return // no list yet: computed when it is opened
       // the first proposal may still be running: it is made for the DPI the slider shows now
       const propose = !picked.current && !node.is_compressed && node.pdf_length <= AUTO_MAX_PAGES
-      loadOptions(d, (opts) => { if (propose) pickMethod(d, opts) })
+      loadOptions(d, (opts) => (propose ? pickMethod(d, opts) : keepOrReplace(d, opts)))
       return
     }
     loadOptions(d, (opts) => keepOrReplace(d, opts)) // sizes and methods depend on the DPI
     preview(d, method)
   }
-  const onMethod = (m) => { setMethod(m); methodMemory.set(node.id, m); preview(dpi, m) }
+  const onMethod = (m) => { lost.current = null; setMethod(m); methodMemory.set(node.id, m); preview(dpi, m) }
 
   const applied = node.is_compressed
     ? node.compression_method === method && node.dpi_current === dpi

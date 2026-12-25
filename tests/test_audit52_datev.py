@@ -3,6 +3,7 @@
 """Audit round 52: what the server must still hold for a write-back is known after a filing and
 stays known when DATEV mode is switched off and on. The decision itself is the package's own."""
 import hashlib
+import os
 
 import pytest
 
@@ -17,11 +18,15 @@ class Server(FakeService):
 
     def __init__(self, content=None):
         super().__init__(prov={"doc_guid": GUID, "file_id": 1, "structure_item_id": 2})
-        self.content, self.stamp = content, "t1"
+        self.content, self.stamp, self.down = content, "t1", False
 
     def capture_provenance(self, path, opened):
         if GUID not in str(path):
             return None, None
+        if self.down:  # like the package: the link from the path, nothing from the server
+            return ({"doc_guid": GUID, "file_id": 1, "structure_item_id": None},
+                    {"open_change_dt": None, "was_checked_out_at_open": False,
+                     "opened_sha256": hashlib.sha256(opened).hexdigest()})
         return self.prov, {"open_change_dt": self.stamp, "was_checked_out_at_open": False,
                            "opened_sha256": hashlib.sha256(opened).hexdigest()}
 
@@ -47,6 +52,14 @@ def _filed(tmp_path):
     sid = core.open(path=_belegtool(tmp_path))["session"]
     assert core.datev_file(sid, client_guid="c")["ok"]
     return server, core, sid
+
+
+def _checkout(tmp_path):
+    folder = tmp_path / GUID
+    folder.mkdir()
+    checkout = folder / "1.belegtool"
+    os.replace(_belegtool(tmp_path), checkout)
+    return checkout
 
 
 def _edit(core, sid, name):
@@ -89,11 +102,7 @@ def test_a_stamp_that_could_not_be_read_after_writing_is_read_next_time(tmp_path
 @pytest.mark.parametrize("foreign", [False, True])
 def test_switching_datev_off_and_on_keeps_what_was_opened(tmp_path, monkeypatch, foreign):
     monkeypatch.setenv("APPDATA", str(tmp_path / "profil"))
-    folder = tmp_path / GUID
-    folder.mkdir()
-    import os
-    checkout = folder / "1.belegtool"
-    os.replace(_belegtool(tmp_path), checkout)
+    checkout = _checkout(tmp_path)
     server = Server(checkout.read_bytes())
     core = _core_with_service(server)
     sid = core.open(path=str(checkout))["session"]
@@ -107,3 +116,34 @@ def test_switching_datev_off_and_on_keeps_what_was_opened(tmp_path, monkeypatch,
     core._datev_service = server
     res = core.datev_save_back(sid, confirmed=True)
     assert res["verdict"] == ("conflict_changed" if foreign else "ok"), res
+
+
+def test_a_checkout_opened_before_datev_was_switched_on_is_linked(tmp_path, monkeypatch):
+    """Audit round 54: only filing was offered, and it made a second document in DATEV."""
+    monkeypatch.setenv("APPDATA", str(tmp_path / "profil"))
+    checkout = _checkout(tmp_path)
+    server = Server(checkout.read_bytes())
+    core = _core_with_service(server)
+    core._datev_mode = False
+    resp = core.open(path=str(checkout))
+    sid = resp["session"]
+    assert resp["tree"]["datev"]["doc_guid"] == GUID
+    monkeypatch.setattr(core, "_datev_start_connect", lambda **_kw: None)
+    core.set_datev_mode(True)
+    core._datev_service = server
+    assert not core.datev_file(sid, client_guid="c")["ok"]
+    _edit(core, sid, "neu")
+    assert core.datev_save_back(sid, confirmed=True)["verdict"] == "ok"
+    core.save(sid, str(tmp_path / "Kopie.belegtool"))
+    assert core._datev_provenance(sid) is None  # Save As ends the link as ever
+
+
+def test_a_server_error_while_opening_does_not_block_every_write_back(tmp_path):
+    checkout = _checkout(tmp_path)
+    server = Server(checkout.read_bytes())
+    core = _core_with_service(server)
+    server.down = True
+    sid = core.open(path=str(checkout))["session"]
+    server.down = False
+    _edit(core, sid, "neu")
+    assert core.datev_save_back(sid, confirmed=True)["verdict"] == "ok"

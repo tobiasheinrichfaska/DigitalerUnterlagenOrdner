@@ -1,6 +1,6 @@
 // Manual case 07 MT-55: the tree width follows the splitter, stays in bounds and is remembered.
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useResizablePane } from './useResizablePane'
 
 const drag = (result, from, to) => {
@@ -10,7 +10,7 @@ const drag = (result, from, to) => {
 }
 
 describe('useResizablePane', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => { localStorage.clear(); window.innerWidth = 1600 })
 
   it('follows the drag and is restored by the next start', () => {
     const first = renderHook(() => useResizablePane())
@@ -29,6 +29,32 @@ describe('useResizablePane', () => {
     expect(result.current.width).toBe(220)
     act(() => { window.dispatchEvent(new MouseEvent('mousemove', { clientX: 600 })) })
     expect(result.current.width).toBe(220)
+  })
+
+  // Audit round 58: a tree drawn wide in a large window left 50 px for the preview in a small one.
+  it('leaves room for the preview in a small window and is wide again in a large one', () => {
+    localStorage.setItem('beleg.treeWidth', '800')
+    const { result } = renderHook(() => useResizablePane())
+    expect(result.current.width).toBe(800)
+    act(() => { window.innerWidth = 900; window.dispatchEvent(new Event('resize')) })
+    expect(result.current.width).toBe(540)
+    act(() => { window.innerWidth = 1600; window.dispatchEvent(new Event('resize')) })
+    expect(result.current.width).toBe(800)
+  })
+
+  it('can be moved with the arrow keys, which then do nothing else', () => {
+    const { result } = renderHook(() => useResizablePane())
+    const press = (key) => {
+      const e = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      act(() => result.current.onSplitterKey(e))
+      return e
+    }
+    expect(press('ArrowRight').stopPropagation).toHaveBeenCalled()
+    expect(result.current.width).toBe(360)
+    press('ArrowLeft'); press('ArrowLeft')
+    expect(result.current.width).toBe(320)
+    expect(press('Tab').preventDefault).not.toHaveBeenCalled()
+    expect(result.current.width).toBe(320)
   })
 
   it('ignores a stored width outside the bounds', () => {

@@ -125,3 +125,36 @@ describe('renaming in the group-by-tag view', () => {
     }
   })
 })
+
+describe('input right after the document appears', () => {
+  // The handlers used to be bound a moment AFTER the paint (passive effect): a key or a drop in
+  // between was lost (seen as two red tests on a slow Windows runner).
+  const onFirstRow = (action) => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[role="treeitem"]')) return
+      observer.disconnect()
+      action()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  }
+
+  it('Ctrl+S is handled', async () => {
+    const calls = installApi({ save_file: () => ({ ok: true, dirty: false }) })
+    onFirstRow(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true })))
+    render(<App />)
+    await screen.findByText(/eins/)
+    await waitFor(() => expect(nth(calls, 'save_file')).toBe(1), { timeout: 1500 })
+  })
+
+  it('a dropped file is imported', async () => {
+    const calls = installApi({ import_bytes: (_s, name) => locked(name) })
+    onFirstRow(() => {
+      const event = new Event('drop')
+      event.dataTransfer = { files: [new File(['a'], 'a.pdf')], types: ['Files'] }
+      window.dispatchEvent(event)
+    })
+    render(<App />)
+    await screen.findByText(/eins/)
+    await waitFor(() => expect(nth(calls, 'import_bytes')).toBe(1), { timeout: 1500 })
+  })
+})

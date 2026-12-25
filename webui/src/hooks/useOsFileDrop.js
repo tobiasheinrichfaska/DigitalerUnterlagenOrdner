@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 
 // Wires window-level OS file-drop: toggles `setDropActive` while an OS file drag
 // hovers the window, and calls `onDropFiles(files)` on a window drop. Precise
@@ -6,7 +6,8 @@ import { useEffect } from 'react'
 // so they never reach this window-level fallback). Re-binds each render so it
 // closes over the current callbacks.
 export function useOsFileDrop(onDropFiles, setDropActive, enabled = true) {
-  useEffect(() => {
+  // layout effect: bound together with the paint, so a drop right then is not lost
+  useLayoutEffect(() => {
     if (!enabled) return undefined
     const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files')
     const onOver = (e) => { if (hasFiles(e)) { e.preventDefault(); setDropActive(true) } }

@@ -127,12 +127,16 @@ export default function App() {
   // knows whether anything smaller exists. No options found → decided (no red dot); the
   // verdict is persisted at save via compression_no_gain. Keeps the dot in sync without
   // refetching the whole tree.
+  // An answer that arrives after the entry was decided (applied, not compressible, no source)
+  // still lists smaller versions; it never brings the dot back (same rule as the core's
+  // _compression_undecided).
   const setUndecided = useCallback((nodeId, undecided) => {
+    const open = (n) => undecided && !n.is_compressed && !n.no_compression && n.has_source !== false
     setState((prev) => {
       if (!prev?.tree) return prev
       const mark = (n) => (
         n.id === nodeId
-          ? { ...n, compression_undecided: undecided }
+          ? { ...n, compression_undecided: open(n) }
           : (n.children?.length ? { ...n, children: n.children.map(mark) } : n)
       )
       return { ...prev, tree: mark(prev.tree) }

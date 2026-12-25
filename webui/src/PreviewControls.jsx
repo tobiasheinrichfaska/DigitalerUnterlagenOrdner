@@ -110,8 +110,9 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     if (off || node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) return
     const d = node.dpi_current ?? defaultDpi
     loadOptions(d, (opts) => pickMethod(d, opts))
-    return () => { loadReqId.current += 1 } // left: a late answer is dropped
   }, [node.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Left (the component is keyed by node id): a late answer of ANY evaluation is dropped.
+  useEffect(() => () => { loadReqId.current += 1 }, [])
 
   // The same entry can get other bytes (rotated, saved in the PDF-Tool, undone): its list and sizes
   // are then those of the old content. The tree does not say WHAT changed, so any new version of the
@@ -120,9 +121,9 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   useEffect(() => {
     const before = seen.current
     seen.current = node
-    if (before === node || off) return
+    if (before === node) return
     if (node.is_compressed && !before.is_compressed) return // just applied: same source, same list
-    if (node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) {
+    if (off || node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) {
       loadReqId.current += 1 // drop a running answer; the list is computed again when it is opened
       pendingDpi.current = null
       setLoading(false); setOptions(null); setOrigSize(null)

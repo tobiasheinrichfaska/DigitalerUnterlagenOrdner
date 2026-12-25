@@ -13,7 +13,9 @@ thing as a single bookmarked PDF with a table of contents.
 > Cymraeg (Welsh)** — these last four are complete but **would genuinely benefit from
 > a native eye**; the joke language **Minionese** 🍌 is complete too. A few are partial
 > just for fun (**Quenya** & **Sindarin** Elvish and
-> **tlhIngan Hol** / Klingon — these fall back to German). If
+> **tlhIngan Hol** / Klingon — these fall back to German). Texts of the newest
+> features (redaction, DATEV, PDF tool) exist in German and English only so far; the other
+> languages show them in German until the next translation round. If
 > you speak one of the best-effort ones, please send corrections (see *Translations*
 > below). Feedback in German is always welcome. 🇩🇪
 

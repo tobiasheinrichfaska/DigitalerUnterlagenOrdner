@@ -353,4 +353,28 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect(screen.getByRole('combobox').value).toBe('png')
     expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 150, method: 'png' })
   })
+
+  it('a late answer after leaving a re-evaluated no-gain entry sets no preview (audit round 32)', async () => {
+    let answer
+    const calls = api(() => new Promise((r) => { answer = r }))
+    const utils = setup(makeNode({ id: 'left32', compression_no_gain: true }))
+    update(utils, makeNode({ id: 'left32' })) // other bytes: evaluated again
+    await flush()
+    expect(calls).toHaveLength(1)
+    utils.unmount() // another entry is selected (the component is keyed by the entry)
+    utils.onPreview.mockClear()
+    await act(async () => { answer(both) })
+    expect(utils.onPreview).not.toHaveBeenCalled()
+    expect(utils.onResolved).not.toHaveBeenCalled()
+  })
+
+  it('an entry that became not compressible meanwhile gets no compressed preview (audit round 32)', async () => {
+    let answer
+    api(() => new Promise((r) => { answer = r }))
+    const utils = setup(makeNode({ id: 'off32' }))
+    await flush()
+    update(utils, makeNode({ id: 'off32', no_compression: true }))
+    await act(async () => { answer(both) })
+    expect(utils.onPreview).not.toHaveBeenCalledWith(expect.objectContaining({ dpi: 150 }))
+  })
 })

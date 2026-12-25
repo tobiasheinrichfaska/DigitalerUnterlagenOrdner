@@ -1,6 +1,6 @@
 // Drawing layer over ONE preview page in redaction mode. Everything is in fractions of the page
-// box (so zoom, scroll and the page's aspect ratio never matter): the box is measured live at
-// pointer-down. Mouse/pen/touch: drag on empty page = new bar, drag a bar = move it. Keyboard
+// box (so zoom, scroll and the page's aspect ratio never matter): the box is measured live, also
+// during a drag, because the page may scroll under the pointer. Mouse/pen/touch: drag on empty page = new bar, drag a bar = move it. Keyboard
 // (a11y): every bar is focusable — arrows move (Alt = fine), Shift+arrows resize, Delete removes,
 // Esc deselects, Ctrl+Z/Y undo/redo.
 import { useRef, useState, useEffect } from 'react'
@@ -64,12 +64,16 @@ export function RedactionOverlay({ page, regions, allRegions, selectedId, focusI
   const rootRef = useRef(null)
   const [gesture, setGesture] = useState(null) // {kind:'draw'|'move', a, b, id?, box, start?}
 
+  const pageBox = () => {
+    const b = rootRef.current.getBoundingClientRect()
+    return { left: b.left, top: b.top, width: b.width, height: b.height }
+  }
+
   const begin = (e, extra) => {
     const el = rootRef.current
     if (!el) return null
     el.setPointerCapture?.(e.pointerId)
-    const b = el.getBoundingClientRect()
-    return { box: { left: b.left, top: b.top, width: b.width, height: b.height }, a: { x: e.clientX, y: e.clientY }, b: { x: e.clientX, y: e.clientY }, ...extra }
+    return { box: pageBox(), a: { x: e.clientX, y: e.clientY }, b: { x: e.clientX, y: e.clientY }, ...extra }
   }
 
   const onPointerDown = (e) => {
@@ -89,15 +93,24 @@ export function RedactionOverlay({ page, regions, allRegions, selectedId, focusI
     setGesture(begin(e, { kind: 'move', id: region.id, start: region }))
   }
 
+  // The gesture with the pointer where it is now; its start stays on the same spot of the PAGE.
+  const track = (g, e) => {
+    const box = pageBox()
+    const a = {
+      x: box.left + (g.a.x - g.box.left) * (box.width / (g.box.width || 1)),
+      y: box.top + (g.a.y - g.box.top) * (box.height / (g.box.height || 1)),
+    }
+    return { ...g, box, a, b: { x: e.clientX, y: e.clientY } }
+  }
+
   const onPointerMove = (e) => {
-    if (!gesture) return
-    setGesture({ ...gesture, b: { x: e.clientX, y: e.clientY } })
+    if (gesture) setGesture(track(gesture, e))
   }
 
   const finish = (e, cancel) => {
     if (!gesture) return
     rootRef.current?.releasePointerCapture?.(e.pointerId)
-    const g = { ...gesture, b: { x: e.clientX, y: e.clientY } }
+    const g = track(gesture, e)
     setGesture(null)
     if (cancel) return
     if (g.kind === 'draw') {

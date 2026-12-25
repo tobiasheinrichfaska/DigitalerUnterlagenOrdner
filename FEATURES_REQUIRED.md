@@ -118,8 +118,8 @@ package is never imported and none of this is reachable.
 - **No connection or no client list → no DATEV write**: with no live connection, or when the
   master data (client list) cannot be read, filing and write-back are refused with a message and
   nothing is sent.
-- **Checked-out document**: the „Nach DATEV zurückschreiben" button is hidden for a document that
-  is checked out; **💾 Speichern** writes the local working copy instead (check it in via DATEV). A
+- **Checked-out document**: the PDF-Tool hides the „Nach DATEV zurückschreiben" button for a document that
+  is checked out (the organizer keeps it); **💾 Speichern** writes the local working copy instead (check it in via DATEV). A
   write-back that is invoked anyway reports `checked_out_self` and saves locally.
 - **Node binding in the PDF-Tool**: a node opened in the PDF-Tool always offers file-anew; filing it
   creates a new DATEV document and pushes the baked bytes back to the owner node so the organizer

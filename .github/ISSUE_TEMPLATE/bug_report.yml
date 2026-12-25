@@ -28,6 +28,7 @@ body:
     attributes:
       label: How did you install / run it?
       options:
+        - "Microsoft Store"
         - "Prebuilt folder (BelegTool.exe — no Python/Node)"
         - "From source (Python 3.13 + Node.js, python host.py)"
     validations:
@@ -114,8 +115,10 @@ body:
     attributes:
       label: Screenshots / logs
       description: >
-        Paste screenshots directly here. Logs: a log file is written next to the
-        app (e.g. pdf_tool.log) — attach it if you can.
+        Paste screenshots directly here. Logs: belegtool_startup.log and
+        belegtool_diag.log are written next to BelegTool.exe, or, where that folder is
+        read-only (e.g. the Store version), in %LOCALAPPDATA%\DigitalerUnterlagenOrdner
+        and %LOCALAPPDATA%\PDF-Storage — attach them if you can.
     validations:
       required: false
 

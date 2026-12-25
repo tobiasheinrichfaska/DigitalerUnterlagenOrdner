@@ -1054,7 +1054,7 @@ export default function App() {
               primaryId={selected?.id}
               grabbedId={grab?.id}
               forceExpand={!!grab || viewActive}
-              reorderDisabled={viewActive}
+              reorderDisabled={viewActive || !!grab /* a carried entry: the rows are a preview */}
               onToggleCollapse={toggleCollapse}
               onSelect={select}
               onContext={(x, y, node) => { if (!isGroupNode(node.id)) setMenu({ x, y, node }) }}

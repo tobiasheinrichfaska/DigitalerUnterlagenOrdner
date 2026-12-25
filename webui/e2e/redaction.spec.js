@@ -77,6 +77,34 @@ test.describe('redaction bars', () => {
     expect(call.args[2][0][2]).toBeCloseTo(0.2, 1)
   })
 
+  for (const kind of ['draw', 'move']) {
+    test(`turning the wheel while dragging (${kind}) keeps the bar under the pointer`, async ({ page }) => {
+      await startMode(page)
+      await page.setViewportSize({ width: 1400, height: 700 })
+      const overlay = page.getByTestId('redact-overlay').first()
+      const bar = page.getByTestId('redact-bar').first()
+      const o = await overlay.boundingBox()
+      const at = { x: o.x + 100, y: o.y + 250 }
+      if (kind === 'move') await drag(page, overlay, [60 / o.width, 220 / o.height], [200 / o.width, 280 / o.height])
+      const start = kind === 'move' ? await bar.boundingBox() : null
+      await page.mouse.move(at.x, at.y)
+      await page.mouse.down()
+      await page.mouse.move(at.x + 100, at.y + 60, { steps: 3 })
+      await page.mouse.wheel(0, 150)
+      await expect.poll(async () => o.y - (await overlay.boundingBox()).y).toBeGreaterThan(100)
+      const scrolled = o.y - (await overlay.boundingBox()).y
+      await page.mouse.up() // without another move
+      const b = await bar.boundingBox()
+      if (kind === 'draw') {
+        expect(Math.abs(b.y - (at.y - scrolled))).toBeLessThan(4)
+        expect(Math.abs(b.y + b.height - (at.y + 60))).toBeLessThan(4)
+      } else {
+        expect(Math.abs(b.y - (start.y + 60))).toBeLessThan(4)
+        expect(Math.abs(b.x - (start.x + 100))).toBeLessThan(4)
+      }
+    })
+  }
+
   test('dragging a bar moves it, dragging empty page draws; the bar can be deleted with the keyboard', async ({ page }) => {
     await startMode(page)
     const overlay = page.getByTestId('redact-overlay').first()

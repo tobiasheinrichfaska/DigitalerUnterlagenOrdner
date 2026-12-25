@@ -71,7 +71,9 @@ def _to_rgb(img: Image.Image) -> Image.Image:
         # R3N-5 / Y-3: 16-bit grey (scanner PNG/TIFF) must be SCALED to 8 bit; convert("RGB")
         # clips (40000 -> white, 200 -> ~black). 32-bit "I" is scaled the same way when it
         # exceeds 8 bit.
-        if img.mode != "I" or img.getextrema()[1] > 255:
+        if img.mode == "I;16B":
+            img = img.convert("I").point(lambda v: v * (1 / 256), "L")  # Pillow cannot scale this mode itself
+        elif img.mode != "I" or img.getextrema()[1] > 255:
             img = img.point(lambda v: v * (1 / 256), "L")
         return img.convert("RGB")
     if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in img.info:

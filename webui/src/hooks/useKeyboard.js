@@ -39,6 +39,28 @@ export function useKeyboard({
     // Disable all shortcuts while any modal dialog or context menu is open so that
     // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
     if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen || redactDialogOpen) return undefined
+    const drop = () => {
+      // A multi-selection carries the whole block: the primary moved optically,
+      // the rest follow on drop via one MoveMany. A single node → one Move.
+      let moved
+      if (grab.ids && grab.ids.length > 1 && moveMany) {
+        const slot = moveManyDrop(tree, grab.tree, grab.ids, grab.id)
+        if (slot) moved = moveMany(grab.ids, slot.parentId, slot.index)
+      } else {
+        const from = locate(tree, grab.id)
+        const to = locate(grab.tree, grab.id)
+        if (to && (!from || from.parentId !== to.parentId || from.index !== to.index)) {
+          moved = dispatch({ type: 'Move', node_id: grab.id, new_parent_id: to.parentId, index: to.index })
+        }
+      }
+      setGrab(null)
+      // Until the answer is here the list shows the old order (and has scrolled there).
+      const dropped = `/${grab.id}`
+      Promise.resolve(moved).then(() => requestAnimationFrame(() => {
+        const at = [...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path.endsWith(dropped))
+        at?.scrollIntoView?.({ block: 'nearest' })
+      }))
+    }
     const onKey = (e) => {
       const tag = e.target?.tagName
       // Text fields keep every key. A checkbox, slider or select takes no text: it keeps its own keys,
@@ -72,33 +94,16 @@ export function useKeyboard({
         e.preventDefault()
         if (!reorderEnabled) return
         if (grab) {
-          // A multi-selection carries the whole block: the primary moved optically,
-          // the rest follow on drop via one MoveMany. A single node → one Move.
-          let moved
-          if (grab.ids && grab.ids.length > 1 && moveMany) {
-            const drop = moveManyDrop(tree, grab.tree, grab.ids, grab.id)
-            if (drop) moved = moveMany(grab.ids, drop.parentId, drop.index)
-          } else {
-            const from = locate(tree, grab.id)
-            const to = locate(grab.tree, grab.id)
-            if (to && (!from || from.parentId !== to.parentId || from.index !== to.index)) {
-              moved = dispatch({ type: 'Move', node_id: grab.id, new_parent_id: to.parentId, index: to.index })
-            }
-          }
-          setGrab(null)
-          // Until the answer is here the list shows the old order (and has scrolled there).
-          const dropped = `/${grab.id}`
-          Promise.resolve(moved).then(() => requestAnimationFrame(() => {
-            const at = [...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path.endsWith(dropped))
-            at?.scrollIntoView?.({ block: 'nearest' })
-          }))
+          drop()
         } else if (selected && tree) {
           setGrab({ id: selected.id, ids: selectedIds, tree })
         }
         return
       }
       // While carrying: arrows move optically; Esc cancels (reverts); swallow the rest.
-      if (grab) {
+      // Saving and exporting mean what is shown: drop first.
+      if (grab && mod && (k === 's' || k === 'e')) drop()
+      else if (grab) {
         if (e.key === 'Escape') { e.preventDefault(); setGrab(null); return }
         const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]
         if (dir) {
@@ -163,7 +168,19 @@ export function useKeyboard({
       else if (mod && k === 'z') { e.preventDefault(); if (canUndo) undo() }
       else if (k === 'delete' && reorderEnabled && (selectedIds.length || selected)) { e.preventDefault(); deleteSelection() }
     }
+    // A button outside the tree works on the document (save, export, DATEV, undo …): the carried
+    // entry lands where it is shown, otherwise the file would hold another order than the window.
+    // `click` covers a button pressed with the keyboard; after `mousedown` nothing is carried any more.
+    const onButton = (e) => {
+      if (grab && e.target?.closest?.('button') && !e.target.closest('[role="tree"]')) drop()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onButton, true)
+    window.addEventListener('click', onButton, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onButton, true)
+      window.removeEventListener('click', onButton, true)
+    }
   })
 }

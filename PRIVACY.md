@@ -41,7 +41,9 @@ BelegTool ("die App") ist eine **Windows-Desktop-Anwendung**, die Ihre Dokumente
   (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, z. B.
   Fenstergröße und Einstellungen wie der DATEV-Modus). Für Import, Export und Vorschau
   legt sie vorübergehend Dateien im Windows-Temp-Ordner an; nach einem Programmabsturz
-  können solche Dateien liegen bleiben.
+  können solche Dateien liegen bleiben. Bei der Version aus dem Microsoft Store legt
+  Windows die Ordner des Benutzerprofils in der Regel unter
+  `%LOCALAPPDATA%\Packages\<Ordner der App>\LocalCache` ab.
 - **Diagnosedateien:** Zur Fehleranalyse schreibt die App kleine Textprotokolle
   (`belegtool_startup.log`, `belegtool_diag.log`, neben der Programmdatei oder in Ihrem
   Benutzerprofil bzw. im Temp-Ordner). Sie können Dateipfade und, bei DATEV-Nutzung,
@@ -99,7 +101,8 @@ BelegTool ("the app") is a **Windows desktop application** that processes your d
   (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, e.g. window
   geometry and settings such as DATEV mode). For import, export and preview it
   temporarily creates files in the Windows temp folder; after a crash such files may
-  remain.
+  remain. For the version from the Microsoft Store, Windows usually keeps the user
+  profile folders under `%LOCALAPPDATA%\Packages\<folder of the app>\LocalCache`.
 - **Diagnostic files:** for troubleshooting the app writes small text logs
   (`belegtool_startup.log`, `belegtool_diag.log`, next to the program file or in your
   user profile / temp folder). They may contain file paths and, when DATEV is used, user

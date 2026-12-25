@@ -45,7 +45,7 @@ entry/config; `webui/` = React frontend (`src/lib/` holds its UI-free logic).
 
 | File | Role |
 |---|---|
-| `host.py` | **The single entry point.** pywebview host: one shared `CoreApi`, one `HostApi` **per window** (bound to the window uid). Native dialogs, `new_window`, per-window close guard (`window.__belegDirty`), startup `_prewarm` of the heavy PDF libs. The **first** window **persists its geometry** (size/position/monitor) to `%APPDATA%\…\window.json` on close and restores it on next launch; a saved geometry whose monitor is gone falls back to the default (validated by the pure [`infra/window_geometry.py`](infra/window_geometry.py), tested). |
+| `host.py` | **The single entry point.** pywebview host: one shared `CoreApi`, one `HostApi` **per window** (bound to the window uid). Native dialogs, `new_window`, per-window close guard (`window.__belegDirty`), startup `_prewarm` of the heavy PDF libs. The **first** window **persists its geometry** (size/position/monitor) to `%APPDATA%\…\window.json` on close and restores it on next launch; a saved geometry whose monitor is gone falls back to the default; a maximized window opens maximized again, minimized saves nothing (validated by the pure [`infra/window_geometry.py`](infra/window_geometry.py), tested). |
 
 ### The three separable libraries live in their own public repos (since 2026-11-27)
 
@@ -371,8 +371,10 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
   being shrunk; a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
   Two names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_inline_picture`). A row
-  held by a `rowspan` is still shrunk. `_unseen_text` checks every result (beyond the right/lower edge, shrunk below
-  4 pt, more than half of the letters missing) and gives a warning.
+  held by a `rowspan` is still shrunk. `_text_state` checks every result (beyond the right/lower edge, shrunk below
+  4 pt, more than half of the letters missing, printed over other text); if flowing cells caused it, the shrunk layout
+  is taken (`_better_layout`), otherwise there is a warning. Signs of the two symbol fonts (≤, Ω, →, ✓) are drawn as
+  they are, only the rest gets the stand-ins of `infra/latin_text.py`.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)

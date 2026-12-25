@@ -24,7 +24,12 @@ _CONTENT = ("L", "N", "Sm", "Sc")
 def _stand_in(ch: str, before: str) -> str:
     """Readable replacement of `ch`, or "" if there is none; `before` is the character before it.
     A raised digit, a fraction or a circled digit must not join the number before it."""
-    base = "".join(c for c in unicodedata.normalize("NFKD", ch).translate(_STAND_INS)
+    parts = ch.translate(_STAND_INS)
+    if parts == ch:
+        parts = unicodedata.normalize("NFKD", ch)
+        if "\u0338" in parts:
+            return ""  # a struck-out sign means the opposite of the sign
+    base = "".join(c for c in parts.translate(_STAND_INS)
                    if not unicodedata.combining(c))
     if not base or _NOT_CP1252.search(base):
         return ""

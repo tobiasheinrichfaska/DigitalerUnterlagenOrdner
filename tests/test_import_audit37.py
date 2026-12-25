@@ -141,27 +141,68 @@ def test_most_of_the_text_missing_is_announced(monkeypatch):
     assert C.html_to_pdf(hidden).warning is None
 
 
+_PLAIN = "<p>Sehr geehrte Damen und Herren, anbei erhalten Sie die Rechnung Nr. 4711.</p>"
+_TERMS = "Bitte beachten Sie die Lieferbedingungen und das Zahlungsziel von vierzehn Tagen. "
+
+
+def _uneven(before, sentences):
+    """Nested layout tables whose rows have a different number of columns."""
+    inner = (f'<table cellpadding="3"><tr><td>Hinweis</td><td><h2>Ihre Bestellung</h2>{_TERMS * sentences}'
+             "</td></tr></table>")
+    return (f'{_PLAIN * before}<table cellpadding="3"><tr><td>1</td><td colspan="2"><table><tr><td>{inner}</td>'
+            f"</tr><tr><td><p>{_TERMS}</p></td><td>netto</td><td>brutto</td></tr></table></td></tr></table>")
+
+
+@pytest.mark.parametrize("before", [22, 33])  # 22: beyond the lower edge, 33: over the text above
+def test_uneven_nested_tables_stay_on_the_page_and_off_other_text(before):
+    html = _uneven(before, 4 if before == 22 else 1)
+    result = C.html_to_pdf(html)
+    assert C._text_state(result.data.getvalue(), html) == C._CLEAN
+    assert result.warning is None
+
+
+def test_text_the_page_itself_prints_over_other_text_is_not_announced():
+    html = '<div style="position:absolute;top:50px;left:50px">Stempel</div>' * 2
+    assert C.html_to_pdf(html).warning is None
+
+
+@pytest.mark.parametrize("extra", [
+    "<select>" + "<option>Deutschland</option>" * 30 + "</select>",
+    "<noscript>" + _TERMS * 3 + "</noscript>",
+    '<style>.mobil{color:red;display:none}</style><div class="x mobil">' + _TERMS * 3 + "</div>",
+])
+def test_text_no_reader_ever_saw_is_not_missed(extra):
+    assert C.html_to_pdf(f"<p>Kurzer Text.</p>{extra}").warning is None
+
+
 # --- characters the built-in fonts do not have ------------------------------------
 
 def _both(text):
     return [C.txt_to_pdf(text), C.html_to_pdf(f"<p>{text}</p>")]
 
 
+def _spelled(seen):
+    """A page shows these signs themselves, a text file their stand-ins."""
+    for sign, stand_in in (("\u2212", "-"), ("\u2264", "<="), ("\u2460", "(1)"), ("\u2713", "[x]")):
+        seen = seen.replace(sign, stand_in)
+    return seen
+
+
 def test_minus_and_accented_names_stay_readable():
     for result in _both("Yıldırım Şahin, Łódź: \u221250,00 € \u2264 5"):
-        assert _visible(result.data.getvalue()) == "YildirimSahin,Lódz:-50,00€<=5"
+        assert _spelled(_visible(result.data.getvalue())) == "YildirimSahin,Lódz:-50,00€<=5"
         assert result.warning is None
 
 
 def test_characters_given_as_html_entities_are_treated_alike():
     result = C.html_to_pdf("<p>&minus;50,00 &#8364; &#x130;zmir &#1040; &lt;b&gt; &amp;minus;</p>")
-    assert _visible(result.data.getvalue()) == "-50,00€Izmir?<b>&minus;"
+    assert _spelled(_visible(result.data.getvalue())) == "-50,00€Izmir?<b>&minus;"
     assert result.warning == C._LOST_CHARS_NOTE
 
 
 def test_a_stand_in_never_becomes_markup():
     result = C.html_to_pdf("<p>a \u2264b\uff1e \uff1cb\uff1e &amp;lt;</p>")
-    assert _visible(result.data.getvalue()) == "a<=b><b>&lt;"
+    assert _spelled(_visible(result.data.getvalue())) == "a<=b><b>&lt;"
 
 
 def test_a_lost_letter_nobody_sees_is_not_announced():
@@ -173,14 +214,27 @@ def test_raised_digits_and_fractions_do_not_become_another_number():
     text = "10\u2076 Euro, 10\u207b\u00b3 und 2\u2153 Anteile, \u2153 allein, Schritt 1\u2460, CO\u2082"
     for result in _both(text):
         seen = " ".join(pdfium_page_texts(result.data.getvalue())[0].split())
-        assert seen == "10^6 Euro, 10^-\u00b3 und 2 1/3 Anteile, 1/3 allein, Schritt 1(1), CO2"
+        assert _spelled(seen) == "10^6 Euro, 10^-\u00b3 und 2 1/3 Anteile, 1/3 allein, Schritt 1(1), CO2"
     entity = C.html_to_pdf("<p>10&#8310; 2&#8531;</p>").data.getvalue()
     assert _visible(entity) == "10^621/3"
 
 
+def test_a_struck_out_sign_never_becomes_its_opposite():
+    text, html = _both("Soll \u2260 Haben, a \u226f b")
+    assert _visible(text.data.getvalue()) == "Soll!=Haben,a?b"
+    assert _visible(html.data.getvalue()) == "Soll\u2260Haben,a?b"
+    assert [r.warning for r in (text, html)] == [C._LOST_CHARS_NOTE] * 2
+
+
+def test_a_page_keeps_the_signs_of_the_symbol_fonts():
+    result = C.html_to_pdf("<p>&alpha;&pi;&sum;&infin;&asymp;&radic;2 &rarr; &le; &hearts; 5 \u2212 3 \u2713</p>")
+    assert _visible(result.data.getvalue()) == "\u03b1\u03c0\u2211\u221e\u2248\u221a2\u2192\u2264\u26655\u22123\u2713"
+    assert result.warning is None
+
+
 def test_tick_boxes_keep_their_meaning():
     for result in _both("\u2611 Ja \u2610 Nein \u2612 Post \u2713 fertig"):
-        assert _visible(result.data.getvalue()) == "[x]Ja[]Nein[x]Post[x]fertig"
+        assert _spelled(_visible(result.data.getvalue())) == "[x]Ja[]Nein[x]Post[x]fertig"
         assert result.warning is None
 
 

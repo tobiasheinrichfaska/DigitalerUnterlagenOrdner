@@ -198,7 +198,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
           )}
         </span>
         {node.is_folder ? (
-          <button className="tw-chevron" tabIndex={-1} title={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
+          <button className="tw-chevron" tabIndex={-1} disabled={forceExpand /* a view or a carried entry: all open */} title={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
             aria-label={node.collapsed ? t('Aufklappen') : t('Zuklappen')}
             onClick={(e) => { e.stopPropagation(); onToggleCollapse(node.id) }}>
             {node.collapsed ? '▸' : '▾'}

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Pure validation for window-geometry persistence — so a window saved on a now-gone
 monitor falls back to the default instead of opening off-screen."""
-from infra.window_geometry import valid_geometry, geometry_visible
+from infra.window_geometry import geometry_visible, maximized_geometry, valid_geometry
 
 VS = (0, 0, 1920, 1080)            # single monitor
 DUAL = (0, 0, 3840, 1080)          # two 1920-wide monitors side by side
@@ -42,3 +42,29 @@ def test_second_monitor_geometry_accepted_on_dual_desktop():
 def test_no_virtual_screen_trusts_a_valid_geometry():
     assert geometry_visible({**G, "x": 5000, "y": 5000}, None)
     assert not geometry_visible({"width": 1280}, None)   # still must be valid
+
+
+FULL = {"x": -8, "y": -8, "width": 1936, "height": 1048}  # maximized on a 1920 x 1080 monitor
+
+
+def test_a_maximized_window_keeps_its_normal_geometry():
+    assert maximized_geometry(G, FULL) == {**G, "maximized": True}
+    fresh = maximized_geometry(None, FULL)
+    assert fresh["maximized"] and geometry_visible(fresh, (0, 0, 1920, 1080))
+    second = maximized_geometry(G, {**FULL, "x": 1912})  # now on the monitor to the right
+    assert second["x"] == 1972 and second["width"] == G["width"]
+
+
+def test_the_next_start_is_maximized_again(monkeypatch, tmp_path):
+    import types
+
+    import host
+    monkeypatch.setattr(host, "_geom_file", lambda: str(tmp_path / "window.json"))
+    monkeypatch.setattr(host, "_virtual_screen", lambda: (0, 0, 1920, 1080))
+    host._save_geometry(types.SimpleNamespace(**G))
+    host._save_geometry(types.SimpleNamespace(**FULL), "maximized")
+    assert host._load_geometry() == {**G, "maximized": True}
+    host._save_geometry(types.SimpleNamespace(**{**FULL, "x": -32000, "y": -32000}), "minimized")
+    assert host._load_geometry() == {**G, "maximized": True}
+    host._save_geometry(types.SimpleNamespace(**G))
+    assert host._load_geometry() == G

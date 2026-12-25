@@ -40,8 +40,8 @@ function installApi(overrides = {}) {
   return calls
 }
 
-async function renderApp() {
-  const calls = installApi()
+async function renderApp(overrides) {
+  const calls = installApi(overrides)
   const utils = render(<App />)
   await screen.findByText(/Telekom/)
   return { ...utils, calls }
@@ -113,6 +113,22 @@ describe('App tags — shift-range selection uses the filtered view, not the ful
     expect(screen.queryByText(/Sonstiges/)).toBeNull()
     expect(screen.queryByText(/Quittung/)).toBeNull()
     void container
+  })
+})
+
+describe('App tags — folders of a view cannot be folded', () => {
+  it('chevron and context menu change nothing in the document while a search is on', async () => {
+    const tagged = { ...TREE, children: TREE.children.map((n) => n.is_folder ? { ...n, tags: ['Bank'] } : n) }
+    const folder = tagged.children.find((n) => n.is_folder)
+    const { container, calls } = await renderApp({ open: () => ({ ok: true, session: 's', tree: tagged }) })
+    fireEvent.change(searchInput(container), { target: { value: 'Bank' } })
+    const row = screen.getByText(folder.name).closest('.row')
+    fireEvent.click(row.querySelector('button.tw-chevron'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls.filter((c) => c.method === 'dispatch')).toEqual([])
+    fireEvent.contextMenu(row)
+    expect(screen.getByText('Umbenennen')).toBeInTheDocument()
+    expect(screen.queryByText(/klappen$/)).toBeNull()
   })
 })
 

@@ -50,3 +50,14 @@ def geometry_visible(g, virtual_screen, margin: int = 120, top_bar: int = 40,
     horizontal = (x + w) >= (vx + margin) and x <= (vx + vw - margin)
     vertical = vy <= y <= (vy + vh - top_bar)
     return horizontal and vertical
+
+
+def maximized_geometry(last, screen) -> dict:
+    """What to save for a maximized window that fills ``screen`` (a geometry a few pixels larger than
+    its monitor): the ``last`` normal geometry to go back to, moved to this monitor if it was on another one."""
+    g = dict(last) if valid_geometry(last) else {"width": 1280, "height": 820}
+    x, y = g.get("x"), g.get("y")
+    if x is None or not (screen["x"] <= x < screen["x"] + screen["width"]
+                         and screen["y"] <= y < screen["y"] + screen["height"]):
+        g.update(x=screen["x"] + 60, y=screen["y"] + 60)
+    return {**g, "maximized": True}

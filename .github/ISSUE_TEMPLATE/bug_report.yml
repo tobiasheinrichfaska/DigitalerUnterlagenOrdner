@@ -117,8 +117,10 @@ body:
       description: >
         Paste screenshots directly here. Logs: belegtool_startup.log and
         belegtool_diag.log are written next to BelegTool.exe, or, where that folder is
-        read-only (e.g. the Store version), in %LOCALAPPDATA%\DigitalerUnterlagenOrdner
-        and %LOCALAPPDATA%\PDF-Storage — attach them if you can.
+        read-only, in %LOCALAPPDATA%\DigitalerUnterlagenOrdner and
+        %LOCALAPPDATA%\PDF-Storage. For the Store version Windows usually keeps these two
+        folders under %LOCALAPPDATA%\Packages\(folder of the app)\LocalCache\Local, and
+        older Store versions do not write the logs at all. Attach them if you can.
     validations:
       required: false
 

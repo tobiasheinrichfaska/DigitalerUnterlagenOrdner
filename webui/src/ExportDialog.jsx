@@ -26,9 +26,9 @@ export function ExportDialog({ hasTags, datevAvailable = false, onChoose, onCanc
   const confirm = () => onChoose({
     toc,
     toc_links: toc && tocLinks,   // only meaningful when toc is on
-    // split mode renders its own per-file TOC and ignores the index + bookmarks
-    index: hasTags && index && !split, index_links: hasTags && index && !split && indexLinks,
-    bookmarks: bookmarks && !split,
+    // several files ignore the index + bookmarks; an export that fits into one file uses them
+    index: hasTags && index, index_links: hasTags && index && indexLinks,
+    bookmarks,
     split_pages: split ? Math.max(1, Number(splitPages) || 100) : null,
     split_level: splitLevel,
     to_datev: datevAvailable && toDatev,  // → file the exported PDF(s) into DATEV instead of disk
@@ -50,9 +50,9 @@ export function ExportDialog({ hasTags, datevAvailable = false, onChoose, onCanc
         </label>
 
         {/* Split mode renders its own per-file TOC and ignores the tag index +
-            bookmarks — disable them so the dialog reflects what will actually happen. */}
+            bookmarks: greyed out, but still sent for an export that stays one file. */}
         <label className="exp-row" title={hasTags ? undefined : t('Keine Tags im Dokument')}>
-          <input type="checkbox" checked={index && !split} disabled={!hasTags || split}
+          <input type="checkbox" checked={index} disabled={!hasTags || split}
             onChange={(e) => setIndex(e.target.checked)} />
           {t('Stichwortverzeichnis (nach Tags)')}
         </label>
@@ -63,7 +63,7 @@ export function ExportDialog({ hasTags, datevAvailable = false, onChoose, onCanc
         </label>
 
         <label className="exp-row">
-          <input type="checkbox" checked={bookmarks && !split} disabled={split}
+          <input type="checkbox" checked={bookmarks} disabled={split}
             onChange={(e) => setBookmarks(e.target.checked)} />
           {t('PDF-Lesezeichen (Seitenleiste)')}
         </label>

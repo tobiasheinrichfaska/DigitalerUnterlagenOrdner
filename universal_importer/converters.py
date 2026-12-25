@@ -35,6 +35,7 @@ from reportlab.platypus.paraparser import ABag
 from xhtml2pdf import pisa
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
+from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
 from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame
 
@@ -346,19 +347,26 @@ _READABLE_PT = 4
 _HTML_CHAR_RE = re.compile(r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});|" + NOT_CP1252)
 
 
+# Greek, mathematical signs, arrows, ticks: xhtml2pdf draws them in the two built-in symbol fonts.
+_HTML_DRAWABLE = frozenset(map(chr, font_coverage("Symbol") | font_coverage("ZapfDingbats")))
+
+
 def _printable_html(html: str) -> tuple:
     """`to_cp1252` for a page: characters written as entities (&minus;, &#305;) included, and a
-    stand-in such as "<=" never becomes markup."""
+    stand-in such as "[x]" never becomes markup."""
 
     def fold(match) -> str:
         char = html_entities.unescape(match.group())
+        if char in _HTML_DRAWABLE:
+            return match.group()
         shown, _ = to_cp1252(char, match.string[match.start() - 1:match.start()])
         if shown == char:
             return match.group()  # drawable (or markup such as &lt;): stays an entity
         return html_entities.escape(shown)
 
     text = _HTML_CHAR_RE.sub(fold, unicodedata.normalize("NFC", html).expandtabs(4))
-    return text, to_cp1252(_html_plain_text(html))[1]  # only a loss the reader sees counts
+    shown = "".join(c for c in _html_plain_text(html) if c not in _HTML_DRAWABLE)
+    return text, to_cp1252(shown)[1]  # only a loss the reader sees counts
 
 
 def _notes(**shown) -> Optional[str]:
@@ -508,18 +516,21 @@ class _PlainText(HTMLParser):
 
 
 class _ShownText(_PlainText):
-    """... without what a mail hides by a style attribute (preview text)."""
+    """... without what a mail hides (preview text, a second copy for phones) or no page shows."""
 
     _HIDDEN = re.compile(r"display\s*:\s*none", re.I)
+    _HIDDEN_CLASS = re.compile(r"\.([\w-]+)\s*\{[^{}]*display\s*:\s*none", re.I)
+    _SKIP = _PlainText._SKIP | {"select", "noscript"}
 
     def __init__(self):
         super().__init__()
+        self._classes = set()  # hidden by a style sheet
         self._hidden = None  # [tag, how many of it are open]
 
     def handle_starttag(self, tag, attrs):
         if self._hidden:
             self._hidden[1] += tag == self._hidden[0]
-        elif tag not in _HTML_VOID and self._HIDDEN.search(dict(attrs).get("style") or ""):
+        elif tag not in _HTML_VOID and self._hides(dict(attrs)):
             self._hidden = [tag, 1]
         super().handle_starttag(tag, attrs)
 
@@ -530,7 +541,13 @@ class _ShownText(_PlainText):
             if not self._hidden[1]:
                 self._hidden = None
 
+    def _hides(self, attrs) -> bool:
+        return bool(self._HIDDEN.search(attrs.get("style") or "")
+                    or self._classes.intersection((attrs.get("class") or "").split()))
+
     def handle_data(self, data):
+        if self.lasttag == "style":
+            self._classes.update(self._HIDDEN_CLASS.findall(data))
         if not self._hidden:
             super().handle_data(data)
 
@@ -601,9 +618,28 @@ pisa_tags.ABag = _inline_picture
 pisa_tables.PmlKeepInFrame = _table_cell
 
 
-def _unseen_text(data: bytes, shown_html: str) -> bool:
-    """Did text of the page not arrive where it can be read: beyond the right or lower edge (mails
-    hide preview text beyond the left or upper one on purpose), shrunk to nothing, or missing?"""
+def _overprinted(boxes) -> bool:
+    """Does a text lie over another one? `boxes`: (left, bottom, right, top) of the texts of one page."""
+    active: list = []
+    for left, bottom, right, top in sorted(boxes, key=lambda box: box[1]):
+        active = [box for box in active if box[3] > bottom]
+        for other in active:
+            width = min(right, other[2]) - max(left, other[0])
+            height = min(top, other[3]) - bottom
+            smaller = min((right - left) * (top - bottom), (other[2] - other[0]) * (other[3] - other[1]))
+            if width > 0 and height > 0 and width * height > smaller * 0.3:
+                return True
+        active.append((left, bottom, right, top))
+    return False
+
+
+_CLEAN, _OVERPRINTED, _UNSEEN = range(3)
+
+
+def _text_state(data: bytes, shown_html: str) -> int:
+    """_UNSEEN: text of the page did not arrive where it can be read: beyond the right or lower edge
+    (mails hide preview text beyond the left or upper one on purpose), shrunk to nothing, or missing.
+    _OVERPRINTED: a text is printed over another one (which the page itself may ask for)."""
     import pypdfium2
     import pypdfium2.raw as pdfium_c
     from belegtool_compress import cpu, raster
@@ -623,6 +659,7 @@ def _unseen_text(data: bytes, shown_html: str) -> bool:
         return 0 < scale < 0.9 and size.value * scale < _READABLE_PT
 
     letters = 0
+    state = _CLEAN
     with call():
         doc = pypdfium2.PdfDocument(data)
         count = len(doc)
@@ -632,9 +669,15 @@ def _unseen_text(data: bytes, shown_html: str) -> bool:
                 page = doc[index]
                 try:
                     width = page.get_width()
-                    if any(unreadable(obj, width)
-                           for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT])):
-                        return True
+                    boxes = []
+                    for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT]):
+                        if unreadable(obj, width):
+                            return _UNSEEN
+                        box = obj.get_bounds()
+                        if box[3] - box[1] > 2 and box[2] > box[0]:
+                            boxes.append(box)
+                    if state == _CLEAN and _overprinted(boxes):
+                        state = _OVERPRINTED
                     text = page.get_textpage()
                     try:
                         letters += sum(map(str.isalnum, text.get_text_range()))
@@ -646,7 +689,23 @@ def _unseen_text(data: bytes, shown_html: str) -> bool:
         with call():
             doc.close()
     # Half: a mail may carry a second copy of its text for phones, hidden by a style sheet.
-    return letters < sum(map(str.isalnum, _html_plain_text(shown_html, _ShownText))) / 2
+    if letters < sum(map(str.isalnum, _html_plain_text(shown_html, _ShownText))) / 2:
+        return _UNSEEN
+    return state
+
+
+def _better_layout(flowed: bytes, html: str, shrink) -> tuple:
+    """(PDF, whether text in it cannot be read). A flowing cell of a nested table with uneven columns
+    can leave the page or cover other text: xhtml2pdf's own way (`shrink`) is taken where it is better."""
+    state = _text_state(flowed, html)
+    if state == _CLEAN:
+        return flowed, False
+    shrunk = shrink()
+    shrunk_state = _text_state(shrunk, html) if shrunk else _UNSEEN
+    if shrunk_state < state:
+        return shrunk, state == _UNSEEN and shrunk_state == _OVERPRINTED
+    # both alike: the page itself is made that way (texts over each other are then on purpose)
+    return flowed, max(state, shrunk_state) == _UNSEEN
 
 
 def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF:
@@ -679,7 +738,12 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
 
     failures: list = []
 
+    def _shrunk() -> Optional[bytes]:
+        status, out = _render(html, flowing=False)
+        return None if status is None or status.err else out.getvalue()
+
     pisa_status, buffer = _render(html)
+    flowed = pisa_status is not None
     if pisa_status is None and failures[-1:] == ["LayoutError"]:  # a cell that cannot be cut: shrink it
         pisa_status, buffer = _render(html, flowing=False)
     if pisa_status is None:  # retry once without the (SVG) data-URI images
@@ -696,6 +760,10 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     buffer.seek(0)
     raw = buffer.read()
     try:
+        if flowed:
+            raw, unseen = _better_layout(raw, html, _shrunk)
+        else:
+            unseen = _text_state(raw, html) == _UNSEEN
         with pikepdf.open(io.BytesIO(raw)) as pdf:
             if len(pdf.pages) > MAX_TEXT_PAGES:  # page cap for HTML too (NF-03)
                 raise _TooManyPages()
@@ -703,7 +771,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             pdf.save(normalized, compress_streams=True)
         normalized.seek(0)
         return ConvertedPDF(name=name, data=normalized,
-                            warning=_notes(unseen=_unseen_text(raw, html), lost=lost))
+                            warning=_notes(unseen=unseen, lost=lost))
     except _TooManyPages:
         raise ValueError("HTML-Datei zu groß")
     except Exception:

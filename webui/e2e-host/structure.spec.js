@@ -2,7 +2,7 @@
 // moving on, and the structure lock of a filtered view; checked in the saved file.
 import { test, expect } from './fixture.js'
 import {
-  drop, fileDrag, idle, menu, openSample, over, paths, point, row, save, saveDocument, select, selected, start,
+  drop, fileDrag, idle, menu, openSample, over, paths, point, rename, row, save, saveDocument, select, selected, start,
   startDrag, title, undo,
 } from './helpers.js'
 
@@ -211,3 +211,47 @@ for (const [how, act] of [
     await expect(title(page)).not.toContainText('•')
   })
 }
+
+// Audit round 62: the drop came at the press already. The answer cleared the notice line, the button
+// moved away under the pointer and the click was lost; a button pressed by key used the old order.
+test('a button pressed while an entry is carried acts after the drop', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await rename(page, 'Deckblatt', 'Titelblatt')
+  await saveDocument(page)
+  await expect(page.locator('p.notice')).toContainText('Gespeichert')
+  const carryUp = async () => {
+    await row(page, 'Titelblatt').click()
+    await page.keyboard.press('Insert')
+    await page.keyboard.press('ArrowUp')
+  }
+  const sent = []
+  page.on('request', (r) => { if (r.url().includes('/api/dispatch')) sent.push(r.postDataJSON().args[1].type) })
+  await carryUp()
+  await page.getByRole('button', { name: 'rechts drehen' }).click({ delay: 150 })
+  await expect.poll(() => sent.filter((c) => c !== 'SetNoGain')).toEqual(['Move', 'Rotate'])
+  await idle(page)
+
+  await carryUp()
+  page.once('dialog', (d) => d.accept('Dahinter'))
+  await folderButton(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Dahinter')).toBeVisible()
+  await saveDocument(page)
+  const top = (await tree(host)).filter((p) => !p.replace(/\/$/, '').includes('/'))
+  expect(top.indexOf('Dahinter/')).toBe(top.indexOf('Titelblatt') + 1)
+})
+
+test('exporting a folder from its menu takes the entry carried into it along', async ({ host }) => {
+  const page = await start(host)
+  await openSample(host, page, MAPPE)
+  await row(page, 'Deckblatt').click()
+  await page.keyboard.press('Insert')
+  await page.keyboard.press('ArrowRight')
+  await host.chooseFiles(['Ordner.pdf'])
+  await menu(page, '03 Vorjahr', 'Als PDF exportieren')
+  await page.getByRole('dialog', { name: 'PDF exportieren' }).getByRole('button', { name: 'Exportieren' }).click()
+  await expect(page.locator('p.notice')).toContainText('PDF exportiert')
+  await expect(page.locator('.row.grabbed')).toHaveCount(0)
+  expect((await host.inspect('Ordner.pdf')).pages.length).toBe(4) // contents, cover sheet, two documents
+})

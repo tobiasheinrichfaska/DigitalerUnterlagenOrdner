@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { findNode, findParent } from '../lib/tree'
-import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
+import { visibleOrder, navStepEntry, shownAncestor, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
 
 // Global keyboard: arrow navigation, Insert carry-move (optical grab → drop, one
 // undoable Move), and Ctrl shortcuts (save/open/export/new-window/undo/redo/delete).
@@ -141,6 +141,9 @@ export function useKeyboard({
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && tree) {
         e.preventDefault()
         const order = rows()
+        // hidden in a closed folder (e.g. after undo): go on at that folder, not at the first row
+        const over = selected && !viewActive ? shownAncestor(tree, selected.id) : null
+        if (over) { goTo(order.find((r) => r.id === over)); return }
         goTo(selected ? navStepEntry(order, selected.id, e.key === 'ArrowUp' ? 'up' : 'down', fromKey) : order[0])
         return
       }

@@ -24,7 +24,7 @@ import { useKeyboard } from './hooks/useKeyboard'
 import { useSelection } from './hooks/useSelection'
 import { useDialogs } from './hooks/useDialogs'
 import { useTagView } from './hooks/useTagView'
-import { visibleOrder, rangeIds } from './lib/treeNav'
+import { visibleOrder, rangeIds, selectionAfterClosing } from './lib/treeNav'
 import { resolveSelection, mergeableIds } from './lib/selection'
 import { localizeMessage } from './lib/messages'
 import { useT } from './i18n/LanguageProvider'
@@ -607,13 +607,29 @@ export default function App() {
   }
 
   // --- folder collapse/expand (persisted: SetCollapsed / SetAllCollapsed) ---
-  const setCollapsedFor = useCallback((id, val) => dispatch({ type: 'SetCollapsed', node_id: id, collapsed: val }), [dispatch])
+  // `id` null = all folders. Not in a view (it shows every folder open) and not while redacting
+  // (the bars belong to the entry; the keys act on them then).
+  const leaveHidden = useCallback((id) => {
+    if (!state?.tree || viewActive || redaction.active) return
+    const next = selectionAfterClosing(state.tree, selectedIds, selected?.id ?? null, id)
+    if (!next) return
+    setSelectedIds(next.ids)
+    showPrimary(findNode(state.tree, next.primaryId))
+    setAnchorId(next.primaryId)
+  }, [state, viewActive, redaction.active, selectedIds, selected, setSelectedIds, showPrimary, setAnchorId])
+  const setCollapsedFor = useCallback((id, val) => {
+    if (val) leaveHidden(id)
+    return dispatch({ type: 'SetCollapsed', node_id: id, collapsed: val })
+  }, [dispatch, leaveHidden])
   const toggleCollapse = useCallback((id) => {
     const n = state?.tree && findNode(state.tree, id)
     if (n) setCollapsedFor(id, !n.collapsed)
   }, [state, setCollapsedFor])
   const expandAll = useCallback(() => dispatch({ type: 'SetAllCollapsed', collapsed: false }), [dispatch])
-  const collapseAll = useCallback(() => dispatch({ type: 'SetAllCollapsed', collapsed: true }), [dispatch])
+  const collapseAll = useCallback(() => {
+    leaveHidden(null)
+    return dispatch({ type: 'SetAllCollapsed', collapsed: true })
+  }, [dispatch, leaveHidden])
 
   // Stable callback + no-op guard: an inline onPage was recreated every render,
   // churning <Preview>'s fetch effect into a loop (constant "Vorschau lädt").
@@ -653,8 +669,9 @@ export default function App() {
       return false
     }
     const firstIdx = order.findIndex((e) => gone(e.id))
-    const nextId = (order.slice(firstIdx + 1).find((e) => !gone(e.id))
-      || order.slice(0, Math.max(0, firstIdx)).reverse().find((e) => !gone(e.id)))?.id || null
+    // an entry hidden in a closed folder has no neighbour: choose nothing, never the first row
+    const nextId = firstIdx < 0 ? null : (order.slice(firstIdx + 1).find((e) => !gone(e.id))
+      || order.slice(0, firstIdx).reverse().find((e) => !gone(e.id)))?.id || null
     // redaction draft: deleting its entry drops it (ask first); deleting another entry (context
     // menu) keeps the draft's entry selected instead of moving the selection away
     const draftId = redactDraftRef.current

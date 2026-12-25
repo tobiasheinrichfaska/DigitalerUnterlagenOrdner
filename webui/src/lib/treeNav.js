@@ -63,6 +63,26 @@ export function rangeIds(root, anchorId, targetId, { anchorKey = null, targetKey
   return order.slice(lo, hi + 1)
 }
 
+/** The closed folder whose row stands for entry `id`, or null while the entry itself is shown. */
+export function shownAncestor(root, id, isClosed = (n) => !!n.collapsed) {
+  let top = null
+  for (let p = findParentOf(root, id); p && p !== root; p = findParentOf(root, p.id)) if (isClosed(p)) top = p.id
+  return top
+}
+
+/** The selection once folder `closingId` (null: every folder) is closed: keys must never act on an
+ *  entry that is not shown. A single hidden entry gives way to the folder; of several only the shown
+ *  ones stay (adding the folder would choose more than before). Null = nothing changes. */
+export function selectionAfterClosing(root, ids, primaryId, closingId) {
+  const isClosed = (n) => !!n.collapsed || closingId === null || n.id === closingId
+  const over = (id) => shownAncestor(root, id, isClosed)
+  const chosen = ids.length ? ids : primaryId ? [primaryId] : []
+  const shown = chosen.filter((id) => !over(id))
+  if (shown.length === chosen.length) return null
+  const next = shown.length ? shown : [over(primaryId ?? chosen[0])]
+  return { ids: next, primaryId: next.includes(primaryId) ? primaryId : next[next.length - 1] }
+}
+
 // Previous/next visible id for ↑/↓. Returns null at the ends.
 // `fromKey` (optional) picks the exact ROW when the id occurs several times (group view).
 export function navStepEntry(order, currentId, dir, fromKey = null) {

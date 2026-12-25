@@ -1635,3 +1635,23 @@ def test_reestablished_baseline_without_server_stamp_is_not_cached(tmp_path, mon
     assert core.datev_save_back(sid, confirmed=True)["ok"] is False
     res = core.datev_save_back(sid, confirmed=True)
     assert res["ok"] and res["verdict"] == "ok", res
+
+
+@pytest.mark.parametrize("early", ["connecting", "mode off"])
+def test_export_for_the_same_client_after_a_checkout_opened_before_the_connection(tmp_path, early):
+    """Audit round 58: the client is read from DATEV only when the connection stands; the export did
+    not ask again and refused with "Kein Mandant angegeben." for good."""
+    checkout = tmp_path / GUID / "900.pdf"
+    checkout.parent.mkdir(parents=True)
+    checkout.write_bytes(_pdf(1))
+    core = CoreApi()
+    core._datev_mode = early == "connecting"
+    core._datev_connecting = core._datev_mode
+    core._datev_service = None
+    sid = core.open(path=str(checkout))["session"]
+    svc = FakeService(prov={"doc_guid": GUID, "file_id": 901, "structure_item_id": 5,
+                            "correspondence_partner_guid": "client-x"})
+    core._datev_mode, core._datev_connecting, core._datev_service = True, False, svc
+    res = core.datev_export(sid)
+    assert res["ok"], res
+    assert [f["client_guid"] for f in svc.filed] == ["client-x"]

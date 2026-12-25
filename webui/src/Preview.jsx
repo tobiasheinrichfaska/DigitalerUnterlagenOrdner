@@ -186,7 +186,11 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     if (!vr) return
     const el = pageEls.current[vr[0]]
     if (!el) return
-    anchorRef.current = { index: vr[0], fraction: pageFraction(root.scrollTop, el.offsetTop, el.offsetHeight) }
+    anchorRef.current = {
+      index: vr[0],
+      fraction: pageFraction(root.scrollTop, el.offsetTop, el.offsetHeight),
+      across: pageFraction(root.scrollLeft + root.clientWidth / 2, el.offsetLeft, el.offsetWidth), // middle of the view
+    }
   }, [visibleRange, count])
 
   // fetch the visible page(s) first (only what's missing), then the immediate ±1
@@ -246,6 +250,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     const el = pageEls.current[a.index]
     if (!el) return
     root.scrollTop = scrollForAnchor(el.offsetTop, el.offsetHeight, a.fraction)
+    root.scrollLeft = scrollForAnchor(el.offsetLeft, el.offsetWidth, a.across) - root.clientWidth / 2
     if (nodeId && ready) scrollMemory.set(nodeId, root.scrollTop)
   }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
 

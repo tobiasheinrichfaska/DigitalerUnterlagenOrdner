@@ -13,6 +13,7 @@ Every method returns a dict with ``ok: bool``; success carries ``session``,
 from __future__ import annotations
 
 import dataclasses
+import errno
 import functools
 import hashlib
 import os
@@ -137,6 +138,20 @@ def _path_free_text(path: str, exc: Exception) -> str:
         if len(part) >= 4:  # a one-letter name would cut letters out of "encrypted"
             probe = re.sub(r"(?<!\w)" + re.escape(part.lower()) + r"(?!\w)", " ", probe)
     return probe
+
+
+_WRITE_ERRORS = {
+    **dict.fromkeys((errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY),
+                    "{name}: Datei ist in einem anderen Programm geöffnet oder schreibgeschützt – bitte dort schließen oder einen anderen Namen wählen"),
+    errno.ENOENT: "{name}: Zielordner nicht gefunden – bitte einen anderen Ort wählen",
+    errno.ENOSPC: "{name}: Auf dem Laufwerk ist kein Platz mehr frei",
+}
+
+
+def _write_error(path: str, exc: Exception) -> str:
+    """Why writing `path` failed: in German for the usual causes, else the exception's own text."""
+    text = _WRITE_ERRORS.get(exc.errno) if isinstance(exc, OSError) else None
+    return text.format(name=os.path.basename(path)) if text else str(exc)
 
 
 def _friendly_import_error(path: str, exc: Exception) -> str:
@@ -1826,7 +1841,7 @@ class CoreApi:
                     self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
         except Exception as e:
             logger.exception("save failed")
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": _write_error(path, e)}
         with self._lock:
             same_session = self._sessions.get(session) is snap_session
         if same_session:  # ST-2: never strip the provenance of a document opened meanwhile
@@ -2139,7 +2154,7 @@ class CoreApi:
                 paths = [path]
         except Exception as e:
             logger.exception("export failed")
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": _write_error(path, e)}
         result = {"ok": True, "session": session, "path": paths[0],
                   "paths": paths, "count": len(nodes)}
         warn_parts = list(problems)
@@ -2594,7 +2609,7 @@ class CoreApi:
             try:
                 write_file_atomic(path, data)
             except OSError as e:
-                return {"ok": False, "error": str(e)}
+                return {"ok": False, "error": _write_error(path, e)}
         if not self._same_path(path, bound):
             # Save As breaks the DATEV link, like the organizer's save (DV-1)
             self._datev_set_provenance(session, None)
@@ -3041,10 +3056,10 @@ class CoreApi:
             # ALREADY written to DATEV can treat it as non-fatal (DATEV is authoritative and
             # re-materializes the file on next checkout), while a caller that RELIES on the local
             # save (declined / DATEV-refused fallback) still surfaces the error.
-            return {"local_saved": None, "local_error": str(e), "local_locked": True,
+            return {"local_saved": None, "local_error": _write_error(local_path, e), "local_locked": True,
                     "local_kind": "pdf"}
         except OSError as e:
-            return {"local_saved": None, "local_error": str(e), "local_kind": "pdf"}
+            return {"local_saved": None, "local_error": _write_error(local_path, e), "local_kind": "pdf"}
 
     def datev_save_back(self, session: str, confirmed: bool = True, comment: str = None,
                         expect=None) -> dict:
@@ -3414,7 +3429,12 @@ class CoreApi:
         if err:
             return err
         if not guid:
-            # default to the connected source's Mandant ("same client")
+            # default to the connected source's Mandant ("same client"); a checkout opened before the
+            # connection stood does not know it yet
+            with self._lock:
+                pending = (self._datev_baseline.get(session) or {}).get("pending_server")
+            if pending:
+                self._datev_complete_baseline(svc, session, doc_session)
             prov = self._datev_provenance(session) or {}
             guid = prov.get("correspondence_partner_guid")
         if not guid:

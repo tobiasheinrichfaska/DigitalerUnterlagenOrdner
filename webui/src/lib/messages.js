@@ -63,6 +63,9 @@ export const MESSAGE_TEMPLATES = [
   { tpl: "Knotenname ungültig ({value}) – ersetzt durch 'unnamed'" },
   { tpl: 'Fehler beim Laden des PDFs: {error}', whole: true },
   // audit r4: importer / save errors
+  { tpl: '{name}: Datei ist in einem anderen Programm geöffnet oder schreibgeschützt – bitte dort schließen oder einen anderen Namen wählen' },
+  { tpl: '{name}: Zielordner nicht gefunden – bitte einen anderen Ort wählen' },
+  { tpl: '{name}: Auf dem Laufwerk ist kein Platz mehr frei' },
   { tpl: "Unerwarteter Inhalt für '{name}': die Datei beginnt nicht wie ein {ext}." },
   { tpl: "'{name}' sieht aus wie {label}, nicht wie {ext} – abgelehnt." },
   { tpl: 'Ungültige PDF-Daten erzeugt für: {name}' },

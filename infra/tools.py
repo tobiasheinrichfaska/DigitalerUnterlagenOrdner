@@ -139,13 +139,29 @@ def _attachment_names(pdf) -> tuple:
         return ("?",)
 
 
+def _cut_pages(pdf) -> int:
+    """Pages with content that states a length but delivers nothing: its end lies in a damaged spot.
+    qpdf notices only when it reads the stream, and then writes an empty page."""
+    empty = 32 if pdf.is_encrypted else 0  # what encryption makes of no content (AES: start value + padding)
+    count = 0
+    for page in pdf.pages:
+        content = page.obj.get("/Contents")
+        parts = content if isinstance(content, pikepdf.Array) else [content]
+        try:
+            count += any(isinstance(part, pikepdf.Stream) and int(part.get("/Length", 0)) > empty
+                         and not part.read_raw_bytes() for part in parts)
+        except (pikepdf.PdfError, TypeError, ValueError):
+            count += 1
+    return count
+
+
 def _look(data: bytes) -> _Look:
     try:
         with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
             lost = missing_pages(pdf)
             pages = len(pdf.pages)
             warnings = pdf.get_warnings()  # asking empties the list
-            return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)), bool(warnings),
+            return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)) + _cut_pages(pdf), bool(warnings),
                          _attachment_names(pdf),
                          # a page listed twice stays as it is: the redaction refuses such a file,
                          # and a rewrite would hide it by turning the page into two

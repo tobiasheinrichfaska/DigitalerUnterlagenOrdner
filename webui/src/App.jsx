@@ -78,7 +78,7 @@ export default function App() {
   const [datevServiceConnected, setDatevServiceConnected] = useState(null)
   const [datevFileDialog, setDatevFileDialog] = useState(null) // {open, loading, clients, placements, error}
   const [datevOpen, setDatevOpen] = useState(null) // {checked_out_at_open, source_name} from the open response
-  const { width: treeWidth, startResize } = useResizablePane()
+  const { width: treeWidth, min: treeMin, max: treeMax, startResize, onSplitterKey } = useResizablePane()
   // Ctrl + mouse-wheel zooms the preview (native non-passive listener so we can
   // preventDefault the webview's page zoom). Bound via a *callback ref* so it attaches
   // exactly when the preview element mounts. (A prior useEffect with [] deps ran once
@@ -1090,7 +1090,9 @@ export default function App() {
             />
           )}
         </div>
-        <div className="splitter" onMouseDown={startResize} title={t('Breite der Baumansicht ziehen')} />
+        <div className="splitter" role="separator" aria-orientation="vertical" tabIndex={0}
+          aria-valuenow={treeWidth} aria-valuemin={treeMin} aria-valuemax={treeMax}
+          onMouseDown={startResize} onKeyDown={onSplitterKey} title={t('Breite der Baumansicht ziehen')} />
         <PreviewPane
           previewRef={previewRef} tagsOn={tagsOn} selected={selected} selectedNodes={selectedNodes}
           docTags={allTags(state?.tree)} dispatch={dispatch} session={session}

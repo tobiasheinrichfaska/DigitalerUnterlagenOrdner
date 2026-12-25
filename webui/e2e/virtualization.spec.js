@@ -124,4 +124,30 @@ test.describe('windowed preview virtualization', () => {
     expect(small.wider).toBe(false)
     expect(Math.abs(small.left - small.right)).toBeLessThan(20) // still in the middle (scroll bar aside)
   })
+
+  // Audit round 58: the zoom kept the place from top to bottom but not from side to side: from the
+  // amounts column at the right edge it slid to the middle of the page.
+  test('zooming keeps the place across the page', async ({ page }) => {
+    await installBridge(page, { pageCount: 3 })
+    await page.setViewportSize({ width: 900, height: 600 })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    await expect(page.locator('.win-page img').first()).toBeVisible()
+    const middle = () => page.locator('.win-preview').evaluate((el) => {
+      const [a, v] = [el.querySelector('.win-page').getBoundingClientRect(), el.getBoundingClientRect()]
+      return (v.left + el.clientWidth / 2 - a.left) / a.width
+    })
+    const zoomIn = async (n) => {
+      for (let i = 0; i < n; i += 1) await page.getByRole('button', { name: /^(größer|larger|zoom in)$/i }).click()
+    }
+    const start = await middle()
+    await zoomIn(4)
+    expect(Math.abs(await middle() - start)).toBeLessThan(0.02)
+    await page.locator('.win-preview').evaluate((el) => { el.scrollLeft = el.scrollWidth })
+    await page.waitForTimeout(100)
+    const before = await middle()
+    expect(before).toBeGreaterThan(0.6)
+    await zoomIn(3)
+    expect(Math.abs(await middle() - before)).toBeLessThan(0.02)
+  })
 })

@@ -491,8 +491,8 @@ export default function App() {
   // discounts the moved-out siblings before the slot). index null = append/into.
   const onMoveMany = useCallback((ids, newParentId, index = null) => {
     const clean = resolveSel(ids)  // resolve folder/child overlaps (no destructive warn)
-    if (!clean || !clean.length) return
-    dispatch({ type: 'MoveMany', node_ids: clean, new_parent_id: newParentId, index })
+    if (!clean || !clean.length) return undefined
+    return dispatch({ type: 'MoveMany', node_ids: clean, new_parent_id: newParentId, index })
   }, [dispatch, resolveSel])
 
   // pop-out drop levels for the gap after a row (for the slide-to-choose-level UX)

@@ -123,6 +123,7 @@ def test_a_second_session_asks_again_and_keeps_the_first_backup(tmp_path):
     # make it a plain PDF again, as an external program would
     second = _pdf(2)
     _write(path, second)
+    api.close_session(sid)  # while it is open the file is refused as a new target (audit round 60)
     sid2 = api.open(None, path)["session"]
     assert api.save(sid2, path)["code"] == CONFIRM
     api.confirm_overwrite(sid2, path)

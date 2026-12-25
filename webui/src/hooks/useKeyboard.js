@@ -74,17 +74,24 @@ export function useKeyboard({
         if (grab) {
           // A multi-selection carries the whole block: the primary moved optically,
           // the rest follow on drop via one MoveMany. A single node → one Move.
+          let moved
           if (grab.ids && grab.ids.length > 1 && moveMany) {
             const drop = moveManyDrop(tree, grab.tree, grab.ids, grab.id)
-            if (drop) moveMany(grab.ids, drop.parentId, drop.index)
+            if (drop) moved = moveMany(grab.ids, drop.parentId, drop.index)
           } else {
             const from = locate(tree, grab.id)
             const to = locate(grab.tree, grab.id)
             if (to && (!from || from.parentId !== to.parentId || from.index !== to.index)) {
-              dispatch({ type: 'Move', node_id: grab.id, new_parent_id: to.parentId, index: to.index })
+              moved = dispatch({ type: 'Move', node_id: grab.id, new_parent_id: to.parentId, index: to.index })
             }
           }
           setGrab(null)
+          // Until the answer is here the list shows the old order (and has scrolled there).
+          const dropped = `/${grab.id}`
+          Promise.resolve(moved).then(() => requestAnimationFrame(() => {
+            const at = [...document.querySelectorAll('[data-path]')].find((r) => r.dataset.path.endsWith(dropped))
+            at?.scrollIntoView?.({ block: 'nearest' })
+          }))
         } else if (selected && tree) {
           setGrab({ id: selected.id, ids: selectedIds, tree })
         }

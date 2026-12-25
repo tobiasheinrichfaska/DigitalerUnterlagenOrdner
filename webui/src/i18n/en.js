@@ -703,4 +703,5 @@ export const en = {
   '{name}: Im Zielordner darf nicht geschrieben werden – bitte einen anderen Ort wählen': '{name}: writing to the target folder is not allowed – please choose another place',
   '{name}: Pfad ist zu lang – bitte einen kürzeren Namen oder anderen Ort wählen': '{name}: the path is too long – please choose a shorter name or another place',
   '{reason} (vorherige Fassung: {file})': '{reason} (previous version: {file})',
+  'Diese Datei ist in einem anderen Fenster geöffnet. Bitte einen anderen Namen wählen.': 'This file is open in another window. Please choose another name.',
 }

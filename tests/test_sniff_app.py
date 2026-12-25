@@ -72,7 +72,8 @@ def test_repair_yields_an_unsaved_copy_and_never_touches_the_original(tmp_path, 
     fixed = api.repair(token)
     assert fixed["ok"], fixed
     resp = api.open(None, fixed["path"])
-    assert resp["ok"] and resp["dirty"] is True and resp["notice"]
+    assert resp["ok"] and resp["dirty"] is True
+    assert resp["warning" if case == "cut" else "notice"]  # a cut-off file may have lost pages
     assert api.document_path(resp["session"]) is None
     assert resp["tree"]["name"] == "x (repariert)" and resp["tree"]["children"]
     refused = api.save(resp["session"], original)

@@ -502,13 +502,13 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
                 toc_page["/Annots"] = pikepdf.Array([annot])
 
         # 3. Sidebar-Lesezeichen (Outline) — optional
-        def _first_leaf_page(start_idx: int, folder_depth: int) -> int:
+        def _first_leaf_page(start_idx: int, folder_depth: int):
             for it in toc_items[start_idx:]:
                 if it.depth <= folder_depth:
                     break
                 if not it.is_folder and not it.other_file:
                     return prepend_count + it.page_start - 1
-            return prepend_count
+            return None  # nothing of this folder is in this file: a heading without a target
 
         def _fit(i: int):
             # same destination an int would resolve to ([page /Fit]) without the
@@ -527,8 +527,7 @@ def _assemble(prepend_pdfs: List[bytes], content_bytes: bytes,
 
                     if item.is_folder:
                         dest = _first_leaf_page(idx + 1, item.depth)
-                        dest = min(dest, n_pages - 1)
-                        oi = pikepdf.OutlineItem(item.name, _fit(dest))
+                        oi = pikepdf.OutlineItem(item.name, None if dest is None else _fit(min(dest, n_pages - 1)))
                         parent.append(oi)
                         depth_parents[item.depth] = oi.children
                     else:
@@ -744,7 +743,7 @@ def _split_at_boundaries(nodes: List[PDFNode], max_pages: int) -> List[List[PDFN
 
     for node in nodes:
         n = count_node_pages(node)
-        if current_count and current_count + n > max_pages:
+        if n and current_count and current_count + n > max_pages:  # never a part of empty folders only
             groups.append(current)
             current = []
             current_count = 0
@@ -762,7 +761,7 @@ def _pack_units(units, max_pages):
     grouped: ``List[List[ref]]``. Shared by every break level (#13)."""
     groups, cur, cur_n = [], [], 0
     for ref, n in units:
-        if cur_n and cur_n + n > max_pages:  # never a part of empty folders only
+        if n and cur_n and cur_n + n > max_pages:  # never a part of empty folders only
             groups.append(cur)
             cur, cur_n = [], 0
         cur.append(ref)

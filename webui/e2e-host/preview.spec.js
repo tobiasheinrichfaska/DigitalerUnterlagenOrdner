@@ -174,3 +174,23 @@ test('06 MT-47: the red dot stays away after moving and reopening', async ({ hos
   })
   expect(await host.compressions(), 'and both come from the file').toBe(runs)
 })
+
+// Audit 43: when undo removes the previewed entry, one that is still selected takes over. The
+// compressed preview asked for the vanished entry must not be shown for it.
+test('an entry taking over after undo is shown as it is stored', async ({ host }) => {
+  const page = await start(host)
+  await importSamples(host, page, ['Farbscan_Rechnung_6_Seiten.pdf'])
+  await importSamples(host, page, ['Farbscan_Rechnung_3_Seiten.pdf'])
+  await row(page, 'Farbscan_Rechnung_6').click()
+  await row(page, 'Farbscan_Rechnung_3').click({ modifiers: ['Control'] })
+  await expect(combo(page)).not.toHaveValue('original') // chosen on its own: 3 pages
+  await expect(page.locator('.win-page img').first()).toBeVisible()
+  const plain = requests(page, 'render_window')
+  const compressed = requests(page, 'render_compressed_window')
+  await undo(page).click()
+  await expect(row(page, 'Farbscan_Rechnung_3')).toHaveCount(0)
+  await expect(combo(page)).toHaveValue('original')
+  await expect.poll(() => plain.length).toBeGreaterThan(0)
+  await expect(page.locator('.win-page img').first()).toBeVisible()
+  expect(compressed).toHaveLength(0)
+})

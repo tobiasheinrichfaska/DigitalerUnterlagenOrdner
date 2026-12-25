@@ -172,3 +172,25 @@ describe('TagEditor — multi select (#7: TagMany)', () => {
     expect(dispatch).not.toHaveBeenCalled()
   })
 })
+
+describe('TagEditor — a button pressed while a tag is typed (audit 43)', () => {
+  // the browser blurs the field on mouse down; adding the tag there would move the button away
+  it('keeps the field focused, so the click still hits its button', () => {
+    renderEditor({ tags: ['alt'] })
+    const input = screen.getByPlaceholderText('+ Tag')
+    fireEvent.change(input, { target: { value: 'neu' } })
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Tag entfernen: alt' }))).toBe(false)
+    expect(fireEvent.mouseDown(input)).toBe(true)
+  })
+
+  it('a favourite does not swallow the typed text', () => {
+    localStorage.setItem(FAV_KEY, JSON.stringify(['fav']))
+    const { dispatch } = renderEditor()
+    const input = screen.getByPlaceholderText('+ Tag')
+    fireEvent.change(input, { target: { value: 'neu' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ fav' }))
+    expect(input).toHaveValue('neu')
+    fireEvent.blur(input)
+    expect(lastTags(dispatch)).toEqual(['fav', 'neu'])
+  })
+})

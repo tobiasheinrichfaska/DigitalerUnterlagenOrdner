@@ -1,6 +1,7 @@
 // LY-1/4/5 (layout audit): the organizer header must not overflow horizontally at narrow widths
 // even with a long DATEV-linked document name; the PDF-Tool link badge carries a full-text tooltip.
 import { test, expect } from '@playwright/test'
+import { installBridge } from './bridge.js'
 
 test.use({ locale: 'de-DE' })  // the PDF-Tool follows the browser language; assertions use German text
 
@@ -33,6 +34,35 @@ test.describe('header layout', () => {
       expect(over).toBeLessThanOrEqual(0)
     })
   }
+
+  // audit 43: a click whose button moves between press and release is lost (rename, then 💾)
+  test('the toolbar does not move while a command runs or the document becomes unsaved', async ({ page }) => {
+    await installBridge(page)
+    await page.addInitScript(() => {
+      const api = window.pywebview.api
+      let release
+      window.__release = () => release()
+      window.pywebview = { api: new Proxy({}, { get: (_t, p) => (p === 'dispatch'
+        ? (...a) => new Promise((done) => { release = () => done(api.dispatch(...a)) }) : api[p]) }) }
+    })
+    await page.goto('/')
+    const boxes = () => page.locator('.toolbar button').evaluateAll((all) => all.map((b) => {
+      const { x, width } = b.getBoundingClientRect()
+      return [Math.round(x), Math.round(width)]
+    }))
+    await expect(page.getByRole('treeitem').first()).toBeVisible()
+    await expect(page.locator('.app.busy')).toHaveCount(0)
+    const before = await boxes()
+    expect(before.length).toBeGreaterThan(5)
+    page.once('dialog', (d) => d.accept('Neu'))
+    await page.getByRole('button', { name: 'Ordner', exact: true }).click()
+    await expect(page.locator('.app.busy')).toHaveCount(1)
+    expect(await boxes()).toEqual(before)
+    await page.evaluate(() => window.__release())
+    await expect(page.locator('.save-main .dirty-dot')).toBeVisible()
+    await expect(page.locator('.app.busy')).toHaveCount(0)
+    expect(await boxes()).toEqual(before)
+  })
 
   test('PDF-Tool link badge has a tooltip with its full text', async ({ page }) => {
     await page.addInitScript(() => {

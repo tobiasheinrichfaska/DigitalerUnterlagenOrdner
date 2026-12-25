@@ -63,12 +63,15 @@ export default function App() {
   const { tagsOn, setTagsOn, toggleTags, tagSearch, setTagSearch, groupBy, setGroupBy, viewActive, filterActive } = useTagView()
   const [zoom, setZoom] = useState(1) // preview zoom factor
   const [config, setConfig] = useState(null) // fixed core defaults (e.g. default_dpi)
-  const [previewReq, setPreviewReq] = useState(null) // {dpi, method} → transient compressed preview; null → plain
+  // {id, req: {dpi, method}} → transient compressed preview of entry `id`; null → plain. Bound to
+  // the entry: one that takes over the preview (undo, split) must not inherit the request.
+  const [previewFor, setPreviewFor] = useState(null)
   const [pageInfo, setPageInfo] = useState(null) // {page, total} of the windowed preview viewport
   const [dropActive, setDropActive] = useState(false) // OS file drag hovering the window
   const [dirty, setDirty] = useState(false) // unsaved changes since last open/save
   const [pending, setPending] = useState([]) // optimistic import placeholders in the tree
   const [grab, setGrab] = useState(null) // keyboard carry: { id, tree } (optical preview until drop)
+  if (grab && viewActive) setGrab(null) // a search/group view has no positions to drop at: it ends the carry
   const [datevMode, setDatevMode] = useState(false) // DATEV mode on (per-user host setting)
   // SERVICE connection: null = off/unknown, true = connected, false = mode on but no connection.
   // Gates the DATEV write actions — never attempt a save/file when there is no connection.
@@ -168,7 +171,7 @@ export default function App() {
     docEpoch.current += 1
     fileDlgTok.current += 1
     setGrab(null)
-    setSelected(null); setSelectedIds([]); setPages(null); setPreviewReq(null); setDirty(!!resp.dirty)
+    setSelected(null); setSelectedIds([]); setPages(null); setPreviewFor(null); setDirty(!!resp.dirty)
     setTagSearch(''); setGroupBy(false) // a search for the previous file's tags could hide everything
     setDatevOpen(resp.datev || null) // DATEV provenance/checked-out hint captured at open
     if (allTags(resp.tree).length > 0) setTagsOn(true) // a tagged file auto-enables tagging
@@ -242,7 +245,9 @@ export default function App() {
     return groupBy ? groupByTag(filtered, { untaggedLabel }) : filtered
   }, [grab, tagsOn, baseTree, tagSearch, groupBy, untaggedLabel])
 
-  const onPreview = useCallback((req) => setPreviewReq(req), [])
+  const selectedId = selected?.id
+  const onPreview = useCallback((req) => setPreviewFor(req && { id: selectedId, req }), [selectedId])
+  const previewReq = previewFor && previewFor.id === selectedId ? previewFor.req : null
 
   // push this window's unsaved state to the host (per-window close guard).
   // (A Python-side flag, not evaluate_js — the latter hangs during window close.)
@@ -289,7 +294,7 @@ export default function App() {
 
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
-  const liveRef = useRef({ state: null, dirty: false, busy: 0 })
+  const liveRef = useRef({ state: null, dirty: false, busy: 0, selectedIds: [] })
   const afterChange = useCallback(
     (resp, { sync = false } = {}) => {
       if (sync) { // nobody acted in this window: what the user has not read yet stays
@@ -302,10 +307,13 @@ export default function App() {
         // save → clean, I-6); older responses without the field keep the safe default
         setDirty(resp.dirty ?? true)
         setGrab(null) // a whole-document change invalidates any keyboard-carry snapshot (AP-1)
-        setSelectedIds((ids) => { const ix = buildIndex(resp.tree); return ids.filter((id) => ix.has(id)) }) // drop vanished ids
+        const ix = buildIndex(resp.tree)
+        setSelectedIds((ids) => ids.filter((id) => ix.has(id))) // drop vanished ids
+        const heir = ix.get(liveRef.current.selectedIds.find((id) => ix.has(id)))?.node || null
         // functional update: a late response (e.g. a slow import) must refresh the CURRENT
-        // primary selection, not the one captured when the call started (W-3)
-        setSelected((cur) => (cur ? findNode(resp.tree, cur.id) : cur))
+        // primary selection, not the one captured when the call started (W-3). If it vanished,
+        // an entry that is still selected takes over: never a marked row without a preview.
+        setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
       }
     },
     [apply, setSelected, setSelectedIds],
@@ -315,7 +323,7 @@ export default function App() {
   // back. The organizer's React state only follows its own call responses, so re-read the
   // session when the window regains focus and adopt it if it differs. A host without
   // `get_state` (or any failure) is ignored.
-  useEffect(() => { liveRef.current = { state, dirty, busy } })
+  useEffect(() => { liveRef.current = { state, dirty, busy, selectedIds } })
   useEffect(() => {
     if (!session) return undefined
     let inflight = false
@@ -512,7 +520,7 @@ export default function App() {
   const primaryId = selected?.id
   const showPrimary = useCallback((n) => {
     setSelected(n)
-    if (n?.id !== primaryId) { setPages(null); setPreviewReq(null) }
+    if (n?.id !== primaryId) { setPages(null); setPreviewFor(null) }
   }, [primaryId, setSelected])
   const select = useCallback((node, mods = {}) => {
     if (isGroupNode(node.id)) return // synthetic group-by-tag folder: not a real node
@@ -574,7 +582,7 @@ export default function App() {
     if (!node || node.is_folder || viewActive) return
     if (redaction.active && redaction.mode?.nodeId === node.id) return // already on: entering again would drop the bars
     if ((selected?.id !== node.id || selectedIds.length !== 1) && select(node) === false) return
-    setPreviewReq(null) // redact the real (applied) version, never a transient compression preview
+    setPreviewFor(null) // redact the real (applied) version, never a transient compression preview
     setGrab(null) // the mode swallows Insert/arrows: an open keyboard carry is cancelled like Esc
     redaction.enter(node)
   }
@@ -646,6 +654,7 @@ export default function App() {
       apply(resp)
       if (resp?.ok) {
         setDirty(true)
+        setGrab(null) // the carry's tree still holds the deleted entries
         const focusId = keepId || nextId
         setSelectedIds(focusId ? [focusId] : [])
         showPrimary(focusId ? findNode(resp.tree, focusId) : null)

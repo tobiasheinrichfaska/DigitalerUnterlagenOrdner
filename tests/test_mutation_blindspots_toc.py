@@ -87,8 +87,8 @@ def test_split_export_of_an_empty_forest_writes_nothing(tmp_path):
     assert not os.path.exists(base)
 
 
-# MU-19  toc_export.py:469  bookmark of a folder without any document points at the first content page
-def test_bookmark_for_a_folder_without_documents_points_at_first_content_page(tmp_path):
+# MU-19  toc_export.py:469  bookmark of a folder without any document has no target (audit 43)
+def test_bookmark_for_a_folder_without_documents_has_no_target(tmp_path):
     out = str(tmp_path / "bm.pdf")
     export_pdf([_folder("Leer"), _leaf("A", 2)], out,
                {"toc": True, "bookmarks": True, "index": False})
@@ -96,10 +96,10 @@ def test_bookmark_for_a_folder_without_documents_points_at_first_content_page(tm
         with pdf.open_outline() as outline:
             titles = [o.title for o in outline.root]
             assert titles == ["Leer", "A"]
-            dest_pages = [[p.objgen for p in pdf.pages].index(o.destination[0].objgen)
-                          for o in outline.root]
-        # 1 TOC page in front: "Leer" and "A" both land on content page 0 (= page index 1)
-        assert dest_pages == [1, 1]
+            leer, a = outline.root
+            assert leer.destination is None  # it used to open the sheet of another entry
+            # 1 TOC page in front: "A" lands on content page 0 (= page index 1)
+            assert [p.objgen for p in pdf.pages].index(a.destination[0].objgen) == 1
 
 
 # MU-20  toc_export.py:244/378/381/385  printed-TOC content stream: black text, dotted grey

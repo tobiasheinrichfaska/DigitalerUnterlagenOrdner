@@ -220,3 +220,16 @@ test('02 MT-09b: a multi-selection moves as one block; folder plus its content a
   expect(excluded).toContain(`${BANK}Kontoauszug_2025-02.pdf`)
   expect(excluded).not.toContain(`${EIN}02 Bank/`)
 })
+
+test('02 MT-09: below the header of an open folder the line and the entry are inside it', async ({ host }) => {
+  const page = await openMappe(host)
+  const transfer = await startDrag(page, 'Deckblatt')
+  const spot = await point(page, '02 Bank', 'after')
+  await over(page, '02 Bank', transfer, spot)
+  await expect(row(page, '02 Bank')).toHaveClass(/drop-after/)
+  await drop(page, '02 Bank', transfer, spot)
+  await expect(row(page, 'Deckblatt')).toHaveAttribute('aria-level', '2')
+  const names = await page.getByRole('treeitem').allTextContents()
+  const folder = names.findIndex((n) => n.includes('02 Bank'))
+  expect(names[folder + 1]).toContain('Deckblatt') // exactly where the line was
+})

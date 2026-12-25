@@ -401,4 +401,28 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect(list).toBeDisabled()
     expect(list.selectedOptions[0]).toHaveTextContent('bereits komprimiert (keine Quelle)')
   })
+
+  it('undo and redo of an applied compression never show the sizes of another DPI (audit round 46)', async () => {
+    api(() => both)
+    const utils = setup(makeNode({ id: 'redo46', dpi_current: null }))
+    await flush() // sizes for 150 DPI
+    const done = makeNode({ id: 'redo46', is_compressed: true, compression_method: 'png', dpi_current: 70 })
+    const sizes = () => utils.container.textContent
+    expect(sizes()).toContain('KB')
+    update(utils, done) // redo: the entry was compressed at 70 DPI
+    await flush()
+    expect(sizes()).not.toContain('KB')
+    expect([...screen.getByRole('combobox').options].some((o) => /KB/.test(o.textContent))).toBe(false)
+  })
+
+  it('the sizes stay when the shown choice itself was applied (audit round 46)', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'apply46' }))
+    await flush()
+    await act(async () => { screen.getByRole('button', { name: /Lesbarkeit/ }).click() })
+    update(utils, makeNode({ id: 'apply46', is_compressed: true, compression_method: 'png' }))
+    await flush()
+    expect(utils.container.textContent).toContain('KB')
+    expect(calls).toHaveLength(1)
+  })
 })

@@ -37,6 +37,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   const [error, setError] = useState(null) // the last evaluation failed (not "nothing smaller")
   const [method,setMethod] = useState(node.compression_method ?? 'original')
   const loadReqId = useRef(0) // bumped on each loadOptions call — last-response-wins guard
+  const applying = useRef(null) // the choice „Lesbarkeit geprüft“ just sent, else null
   const pendingDpi = useRef(null) // DPI of the evaluation that is running, else null
 
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
@@ -122,7 +123,10 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     const before = seen.current
     seen.current = node
     if (before === node) return
-    if (node.is_compressed && !before.is_compressed) return // just applied: same source, same list
+    const sent = applying.current
+    applying.current = null
+    if (node.is_compressed && !before.is_compressed && sent && sent.dpi === node.dpi_current
+      && sent.method === node.compression_method) return // just applied here: same source, same list
     if (off || node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) {
       loadReqId.current += 1 // drop a running answer; the list is computed again when it is opened
       pendingDpi.current = null
@@ -167,6 +171,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     if (method === 'original') {
       if (node.is_compressed) dispatch({ type: 'Reset', node_id: node.id })
     } else {
+      applying.current = { dpi, method }
       dispatch({ type: 'Compress', node_id: node.id, dpi, method })
     }
     // the stored bytes are shown once the model has changed (sync effect above); a refused

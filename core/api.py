@@ -821,7 +821,7 @@ class CoreApi:
         through the tolerant loader, which rescues more than a byte-level rewrite and
         keeps the tree; its losses are returned so the user is told about them."""
         from core.bridge import save_belegtool
-        from infra.tools import repair_pdf
+        from infra.tools import lost_pages, lost_pages_text, page_count, repair_pdf
         warnings: list = []
         if ext == ".belegtool" or sniff.has_structure(data):
             source = os.path.join(view_dir, stem + ".belegtool")  # names a flat node
@@ -837,7 +837,10 @@ class CoreApi:
         else:
             path = os.path.join(view_dir, stem + _REPAIRED_SUFFIX + ".pdf")
             with open(path, "wb") as f:
-                f.write(repair_pdf(data))
+                f.write(repaired := repair_pdf(data))
+            lost = lost_pages(data, page_count(repaired))
+            if lost:
+                warnings.append(lost_pages_text(lost))
             if sniff.NO_EOF in sniff.sniff_bytes(data, ext).defects:
                 warnings.append(_CUT_OFF_NOTE)
         with open(path, "rb") as f:

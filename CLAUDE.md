@@ -146,7 +146,7 @@ Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-sp
 
 | File | Role |
 |---|---|
-| `infra/tools.py` | `prepare_import`: the ONE check for a PDF that becomes an entry (file, archive, mail): `sanitize_pdf` repairs via pikepdf (no-op on readable files), then refused if it needs a password, has no page or cannot be copied; pages the file lists but no longer holds are counted for a warning. Never on the `.belegtool` load path. |
+| `infra/tools.py` | `prepare_import`: the ONE check for a PDF that becomes an entry (file, archive, mail): `sanitize_pdf` repairs via pikepdf (no-op on readable files), then refused if it needs a password, has no page or cannot be copied; pages the file lists but no longer holds are counted for a warning (import, open → path unbound, repaired copy); a file in which pdfium and pikepdf see different pages is written anew, so the preview shows what gets saved. Accepted: if the page list itself is destroyed (`/Kids` and what pdfium reads), a loss cannot be told. Never on the `.belegtool` load path. |
 | `infra/pdf_pages.py` | The one way to copy pages with pypdf (merge, save, export, folder data): `open_reader` (links by name/number → by page, odd page tree rewritten so pypdf counts like pikepdf/pdfium) + `copy_pages` (never `writer.add_page`: it follows links recursively); whole documents go through `append_document`, which rewrites a file pypdf stumbles over and copies once more. The pikepdf path for forms calls `resolve_links`. Guard `tests/test_linked_pages.py` |
 | `version_info.py` | `APP_NAME`, `VERSION` (currently 3.11.4) |
 | `infra/log_config.py` | Logging setup |

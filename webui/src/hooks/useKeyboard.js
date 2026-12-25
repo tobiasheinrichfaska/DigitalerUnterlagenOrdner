@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { findNode, findParent } from '../lib/tree'
 import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
 
@@ -25,6 +25,15 @@ export function useKeyboard({
   // Row the last arrow step landed on: a leaf listed under several groups has one id but
   // several rows, so the id alone can't say which one we are on (would ping-pong).
   const navRow = useRef(null)
+  // a clicked row is the one the arrows go on from (grouped by tag an entry has several)
+  useEffect(() => {
+    const onDown = (e) => {
+      const row = e.target?.closest?.('[data-path]')
+      if (row) navRow.current = { id: row.dataset.node, key: row.dataset.path }
+    }
+    window.addEventListener('mousedown', onDown)
+    return () => window.removeEventListener('mousedown', onDown)
+  }, [])
   // layout effect: bound together with the paint, so a key pressed right then is not lost
   useLayoutEffect(() => {
     // Disable all shortcuts while any modal dialog or context menu is open so that

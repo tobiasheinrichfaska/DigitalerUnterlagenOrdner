@@ -52,6 +52,16 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     press('ArrowDown'); await waitFor(() => {})
     expect(selText(container)).toMatch(/Zulu/)
   })
+  it('goes on from the row that was clicked, not from the first row of the entry (audit round 46)', async () => {
+    installApi(T)
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const second = screen.getAllByText(/Xray/)[1]
+    fireEvent.mouseDown(second); fireEvent.click(second)
+    press('ArrowDown'); await waitFor(() => {})
+    expect(selText(container)).toMatch(/Zulu/)
+  })
   it('ArrowUp retraces the same rows', async () => {
     installApi(T)
     const { container } = render(<App />)

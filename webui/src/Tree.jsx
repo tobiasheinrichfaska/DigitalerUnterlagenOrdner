@@ -49,7 +49,7 @@ function dropZone(e, isFolder) {
 // R6-A4: a shape per status colour so the dots are distinguishable without colour vision.
 const DOT_SHAPE = { red: 'square', yellow: 'triangle', green: 'circle', black: 'diamond' }
 
-function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
+function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selectedIds, primaryId, primaryIdRef, grabbedId, forceExpand, reorderDisabled, editing, setEditing, onRename, renameTimerRef, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, drag, setDrag, dragLabel, dragIcon, onDropFiles, pending, statusMap, forbidden }) {
   const closed = !forceExpand && node.collapsed
   const [over, setOver] = useState(null) // { zone, target, depth, ghost } | null
   const rowId = useId()
@@ -103,6 +103,9 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
       d = Math.max(minD, Math.min(maxD, d))
       const target = levels.find((l) => l.depth === d) || levels[0]
       setOver({ zone: 'after', target, depth: d, ghost: true, files })
+    } else if (node.is_folder && !closed && node.children?.length) {
+      // the line below the header of an open folder is above its first entry: that is where it goes
+      setOver({ zone: 'after', target: { parentId: node.id, index: 0 }, depth: depth + 1, ghost: false, files })
     } else {
       setOver({ zone: 'after', target: { parentId, index: index + 1 }, depth, ghost: false, files })
     }
@@ -147,6 +150,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
       <div
         ref={rowRef}
         data-row={rowId}
+        data-path={path}
         data-node={node.id}
         className={cls.join(' ')}
         role="treeitem"
@@ -254,7 +258,7 @@ function TreeNode({ tabStopId, node, parentId, index, depth, isLast, selectedIds
       {!closed && (node.children?.length > 0 || pending.some((p) => p.parentId === node.id)) && (
         <ul role="group">
           {node.children?.map((c, i, arr) => (
-            <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}
+            <TreeNode tabStopId={tabStopId} key={c.id} path={`${path}/${c.id}`} node={c} parentId={node.id} index={i} depth={depth + 1} isLast={i === arr.length - 1}
               selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}
               editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
               onSelect={onSelect} onContext={onContext}
@@ -338,7 +342,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   return (
     <ul className="tree" role="tree" aria-multiselectable="true" aria-label={t('Dokumentstruktur')} onDragOver={(e) => { if (drag || hasFiles(e)) e.preventDefault() }} onDrop={dropOnRoot}>
       {(node.children ?? []).map((c, i, arr) => (
-        <TreeNode tabStopId={tabStopId} key={c.id} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
+        <TreeNode tabStopId={tabStopId} key={c.id} path={`/${c.id}`} node={c} parentId={node.id} index={i} depth={0} isLast={i === arr.length - 1}
           selectedIds={selectedIds} primaryId={primaryId} primaryIdRef={primaryIdRef} grabbedId={grabbedId} forceExpand={forceExpand} reorderDisabled={reorderDisabled}
           editing={editing} setEditing={setEditing} onRename={onRename} renameTimerRef={renameTimerRef} onToggleCollapse={onToggleCollapse}
           onSelect={onSelect} onContext={onContext}

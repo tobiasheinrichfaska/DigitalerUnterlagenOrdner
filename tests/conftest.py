@@ -2,13 +2,9 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 # Datei: tests/conftest.py
 import os
-import shutil
 import sys
 import tempfile
 import types
-from pathlib import Path
-
-import pytest
 
 # R9-T4: die Suite darf das echte Benutzerprofil nicht beschreiben (diag-Log, datev_backups, settings).
 # MUSS auf Modulebene VOR jedem App-Import stehen: infra.log_config berechnet sein Log-Verzeichnis beim
@@ -59,12 +55,3 @@ def _pdfium_only_under_its_lock():
 
 
 _pdfium_only_under_its_lock()
-
-OUTPUT_DIR = Path(__file__).parent / "data" / "output"
-
-
-@pytest.fixture(autouse=True, scope="session")
-def clean_output_dir():
-    if OUTPUT_DIR.exists():
-        shutil.rmtree(OUTPUT_DIR)
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

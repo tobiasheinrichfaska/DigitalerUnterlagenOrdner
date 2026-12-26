@@ -1,3 +1,5 @@
+> **Erledigt/abgelöst** durch [`UEBERGABE_2026-12-26.md`](UEBERGABE_2026-12-26.md).
+
 # Übergabe 2026-12-25 — BelegTool: Audit-Schleifen, Runde 21 → Claude Code im Web
 
 > Für: die nächste Claude-Code-Sitzung im Web (claude.ai/code) zu diesem Repo.

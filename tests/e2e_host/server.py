@@ -256,6 +256,9 @@ def make_handler(shim: Shim, token: str):
 
         def do_POST(self):
             length = int(self.headers.get("Content-Length") or 0)
+            # read before any answer: closing with unread data resets the connection, and Windows
+            # then drops the answer with it (WinError 10053)
+            raw = self.rfile.read(length) if 0 <= length <= MAX_BODY else b""
             given = (self.headers.get("X-Beleg-Token") or "").encode("utf-8", "replace")
             if not self._local() or not hmac.compare_digest(given, token.encode("ascii")):
                 return self._json(403, {"error": "forbidden"})
@@ -263,7 +266,7 @@ def make_handler(shim: Shim, token: str):
                 return self._json(413, {"error": "too large"})
             _, group, name = (self.path.split("/", 2) + ["", ""])[:3]
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
+                body = json.loads(raw or b"{}")
                 if group == "control":
                     return self._json(200, {"result": shim.control(name, body)})
                 if group != "api":

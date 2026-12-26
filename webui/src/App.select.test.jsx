@@ -148,6 +148,32 @@ describe('selection + Insert carry-move (multi-node)', () => {
   })
 })
 
+describe('selection — closing a folder over it (audit round 68)', () => {
+  const closeGroup = () => fireEvent.click(rowOf('Gruppe').querySelector('.tw-chevron'))
+
+  it('moves the selection up to the folder: Delete never hits an entry that is not shown', async () => {
+    const calls = installApi()
+    render(<App />)
+    fireEvent.click(await screen.findByText(/delta/))
+    closeGroup()
+    expect(isSel('Gruppe')).toBe(true)
+    expect(selCount()).toBe(1)
+    fireEvent.keyDown(window, { key: 'Delete' })
+    await waitFor(() => expect(calls.filter((c) => c.method === 'dispatch').at(-1).args[1])
+      .toEqual({ type: 'DeleteMany', node_ids: ['G'] }))
+  })
+
+  it('of several chosen entries the ones still shown stay chosen, the folder is not added', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByText(/alpha/))
+    fireEvent.click(screen.getByText(/delta/), { ctrlKey: true })
+    closeGroup()
+    expect(isSel('alpha')).toBe(true)
+    expect(selCount()).toBe(1)
+    expect(primaryText()).toContain('alpha')
+  })
+})
+
 describe('selection — collapse back to single', () => {
   it('a plain click after a multi-selection selects only the clicked node', async () => {
     await renderApp()

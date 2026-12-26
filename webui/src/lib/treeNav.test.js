@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { visibleOrder, rangeIds, navStep, moveTarget, applyMove, locate, moveManyDrop } from './treeNav'
+import { visibleOrder, rangeIds, navStep, moveTarget, applyMove, locate, moveManyDrop, selectionAfterClosing, shownAncestor } from './treeNav'
 
 // root
 //  ├ A (folder)
@@ -30,6 +30,28 @@ function find(n, id) {
   for (const c of n.children ?? []) { const r = find(c, id); if (r) return r }
   return null
 }
+
+describe('a selection inside a closed folder (audit round 68)', () => {
+  const leaf = (id) => ({ id, name: id, is_folder: false, children: [] })
+  const dir = (id, children, collapsed = false) => ({ id, name: id, is_folder: true, collapsed, children })
+  const root = dir('root', [leaf('A'), dir('F', [dir('G', [leaf('X')]), leaf('Y')]), leaf('B')])
+
+  it('lifts to the folder that is shown, or drops the hidden ones of several', () => {
+    expect(selectionAfterClosing(root, ['X'], 'X', 'F')).toEqual({ ids: ['F'], primaryId: 'F' })
+    expect(selectionAfterClosing(root, ['X'], 'X', 'G')).toEqual({ ids: ['G'], primaryId: 'G' })
+    expect(selectionAfterClosing(root, ['X'], 'X', null)).toEqual({ ids: ['F'], primaryId: 'F' })
+    expect(selectionAfterClosing(root, ['A', 'X'], 'X', 'F')).toEqual({ ids: ['A'], primaryId: 'A' })
+    expect(selectionAfterClosing(root, ['A', 'F'], 'F', 'F')).toBeNull()
+    expect(selectionAfterClosing(root, [], null, null)).toBeNull()
+  })
+
+  it('shownAncestor names the row that hides an entry', () => {
+    const closed = dir('root', [leaf('A'), dir('F', [dir('G', [leaf('X')], true)], true)])
+    expect(shownAncestor(closed, 'X')).toBe('F')
+    expect(shownAncestor(closed, 'A')).toBeNull()
+    expect(shownAncestor(root, 'X')).toBeNull()
+  })
+})
 
 describe('visibleOrder', () => {
   it('pre-order, excludes root', () => {

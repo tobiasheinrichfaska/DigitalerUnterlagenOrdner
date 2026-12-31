@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Pure geometry of the pattern search (no PDF library): user space -> visible fractions."""
-
 import pytest
 
 from core import redaction_geometry as g
-
 PAGE = (0.0, 0.0, 600.0, 800.0)
 BOX = (60.0, 700.0, 180.0, 720.0)  # left, bottom, right, top: near the top-left of the page
 

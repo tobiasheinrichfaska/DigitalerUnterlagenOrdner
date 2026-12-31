@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""Real-PDF redaction: leaks (text, outline, Info, XMP, annotation, form, attachment, image),
-pixel burn-in, geometry, negative control, fail-closed self-check."""
-
+"""The redacted PDF as a whole: no leak through any channel (text, outline, Info, XMP, annotation, form, attachment,
+image), pixels burned in, geometry, negative control, fail-closed self-check, repeated redaction, resolution."""
 import io
 
 import pikepdf
 import pytest
+from pikepdf import Dictionary, Stream
 from PIL import ImageChops
 
-from core.engine import RealEngine
-from core.redaction import Region, RedactionError
+from core.redaction import redaction_warnings, RedactionError
+from formats import redact_pdf as rp
+from formats.redact_pdf import redact_pdf
+from helpers import pdfium_page_texts
 from pdf_synth import make_pdf
+from redact_pdf_parts import BAR, ENGINE, helvetica, render_page, save_pdf, three_blank_pages, TITLE_SECRET, TOP_STRIP
 from redact_support import (
-    ALL_MARKERS, KEEP_FORM, KEEP_TEXT, M, TEXT_BOX, leaks, make_marker_pdf, naive_overlay,
-    page_sizes, pdfium_text, pypdf_text, render,
+    ALL_MARKERS, KEEP_FORM, KEEP_TEXT, leaks, M, make_marker_pdf, naive_overlay, page_sizes, pdfium_text,
+    pypdf_text, render, TEXT_BOX,
 )
-
-ENGINE = RealEngine()
 BOX0 = (0,) + TEXT_BOX
 
 
@@ -32,7 +33,6 @@ def out(src):
 
 
 # --- the fixture really carries every marker (so "no leak" is meaningful) ------
-
 def test_fixture_leaks_everywhere_before(src):
     found = leaks(src)
     assert set(found["decompressed"]) == set(ALL_MARKERS)
@@ -42,7 +42,6 @@ def test_fixture_leaks_everywhere_before(src):
 
 
 # --- the redacted result ---------------------------------------------------------
-
 def test_no_marker_leaks_through_any_channel(out):
     assert leaks(out) == {}
 
@@ -118,7 +117,6 @@ def test_negative_control_naive_overlay_fails_the_leak_checks(src):
 
 
 # --- fail closed ---------------------------------------------------------------------
-
 def test_marker_on_a_kept_page_fails_closed(src):
     with pytest.raises(RedactionError):
         ENGINE.redact(src, [BOX0], False, [KEEP_TEXT])
@@ -153,7 +151,6 @@ def test_garbage_and_encrypted_input_refused():
 
 
 # --- scope switch ------------------------------------------------------------------
-
 def test_rasterize_all_burns_every_page(src):
     res = ENGINE.redact(src, [BOX0], True, ALL_MARKERS + (KEEP_TEXT,))
     assert KEEP_TEXT not in pdfium_text(res)
@@ -167,7 +164,6 @@ def test_two_regions_on_two_pages(src):
 
 
 # --- geometry ----------------------------------------------------------------------
-
 GEOMS = {
     "rotated90": {"rotate": 90},
     "rotated270": {"rotate": 270},
@@ -207,7 +203,6 @@ def test_pixel_cap_limits_the_burned_image(monkeypatch):
 
 
 # --- compress after redact ---------------------------------------------------------
-
 def test_compress_after_redact_keeps_pages_and_no_markers(out):
     res = ENGINE.compress(out, 100)
     for blob in ([res] if res else []):
@@ -219,3 +214,100 @@ def test_compress_after_redact_keeps_pages_and_no_markers(out):
 
 def test_redact_is_deterministic_enough_to_cache(src):
     assert ENGINE.redact(src, [BOX0], False, ()) is not None
+
+
+# --- audit round 6
+def _text_doc(n=3):
+    pdf = pikepdf.Pdf.new()
+    f = helvetica(pdf)
+    for i in range(n):
+        pdf.add_blank_page(page_size=(612, 792))
+        p = pdf.pages[i].obj
+        p.Resources = Dictionary(Font=Dictionary(F1=f))
+        p.Contents = pdf.make_stream(f"BT /F1 24 Tf 72 700 Td (PAGE-{i}-{TITLE_SECRET}) Tj ET".encode())
+    return save_pdf(pdf)
+
+
+# --- F2 -----------------------------------------------------------------------------------------
+def test_the_same_page_can_be_redacted_twice():
+    once = redact_pdf(_text_doc(), BAR)
+    twice = redact_pdf(once, [(0, 0.2, 0.3, 0.4, 0.4)])
+    img = render_page(twice, 0)
+    W, H = img.size
+    assert img.getpixel((int(W * 0.3), int(H * 0.35))) == (0, 0, 0)       # the new box
+    assert img.getpixel((int(W * 0.3), int(H * 0.09))) == (0, 0, 0)       # the first box stays burned
+
+
+def test_same_page_again_together_with_another_page_and_after_rasterize_all():
+    once = redact_pdf(_text_doc(), BAR)
+    both = redact_pdf(once, [(0, 0.2, 0.3, 0.4, 0.4), (1, 0.1, 0.1, 0.2, 0.2)])
+    assert len(pikepdf.open(io.BytesIO(both)).pages) == 3
+    allp = redact_pdf(_text_doc(), BAR, True)
+    assert redact_pdf(allp, [(0, 0.2, 0.3, 0.4, 0.4)])
+
+
+def test_three_redactions_in_a_row():
+    data = _text_doc()
+    for box in ((0, .2, .3, .4, .4), (0, .5, .5, .6, .6), (0, .1, .7, .2, .8)):
+        data = redact_pdf(data, [box])
+    first, second = pdfium_page_texts(data)[:2]
+    assert first.strip() == "" and "PAGE-1" in second
+
+
+def test_the_proof_still_refuses_an_original_stream_that_survives_in_the_output(monkeypatch):
+    """Not weakened: the exemption covers only streams the NEW raster result itself contains."""
+    from formats import redact_pdf as rp
+    real = rp._image_page
+    src = _text_doc()
+    pdf = pikepdf.open(io.BytesIO(src))
+    orig = pdf.pages[0].obj.Contents.read_bytes()
+
+    def leaky(dst, img, w, h):
+        page = real(dst, img, w, h)
+        dst.Root.Junk = Stream(dst, orig)   # a forgotten copy of the burned page's own content stream
+        return page
+
+    monkeypatch.setattr(rp, "_image_page", leaky)
+    with pytest.raises(RedactionError):
+        redact_pdf(src, BAR)
+
+
+# --- audit round 9
+def test_reduced_resolution_is_reported(monkeypatch):
+    from belegtool_compress import pixels
+    monkeypatch.setattr(pixels, "capped_dpi_for_size", lambda w, h, dpi: 40)
+    rp.take_notes()
+    redact_pdf(save_pdf(three_blank_pages()), TOP_STRIP)
+    assert rp.take_notes()["reduced_pages"] == [0]
+    assert rp.take_notes()["reduced_pages"] == []  # taken once
+
+
+def test_normal_resolution_reports_nothing():
+    rp.take_notes()
+    redact_pdf(save_pdf(three_blank_pages()), TOP_STRIP)
+    assert rp.take_notes()["reduced_pages"] == []
+
+
+def test_reduced_resolution_warning_text_and_details():
+    ws = [w for w in redaction_warnings({"reduced_pages": [0, 2]}) if w["code"] == "reduced_resolution"]
+    assert len(ws) == 1 and ws[0]["details"] == ["1", "3"]
+    assert "reduced_resolution" not in [w["code"] for w in redaction_warnings({"reduced_pages": []})]
+
+
+def test_api_answer_carries_the_reduced_resolution_warning(monkeypatch):
+    from belegtool_compress import pixels
+    import os
+    import tempfile
+
+    from core.api import CoreApi
+    from redact_support import TEXT_BOX, make_marker_pdf, rd
+    monkeypatch.setattr(pixels, "capped_dpi_for_size", lambda w, h, dpi: 40)
+    api = CoreApi()
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "o.pdf")
+        open(p, "wb").write(make_marker_pdf())
+        sid = api.open(path=p)["session"]
+        nid = [n.id for n in api._sessions[sid].document.root.iter() if not n.is_folder][0]
+        r = rd(api, sid, nid, [[0, *TEXT_BOX]], confirmed=True)
+        assert r["ok"], r
+        assert "reduced_resolution" in [w["code"] for w in r["warnings"]]

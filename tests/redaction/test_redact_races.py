@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""Redaction vs. concurrent work (audit 2026-12-18): the PDF tool must not open old bytes while a
-redaction runs, in-flight compression/rendering of the old bytes must not re-fill the caches
-after the purge, and ``confirmed`` must be strictly ``True``."""
-
+"""Redaction vs. concurrent work: the PDF tool must not open old bytes while a redaction runs, in-flight compression or
+rendering of the old bytes must not re-fill the caches after the purge."""
 import hashlib
 import threading
 
@@ -11,8 +9,8 @@ import pytest
 
 from core.api import CoreApi
 from core.engine import RealEngine
-from redact_support import rd, M, TEXT_BOX, leaks, make_marker_pdf
-
+from redact_api_support import node_of, one_page_pdf, open_path, redact_confirmed
+from redact_support import leaks, M, make_marker_pdf, rd, TEXT_BOX
 BOX = [0, *TEXT_BOX]
 
 
@@ -24,10 +22,6 @@ def setup(tmp_path):
     sid = api.open()["session"]
     nid = api.import_paths(sid, [str(p)])["tree"]["children"][0]["id"]
     return api, sid, nid
-
-
-def _node(api, sid, nid):
-    return api._sessions[sid].document.find(nid)
 
 
 def test_pdftool_open_waits_for_a_running_redaction(setup, monkeypatch):
@@ -72,7 +66,7 @@ def test_redact_refuses_a_node_the_pdftool_already_holds(setup):
 def test_inflight_compression_does_not_refill_the_memo_after_the_purge(setup, monkeypatch):
     import formats.compress_pdf_bytes as cpb
     api, sid, nid = setup
-    old = _node(api, sid, nid).original_data
+    old = node_of(api, sid, nid).original_data
     digest = hashlib.sha1(old).digest()
     real = cpb.compress_all_methods
     done, go = threading.Event(), threading.Event()
@@ -98,7 +92,7 @@ def test_inflight_compression_does_not_refill_the_memo_after_the_purge(setup, mo
 def test_inflight_render_does_not_refill_the_caches_nor_answer_with_old_pixels(setup):
     import zlib
     api, sid, nid = setup
-    old = _node(api, sid, nid).original_data
+    old = node_of(api, sid, nid).original_data
     old_version = zlib.crc32(old)
     rs = api._renderer()
     real = rs._render_page
@@ -133,7 +127,36 @@ def test_inflight_render_does_not_refill_the_caches_nor_answer_with_old_pixels(s
 @pytest.mark.parametrize("confirmed", [False, None, 0, 1, "true", "false", "yes", [1], {"a": 1}])
 def test_confirmed_must_be_strictly_true(setup, confirmed):
     api, sid, nid = setup
-    before = _node(api, sid, nid).original_data
+    before = node_of(api, sid, nid).original_data
     r = rd(api, sid, nid, [BOX], mode="replace", confirmed=confirmed)
     assert r["ok"] is False and r["code"] == "needs_confirmation"
-    assert _node(api, sid, nid).original_data is before
+    assert node_of(api, sid, nid).original_data is before
+
+
+# --- audit round 2
+# --- F4 -------------------------------------------------------------------------------------
+def test_epoch_is_taken_before_the_work_starts_not_after(tmp_path):
+    path = tmp_path / "doc.pdf"
+    one_page_pdf(path, b" 0 0 m 600 700 l S" * 50)
+    api, sid, nid = open_path(path)
+    node = api._sessions[sid].document.find(nid)
+    old = node.original_data
+    gate, entered = threading.Event(), threading.Event()
+    orig = api._cancel_token
+
+    def slow_token(n):
+        entered.set()
+        gate.wait(20)
+        return orig(n)
+
+    api._cancel_token = slow_token
+    t = threading.Thread(target=lambda: api.compress_options(sid, nid, 150))
+    t.start()
+    assert entered.wait(15)
+    assert redact_confirmed(api, sid, nid)["ok"]
+    api._cancel_token = orig
+    gate.set()
+    t.join(60)
+    dg = hashlib.sha1(old).digest()
+    e = api._engine
+    assert not any(k[0] == dg for k in list(e._mcache) + list(e._persisted)), "old source memoised after the purge"

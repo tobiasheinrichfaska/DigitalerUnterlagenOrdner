@@ -6,7 +6,6 @@ distinct marker string in every place a leak could hide, and INDEPENDENT leak ch
 hex spellings) that do not share code with the product's own self-check."""
 
 import io
-import zlib
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String

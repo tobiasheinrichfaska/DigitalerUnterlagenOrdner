@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""CoreApi.redact: irreversible apply, copy mode, purge of every cache, warnings, locks,
-.belegtool round trip incl. persisted variant attachments."""
-
+"""CoreApi.redact: irreversible apply, copy mode, purge of every cache, warnings, locks, .belegtool round trip incl.
+persisted variant attachments."""
 import hashlib
+import inspect
 import io
 import zipfile
 
@@ -11,8 +11,8 @@ import pikepdf
 import pytest
 
 from core.api import CoreApi
-from redact_support import rd, ALL_MARKERS, KEEP_TEXT, M, TEXT_BOX, leaks, make_marker_pdf, pdfium_text
-
+from redact_api_support import blank_tall, node_of, one_page_pdf, open_path, REGIONS
+from redact_support import ALL_MARKERS, KEEP_TEXT, leaks, M, make_marker_pdf, pdfium_text, rd, TEXT_BOX
 BOX = [0, *TEXT_BOX]
 
 
@@ -26,10 +26,6 @@ def setup(tmp_path):
     r = api.import_paths(sid, [str(p)])
     nid = r["tree"]["children"][0]["id"]
     return api, sid, nid, src, tmp_path
-
-
-def _node(api, sid, nid):
-    return api._sessions[sid].document.find(nid)
 
 
 def _all_bytes_reachable(api, sid):
@@ -57,17 +53,17 @@ def _all_bytes_reachable(api, sid):
 
 def test_irreversible_apply_burns_and_purges_everything(setup):
     api, sid, nid, src, _ = setup
-    old = _node(api, sid, nid).original_data
+    old = node_of(api, sid, nid).original_data
     api.render_window(sid, nid, 0, 3, 100)                  # fills the render cache
     assert api.compress_options(sid, nid, 100)["ok"]        # fills the engine variant memo
     api.dispatch(sid, {"type": "Rename", "node_id": nid, "name": "umbenannt"})  # history holds OLD
     r = rd(api, sid, nid, [BOX], mode="replace", markers=list(ALL_MARKERS), confirmed=True)
     assert r["ok"], r
-    new = _node(api, sid, nid)
+    new = node_of(api, sid, nid)
     assert leaks(new.original_data) == {}
     assert new.original_data != old and new.pdf_length == 3
     assert r["can_undo"] is False and r["can_redo"] is False and r["dirty"] is True
-    assert api.undo(sid)["tree"]["children"][0]["id"] == nid and leaks(_node(api, sid, nid).original_data) == {}
+    assert api.undo(sid)["tree"]["children"][0]["id"] == nid and leaks(node_of(api, sid, nid).original_data) == {}
     # nothing reachable from session / engine / render cache is the old source or its pages
     old_sha = hashlib.sha1(old).digest()
     for b in _all_bytes_reachable(api, sid):
@@ -85,8 +81,8 @@ def test_requires_confirmation_for_irreversible(setup):
     api, sid, nid, src, _ = setup
     r = rd(api, sid, nid, [BOX], mode="replace")
     assert not r["ok"] and r["code"] == "needs_confirmation"
-    assert _node(api, sid, nid).original_data == src
-    assert leaks(_node(api, sid, nid).original_data, [M["text"]]) != {}
+    assert node_of(api, sid, nid).original_data == src
+    assert leaks(node_of(api, sid, nid).original_data, [M["text"]]) != {}
 
 
 def test_copy_mode_is_undoable_and_leaves_original(setup):
@@ -95,8 +91,8 @@ def test_copy_mode_is_undoable_and_leaves_original(setup):
     assert r["ok"] and r["mode"] == "copy" and r["node_id"] != nid
     kids = r["tree"]["children"]
     assert [k["id"] for k in kids][0] == nid and len(kids) == 2 and "geschwärzt" in kids[1]["name"]
-    assert leaks(_node(api, sid, r["node_id"]).original_data) == {}
-    assert M["text"] in pdfium_text(_node(api, sid, nid).original_data)
+    assert leaks(node_of(api, sid, r["node_id"]).original_data) == {}
+    assert M["text"] in pdfium_text(node_of(api, sid, nid).original_data)
     assert r["can_undo"] is True
     assert len(api.undo(sid)["tree"]["children"]) == 1
 
@@ -104,10 +100,10 @@ def test_copy_mode_is_undoable_and_leaves_original(setup):
 @pytest.mark.parametrize("regions", [[], [[0, .1, .1, .1, .5]], [[9, 0, 0, 1, 1]], "x", None])
 def test_bad_regions_refused_nothing_changes(setup, regions):
     api, sid, nid, src, _ = setup
-    before = _node(api, sid, nid).original_data
+    before = node_of(api, sid, nid).original_data
     r = rd(api, sid, nid, regions, mode="replace", confirmed=True)
     assert r["ok"] is False and r["error"]
-    assert _node(api, sid, nid).original_data is before
+    assert node_of(api, sid, nid).original_data is before
 
 
 def test_regions_clamped_by_the_api(setup):
@@ -115,7 +111,7 @@ def test_regions_clamped_by_the_api(setup):
     r = rd(api, sid, nid, [[0, -2, -2, 3, 0.05]], mode="copy")
     assert r["ok"], r
     from redact_support import render
-    img = render(_node(api, sid, r["node_id"]).original_data, 0, 100)
+    img = render(node_of(api, sid, r["node_id"]).original_data, 0, 100)
     w, h = img.size
     assert max(img.getpixel((w // 2, int(0.02 * h)))) <= 12
     assert max(img.getpixel((w // 2, int(0.5 * h)))) > 200
@@ -203,10 +199,67 @@ def test_belegtool_roundtrip_has_no_marker_and_no_variant_leak(setup):
 
 def test_caches_of_a_forgotten_source_are_dropped_by_engine_forget(setup):
     api, sid, nid, src, _ = setup
-    old = _node(api, sid, nid).original_data
+    old = node_of(api, sid, nid).original_data
     api.compress_options(sid, nid, 100)
     e = api._engine
     assert any(k[0] == e._digest(old) for k in e._mcache)
     e.forget(old)
     assert not any(k[0] == e._digest(old) for k in list(e._mcache) + list(e._persisted))
     assert not any(ent[0] is old for ent in list(e._dcache.values()) + list(e._dlive.values()))
+
+
+# --- audit round 2
+# --- F5 -------------------------------------------------------------------------------------
+def test_bridge_surface_has_no_markers_and_no_caller_supplied_consent_bool():
+    for name, m in inspect.getmembers(CoreApi, inspect.isfunction):
+        if name.startswith("_"):
+            continue
+        params = inspect.signature(m).parameters
+        assert "markers" not in params, f"{name} exposes markers on the bridge"
+    params = inspect.signature(CoreApi.redact).parameters
+    assert "confirmed" not in params and "confirmation" in params
+
+
+def test_copy_mode_needs_no_token(tmp_path):
+    path = tmp_path / "doc.pdf"
+    one_page_pdf(path)
+    api, sid, nid = open_path(path)
+    r = api.redact(sid, nid, REGIONS, mode="copy")
+    assert r["ok"] is True and r["mode"] == "copy"
+
+
+# --- audit 2026-12-21, host side of the UI findings
+class _FakeLock:
+    def __init__(self, path):
+        self.path = path
+        self.released = 0
+
+    def release(self):
+        self.released += 1
+
+
+def test_memory_error_in_the_open_content_check_releases_the_lock(tmp_path, monkeypatch):
+    p = tmp_path / "a.pdf"
+    p.write_bytes(blank_tall(1))
+    api = CoreApi()
+    taken = []
+
+    def acquire(path):
+        taken.append(_FakeLock(path))
+        return taken[-1]
+
+    from infra import file_lock
+    monkeypatch.setattr(file_lock, "acquire_lock", acquire)
+    monkeypatch.setattr(api, "_should_lock", lambda path: bool(path))
+
+    def boom(path):
+        raise MemoryError()
+
+    monkeypatch.setattr(api, "_refuse_open", boom)
+    try:
+        r = api.open(path=str(p))
+    except MemoryError:
+        r = None
+    assert len(taken) == 1 and taken[0].released == 1
+    if r is not None:
+        assert r["ok"] is False

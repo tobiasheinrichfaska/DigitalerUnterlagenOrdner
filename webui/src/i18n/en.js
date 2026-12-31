@@ -388,6 +388,8 @@ export const en = {
   '{name}: Bild zu groß (mehr als 100 Megapixel)': '{name}: image too large (more than 100 megapixels)',
   'Der Name ist zu lang.': 'The name is too long.',
   '{name}: beschädigte Seiten fehlen (Anzahl: {n})': '{name}: damaged pages are missing (count: {n})',
+  '{name}: beschädigte Seiten sind leer (Anzahl: {n}) – Originaldatei aufbewahren':
+    '{name}: damaged pages are empty (count: {n}) – keep the original file',
   '{name}: alle Seiten beschädigt – übersprungen': '{name}: all pages damaged – skipped',
   'Seiten fehlen, die Zuordnung ist unsicher – bitte jeden Eintrag prüfen':
     'Pages are missing and may be assigned to the wrong items – please check every item',

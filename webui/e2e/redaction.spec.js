@@ -26,6 +26,39 @@ async function drag(page, overlay, from, to) {
   await page.mouse.up()
 }
 
+// Audit round 70: the panel shared the height with ALL pages of the entry; with 30 pages 30 px were left of it.
+for (const [width, height] of [[1280, 720], [1920, 1000]]) {
+  test(`the panel keeps its height however many pages the entry has (${width}x${height})`, async ({ page }) => {
+    const heights = []
+    for (const pageCount of [1, 30]) {
+      await startMode(page, pageCount)
+      await page.setViewportSize({ width, height })
+      heights.push(await page.getByTestId('redact-panel').evaluate((el) => el.clientHeight))
+      expect(await page.locator('.win-preview').evaluate((el) => el.clientHeight)).toBeGreaterThan(150)
+      for (const name of ['Auf Original anwenden…', 'Als Kopie schwärzen', 'Schwärzen beenden']) { // without scrolling the panel
+        await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+      }
+    }
+    expect(heights[1]).toBe(heights[0])
+    expect(heights[1]).toBeGreaterThan(200)
+  })
+}
+
+test('a bar never covers the message that a page could not be loaded', async ({ page }) => {
+  await startMode(page)
+  await drag(page, page.getByTestId('redact-overlay').first(), [0.1, 0.02], [0.9, 0.3])
+  await page.locator('.win-preview').evaluate((el) => {
+    el.insertAdjacentHTML('afterbegin', '<p class="error">Seite konnte nicht geladen werden</p>')
+    el.scrollTop = 120
+  })
+  const top = await page.locator('.win-preview > .error').evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    el.style.pointerEvents = 'auto'
+    return document.elementFromPoint(x + width / 2, y + height / 2) === el
+  })
+  expect(top).toBe(true)
+})
+
 test.describe('redaction bars', () => {
   test('a mouse drag creates a bar that covers exactly the dragged area', async ({ page }) => {
     await startMode(page)
@@ -66,7 +99,7 @@ test.describe('redaction bars', () => {
   test('a bar drawn on a later page, after scrolling, belongs to that page', async ({ page }) => {
     await startMode(page, 3)
     const scroller = page.locator('.win-preview')
-    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await scroller.evaluate((el) => { el.scrollTop = el.querySelector('[data-page="2"]').offsetTop })
     const third = page.getByTestId('redact-overlay').nth(2)
     await expect(third).toBeInViewport()
     await drag(page, third, [0.2, 0.2], [0.8, 0.3])
@@ -80,7 +113,7 @@ test.describe('redaction bars', () => {
   for (const kind of ['draw', 'move']) {
     test(`turning the wheel while dragging (${kind}) keeps the bar under the pointer`, async ({ page }) => {
       await startMode(page)
-      await page.setViewportSize({ width: 1400, height: 700 })
+      await page.setViewportSize({ width: 1400, height: 1000 })
       const overlay = page.getByTestId('redact-overlay').first()
       const bar = page.getByTestId('redact-bar').first()
       const o = await overlay.boundingBox()

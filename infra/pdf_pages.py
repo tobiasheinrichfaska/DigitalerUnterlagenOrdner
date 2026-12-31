@@ -258,34 +258,65 @@ def append_document(writer, data) -> PdfReader:
             logger.warning("Seiten nicht kopierbar – Datei neu geschrieben: %s", type(e).__name__)
 
 
-def page_slots(reader, expected: int):
-    """The pages of ``reader`` in the order of the page tree, with None for every entry that holds no
-    page any more: pypdf leaves those out, and all later pages move up. Answers None unless exactly
-    ``expected`` places are found; where pages are missing then cannot be told."""
-    slots, found = [], 0
-    stack = [(reader.root_object.get("/Pages"), 0)]
-    ancestors = []
+def _slots(root, read, pages: int, expected: int):
+    """Walk a page tree. ``read(node)`` answers (identity, kids) for a branch, "page" or None (damaged)."""
+    slots, found, ancestors = [], 0, []
+    stack = [(root, 0)]
     while stack:
         node, depth = stack.pop()
         del ancestors[depth:]
-        node = node.get_object() if node is not None else None
-        kind = None
-        if isinstance(node, DictionaryObject):
-            kind = node["/Type"] if "/Type" in node else "/Pages" if "/Kids" in node else "/Page"
-        if kind == "/Pages":
-            if any(node is a for a in ancestors) or len(slots) + len(stack) > 2 * expected + 1000:
-                return None
-            ancestors.append(node)
-            kids = node.get("/Kids")
-            kids = kids.get_object() if kids is not None else None
-            if isinstance(kids, ArrayObject):
-                stack.extend((kid, depth + 1) for kid in reversed(list(list.__iter__(kids))))
-        elif kind == "/Page":
+        kind = read(node)
+        if kind == "page":
             slots.append(found)
             found += 1
-        else:
+        elif kind is None:
             slots.append(None)
-    return slots if len(slots) == expected and found == len(reader.pages) else None
+        else:
+            identity, kids = kind
+            if identity in ancestors or len(slots) + len(stack) > 2 * expected + 1000:
+                return None
+            ancestors.append(identity)
+            stack.extend((kid, depth + 1) for kid in reversed(kids))
+    if found != pages:
+        return None
+    if slots.count(None) == 1:  # one damaged spot: a whole branch there may have held several pages
+        at = slots.index(None)
+        slots[at:at + 1] = [None] * (expected - found)
+    return slots if len(slots) == expected else None
+
+
+def page_slots(reader, expected: int):
+    """The page numbers of ``reader`` in the order of the page tree, with None for every entry that holds
+    no page any more: pypdf leaves those out, and all later pages move up. Answers None unless exactly
+    ``expected`` places are found or only one spot is damaged; where pages are missing then cannot be told."""
+    def read(node):
+        node = node.get_object() if node is not None else None
+        if not node or not isinstance(node, DictionaryObject):  # pypdf passes over an empty one as well
+            return None
+        kind = node["/Type"] if "/Type" in node else "/Pages" if "/Kids" in node else "/Page"
+        if kind != "/Pages":
+            return "page" if kind == "/Page" else None
+        kids = node.get("/Kids")
+        kids = kids.get_object() if kids is not None else None
+        return (id(node), list(list.__iter__(kids))) if isinstance(kids, ArrayObject) else None
+    return _slots(reader.root_object.get("/Pages"), read, len(reader.pages), expected)
+
+
+def repaired_slots(data: bytes, pages: int, expected: int):
+    """:func:`page_slots` for the ``pages`` pages pikepdf keeps when it writes the damaged ``data`` anew:
+    the new file no longer shows where one is missing."""
+    def read(node):
+        if not isinstance(node, pikepdf.Dictionary):
+            return None
+        if "/Kids" not in node:
+            return "page"
+        return (node.objgen, list(node.Kids)) if isinstance(node.Kids, pikepdf.Array) else None
+    try:
+        with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
+            return _slots(pdf.Root.get("/Pages"), read, pages, expected)
+    except Exception as e:
+        logger.warning("Plätze der Seiten nicht feststellbar: %s", type(e).__name__)
+        return None
 
 
 def missing_pages(pdf) -> int:

@@ -218,7 +218,7 @@ build-time only (the prod build is static assets under `webui/dist/`).
 | `webui/src/SaveSplitButton.jsx` | Save split-button: main part saves in place (dirty „•"), caret opens „Speichern unter…" via `hooks/useMenu.js`. |
 | `webui/src/DatevBar.jsx` | **The v3.10 in-app DATEV UI** — header „DATEV" toggle (`set_datev_mode`), „von DATEV" badge, write-back / „nach DATEV ablegen" actions. |
 | `webui/src/Preview.jsx`, `PreviewPane.jsx` | Virtualized windowed preview (IntersectionObserver + aspect placeholders + ±5 prefetch + per-node scroll memory + zoom anchor via `lib/zoomAnchor.js`); `PreviewPane` is its container. |
-| `webui/src/StatusBar.jsx` | Bottom status bar: background activity (compression / preview / cache prefetch) and the render-cache size with −/＋ buttons. Errors and notices are the two live regions directly above it (`App.jsx`; below tree and preview, so that a message never moves what the user is about to click; guard `e2e/header-layout.spec.js`); the unsaved „•“ sits in the title. |
+| `webui/src/StatusBar.jsx` | Bottom status bar: background activity (compression / preview / cache prefetch) and the render-cache size with −/＋ buttons. Errors and notices are the two live regions directly above it (`App.jsx`, `.messages`: they lie over the lower edge of tree and preview and take no room, so that a message never moves what the user is about to click; both lists end with `--message-room`; guard `e2e/header-layout.spec.js`); the unsaved „•“ sits in the title. |
 | `webui/src/OverwriteDialog.jsx` | Asks before an opened plain PDF is replaced (which files, and the backup, are decided in `core/save_policy.py`). |
 | `webui/src/DatevFileDialog.jsx` | The organizer's DATEV filing dialog (Mandant search, folder/register, Belegdatum, Veranlagungszeitraum); prop-driven, logic in `lib/datevFiling.js`. |
 | `webui/src/ExportDialog.jsx`, `SaveDialog.jsx` | Export-options dialog (TOC / tag index / bookmarks / split + „Nach DATEV ablegen"); save/embed-variants prompt. |
@@ -1096,7 +1096,8 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   `tests/test_zip_member_guard.py` + `tests/test_archive_total_depth.py` in `belegtool-archives`.
 - **Damaged pages in a `.belegtool` (audit 69).** A page tree entry that holds no page any more keeps its place
   (`infra/pdf_pages.page_slots`), so the documents behind it keep their own pages; damage pypdf stops at is repaired by
-  writing the file anew once, then only the page itself is lost (`PDFStorage._leaf_pages`). If fewer pages are left than the
+  writing the file anew once, then only the page itself is lost (`PDFStorage._leaf_pages`); a page that comes out of it
+  empty is named. Damage inside the compressed data of a page content is not noticed (the page then shows empty). If fewer pages are left than the
   tree claims and their place cannot be told, the load warns „Zuordnung ist unsicher“. Always degraded (path unbound). No
   command builds more than `core/model.MAX_NODES` (50 000) entries, the limit of the loader.
 - **Embedded files are named, not carried (audit 47).** A file inside a PDF (the XML of a ZUGFeRD/Factur-X e-invoice, the
@@ -1626,11 +1627,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**600 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**601 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
 AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing and the notice about pictures of an HTML page that are files of their own (2026-12-25); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 600`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 601`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

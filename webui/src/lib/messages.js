@@ -24,6 +24,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: ungültige Seitenanzahl ({value})' },
   { tpl: '{name}: beschädigte Seiten fehlen (Anzahl: {n})' },
   { tpl: '{name}: alle Seiten beschädigt – übersprungen' },
+  { tpl: '{name}: beschädigte Seiten sind leer (Anzahl: {n}) – Originaldatei aufbewahren' },
   { tpl: 'Zu viele Einträge im Dokument (höchstens {max}) – bitte auf mehrere Dokumente verteilen' },
   { tpl: '{n} Seiten mehr als die Struktur beschreibt – nicht zugeordnet' },
   { tpl: 'In der Datei beschädigte Seiten fehlen (Anzahl: {n})' },

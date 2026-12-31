@@ -680,6 +680,7 @@ export default function App() {
     run(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete })).then((resp) => {
       apply(resp)
       if (resp?.ok) {
+        if (String(liveRef.current.selectedIds) !== String(selectedIds)) { afterChange(resp); return } // chosen meanwhile: stays chosen
         setDirty(true)
         setGrab(null) // the carry's tree still holds the deleted entries
         const focusId = keepId || nextId
@@ -688,7 +689,7 @@ export default function App() {
         setAnchorId(focusId)
       }
     })
-  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting])
+  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting, afterChange])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in
@@ -1116,10 +1117,12 @@ export default function App() {
       {/* Always-mounted live regions: screen readers only reliably announce TEXT
           inserted into an existing aria-live node, not a node mounted with its text.
           Empty → visually collapsed via the :empty CSS rule (never display:none,
-          which would drop the region from the accessibility tree). Below tree and preview: above them, a message coming or
-          going moved every row and button away from the pointer. */}
-      <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
-      <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
+          which would drop the region from the accessibility tree). They lie over the lower edge of tree and
+          preview and take no room: a message coming or going moves nothing away from the pointer. */}
+      <div className="messages">
+        <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
+        <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
+      </div>
 
       <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} confirmHidden={confirmHidden} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
         onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} draftId={draftNodeId} />

@@ -4,7 +4,6 @@
 reach a burned page is dropped, independent stamps keep their own text."""
 import io
 import random
-import time
 
 import pikepdf
 import pypdfium2 as pdfium
@@ -166,22 +165,16 @@ def _fuzz_world(seed):
 
 
 def test_fuzz_random_link_annotation_action_graphs_never_leak_a_burned_page_object():
-    deadline = time.monotonic() + 70
-    ran = refused = 0
+    refused = 0
     for seed in range(250):
-        if time.monotonic() > deadline:
-            break
         data = _fuzz_world(seed)
         try:
             out = redact(data)
         except RedactionError:
             refused += 1  # fail closed is acceptable, a leak is not
-            ran += 1
             continue
-        ran += 1
         assert out_secrets(out) == set(), f"seed {seed} leaked {out_secrets(out)}"
-    assert ran >= 100, f"only {ran} fuzz cases ran in the time budget"
-    assert refused <= ran // 4, f"{refused}/{ran} refused: the whitelist should cope instead of giving up"
+    assert refused <= 250 // 4, f"{refused}/250 refused: the whitelist should cope instead of giving up"
 
 
 # --- audit round 9

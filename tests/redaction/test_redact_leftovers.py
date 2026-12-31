@@ -195,7 +195,6 @@ def test_a_view_that_is_not_open_yet_is_announced_by_the_source_redaction(tmp_pa
 
 def _scan(path):
     import io
-    import pikepdf
     from redact_support import _decompressed_blobs
     data = open(path, "rb").read()
     if data[:4] == b"%PDF":

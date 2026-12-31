@@ -266,3 +266,18 @@ describe('opening another file (audit round 29)', () => {
     expect(screen.getByLabelText('Nach Tag gruppieren')).not.toBeChecked()
   })
 })
+
+describe('a window that cannot be opened (audit aa4 HA-5)', () => {
+  it('shows the error when new_window returns ok:false', async () => {
+    const calls = installApi({ new_window: () => ({ ok: false, error: 'Fenster-Fehler XYZ' }) })
+    render(<App />)
+    await screen.findByText(/eins/)
+    // the key listener is (re)attached in an effect after the tree shows: on a loaded runner a single
+    // keydown can fall before it, so press until the bridge call was made
+    await waitFor(() => {
+      if (!nth(calls, 'new_window')) fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+      expect(nth(calls, 'new_window')).toBeGreaterThan(0)
+    })
+    expect(await screen.findByText(/Fenster-Fehler XYZ/)).toBeInTheDocument()
+  })
+})

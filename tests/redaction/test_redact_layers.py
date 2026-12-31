@@ -4,7 +4,6 @@
 name nor its usage; visibility expressions keep their groups or refuse."""
 import io
 import random
-import time
 
 import pikepdf
 import pypdfium2 as pdfium
@@ -147,12 +146,9 @@ def _rand_ve(rnd, groups, depth=0):
     return Array([op] + items)
 
 
-def test_fuzz_random_visibility_expressions_keep_the_kept_page_pixel_identical():
-    deadline = time.monotonic() + 60
-    ran = 0
-    for seed in range(60):
-        if time.monotonic() > deadline:
-            break
+@pytest.mark.parametrize("block", range(4))
+def test_fuzz_random_visibility_expressions_keep_the_kept_page_pixel_identical(block):
+    for seed in range(block * 15, (block + 1) * 15):
         rnd = random.Random(seed)
         pdf = pikepdf.Pdf.new()
         f = helvetica(pdf)
@@ -168,9 +164,7 @@ def test_fuzz_random_visibility_expressions_keep_the_kept_page_pixel_identical()
             ON=Array([g for g in groups if g not in off]), OFF=Array(off)))
         src = save_pdf(pdf)
         out = redact_top(src)
-        ran += 1
         assert _dark_pixels(out, 1) == _dark_pixels(src, 1), f"seed {seed}"
-    assert ran >= 30
 
 
 # --- audit round 5

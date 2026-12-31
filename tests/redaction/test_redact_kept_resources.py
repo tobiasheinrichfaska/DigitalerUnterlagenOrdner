@@ -5,7 +5,6 @@ uses. Nothing of a burned page travels along - not through shared or inherited /
 only occurs in a string or comment - and nothing the page needs is lost or nulled. The proof checks it independently."""
 import io
 import random
-import time
 import zlib
 
 import pikepdf
@@ -234,12 +233,9 @@ def test_shared_resources_are_rebuilt_not_copied_whole():
         assert list(p.pages[1].obj.Resources.keys()) == ["/Font"] or "/XObject" not in p.pages[1].obj.Resources
 
 
-def test_fuzz_names_in_strings_comments_and_other_categories_never_pull_resources_along():
-    deadline = time.monotonic() + 60
-    ran = 0
-    for seed in range(60):
-        if time.monotonic() > deadline:
-            break
+@pytest.mark.parametrize("block", range(6))
+def test_fuzz_names_in_strings_comments_and_other_categories_never_pull_resources_along(block):
+    for seed in range(block * 10, (block + 1) * 10):
         rnd = random.Random(seed)
         decoys = [rnd.choice(["/Im0", "/F1", "/X1"]) for _ in range(3)]
         pieces = [f"({decoys[0]} {rnd.randint(1, 9)})", f"% {decoys[1]}\n", f"[ ({decoys[2]}) ]"]
@@ -248,9 +244,7 @@ def test_fuzz_names_in_strings_comments_and_other_categories_never_pull_resource
         body += "".join(p for p in pieces if p.startswith("%"))
         body += " ".join(p for p in pieces if p.startswith("[")) + " TJ"
         out = redact_top(_shared(body, collide=bool(seed % 2)))
-        ran += 1
         assert not any(leaks(out, [SEC]).values()), f"seed {seed}: {body!r}"
-    assert ran >= 30
 
 
 # --- audit round 5

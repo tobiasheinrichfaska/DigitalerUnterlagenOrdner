@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
+import { folder, leaf, root } from './test-bridge'
 
 const TREE = {
   id: 'root', name: 'Dok', is_folder: true, children: [
@@ -236,5 +237,30 @@ describe('App save — an old failure does not stand next to „Gespeichert“ (
     await waitFor(() => expect(callsOf(calls, 'save_file')).toHaveLength(2))
     await screen.findByText(/Gespeichert/)
     expect(screen.queryByText(/Zugriff verweigert/)).toBeNull()
+  })
+})
+
+const selectedRow = () => document.querySelector('[aria-selected="true"]')
+
+describe('App import — a late answer must not reset the selection (audit v4, W-3)', () => {
+  it('keeps the row the user clicked while the import was running', async () => {
+    let resolveImport
+    const before = root(folder('F', 'Gruppe', [leaf('A', 'alpha')]), leaf('B', 'beta'))
+    const after = { ...before, children: [...before.children, leaf('I1', 'eins.pdf')] }
+    const calls = await renderApp({
+      open: () => ({ ok: true, session: 's', tree: before, can_undo: false, can_redo: false }),
+      import_dialog: () => new Promise((r) => { resolveImport = () => r({ ok: true, session: 's', tree: after, can_undo: true, can_redo: false }) }),
+    })
+    fireEvent.click(screen.getByText(/alpha/))            // selected at import-click time
+    fireEvent.click(screen.getByRole('button', { name: /Importieren/ }))
+    await waitFor(() => expect(resolveImport).toBeTypeOf('function'))
+    fireEvent.click(screen.getByText(/beta/))             // user moves on while it runs
+    expect(selectedRow().textContent).toMatch(/beta/)
+    resolveImport()
+    await screen.findByText(/eins\.pdf/)
+    expect(selectedRow().textContent).toMatch(/beta/)
+    // the PRIMARY selection (drives the preview) must still be beta, not reset to alpha
+    const pc = callsOf(calls, 'page_count')
+    expect(pc[pc.length - 1].args[1]).toBe('B')
   })
 })

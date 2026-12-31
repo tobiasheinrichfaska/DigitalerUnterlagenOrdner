@@ -201,3 +201,16 @@ describe('tag sort parity with formats.toc_export (R9-T1)', () => {
       .toEqual(['Aerzte', 'Apfel', 'Ärzte', 'Österreich', 'Zoll'])
   })
 })
+
+describe('effectiveTagsOf — the document root does not donate tags (audit x3, MU-23)', () => {
+  it('tags on the root are not inherited by its descendants, folder tags are', () => {
+    const tree = {
+      id: 'r', is_folder: true, tags: ['RootTag'], children: [
+        { id: 'f', is_folder: true, tags: ['F'], children: [{ id: 'x', tags: ['own'] }] },
+        { id: 'y', tags: [] },
+      ],
+    }
+    expect(effectiveTagsOf(tree, 'y')).toEqual({ own: [], inherited: [] })
+    expect(effectiveTagsOf(tree, 'x')).toEqual({ own: ['own'], inherited: ['F'] })
+  })
+})

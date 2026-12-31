@@ -239,7 +239,7 @@ method-name mapping and the `pywebviewready` wait/fail-fast). **Manual tests:**
 [`manual_tests/05_react_ui.md`](manual_tests/05_react_ui.md).
 
 **Two test layers (frontend):**
-- **jsdom unit/component** (`npm test`, Vitest, fast) — covers logic (`src/lib/`), and
+- **jsdom unit/component** (`npm test`, Vitest, fast; files by component or flow, never named after an audit round; bridge stub for App tests: [`src/test-bridge.js`](webui/src/test-bridge.js)) — covers logic (`src/lib/`), and
   components/integration by rendering against a **mocked `window.pywebview.api`** (a Proxy
   recording calls). Includes selection/multi-select + the keyboard multi-node `MoveMany`
   carry and its partial-folder resolver parity with drag (`App.select.test.jsx`,

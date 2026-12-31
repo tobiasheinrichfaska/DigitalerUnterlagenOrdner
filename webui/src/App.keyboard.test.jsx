@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
+import { leaf, root } from './test-bridge'
 
 // root
 //  ├ Gruppe (folder, expanded)
@@ -183,5 +184,39 @@ describe('App keyboard: a control that takes no text keeps its own keys, not the
     expect(calls.filter((c) => c.method === 'dispatch')).toHaveLength(0)
     fireEvent.keyDown(list, { key: 's', ctrlKey: true })
     await waitFor(() => expect(calls.some((c) => c.method === 'save_info')).toBe(true))
+  })
+})
+
+describe('App keyboard — a running carry ends (audit round 42)', () => {
+  const T = root(leaf('A', 'alpha', { tags: ['bank'] }), leaf('B', 'beta'), leaf('C', 'gamma'))
+  const row = (name) => screen.queryByText(new RegExp(name))?.closest('[role="treeitem"]')
+  beforeEach(async () => {
+    installApi({
+      open: () => ({ ok: true, session: 's', tree: T, can_undo: true, can_redo: false }),
+      dispatch: () => ({ ok: true, session: 's', tree: root(T.children[0], T.children[2]), can_undo: true, can_redo: false }),
+    })
+    render(<App />)
+    await screen.findByText(/alpha/)
+  })
+  const carry = (name) => {
+    fireEvent.click(screen.getByText(new RegExp(name)))
+    fireEvent.keyDown(window, { key: 'Insert' })
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    expect(document.querySelector('.row.grabbed')).not.toBeNull()
+  }
+
+  it('ends when the carried entry is deleted', async () => {
+    carry('beta')
+    fireEvent.contextMenu(row('beta'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Löschen/ }))
+    await waitFor(() => expect(row('beta')).toBeFalsy())
+    expect(document.querySelector('.row.grabbed')).toBeNull()
+  })
+
+  it('ends when a tag search starts, so the search filters', async () => {
+    carry('beta')
+    fireEvent.change(screen.getByPlaceholderText(/Tags suchen/), { target: { value: 'bank' } })
+    await waitFor(() => expect(row('beta')).toBeFalsy())
+    expect(row('alpha')).toBeTruthy()
   })
 })

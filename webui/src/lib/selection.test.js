@@ -211,3 +211,27 @@ describe('resolveSelection — order independence (FZ-1)', () => {
     })
   }
 })
+
+describe('selection — unknown ancestor / top-most clean-up (audit x3, MU-24)', () => {
+  const tree = {
+    id: 'root', is_folder: true, children: [
+      { id: 'f', is_folder: true, children: [
+        { id: 'c1', is_folder: false }, { id: 'c2', is_folder: false },
+      ] },
+      { id: 'a', is_folder: false },
+    ],
+  }
+  it('isAncestor is false for an id that does not exist, and for a non-ancestor', () => {
+    expect(isAncestor(tree, 'nope', 'c1')).toBe(false)
+    expect(isAncestor(tree, 'a', 'c1')).toBe(false)
+    expect(isAncestor(tree, 'f', 'f')).toBe(false)
+  })
+  it('a still-selected folder swallows its selected descendants in the final result', () => {
+    // partial selection answered with something that neither drops the items nor the folder:
+    // the safety net must still never return both a folder and a node inside it
+    const out = resolveSelection(tree, ['f', 'c1'], () => 'keep')
+    expect(out).toEqual(['f'])
+    // control: unrelated ids are untouched
+    expect(resolveSelection(tree, ['c1', 'a'], () => 'keep').sort()).toEqual(['a', 'c1'])
+  })
+})

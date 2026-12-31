@@ -4,7 +4,6 @@
 on kept pages stay as they are. The self-check refuses a leftover even when the caller passes no markers."""
 import io
 import random
-import time
 
 import pikepdf
 import pytest
@@ -182,12 +181,9 @@ def _fuzz_pdf(seed):
     return save_pdf(pdf), burned, use
 
 
-def test_fuzz_multi_kid_fields_and_layers_never_leak_texts_of_a_burned_widget():
-    deadline = time.monotonic() + 60
-    ran = 0
-    for seed in range(200):
-        if time.monotonic() > deadline:
-            break
+@pytest.mark.parametrize("block", range(8))
+def test_fuzz_multi_kid_fields_and_layers_never_leak_texts_of_a_burned_widget(block):
+    for seed in range(block * 25, (block + 1) * 25):
         data, burned, _use = _fuzz_pdf(seed)
         # widgets of the burned page: every field touching it must lose its texts; fields only on kept pages keep them
         with pikepdf.open(io.BytesIO(data)) as src:
@@ -200,9 +196,7 @@ def test_fuzz_multi_kid_fields_and_layers_never_leak_texts_of_a_burned_widget():
         try:
             out = ENGINE.redact(data, [(burned, 0.05, 0.05, 0.5, 0.2)], False, ())
         except RedactionError:
-            ran += 1
             continue
-        ran += 1
         with pikepdf.open(io.BytesIO(out)) as o:
             for f in o.Root.get("/AcroForm", Dictionary()).get("/Fields", []):
                 stack = [f]
@@ -215,7 +209,6 @@ def test_fuzz_multi_kid_fields_and_layers_never_leak_texts_of_a_burned_widget():
                 names = {str(g.Name) for g in o.Root.OCProperties.OCGs}
                 for g in o.Root.OCProperties.get("/D", Dictionary()).get("/OFF", []):
                     assert str(g.Name) in names
-    assert ran >= 100
 
 
 # --- audit round 4

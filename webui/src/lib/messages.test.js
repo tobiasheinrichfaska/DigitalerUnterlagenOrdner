@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { localizeMessage, MESSAGE_TEMPLATES } from './messages'
+import { localizeMessage, MAX_LOCALIZE_LEN, MESSAGE_TEMPLATES } from './messages'
 import { translate } from '../i18n/index'
 import { en } from '../i18n/en'
 
@@ -267,5 +267,47 @@ describe('R17 export part cap message', () => {
   it('localizes the dynamic "Zu viele Teile" message to English', () => {
     expect(localizeMessage(t, 'Zu viele Teile (600, höchstens 500) – bitte größere Seitenzahl wählen'))
       .toBe('Too many parts (600, at most 500) – please choose a larger page count')
+  })
+})
+
+describe('localizeMessage boundaries (audit R20)', () => {
+  it('a message longer than the hard cap is returned untouched, even if it would match a template', () => {
+    const long = 'a'.repeat(MAX_LOCALIZE_LEN) + ': Datei ist passwortgeschützt'
+    expect(long.length).toBeGreaterThan(MAX_LOCALIZE_LEN)
+    expect(localizeMessage(t, long)).toBe(long)
+    const ok = 'a'.repeat(MAX_LOCALIZE_LEN - 40) + ': Datei ist passwortgeschützt'
+    expect(localizeMessage(t, ok)).toBe(ok.replace(': Datei ist passwortgeschützt', ': file is password-protected'))
+  })
+  it('a variable is never matched by an EMPTY capture (last position)', () => {
+    const m = ': Datei ist passwortgeschützt'
+    expect(localizeMessage(t, m)).toBe(m)
+  })
+  it('a variable is never matched by an EMPTY capture (middle position)', () => {
+    const m = 'Zu viele Teile (, höchstens 5) – bitte größere Seitenzahl wählen'
+    expect(localizeMessage(t, m)).toBe(m)
+  })
+})
+
+describe('localizeMessage — tails with "; " stay verbatim for whole templates (audit x3, MU-26)', () => {
+  it('"ungültige Daten: …" keeps an exception text that contains "; " and looks like a message', () => {
+    const tail = 'bad; a.pdf: Datei ist passwortgeschützt'
+    expect(localizeMessage(t, `ungültige Daten: ${tail}`)).toBe(`invalid data: ${tail}`)
+  })
+  it('"Ohne Seiten übersprungen: …" keeps a name list containing "; "', () => {
+    const names = 'x; a.pdf: Datei ist passwortgeschützt'
+    expect(localizeMessage(t, `Ohne Seiten übersprungen: ${names}`))
+      .toBe(t('Ohne Seiten übersprungen: {names}', { names }))
+    expect(localizeMessage(t, `Ohne Seiten übersprungen: ${names}`)).not.toContain('password-protected')
+  })
+  it('an export warning with both kinds of notes is translated completely (audit round 38)', () => {
+    expect(localizeMessage(t, 'X: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch); Ohne Seiten übersprungen: a; b'))
+      .toBe(`${t('{name}: Seiten fehlen im Export (Quelldaten beschädigt oder Seitenzahl falsch)', { name: 'X' })}; ${t('Ohne Seiten übersprungen: {names}', { names: 'a; b' })}`)
+  })
+  it('non-string / empty input is returned untouched and never throws', () => {
+    expect(localizeMessage(t, 42)).toBe(42)
+    expect(localizeMessage(t, null)).toBe(null)
+    expect(localizeMessage(t, undefined)).toBe(undefined)
+    expect(localizeMessage(t, '')).toBe('')
+    expect(localizeMessage(t, { a: 1 })).toEqual({ a: 1 })
   })
 })

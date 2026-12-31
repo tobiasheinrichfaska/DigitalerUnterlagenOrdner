@@ -19,7 +19,7 @@ Start, Öffnen und Speichern, Importieren per Ziehen, Bearbeiten des Baums, mehr
 **Erwartet:**
 - Das Fenster erscheint zügig; das Öffnen geht nahezu sofort.
 - *Nicht offensichtlich:* Die allererste Aktion direkt nach dem Start kann etwa eine Sekunde zögern – im Hintergrund werden die PDF-Bibliotheken vorgewärmt.
-- Nach der Änderung steht ein **„•“** am **💾** und hinter dem Titel. Speichern entfernt es und zeigt unten, über der Statuszeile, die grüne Meldung **„✓ Gespeichert“**. Baum und Vorschau bleiben dabei an ihrem Platz.
+- Nach der Änderung steht ein **„•“** am **💾** und hinter dem Titel. Speichern entfernt es und zeigt unten in der Statuszeile die grüne Meldung **„✓ Gespeichert“**. Baum und Vorschau bleiben dabei an ihrem Platz.
 
 ---
 

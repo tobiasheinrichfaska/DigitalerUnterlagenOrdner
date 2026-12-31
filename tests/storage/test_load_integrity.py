@@ -11,9 +11,11 @@ still-rescuable original with the degraded tree (the H-1 data-loss chain).
 import os
 import io
 import json
+import re
 from pathlib import Path
 
 import fitz
+import pytest
 from pypdf import PdfReader, PdfWriter
 
 import formats.pdf_storage as ps
@@ -441,3 +443,110 @@ def test_open_garbage_returns_error_not_raise(tmp_path):
     p.write_bytes(b"not a pdf at all")
     r = CoreApi().open(path=str(p))
     assert r["ok"] is False and r["error"]
+
+
+# --- audit 69: one damaged page costs neither the tree nor the other documents
+_SIX = [("Mietvertrag", 1), ("Kontoauszug", 2), ("Strom", 1), ("Gas", 1), ("Lohnsteuer", 1), ("Spende", 1)]
+
+
+def _six(tmp_path, damage):
+    """Six documents on seven pages, the page "Kontoauszug0" damaged by ``damage(bytes, page id, content id)``."""
+    path = _save(tmp_path, [Node(name=n, original_data=_pdf(k, n), pdf_length=k) for n, k in _SIX])
+    with pikepdf.open(path) as pdf:
+        page = pdf.pages[1].obj
+        content = page.Contents[0] if isinstance(page.Contents, pikepdf.Array) else page.Contents
+        ids = page.objgen[0], content.objgen[0]
+    data = bytearray(Path(path).read_bytes())
+    damage(data, *ids)
+    Path(path).write_bytes(bytes(data))
+    return path
+
+
+def _blank(data, mark, start):
+    at = data.index(mark, start)
+    data[at:at + len(mark)] = b"\0" * len(mark)
+
+
+def _object_at(data, number):
+    return re.search(rb"(?<!\d)%d 0 obj" % number, bytes(data)).start()
+
+
+def _contents(root):
+    return {c.name: _page_texts(c.current_pdf_data) for c in root.children}
+
+
+_INTACT = {n: [f"{n}{i}" for i in range(k)] for n, k in _SIX}
+
+
+def test_a_lost_page_does_not_move_the_pages_of_the_documents_behind_it(tmp_path):
+    path = _six(tmp_path, lambda data, page, _: _blank(data, b"%d 0 obj" % page, _object_at(data, page)))
+    storage = PDFStorage(path)
+    assert _contents(storage.root) == {**_INTACT, "Kontoauszug": ["Kontoauszug1"]}
+    assert storage.load_warnings == ["Kontoauszug: beschädigte Seiten fehlen (Anzahl: 1)"]
+    assert storage.root.children[1].pdf_length == 1
+
+
+def test_a_document_without_any_page_left_is_named(tmp_path):
+    path = _save(tmp_path, [Node(name=n, original_data=_pdf(1, n), pdf_length=1) for n in "ABC"])
+    with pikepdf.open(path) as pdf:
+        page = pdf.pages[1].obj.objgen[0]
+    data = bytearray(Path(path).read_bytes())
+    _blank(data, b"%d 0 obj" % page, _object_at(data, page))
+    Path(path).write_bytes(bytes(data))
+    storage = PDFStorage(path)
+    assert _contents(storage.root) == {"A": ["A0"], "C": ["C0"]}
+    assert storage.load_warnings == ["B: alle Seiten beschädigt – übersprungen"]
+
+
+@pytest.mark.parametrize("damage", [
+    lambda data, page, _: _blank(data, b"/Type /Page", _object_at(data, page)),
+    lambda data, _, content: _blank(data, b"endstream", _object_at(data, content)),
+], ids=["page type", "endstream"])
+def test_damage_that_can_be_repaired_keeps_the_tree(tmp_path, damage):
+    storage = PDFStorage(_six(tmp_path, damage))
+    assert _contents(storage.root) == _INTACT
+    assert storage.load_warnings == ["Seitenbaum repariert – bitte als neue Datei speichern"]
+
+
+def test_a_page_that_cannot_be_copied_at_all_costs_only_itself(tmp_path, monkeypatch):
+    path = _six(tmp_path, lambda *_: None)
+    real = ps.copy_pages
+
+    def copy(writer, reader, indices):
+        if 1 in indices:
+            raise ValueError("synthetischer Schaden")
+        real(writer, reader, indices)
+    monkeypatch.setattr(ps, "copy_pages", copy)
+    storage = PDFStorage(path)
+    assert _contents(storage.root) == {**_INTACT, "Kontoauszug": ["Kontoauszug1"]}
+    assert "Kontoauszug: beschädigte Seiten fehlen (Anzahl: 1)" in storage.load_warnings
+
+
+def test_when_no_page_can_be_copied_the_file_opens_as_one_entry(tmp_path, monkeypatch):
+    path = _six(tmp_path, lambda *_: None)
+
+    def copy(*_):
+        raise ValueError("synthetischer Schaden")
+    monkeypatch.setattr(ps, "copy_pages", copy)
+    storage = PDFStorage(path)
+    assert [c.pdf_length for c in storage.root.children] == [7]
+    assert any("Dokumentstruktur nicht lesbar" in w for w in storage.load_warnings)
+
+
+def test_missing_pages_whose_place_is_unknown_are_announced(tmp_path):
+    path = _crafted(tmp_path, json.dumps({"children": [{"name": n, "pdf_length": 1} for n in "ABC"]}), n_pages=2)
+    assert any("Zuordnung ist unsicher" in w for w in PDFStorage(path).load_warnings)
+
+
+def test_no_command_builds_a_document_too_big_to_be_opened(monkeypatch):
+    monkeypatch.setattr("core.model.MAX_NODES", 3)
+    api = CoreApi()
+    sid = api.open()["session"]
+    root = api._sessions[sid].document.root.id
+
+    def add():
+        return api.dispatch(sid, {"type": "AddFolder", "parent_id": root, "name": "x"})
+    assert [add()["ok"] for _ in range(3)] == [True] * 3
+    assert add() == {"ok": False, "error": "Zu viele Einträge im Dokument (höchstens 3) – "
+                                           "bitte auf mehrere Dokumente verteilen"}
+    assert ps._MAX_NODES == 50_000

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
-import { leaf, root } from './test-bridge'
+import { leaf, root, settle } from './test-bridge'
 
 // root
 //  ├ Gruppe (folder, expanded)
@@ -55,6 +55,41 @@ beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { delete window.pywebview; vi.restoreAllMocks() })
 
 describe('App keyboard — modal gating', () => {
+  // Audit round 69: without the lock in useKeyboard every test stayed green.
+  const DIALOG = '[aria-modal="true"]'
+  const button = (name) => fireEvent.click(screen.getByRole('button', { name }))
+  it.each([
+    ['save', DIALOG, { save_info: () => ({ ok: true, has_alternatives: true, count: 1 }) }, () => button('Speichern')],
+    ['overwrite', DIALOG, { save_file: () => ({ ok: false, code: 'confirm_overwrite', path: 'C:/x.pdf', name: 'x.pdf' }) }, () => button('Speichern')],
+    ['export', DIALOG, {}, () => button('Export PDF')],
+    ['help', DIALOG, {}, () => button('Hilfe')],
+    ['DATEV filing', DIALOG, { datev_status: () => ({ ok: true, datev_mode: true, connected: true }),
+      datev_clients: () => ({ ok: true, clients: [{ guid: 'g', number: '1', name: 'Muster' }] }) },
+    async () => { await waitFor(() => expect(screen.getByText('Nach DATEV ablegen')).toBeEnabled()); fireEvent.click(screen.getByText('Nach DATEV ablegen')) }],
+    ['context menu', '[role="menu"]', {}, () => fireEvent.contextMenu(screen.getByText(/beta/))],
+  ])('Ctrl+Z and Ctrl+N do nothing behind an open overlay: %s', async (_name, overlay, answers, open) => {
+    const calls = await renderApp({
+      open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false }),
+      undo: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: true }),
+      save_info: () => ({ ok: true, has_alternatives: false }), ...answers,
+    })
+    const count = () => calls.filter((c) => c.method === 'undo' || c.method === 'new_window').length
+    const keys = async () => {
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      fireEvent.keyDown(document.body, { key: 'n', ctrlKey: true })
+      await settle(30)
+    }
+    await open()
+    await waitFor(() => expect(document.querySelector(overlay)).not.toBeNull())
+    await keys()
+    expect(count()).toBe(0)
+    // control: the same keys work once it is closed
+    fireEvent.keyDown(document.querySelector(overlay), { key: 'Escape' })
+    await waitFor(() => expect(document.querySelector(overlay)).toBeNull())
+    await keys()
+    expect(count()).toBeGreaterThan(0)
+  })
+
   it('Delete / Ctrl+S / ArrowDown do nothing while the export dialog is open', async () => {
     const calls = await renderApp()
     // Select beta so Delete would normally dispatch

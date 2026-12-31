@@ -97,6 +97,23 @@ test.describe('windowed preview virtualization', () => {
     })
   }
 
+  // Audit round 69: the message stood at the start of the scrolled area, out of sight.
+  test('a page further back that cannot be loaded says so where the user is', async ({ page }) => {
+    await installBridge(page, { pageCount: 40 })
+    await page.addInitScript(() => {
+      const api = window.pywebview.api
+      window.pywebview = { api: new Proxy({}, { get: (_t, p) => (p === 'render_window'
+        ? (s, id, first, count) => (first + count > 20 ? { ok: false, error: 'kaputt' } : api.render_window(s, id, first, count)) : api[p]) }) }
+    })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    await expect(page.locator('[data-page="0"] img')).toBeVisible()
+    const message = page.locator('.win-preview .error')
+    await expect(message).toHaveCount(0)
+    await page.locator('[data-page="30"]').evaluate((el) => { el.parentElement.scrollTop = el.offsetTop })
+    await expect(message).toBeInViewport({ ratio: 1 })
+  })
+
   // Audit round 57: a page wider than the preview was centred over its left edge, where no
   // scrolling leads: the first letters of every line could not be read.
   test('the whole width of an enlarged page can be reached', async ({ page }) => {

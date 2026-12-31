@@ -94,6 +94,62 @@ test.describe('header layout', () => {
     })
   }
 
+  // Audit round 69: "✓ Gespeichert" pushed everything below it down by two rows and its going away pulled it up
+  // again, so the second of two quick clicks met another row or none of the rotate buttons.
+  test('tree and preview stay where they are when a message comes and goes', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await installBridge(page, { more: 5 })
+    await page.addInitScript(() => {
+      const api = window.pywebview.api
+      window.pywebview = { api: new Proxy({}, { get: (_t, p) => (p === 'save_info'
+        ? () => ({ ok: true, has_alternatives: false }) : p === 'save_file' ? () => ({ ok: true, path: 'C:/x.belegtool', dirty: false }) : api[p]) }) }
+    })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    await expect(page.locator('.win-page img').first()).toBeVisible()
+    const places = () => page.locator('.tree-pane [role=treeitem], .preview-controls button, .win-page, .status-bar').evaluateAll(
+      (all) => all.slice(0, 12).map((el) => Math.round(el.getBoundingClientRect().top)))
+    const before = await places()
+    expect(before.length).toBe(12)
+    await page.getByRole('button', { name: /^(Speichern|Save)$/ }).click()
+    await expect(page.locator('p.notice')).not.toBeEmpty()
+    await expect(page.locator('p.notice')).toBeInViewport({ ratio: 1 })
+    expect(await places()).toEqual(before)
+    await page.locator('p.error').evaluate((el) => { el.textContent = 'Film.mp4: Dateityp nicht unterstützt; '.repeat(20) })
+    expect(await places()).toEqual(before)
+    await page.locator('p.error').evaluate((el) => { el.textContent = '' })
+    await page.locator('.preview-controls').getByRole('button', { name: /drehen|rotate/i }).last().click()
+    await expect(page.locator('p.notice')).toBeEmpty()
+    expect(await places()).toEqual(before)
+  })
+
+  // Audit round 69: "verbinde…" went away once DATEV answered; Rückgängig then lay where Schwärzen had been.
+  for (const width of [1920, 1500, 1350, 1280, 1000]) {
+    for (const settled of [{ connected: true, connecting: false }, { connected: false, connecting: false }]) {
+      test(`the toolbar stays in place when DATEV is ${settled.connected ? 'connected' : 'not reachable'} (${width} px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 720 })
+        await installBridge(page)
+        await page.addInitScript(() => {
+          const api = window.pywebview.api
+          window.__datev = { connected: false, connecting: true }
+          window.pywebview = { api: new Proxy({}, { get: (_t, p) => (p === 'datev_status'
+            ? () => ({ ok: true, datev_mode: true, ...window.__datev }) : api[p]) }) }
+        })
+        await page.goto('/')
+        await expect(page.locator('.datev-conn')).toContainText(/verbinde|connecting/)
+        const places = () => page.locator('header button').evaluateAll((all) => all.map((el) => {
+          const { x, y } = el.getBoundingClientRect()
+          return [Math.round(x), Math.round(y)]
+        }))
+        const before = await places()
+        expect(before.length).toBeGreaterThan(10)
+        await page.evaluate((s) => { window.__datev = s }, settled)
+        await expect(page.locator('.datev-conn.connecting')).toHaveCount(0, { timeout: 15000 })
+        expect(await places()).toEqual(before)
+      })
+    }
+  }
+
   test('PDF-Tool link badge has a tooltip with its full text', async ({ page }) => {
     await page.addInitScript(() => {
       window.pywebview = { api: {

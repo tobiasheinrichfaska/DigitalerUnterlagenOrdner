@@ -289,6 +289,7 @@ export const en = {
   'Verbindung zur DATEV-Schnittstelle': 'Connection to the DATEV interface',
   'verbinde…': 'connecting…',
   'keine Verbindung': 'no connection',
+  'verbunden': 'connected',
   // DATEV filing dialog (v3.11.0)
   'Mandanten werden geladen…': 'Loading clients…',
   'Mandantenliste nicht verfügbar': 'Client list unavailable',
@@ -386,6 +387,12 @@ export const en = {
   '{name}: Textdatei zu groß': '{name}: text file too large',
   '{name}: Bild zu groß (mehr als 100 Megapixel)': '{name}: image too large (more than 100 megapixels)',
   'Der Name ist zu lang.': 'The name is too long.',
+  '{name}: beschädigte Seiten fehlen (Anzahl: {n})': '{name}: damaged pages are missing (count: {n})',
+  '{name}: alle Seiten beschädigt – übersprungen': '{name}: all pages damaged – skipped',
+  'Seiten fehlen, die Zuordnung ist unsicher – bitte jeden Eintrag prüfen':
+    'Pages are missing and may be assigned to the wrong items – please check every item',
+  'Zu viele Einträge im Dokument (höchstens {max}) – bitte auf mehrere Dokumente verteilen':
+    'Too many items in the document (at most {max}) – please spread them over several documents',
   'Zu viele Einträge in der Dokumentstruktur – übrige Einträge übersprungen':
     'Too many entries in the document structure – remaining entries skipped',
   'Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen':

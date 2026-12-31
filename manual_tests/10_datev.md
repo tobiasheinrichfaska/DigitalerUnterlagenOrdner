@@ -23,7 +23,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 **Erwartet:**
 - Eingeschaltet ist die Schaltfläche grün gefüllt und zeigt **DATEV ●**.
 - Die Einstellung wird **je Benutzer gemerkt**: Nach dem Neustart ist der DATEV-Modus **weiterhin ein**. Auf einem Terminalserver hat jeder Benutzer seine eigene Einstellung.
-- **Ohne erreichbares DATEVconnect** darf das Einschalten das Programm **weder einfrieren noch abstürzen** lassen. Neben der Schaltfläche steht dann zunächst **⏳ verbinde…** und danach **⚠️ keine Verbindung**; die DATEV-Aktionen sind ausgegraut.
+- **Ohne erreichbares DATEVconnect** darf das Einschalten das Programm **weder einfrieren noch abstürzen** lassen. Neben der Schaltfläche steht dann zunächst **⏳ verbinde…** und danach **⚠️ keine Verbindung**; die DATEV-Aktionen sind ausgegraut. Mit Verbindung steht dort **✓ verbunden**.
 - Ausschalten stellt die schlichte Kopfzeile wieder her.
 
 ---
@@ -35,7 +35,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 **Voraussetzungen:** DATEV-Modus **ein**; DATEVconnect erreichbar. In DATEV ist ein **Testdokument ausgecheckt** – DATEV legt dessen Datei dabei in einem Ordner mit der Dokumentkennung ab.
 
 **Schritte:**
-1. BelegTool starten und warten, bis neben **DATEV ●** kein **⏳ verbinde…** mehr steht.
+1. BelegTool starten und warten, bis neben **DATEV ●** **✓ verbunden** steht.
 2. Die ausgecheckte Datei mit **📂 Öffnen** öffnen.
 3. Die Kopfzeile ansehen.
 

@@ -19,6 +19,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
+from core import model
 from core.model import Document, Node, STATUSES, STATUS_NONE, normalize_tag
 from core.redaction import RedactionError, normalize_regions
 from infra.log_config import logger
@@ -289,6 +290,9 @@ _COMMAND_TYPES = {c.__name__: c for c in (
     Delete, DeleteMany, Move, MoveMany, GroupIntoFolder, Compress, Commit, Reset, Rotate, Redact, Split, SplitInto, Merge,
 )}
 
+# Commands that may add entries.
+_GROWING = (AddFolder, GroupIntoFolder, InsertNodes, Redact, Split, SplitInto)
+
 _ROTATE_ANGLES = {"right": 90, "left": -90, "180": 180}
 
 
@@ -315,7 +319,11 @@ def apply(doc: Document, cmd: Command, engine=None) -> Document:
     handler = _HANDLERS.get(type(cmd))
     if handler is None:
         raise CommandError(f"unknown command: {type(cmd).__name__}")
-    return handler(doc, cmd, engine)
+    new = handler(doc, cmd, engine)
+    if isinstance(cmd, _GROWING) and sum(1 for _ in new.root.iter()) - 1 > model.MAX_NODES:
+        raise CommandError(f"Zu viele Einträge im Dokument (höchstens {model.MAX_NODES}) – "
+                           "bitte auf mehrere Dokumente verteilen")
+    return new
 
 
 def apply_all(doc: Document, cmds, engine=None) -> Document:

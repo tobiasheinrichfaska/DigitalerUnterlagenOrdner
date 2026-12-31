@@ -12,7 +12,7 @@ from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
 from formats.pdf_forms import any_form, concat_pages, layer_state
 from formats.pdf_node import PDFNode
-from core.model import STATUSES
+from core.model import MAX_NODES, STATUSES
 import os
 # NOTE: universal_importer is imported lazily inside the archive/e-mail branches
 # below — it pulls in win32com/COM, pi-heif, the .msg reader (~2.6 s) which a plain
@@ -23,7 +23,7 @@ import pikepdf
 from core.sniff import has_structure
 from infra.tools import attachments_text, lost_pages_text, prepare_import
 from infra.log_config import logger
-from infra.pdf_pages import append_document, copy_pages
+from infra.pdf_pages import append_document, copy_pages, open_reader, page_slots
 from core.model import normalize_tag
 
 # Reject pathologically deep .belegtool trees at parse time: to_dict/export/prune
@@ -33,7 +33,7 @@ _MAX_TREE_DEPTH = 200
 
 
 # S-4 (r20): a structure with 100k leaves took 17 s to open and produced a 43 MiB UI response.
-_MAX_NODES = 50_000
+_MAX_NODES = MAX_NODES
 # S-1 (r20): every leaf gets its OWN page slice with every shared resource copied in, so N
 # leaves over one 2 MB image multiply to N x 2 MB. Cap the SUM of slice bytes: a generous
 # multiple of the file size, never below the floor, never above the ceiling - but always enough
@@ -867,12 +867,28 @@ class PDFStorage:
                 self.load_warnings.append(
                     "Seitenbaum repariert – bitte als neue Datei speichern")
 
+        self._data = data
+        expected = self._structure_pages(structure)
+        if total_pages < expected:
+            # A page that is no page any more is left out by pypdf: without its place every later
+            # document would get the pages of its neighbour (audit round 69).
+            self._slots = page_slots(reader, expected)
+            if self._slots is not None:
+                total_pages = expected
+            elif total_pages:
+                self.load_warnings.append(
+                    "Seiten fehlen, die Zuordnung ist unsicher – bitte jeden Eintrag prüfen")
+
         # Parse the source PDF ONCE and reuse the reader for every node — slicing
         # used to re-parse the whole file per node (O(nodes) full parses = slow load).
         for child_data in structure.get("children", []):
             node = self._parse_node(child_data, reader, current_start, total_pages, depth=1)
             if node:
                 self.root.add_child(node)
+
+        self._data, self._rescue = b"", None
+        if self._unreadable and not self._slice_bytes:
+            raise ValueError("keine Seite einzeln lesbar")  # one entry with the whole file is better
 
         # H-1c (QS follow-up 2026-11-04): pages BEYOND what the structure describes used
         # to be dropped silently on the next save (externally appended/edited file).
@@ -1066,6 +1082,21 @@ class PDFStorage:
             return False
         return walk(structure.get("children", []) or [])
 
+    @staticmethod
+    def _structure_pages(structure) -> int:
+        """How many pages the documents of the persisted tree claim."""
+        total, todo = 0, [structure]
+        while todo:
+            for c in todo.pop().get("children") or []:
+                if not isinstance(c, dict):
+                    continue
+                length = c.get("pdf_length", 1)
+                if c.get("is_folder"):
+                    todo.append(c)
+                elif isinstance(length, int) and not isinstance(length, bool) and length > 0:
+                    total += length
+        return total
+
     def _bool(self, value):
         """Real bool from persisted JSON; anything else is coerced + flagged (u4 BP-3)."""
         if isinstance(value, bool):
@@ -1083,6 +1114,10 @@ class PDFStorage:
         self._slice_cap = max(2 * data_len, min(_SLICE_BYTES_CEILING,
                                                 max(_SLICE_BYTES_FLOOR, _SLICE_BYTES_RATIO * data_len)))
         self._limit_warned = set()
+        self._data = b""
+        self._slots = None    # page numbers by place in the file, None = damaged (see page_slots)
+        self._rescue = None   # reader of the file written anew, once a page could not be copied
+        self._unreadable = False
 
     def _common_fields(self, node, node_data, name):
         """Validated uid/status/tags shared by folders and leaves. Invalid values are
@@ -1114,15 +1149,41 @@ class PDFStorage:
             return None
 
     @staticmethod
-    def _slice_pages(reader: PdfReader, start: int, end: int) -> bytes:
-        """Slice pages [start, end] from an already-parsed reader (no re-parse)."""
+    def _slice_pages(reader: PdfReader, indices, plain: bool = False) -> bytes:
+        """Slice pages from an already-parsed reader (no re-parse); ``plain`` = the bare pages."""
         writer = PdfWriter()
-        copy_pages(writer, reader, range(max(start, 0), min(end + 1, len(reader.pages))))
-        _carry_acroform(writer, [reader])
-        _carry_layers(writer, [reader])
+        copy_pages(writer, reader, indices)
+        if not plain:
+            _carry_acroform(writer, [reader])
+            _carry_layers(writer, [reader])
         buf = io.BytesIO()
         writer.write(buf)
         return buf.getvalue()
+
+    def _leaf_pages(self, reader: PdfReader, indices: list):
+        """(bytes, number of pages) of one document. Damage pypdf stops at costs neither the tree
+        nor the other documents: the file is written anew once, then only the page itself is lost."""
+        try:
+            return self._slice_pages(reader, indices), len(indices)
+        except Exception as e:
+            logger.warning("Seiten nicht kopierbar – Datei neu geschrieben: %s", type(e).__name__)
+        if self._rescue is None:
+            rescue = open_reader(self._data, rewrite=True)
+            self._rescue = rescue if len(rescue.pages) == len(reader.pages) else reader
+        self._warn_once("rescue", "Seitenbaum repariert – bitte als neue Datei speichern")
+        try:
+            return self._slice_pages(self._rescue, indices), len(indices)
+        except Exception as e:
+            logger.warning("Seiten auch danach nicht kopierbar: %s", type(e).__name__)
+        self._unreadable = True
+        good = []
+        for i in indices:
+            try:
+                self._slice_pages(self._rescue, [i], plain=True)
+                good.append(i)
+            except Exception as e:
+                logger.warning("Seite %d nicht lesbar: %s", i + 1, type(e).__name__)
+        return (self._slice_pages(self._rescue, good, plain=True) if good else b""), len(good)
 
     def _dpi(self, raw):
         """R9-E1: a persisted dpi must be a finite positive number → int, else None
@@ -1229,10 +1290,18 @@ class PDFStorage:
             self._warn_once("slices", "Seitendaten übersteigen das Speicherlimit – übrige Dokumente übersprungen")
             current_start[0] = end + 1
             return None
-        pages = self._slice_pages(reader, start, end)
+        current_start[0] = end + 1  # Seitenzähler fortschreiben
+        indices = list(range(start, end + 1))
+        if self._slots is not None:
+            indices = [i for i in self._slots[start:end + 1] if i is not None]
+        pages, copied = self._leaf_pages(reader, indices)
+        if copied < length:
+            if not copied:
+                self.load_warnings.append(f"{name}: alle Seiten beschädigt – übersprungen")
+                return None
+            self.load_warnings.append(f"{name}: beschädigte Seiten fehlen (Anzahl: {length - copied})")
+            length = copied
         self._slice_bytes += len(pages)
-
-
 
         node = PDFNode(name=name)
         self._common_fields(node, node_data, name)
@@ -1269,8 +1338,6 @@ class PDFStorage:
             node.current_pdf_data = pages
             node.original_pdf_data = None
         node.pdf_length = length
-
-        current_start[0] = end + 1  # Seitenzähler fortschreiben
         return node
 
 

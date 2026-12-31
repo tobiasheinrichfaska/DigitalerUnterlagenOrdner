@@ -1068,14 +1068,6 @@ export default function App() {
         />
       </header>
 
-
-      {/* Always-mounted live regions: screen readers only reliably announce TEXT
-          inserted into an existing aria-live node, not a node mounted with its text.
-          Empty → visually collapsed via the :empty CSS rule (never display:none,
-          which would drop the region from the accessibility tree). */}
-      <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
-      <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
-
       <div className="body">
         <div className="pane tree-pane" style={{ flex: `0 0 ${treeWidth}px` }}>
           {tagsOn && (
@@ -1120,6 +1112,14 @@ export default function App() {
           onPageInfo={onPageInfo} busy={busy} redaction={redaction}
         />
       </div>
+
+      {/* Always-mounted live regions: screen readers only reliably announce TEXT
+          inserted into an existing aria-live node, not a node mounted with its text.
+          Empty → visually collapsed via the :empty CSS rule (never display:none,
+          which would drop the region from the accessibility tree). Below tree and preview: above them, a message coming or
+          going moved every row and button away from the pointer. */}
+      <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
+      <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
 
       <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} confirmHidden={confirmHidden} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
         onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} draftId={draftNodeId} />

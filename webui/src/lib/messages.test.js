@@ -87,6 +87,7 @@ describe('localizeMessage (host-level backend messages)', () => {
     const src = readFileSync(resolve(here, '..', '..', '..', 'core', 'api.py'), 'utf8')
       + readFileSync(resolve(here, '..', '..', '..', 'formats', 'pdf_storage.py'), 'utf8')
       + readFileSync(resolve(here, '..', '..', '..', 'formats', 'toc_export.py'), 'utf8')
+      + readFileSync(resolve(here, '..', '..', '..', 'core', 'commands.py'), 'utf8')
       + readFileSync(resolve(here, '..', 'App.jsx'), 'utf8')
       + readFileSync(resolve(here, '..', '..', '..', 'universal_importer', 'converters.py'), 'utf8')
       + readFileSync(resolve(here, '..', '..', '..', 'universal_importer', 'importer.py'), 'utf8')

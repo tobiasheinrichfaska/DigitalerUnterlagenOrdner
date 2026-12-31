@@ -287,10 +287,13 @@ def test_digest_memo_budget_follows_live_bytes_hint(monkeypatch):
         for b in blobs:
             eng._digest(b)
     assert len(calls) == 2000
-    t = time.perf_counter()
-    for b in blobs:
-        eng._digest(b)
-    assert time.perf_counter() - t < 0.03
+    rounds = []
+    for _ in range(5):  # the best round counts: a busy machine slows down single ones
+        t = time.perf_counter()
+        for b in blobs:
+            eng._digest(b)
+        rounds.append(time.perf_counter() - t)
+    assert min(rounds) < 0.03
 
 
 def test_coreapi_wires_live_bytes_hint_so_big_docs_hash_once(monkeypatch):

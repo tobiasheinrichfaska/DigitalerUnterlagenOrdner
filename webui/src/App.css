@@ -96,6 +96,8 @@ header h1 { font-size: 19px; margin: 0; flex: 1 1 14em; min-width: 0; overflow: 
   background: transparent; color: var(--muted, #667); cursor: pointer;
 }
 .datev-toggle.active { color: #fff; background: #267a38; border-color: #267a38; }
+.datev-conn { font-size: 12px; color: var(--muted, #556); white-space: nowrap; }
+.datev-conn::after { content: attr(data-widest); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .datev-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted, #556); }
 .datev-state.connected { color: #2b6cb0; }
 .datev-state .datev-warn { color: #b54708; font-style: italic; }
@@ -293,6 +295,7 @@ ul.tree { padding-bottom: 24px; }
 
 /* Windowed (virtualized) preview */
 .win-preview { overflow: auto; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: safe center; gap: 10px; position: relative; } /* safe: a wide page stays reachable on its left */
+.win-preview > .error { position: sticky; top: 0; left: 0; z-index: 1; margin: 0; flex-shrink: 0; } /* seen wherever the user has scrolled to */
 .win-page { flex-shrink: 0; border: 1px solid var(--line); background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
 .win-page img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .win-skeleton {

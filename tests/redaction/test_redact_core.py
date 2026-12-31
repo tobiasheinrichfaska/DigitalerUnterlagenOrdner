@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""Redaction ("Schwärzung") core: pure types, command + wire, reducer, session (fake engine)."""
-
+"""Redaction core: pure types, command + wire, reducer, session (fake engine)."""
 import json
 import math
 
 import pytest
 
-from core.commands import CommandError, Redact, apply, command_from_dict, command_to_dict
+from core.commands import apply, command_from_dict, command_to_dict, CommandError, Redact
 from core.model import Document, Node
-from core.redaction import (
-    MAX_REGIONS, Region, RedactionError, affected_pages, normalize_regions, redaction_warnings,
-)
+from core.redaction import affected_pages, MAX_REGIONS, normalize_regions, redaction_warnings, RedactionError, Region
 from core.session import DocumentSession
 from fake_redact_engine import FakeRedactEngine
-
 OLD = b"OLD-BYTES-WITH-SECRET"
 
 
@@ -24,7 +20,6 @@ def doc(data=OLD, **kw):
 
 
 # --- normalisation / clamping ------------------------------------------------
-
 def test_regions_are_clamped_and_ordered():
     r = normalize_regions([(0, -0.5, 0.9, 2.0, 0.1)], 3)
     assert r == (Region(0, 0.0, 0.1, 1.0, 0.9),)  # corners swapped, clamped to the page
@@ -64,7 +59,6 @@ def test_affected_pages_sorted_unique():
 
 
 # --- warnings (data-driven table) ---------------------------------------------
-
 def test_warnings_follow_the_facts():
     codes = lambda **f: {w["code"] for w in redaction_warnings(f)}  # noqa: E731
     assert codes() == {"name_tags"}
@@ -77,7 +71,6 @@ def test_warnings_follow_the_facts():
 
 
 # --- command + wire -----------------------------------------------------------
-
 def test_redact_wire_roundtrip_regions_tuple_list():
     cmd = Redact("a", regions=[[0, 0.1, 0.1, 0.2, 0.2]], markers=["X"])
     assert cmd.regions == ((0, 0.1, 0.1, 0.2, 0.2),) and cmd.markers == ("X",)
@@ -154,7 +147,6 @@ def test_engine_redaction_error_becomes_command_error():
 
 
 # --- session -------------------------------------------------------------------
-
 def test_session_refuses_undoable_in_place_redaction():
     s = DocumentSession(doc(), engine=FakeRedactEngine())
     with pytest.raises(CommandError):

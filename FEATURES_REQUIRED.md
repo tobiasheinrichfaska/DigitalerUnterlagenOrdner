@@ -185,7 +185,7 @@ package is never imported and none of this is reachable.
   redaction (`forgo_original_backup`). The notes list it with its path.
 - **Pattern search is a helper:** IBAN/e-mail/phone/birth date etc. are suggested as pale dashed bars, ticked by
   default; scans (no text layer) are reported, not searched.
-- Acceptance / guards: `tests/test_redact_*.py`, `tests/test_redaction_*.py`, `webui/src/App.redaction*.test.jsx`,
+- Acceptance / guards: `tests/redaction/`, `webui/src/App.redaction*.test.jsx`,
   `webui/e2e/redaction.spec.js`, `webui/e2e-host/redaction-search.spec.js`; by hand `manual_tests/11_schwaerzen.md`.
 
 ## 13. File lock — single writer (v3.9.0, off by default)

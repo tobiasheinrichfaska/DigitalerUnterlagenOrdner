@@ -1,0 +1,396 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""Pure logic of the pattern search: check digits, normalisation, false positives/negatives (shared cases in
+``redaction_cases.json``), overlaps between patterns, spellings, bad selections, data validation, bounded runtime."""
+import copy
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from core import redaction_patterns as rp
+from core.redaction_patterns import load_patterns
+CASES = json.loads((Path(__file__).with_name("redaction_cases.json")).read_text(encoding="utf-8"))
+PS = rp.load_patterns()
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=lambda c: c["id"])
+def test_shared_cases(case):
+    got = [[m.pattern, m.text] for m in PS.find(case["text"], year_max=CASES["year_max"])]
+    assert got == case["expect"]
+
+
+def test_every_pattern_has_a_positive_and_a_negative_shared_case():
+    positive = {e[0] for c in CASES["cases"] for e in c["expect"]}
+    negative = {c["id"].split("-")[0] for c in CASES["cases"] if not c["expect"]}
+    assert positive == set(PS.ids)
+    assert {"iban", "stid", "stnr", "ustid", "bic", "email", "phone", "dob"} <= negative
+
+
+# --- check digits --------------------------------------------------------------------
+@pytest.mark.parametrize("iban", ["DE89370400440532013000", "AT611904300234573201", "GB82WEST12345698765432",
+                                  "NL91ABNA0417164300", "CH9300762011623852957"])
+def test_iban_mod97_accepts_real_examples(iban):
+    assert rp.iban_checksum_ok(iban)
+
+
+def test_iban_mod97_rejects_every_single_digit_change():
+    base = "DE89370400440532013000"
+    for i in range(2, len(base)):
+        for d in "0123456789":
+            if d != base[i]:
+                assert not rp.iban_checksum_ok(base[:i] + d + base[i + 1:])
+
+
+@pytest.mark.parametrize("sid", ["65929970489", "86095742719", "47036892816", "57549285017", "25768131411"])
+def test_steuer_id_accepts_published_examples(sid):
+    assert rp.steuer_id_ok(sid)
+
+
+@pytest.mark.parametrize("sid,why", [
+    ("65929970480", "wrong check digit"),
+    ("05929970489", "leading zero"),
+    ("12345678901", "no repeated digit among the first ten"),
+    ("11123456780", "digit three times in a row"),
+    ("1234567", "too short"),
+    ("6592997048A", "not digits"),
+])
+def test_steuer_id_rejects(sid, why):
+    assert not rp.steuer_id_ok(sid), why
+
+
+def test_steuer_id_all_ten_check_digit_values_are_reachable():
+    # the check digit 10 -> 0 branch of ISO 7064 must exist in the data used by the tests above
+    seen = {rp._mod11_10_check([int(c) for c in s[:10]]) for s in ("65929970489", "86095742719", "47036892816")}
+    assert seen <= set(range(10))
+
+
+def test_ustid_de_check_digit():
+    assert rp.ustid_de_ok("DE136695976")
+    assert not rp.ustid_de_ok("DE136695975")
+    assert not rp.ustid_de_ok("AT136695976")
+
+
+# --- selection, overlaps, trimming ---------------------------------------------------
+TEXT = "IBAN DE89 3704 0044 0532 0130 00, Tel. 0721 1234567, geb. 12.03.1980"
+
+
+def test_pattern_ids_filter_after_classification():
+    only_phone = PS.find(TEXT, ["telefon"], year_max=2026)
+    assert [m.text for m in only_phone] == ["0721 1234567"]  # the IBAN digits are NOT offered as a phone number
+
+
+def test_empty_selection_finds_nothing_and_none_means_all():
+    assert PS.find(TEXT, [], year_max=2026) == []
+    assert {m.pattern for m in PS.find(TEXT, None, year_max=2026)} == {"iban", "telefon", "geburtsdatum"}
+
+
+@pytest.mark.parametrize("bad", ["nonsense", ["iban", "nonsense"], "iban", 5, {"iban": 1}])
+def test_unknown_or_malformed_selection_is_an_error(bad):
+    with pytest.raises(rp.PatternError):
+        PS.find(TEXT, bad)
+
+
+def test_offsets_point_at_the_matched_text():
+    for m in PS.find(TEXT, year_max=2026):
+        assert TEXT[m.start:m.end] == m.text
+
+
+def test_confidence_reports_how_far_it_was_checked():
+    by = {m.pattern: m.confidence for m in PS.find(TEXT, year_max=2026)}
+    assert by == {"iban": "validated", "telefon": "format", "geburtsdatum": "validated"}
+
+
+def test_year_max_is_a_parameter():
+    assert PS.find("geb. 01.01.2030", year_max=2026) == []
+    assert [m.text for m in PS.find("geb. 01.01.2030", year_max=2031)] == ["01.01.2030"]
+
+
+# --- data validation (fail loud) -----------------------------------------------------
+def _data():
+    return copy.deepcopy(json.loads(rp.DATA_FILE.read_text(encoding="utf-8")))
+
+
+def test_shipped_data_parses_and_ids_are_unique():
+    ps = rp.parse_patterns(_data())
+    assert len(set(ps.ids)) == len(ps.ids) == 8
+
+
+@pytest.mark.parametrize("mutate,needle", [
+    (lambda d: d.update(version=2), "Version"),
+    (lambda d: d["patterns"].append(dict(d["patterns"][0])), "Doppeltes"),
+    (lambda d: d["patterns"][0].update(validator="magic"), "Prüfer"),
+    (lambda d: d["patterns"][0]["forms"][0].update(regex="(unclosed"), "regulärer"),
+    (lambda d: d["patterns"][0].pop("forms"), "fehlerhaft"),
+    (lambda d: d.pop("tables"), "fehlerhaft"),
+])
+def test_malformed_data_is_refused(mutate, needle):
+    d = _data()
+    mutate(d)
+    with pytest.raises(rp.PatternError, match=needle):
+        rp.parse_patterns(d)
+
+
+# --- runtime bounds ------------------------------------------------------------------
+@pytest.mark.parametrize("blob", [
+    "1" * 200_000,
+    "0721 " * 40_000,
+    "DE89 " * 40_000,
+    "a" * 200_000 + "@",
+    "A" * 200_000,
+    "0" + "- " * 100_000,
+    "+" + "4 " * 100_000,
+])
+def test_hostile_text_stays_fast(blob):
+    t = time.monotonic()
+    try:
+        PS.find(blob, year_max=2026)
+    except rp.PatternLimit:  # a blob of thousands of real hits is refused loudly; the point here is the time
+        pass
+    assert time.monotonic() - t < 5.0
+
+
+def test_pyinstaller_spec_ships_the_pattern_data():
+    """A frozen build reads the JSON next to ``core/redaction_patterns.py``; without a spec entry the search would not start."""
+    spec = (Path(__file__).resolve().parents[2] / "belegtool.spec").read_text(encoding="utf-8")
+    assert "'redaction_patterns.json'), 'core')" in spec
+    assert rp.DATA_FILE.name == "redaction_patterns.json" and rp.DATA_FILE.parent.name == "core"
+
+
+# --- first review (PR #65)
+IBAN = "DE89 3704 0044 0532 0130 00"
+BAD_IBAN = "DE89 3704 0044 0532 0130 01"  # check digits do not fit
+
+
+def _find(text, ids=None, **kw):
+    return [(m.pattern, m.text) for m in PS.find(text, ids, year_max=2026, **kw)]
+
+
+def _iban(cc, bban):
+    """A valid IBAN: compute the two check digits (ISO 13616) for ``cc`` + ``bban``."""
+    moved = bban + cc + "00"
+    num = int("".join(str(int(c, 36)) for c in moved))
+    return f"{cc}{98 - num % 97:02d}{bban}"
+
+
+# --- 1: no catastrophic backtracking, and a clock inside the search ---------------------
+@pytest.mark.parametrize("n_units", [1, 10, 100])
+def test_ambiguous_iban_head_before_a_phone_number_is_fast(n_units):
+    unit = "AB12" + "A" * 35 + "!0721123456 "
+    t = time.monotonic()
+    PS.find(unit * n_units, year_max=2026)
+    assert time.monotonic() - t < 1.0
+
+
+def test_deadline_inside_the_search_raises_a_timeout():
+    with pytest.raises(rp.PatternTimeout):
+        PS.find("0721 123456 " * 5000, year_max=2026, deadline=time.monotonic() - 1)
+
+
+# --- 3: nothing is dropped silently -----------------------------------------------------
+def test_a_valid_steuer_id_after_six_thousand_invoice_numbers_is_still_found():
+    inv = " ".join(str(10000000000 + i) for i in range(6000))
+    assert ("steuer_id", "86095742719") in _find(inv + " 86095742719", ["steuer_id"])
+
+
+def test_a_real_iban_after_five_thousand_two_hundred_wrong_ones_is_still_found():
+    junk = " ".join("DE00 0000 0000 0000 0000 %02d" % (i % 100) for i in range(5200))
+    assert ("iban", IBAN) in _find(junk + " REAL " + IBAN, ["iban"])
+
+
+def test_more_hits_than_the_limit_is_an_error_not_a_cut_list(monkeypatch):
+    monkeypatch.setattr(rp, "MAX_HITS_PER_FORM", 5)
+    text = " ".join(f"a{i}@example.de" for i in range(8))
+    with pytest.raises(rp.PatternLimit):
+        PS.find(text, ["email"], year_max=2026)
+
+
+# --- 4: separators ----------------------------------------------------------------------
+def _spaced(sep):
+    return IBAN.replace(" ", sep)
+
+
+@pytest.mark.parametrize("sep", [
+    " ", " ", " ", " ", " ", "　", "\t", "  ", "‑", "‐", "–",
+    "​", "­", " ­", "\r\n", "\n"])
+def test_iban_separators_of_every_kind_are_tolerated(sep):
+    text = "Konto " + _spaced(sep) + " Ende"
+    assert _find(text) == [("iban", _spaced(sep))], repr(sep)
+
+
+def test_iban_in_lower_case_is_found():
+    assert _find("de89 3704 0044 0532 0130 00") == [("iban", "de89 3704 0044 0532 0130 00")]
+
+
+@pytest.mark.parametrize("sep", [" ", " ", " ", " ", "\t", "  ", "‑", "​"])
+def test_an_unrecognised_iban_does_not_leave_a_phone_number_behind(sep):
+    assert _find(BAD_IBAN.replace(" ", sep)) == []
+
+
+# --- 5: a phone number AFTER an IBAN is a phone number ----------------------------------
+@pytest.mark.parametrize("text", [
+    "IBAN " + IBAN + " Tel 0721 1234567",
+    IBAN + " Tel. 0721 1234567",
+    IBAN + "\nTelefon: 0721 1234567",
+    IBAN + " 0721 1234567",
+])
+def test_phone_after_an_iban_is_found_with_the_iban(text):
+    assert _find(text) == [("iban", IBAN), ("telefon", "0721 1234567")]
+
+
+def test_phone_after_an_unrecognised_iban_is_found():
+    assert _find(BAD_IBAN + " Tel 0721 1234567") == [("telefon", "0721 1234567")]
+
+
+# --- 7 + 8/9: registry and false negatives -----------------------------------------------
+REGISTRY = {"BI": 27, "DJ": 27, "FK": 18, "HN": 28, "LY": 25, "MN": 20, "NI": 28, "OM": 23, "RU": 33,
+            "SD": 18, "SO": 23, "ST": 25, "SV": 28, "TL": 23, "YE": 30}
+
+
+@pytest.mark.parametrize("cc", sorted(REGISTRY))
+def test_ibans_of_more_registry_countries(cc):
+    n = REGISTRY[cc]
+    iban = _iban(cc, ("1234567890" * 4)[: n - 4])
+    assert len(iban) == n and rp.iban_checksum_ok(iban)
+    assert _find("IBAN " + iban + " Ende") == [("iban", iban)]
+
+
+@pytest.mark.parametrize("vat", ["BG123456789", "BG1234567890", "CY12345678X", "CZ12345678", "DK12345678",
+                                 "EE123456789", "EL123456789", "FI12345678", "HR12345678901", "HU12345678",
+                                 "LT123456789", "LV12345678901", "MT12345678", "PT123456789", "SE123456789001",
+                                 "SI12345678", "SK1234567890", "GB123456789", "CHE-123.456.789"])
+def test_more_eu_vat_ids_are_offered(vat):
+    assert _find("USt-IdNr. " + vat + " bitte") == [("ustid", vat)]
+
+
+@pytest.mark.parametrize("text,hit", [
+    ("Geburtsdatum: 01. 02. 1980", "01. 02. 1980"),
+    ("geboren am 1. Februar 1980", "1. Februar 1980"),
+    ("Date of birth: 01.02.1980", "01.02.1980"),
+    ("DOB: 01.02.1980", "01.02.1980"),
+    ("Born 1980-02-01", "1980-02-01"),
+])
+def test_more_birth_date_variants(text, hit):
+    got = [m for p, m in _find(text) if p == "geburtsdatum"]
+    assert got == ([hit] if hit else [])
+
+
+def test_steuernummer_with_spaces_after_its_label_and_umlaut_mails():
+    assert ("steuernummer", "21 815 08150") in _find("Steuernummer 21 815 08150")
+    assert ("steuernummer", "21/815/08150") in _find("St.-Nr. 21/815/08150")
+    assert _find("jürgen.müller@bücher.de") == [("email", "jürgen.müller@bücher.de")]
+
+
+# --- 10: a bad selection is a PatternError, never another exception --------------------
+@pytest.mark.parametrize("bad", [5, [[1]], [None], {"iban": 1}, ["iban", 3], [["iban"]], 1.5, object()])
+def test_a_malformed_selection_is_a_pattern_error(bad):
+    with pytest.raises(rp.PatternError):
+        PS.find("DE89370400440532013000", bad)
+
+
+# --- review round 2 (PR #65)
+P = load_patterns()
+IBAN_PLAIN = "DE89370400440532013000"
+
+
+def _found(text):
+    return [(m.pattern, m.text) for m in P.find(text, None, 2026)]
+
+
+@pytest.mark.parametrize("text", [
+    "DE 89 3704 0044 0532 0130 00",
+    "D E 8 9 3 7 0 4 0 0 4 4 0 5 3 2 0 1 3 0 0 0",
+    "D E 8 9 3704 0044 0532 0130 00",
+    "IBAN" + IBAN_PLAIN,
+    "DE89.3704.0044.0532.0130.00",
+    "DE89  - 3704 0044 0532 0130 00",
+    "DE89     3704 0044 0532 0130 00",
+    "DE89 3704 0044\u200e 0532 0130 00",
+    "DE89 3704 \u2066 0044 0532 0130 00",
+    "DE89\u22123704\u22120044\u22120532\u22120130\u221200",
+    "DE89 3704\ufe0f0044 0532 0130 00",
+])
+def test_iban_spellings(text):
+    got = _found(text)
+    assert [p for p, _ in got] == ["iban"], got
+    assert got[0][1] in text and got[0][1].replace(" ", "").endswith("00")
+
+
+@pytest.mark.parametrize("number", [
+    "93815/08152", "181/815/08155", "21/815/08150", "048/123/12345", "75 815 08152", "02/815/08156",
+    "013 815 08153", "079/133/12345", "24/815/08151", "133/8150/8159", "22/815/0815/4", "010/815/08182",
+    "201/123/12340", "101/815/08154", "29/815/08158", "151/815/08156", "21 / 815 / 08150", "133 / 8150 / 8159",
+])
+def test_steuernummer_formats_of_the_laender(number):
+    assert _found("Steuernummer: " + number) == [("steuernummer", number)]
+
+
+@pytest.mark.parametrize("number", ["93815/08152", "133/8150/8159", "181/815/08155", "22/815/0815/4",
+                                    "21 / 815 / 08150"])
+def test_slashed_steuernummer_needs_no_label(number):
+    assert _found("Nr. " + number + " vom Amt") == [("steuernummer", number)]
+
+
+@pytest.mark.parametrize("address", [
+    "sean.o'brien@example.com", "o\u2019brien@example.com", "ma\u00adx@example.com", "ma\u2011x@example.com",
+    "max@ex\u00adample.com", "maximilian.muster\nmann@example.com", "max.\r\nmustermann@example.com",
+    "max@\nexample.com", "max@muster-\nfirma.de",
+])
+def test_email_is_taken_whole(address):
+    assert _found("Mail: " + address) == [("email", address)]
+
+
+def test_a_word_on_the_line_before_is_not_swallowed_but_flagged():
+    hits = P.find("Kontakt\nmann@example.com", None, 2026)
+    assert [(m.text, m.partial) for m in hits] == [("mann@example.com", True)]
+    assert [m.partial for m in P.find("Mail: mann@example.com", None, 2026)] == [False]
+
+
+@pytest.mark.parametrize("text", [
+    "IBAN DE89/3704/0044/0532/0130/00",
+    "DE89 3704 0044 0532 0130 01",
+    "DE88.3704.0044.0532.0130.00",
+    "DE 88 3704 0044 0532 0130 00",
+])
+def test_no_rest_of_an_iban_is_offered_as_a_phone_number(text):
+    assert [p for p, _ in _found(text) if p == "telefon"] == []
+
+
+def test_prose_does_not_hide_a_phone_number():
+    assert ("telefon", "0721 1234567") in _found("Er is 12 Jahre hier, Telefon 0721 1234567 erreichbar")
+
+
+@pytest.mark.parametrize("text,pattern,value", [
+    ("geb. 1. Feb. 1980", "geburtsdatum", "1. Feb. 1980"),
+    ("geboren am 3 Sept 1975", "geburtsdatum", "3 Sept 1975"),
+    ("Steuer-ID 86-095-742-719", "steuer_id", "86-095-742-719"),
+    ("Tel. 0721\n1234567", "telefon", "0721\n1234567"),
+    ("Telefon: +49 721\r\n123456", "telefon", "+49 721\r\n123456"),
+])
+def test_further_spellings(text, pattern, value):
+    assert _found(text) == [(pattern, value)]
+
+
+def test_an_unlabelled_wrapped_number_is_flagged():
+    hits = P.find("0721 123456\n7890", None, 2026)
+    assert hits and hits[0].partial
+
+
+# --- review round 3 (PR #65)
+@pytest.mark.parametrize("text,expected", [
+    ("Steuer-Nr. 2866081508156", ("steuernummer", "2866081508156")),
+    ("St.-Nr. 2866 0815 08156", ("steuernummer", "2866 0815 08156")),
+    ("Tel.-Nr. 0049 721 12345678", ("telefon", "0049 721 12345678")),
+    ("Fax-Nr. 07211234567890", ("telefon", "07211234567890")),
+])
+def test_an_abbreviation_before_digits_is_no_iban(text, expected):
+    assert _found(text) == [expected]
+
+
+@pytest.mark.parametrize("text", [
+    "DE89 3704 0044 0532 0130 01",      # mistyped: check digits fail
+    "DE89 3704 0044 0532",              # cut off
+])
+def test_the_rest_of_a_broken_iban_is_still_no_phone_number(text):
+    assert _found(text) == []

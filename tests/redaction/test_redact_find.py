@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
-"""Pattern search on real PDFs (pdfium): coordinates on rotated / cropped / UserUnit pages, hits
-really sit under the bar (redact, then the search and the text layer find nothing), negative
-controls, pages without a text layer, and the CoreApi / bridge surface."""
+"""Pattern search on real PDFs (pdfium): coordinates on rotated / cropped / UserUnit pages, hits really sit under
+the bar (redact, then the search and the text layer find nothing), negative controls, hits outside the visible page,
+neighbouring numbers in one line, failures, bridge exposure."""
+import itertools
+import json
+import random
+import time
 
 import pytest
 
 from core.api import CoreApi
-from core.redaction import RedactionError
+from core.redaction import normalize_regions, RedactionError
+from core.redaction_patterns import DATA_FILE, load_patterns, parse_patterns
+from formats import redact_budget
 from formats.redact_find import find_matches
-from redact_find_support import IBAN, dark_fraction, ink_bbox, make_text_pdf
+from redact_find_support import dark_fraction, IBAN, ink_bbox, make_text_pdf
 from redact_support import pdfium_text, rd
-
 LINE = (IBAN, 100, 700, 24)
-
 GEOMETRIES = [
     pytest.param(dict(), id="plain"),
     pytest.param(dict(rotate=90), id="rot90"),
@@ -27,7 +31,6 @@ GEOMETRIES = [
 
 
 # --- coordinates ---------------------------------------------------------------------
-
 @pytest.mark.parametrize("geo", GEOMETRIES)
 def test_region_encloses_the_rendered_ink_and_not_much_more(geo):
     pdf = make_text_pdf([[LINE]], **geo)
@@ -112,7 +115,6 @@ def test_small_page_and_other_font_size():
 
 
 # --- pages without a text layer ------------------------------------------------------
-
 def test_pages_without_text_are_reported_not_searched():
     pdf = make_text_pdf([[LINE], None, [("nur Text", 100, 700, 12)]])
     res = find_matches(pdf)
@@ -132,7 +134,6 @@ def test_a_scanned_page_has_no_hit_even_if_the_image_shows_an_iban(tmp_path):
 
 
 # --- failures are loud ---------------------------------------------------------------
-
 def test_garbage_is_refused_with_a_reason():
     with pytest.raises(RedactionError, match="kann nicht gelesen"):
         find_matches(b"this is no pdf")
@@ -164,7 +165,6 @@ def test_pdfium_lock_api_of_the_raster_package_is_still_there():
 
 
 # --- CoreApi + bridge ----------------------------------------------------------------
-
 def _open(tmp_path, pdf):
     p = tmp_path / "t.pdf"
     p.write_bytes(pdf)
@@ -267,7 +267,7 @@ def test_every_static_text_of_the_search_is_in_the_english_table():
     from pathlib import Path
     from core.redaction_patterns import load_patterns
 
-    en = (Path(__file__).resolve().parent.parent / "webui" / "src" / "i18n" / "en.js").read_text(encoding="utf-8")
+    en = (Path(__file__).resolve().parents[2] / "webui" / "src" / "i18n" / "en.js").read_text(encoding="utf-8")
     texts = [CoreApi._NO_TEXT_WARNING, "Nur ein Beleg kann durchsucht werden.", "Unbekanntes Suchmuster.",
              "Ungültige Musterliste.", "Das PDF kann nicht gelesen werden (beschädigt oder verschlüsselt).",
              "Zu viele Seiten für die Mustersuche.",
@@ -281,3 +281,222 @@ def test_every_static_text_of_the_search_is_in_the_english_table():
     texts += [lbl for lbl in load_patterns().labels().values() if lbl not in same_in_english]
     missing = [t for t in texts if f"'{t}':" not in en]
     assert not missing, missing
+
+
+# --- pattern search, first review (PR #65)
+# --- 6: a hit outside the visible area is named, never offered as a region ------------------
+def test_a_hit_outside_the_crop_box_is_not_a_region_but_is_named():
+    pdf = make_text_pdf([[LINE]], crop=[0, 0, 200, 300])  # the IBAN sits at x=100,y=700: far above the crop
+    res = find_matches(pdf)
+    assert res["matches"] == []
+    assert [(o["page"], o["pattern"], o["text"]) for o in res["outside_visible"]] == [(0, "iban", IBAN)]
+
+
+def test_every_returned_region_is_inside_the_page():
+    pdf = make_text_pdf([[LINE, ("0721 1234567", 400, 700, 24)]], crop=[0, 600, 450, 792])
+    res = find_matches(pdf)
+    assert res["matches"], res
+    for m in res["matches"]:
+        r = m["region"]
+        assert 0.0 <= r["x0"] < r["x1"] <= 1.0 and 0.0 <= r["y0"] < r["y1"] <= 1.0, r
+    normalize_regions([m["region"] for m in res["matches"]], 1)  # redact would accept them all
+
+
+def test_api_warns_about_a_hit_outside_the_visible_area_and_the_text_stays(tmp_path):
+    pdf = make_text_pdf([[LINE]], crop=[0, 0, 200, 300])
+    api, sid, nid = _open_api(tmp_path, pdf)
+    res = api.find_redaction_matches(sid, nid)
+    assert res["ok"] and res["matches"] == []
+    assert [w["code"] for w in res["warnings"]] == ["outside_visible"]
+    assert res["warnings"][0]["details"] == ["1"]
+    # nothing was redacted: the hit text is still in the document, so it must not count as redacted
+    assert "0532" in pdfium_text(api._sessions[sid].document.find(nid).original_data)
+
+
+# --- 10: a bad selection never raises --------------------------------------------------------
+BAD = [5, [[1]], {"iban": 1}, ["iban", None], 1.5, object()]
+
+
+@pytest.mark.parametrize("bad", BAD)
+def test_find_matches_refuses_a_bad_selection_with_a_reason(bad):
+    with pytest.raises(RedactionError, match="Ungültige Musterliste"):
+        find_matches(make_text_pdf([[LINE]]), bad)
+
+
+@pytest.mark.parametrize("bad", BAD)
+def test_api_and_bridge_answer_a_bad_selection_as_ok_false(tmp_path, bad):
+    api, sid, nid = _open_api(tmp_path, make_text_pdf([[LINE]]))
+    res = api.find_redaction_matches(sid, nid, bad)
+    assert res == {"ok": False, "error": "Ungültige Musterliste."}
+
+
+# --- 3 (PDF level): hits beyond the limit are an error, never a silently shortened list -------
+def test_the_search_clock_also_runs_inside_the_pure_matching(monkeypatch):
+    import core.redaction_patterns as rp
+    real = rp.PatternSet.find
+
+    def slow(self, text, pattern_ids=None, year_max=None, deadline=None):
+        assert deadline is not None  # find_matches hands its clock down
+        return real(self, text, pattern_ids, year_max, deadline=time.monotonic() - 1)
+
+    monkeypatch.setattr(rp.PatternSet, "find", slow)
+    with pytest.raises(RedactionError, match="Zeitlimit"):
+        find_matches(make_text_pdf([[("0721 1234567 " * 20, 20, 700, 8)]]))
+
+
+def _open_api(tmp_path, pdf):
+    p = tmp_path / "t.pdf"
+    p.write_bytes(pdf)
+    api = CoreApi()
+    sid = api.open()["session"]
+    r = api.import_paths(sid, [str(p)])
+    return api, sid, r["tree"]["children"][0]["id"]
+
+
+# --- pattern search, review round 2 (PR #65)
+def test_the_deadline_of_an_earlier_redaction_does_not_reach_the_search():
+    data = make_text_pdf([[(IBAN, 50, 700, 12)]])
+    redact_budget.start()
+    redact_budget._state.deadline -= 1000
+    assert find_matches(data)["matches"]
+    assert redact_budget._state.deadline is None
+
+
+def test_outside_visible_is_capped_and_says_so():
+    lines = [(f"a{i}@example.com", 700, 700, 8) for i in range(250)]
+    found = find_matches(make_text_pdf([lines]))
+    assert len(found["outside_visible"]) == 200 and found["outside_visible_truncated"] is True
+
+
+def test_the_time_limit_is_looked_at_inside_the_character_box_loop(monkeypatch):
+    import formats.redact_find as rf
+    seen = []
+    monkeypatch.setattr(rf, "_check_deadline", lambda d: seen.append(1))
+    find_matches(make_text_pdf([[(IBAN, 50, 700 - 14 * i, 12) for i in range(40)]]))
+    assert len(seen) > 2
+
+
+# --- pattern search, review round 4 (PR #65)
+P = load_patterns()
+
+
+# --------------------------------------------------------------------------- B2: shadows
+@pytest.mark.parametrize("text,phone", [
+    ("DE136695976\nTel. 0721 1234567", "0721 1234567"),
+    ("USt-IdNr. DE136695976\n0721 1234567", "0721 1234567"),
+    ("DE136695976 / 0721 1234567", "0721 1234567"),
+    ("USt-IdNr. DE136695976 Tel 0721 1234567", "0721 1234567"),
+    ("DE136695976 Mobil 0171 2345678", "0171 2345678"),
+    ("Kunde DE 4711 0815 Tel 0721 1234567 Datum", "0721 1234567"),
+    ("DE136695977\nTel. 0721 1234567", "0721 1234567"),
+    ("DE136695977 / 0721 1234567", "0721 1234567"),
+])
+def test_a_number_behind_a_de_identifier_is_found(text, phone):
+    assert ("telefon", phone) in [(m.pattern, m.text) for m in P.find(text, None, 2026)]
+
+
+_VALID = [("telefon", "0721 1234567"), ("telefon", "0171 2345678"), ("iban", "DE89 3704 0044 0532 0130 00"),
+          ("steuer_id", "86095742719"), ("ustid", "DE136695976"), ("email", "max@example.de"),
+          ("steuernummer", "93815/08152")]
+_JUNK = ["DE136695976", "DE 136 695 976", "DE136695977", "DE89 3704 0044 0532 0130 01", "DE89 3704",
+         "Kunde DE 4711 0815", "XX89 3704 0044", "Nr 2866081508156", "AT61 1904 3002", "Rechnung", "4711"]
+_JOIN = ["\n", " Tel ", " / ", "\nTel. ", ", Tel: ", " Fax: ", "\r\n"]
+
+
+def test_no_invalid_candidate_displaces_a_valid_hit():
+    rng = random.Random(4)
+    for _ in range(3000):
+        parts = [rng.choice(_JUNK), rng.choice(_JOIN)]
+        pattern, value = rng.choice(_VALID)
+        if rng.random() < 0.5:
+            parts += [rng.choice(_JUNK), rng.choice(_JOIN)]
+        text = "".join(parts) + value + rng.choice(["", " Datum", "\nEnde", " / " + rng.choice(_JUNK)])
+        found = [(m.pattern, m.text) for m in P.find(text, None, 2026)]
+        assert any(p == pattern and value in t for p, t in found), (text, found)
+
+
+@pytest.mark.parametrize("pattern,value", [v for v in _VALID if v[0] != "telefon"])
+@pytest.mark.parametrize("phone", ["0721 1234567", "0171 2345678", "Tel 0721 1234567", "+49 721 1234567"])
+def test_a_number_in_front_of_another_hit_is_not_swallowed_by_it(phone, pattern, value):
+    """The greedy phone candidate runs into the next value; it must end there instead of vanishing."""
+    found = [(m.pattern, m.text) for m in P.find(f"{phone} {value}", None, 2026)]
+    assert (pattern, value) in found
+    assert ("telefon", phone.replace("Tel ", "")) in found
+
+
+def test_a_number_in_front_of_another_hit_is_offered_when_only_phones_are_wanted():
+    assert [m.text for m in P.find("0721 1234567 86095742719", ["telefon"], 2026)] == ["0721 1234567"]
+
+
+def test_a_numeric_country_iban_never_holds_letters():
+    """"DE89 3704 / 0721 1234567 / DE1" passes mod 97 by chance but is no IBAN and must not take the number."""
+    found = [(m.pattern, m.text) for m in P.find("DE89 3704 / 0721 1234567 / DE136695977", None, 2026)]
+    assert ("telefon", "0721 1234567") in found
+
+
+def test_api_lists_the_patterns_of_the_table():
+    res = CoreApi().redaction_patterns()
+    assert res["ok"]
+    assert {p["id"]: p["label"] for p in res["patterns"]} == load_patterns().labels()
+
+
+def _covered(patterns, text):
+    return {i for m in patterns.find(text) if m.pattern == "telefon" for i in range(m.start, m.end)}
+
+
+@pytest.mark.parametrize("text, numbers", [
+    ("Telefon (0721) 1234-0 / (0721) 1234-99", ["(0721) 1234-0", "(0721) 1234-99"]),
+    ("+49 (0)721 12 34 56 - 0721 123456", ["+49 (0)721 12 34 56", "0721 123456"]),
+    ("(0721) 98 76 54 / 0721 123456-0", ["(0721) 98 76 54", "0721 123456-0"]),
+    ("Tel 0721 123456 / +49 171 1234567", ["0721 123456", "+49 171 1234567"]),
+    ("Tel 0721 / 123456", ["0721 / 123456"]),
+    ("Tel 0721 - 123 456 78", ["0721 - 123 456 78"]),
+    ("Tel.0721 123456", ["0721 123456"]),
+    ("0171 / 01234567", ["0171 / 01234567"]),
+    ("+49 171 / 0123 4567", ["+49 171 / 0123 4567"]),
+    ("+49 721 - 0123456789", ["+49 721 - 0123456789"]),
+    ("07 21 - 01 23 45 67", ["07 21 - 01 23 45 67"]),
+    ("0721 / 00123456", ["0721 / 00123456"]),
+])
+def test_every_phone_number_of_a_line_is_covered_completely(text, numbers):
+    covered = _covered(load_patterns(), text)
+    for number in numbers:
+        start = text.index(number)
+        # an opening bracket in front of the area code carries no digit
+        missing = [text[i] for i in range(start, start + len(number)) if i not in covered and text[i] != "("]
+        assert missing == []
+
+
+# the telefon forms of the released search (origin/test 1336eae): the baseline no change may fall below
+_RELEASED_PHONE = [
+    r"(?<![\w+/\-])(?:\+|00)[1-9][\d \t\u00a0\u2007\u2009\u202f/().\-]{6,22}\d",
+    r"(?<![\w+/\-.,])(?=(?P<hit>0[1-9][\d \t\u00a0\u2007\u2009\u202f/()\-]{5,20}\d))",
+]
+
+
+def _released_patterns():
+    data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    phone = next(p for p in data["patterns"] if p["id"] == "telefon")
+    phone.pop("union_forms", None)
+    phone["forms"] = phone["forms"][:1] + [{"regex": r} for r in _RELEASED_PHONE]
+    return parse_patterns(data)
+
+
+def test_no_phone_spelling_is_covered_less_than_by_the_released_rules():
+    old, new = _released_patterns(), load_patterns()
+    leads = ["", "Tel ", "Tel. ", "Tel.", "Mobil: "]
+    firsts = ["0171", "0721", "07 21", "(0721)", "+49 171", "+49 721", "+49 (0)721", "0049 721", "0721 12 34 56", "(0721) 1234-0"]
+    joins = [" / ", " - ", "/", "-", " ", " /", "/ ", " | ", "  /  "]
+    seconds = ["01234567", "0123 4567", "0123456789", "01 23 45 67", "00123456", "123456", "1234-99",
+               "0721 123456", "(0721) 1234-99", "+49 171 1234567", "0721 1234-0 / 0721 1234-99"]
+    worse = []
+    for lead, first, join, second in itertools.product(leads, firsts, joins, seconds):
+        text = f"{lead}{first}{join}{second} Ende"
+        if _covered(old, text) - _covered(new, text):
+            worse.append(text)
+    assert worse == [], f"{len(worse)} spellings, e.g. {worse[:5]}"
+
+
+def test_steuer_id_directly_after_the_abbreviation():
+    hits = load_patterns().find("IdNr.86095742719")
+    assert [(m.pattern, m.text) for m in hits] == [("steuer_id", "86095742719")]

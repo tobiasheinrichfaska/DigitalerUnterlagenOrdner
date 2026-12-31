@@ -62,8 +62,8 @@ jobs:
         # test_lock_io.py skippen still per pytest.importorskip - ohne dieses Gate wuerde ein
         # kaputtes pywebview/pythonnet/PyMuPDF die Schutztests unbemerkt ausschalten.
         run: python -I -c "import webview, fitz, xhtml2pdf, win32file, win32com.client"
-      - name: pytest
-        run: python -m pytest -rs
+      - name: pytest (ein Prozess je Kern, jede Testdatei bleibt in einem Prozess)
+        run: python -m pytest -rs -n auto --dist loadfile --durations=15
 
   # Raster-Paritaet pypdfium2 (Produktion) gegen PyMuPDF (nur Dev-Orakel), Messwerkzeug + Paritaetstests.
   # Grundlage/Schwellen: docs/pdfium-spike.md. Zeitmessung (speed) und Latenz sind absichtlich NICHT im CI

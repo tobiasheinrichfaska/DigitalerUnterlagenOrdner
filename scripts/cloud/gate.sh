@@ -16,14 +16,7 @@ run() { # run <name> <befehl...>: Ergebniszeile zeigen, Fehler merken
   else echo "ROT  $name -> $LOG/$name.log"; grep -aE '^(FAILED|ERROR)|×|✘|Error:' "$LOG/$name.log" | head -20; return 1; fi
 }
 
-python_part() { # vier Prozesse; Dateien reihum verteilt, so landet jede Testdatei genau einmal
-  local files=(tests/test_*.py) pids=() i j part
-  for i in 0 1 2 3; do
-    part=(); for ((j = i; j < ${#files[@]}; j += 4)); do part+=("${files[j]}"); done
-    run "pytest$i" "$PY" -m pytest -q -p no:cacheprovider "${part[@]}" & pids+=($!)
-  done
-  for i in "${pids[@]}"; do wait "$i" || bad=1; done
-}
+python_part() { run pytest "$PY" -m pytest -q -p no:cacheprovider -n auto --dist loadfile || bad=1; }
 web_part() { (cd webui && run eslint npx eslint . && run vitest npx vitest run) || bad=1; }
 browser_part() {
   (cd webui && run e2e npx playwright test --trace off && run csp npm run test:csp && run host npm run test:host -- --trace off) || bad=1

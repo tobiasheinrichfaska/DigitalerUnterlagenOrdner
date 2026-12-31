@@ -41,7 +41,16 @@ def test_t3_pytest_ini_puts_repo_root_on_pythonpath():
 
 
 def test_t4_profile_dirs_are_isolated_from_the_real_home():
-    tmp = Path(tempfile.gettempdir()).resolve()
+    tmp = Path(os.environ["PYTEST_DEBUG_TEMPROOT"]).resolve()
     for var in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
         p = Path(os.environ[var]).resolve()
         assert tmp in p.parents or p == tmp, f"{var}={p} is not under the temp dir"
+
+
+def test_t4_temp_dir_belongs_to_this_process_alone(tmp_path):
+    """Two test processes sharing one temp dir delete each other's beleg_* folders (sweep test in test_core_api)."""
+    home, tmp = Path(os.environ["HOME"]).resolve(), Path(tempfile.gettempdir()).resolve()
+    assert home in tmp.parents, f"{tmp} is shared with other processes"
+    for var in ("TMPDIR", "TEMP", "TMP"):  # subprocesses started by a test
+        assert Path(os.environ[var]).resolve() == tmp
+    assert home not in tmp_path.resolve().parents  # pytest keeps tmp_path of the last runs for debugging

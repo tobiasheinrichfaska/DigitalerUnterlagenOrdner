@@ -44,6 +44,29 @@ for (const [width, height] of [[1280, 720], [1920, 1000]]) {
   })
 }
 
+// Audit round 71: in a small window the row of buttons that stays in sight covered everything else in the panel.
+for (const [width, height] of [[853, 480], [911, 440], [683, 384], [640, 400], [960, 600], [1093, 614]]) {
+  test(`every control of the panel can be reached (${width}x${height})`, async ({ page }) => {
+    await startMode(page)
+    await page.setViewportSize({ width, height })
+    const controls = page.locator('.redact-panel button, .redact-panel input')
+    const count = await controls.count()
+    expect(count).toBeGreaterThan(8)
+    const hidden = []
+    for (let i = 0; i < count; i++) {
+      const name = await controls.nth(i).evaluate(async (el) => {
+        el.scrollIntoView({ block: 'center' })
+        await new Promise((r) => requestAnimationFrame(r))
+        const { x, y, width: w, height: h } = el.getBoundingClientRect()
+        const hit = document.elementFromPoint(x + w / 2, y + h / 2)
+        return hit === el || el.contains(hit) || hit?.contains(el) && hit.tagName === 'LABEL' ? '' : el.textContent || el.type
+      })
+      if (name) hidden.push(name)
+    }
+    expect(hidden).toEqual([])
+  })
+}
+
 test('a bar never covers the message that a page could not be loaded', async ({ page }) => {
   await startMode(page)
   await drag(page, page.getByTestId('redact-overlay').first(), [0.1, 0.02], [0.9, 0.3])

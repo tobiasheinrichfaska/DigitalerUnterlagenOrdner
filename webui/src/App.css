@@ -28,7 +28,7 @@
   margin-top: 10px;
 }
 .pane { overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-.tree-pane { flex: 0 0 340px; }
+.tree-pane { flex: 0 0 340px; scroll-padding-bottom: var(--message-cover, 0px); } /* the row in use never under a long message */
 /* draggable divider between the tree and preview panes */
 .splitter { flex: 0 0 10px; align-self: stretch; cursor: col-resize; border-radius: 4px; margin: 0 4px; }
 .splitter:hover, .splitter:active, .splitter:focus-visible { background: var(--accent); opacity: 0.35; }
@@ -67,14 +67,17 @@
   border-radius: 6px;
   padding: 8px 12px;
 }
-/* no height of its own: the messages reach up over the lower edge of tree and preview, whose lists end
-   with enough room to scroll the last entry or page free (--message-room) */
-.messages { flex: none; height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; position: relative; z-index: 7; }
-.messages > p { margin: 0 1px; box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.18); }
-.messages > p:empty { box-shadow: none; }
+/* one line has its place in the status bar; more lines reach up over the lower edge of tree and preview,
+   whose lists end with enough room to scroll the last entry or page free (--message-room) */
 .app { --message-room: calc(22vh + 12px); }
-/* many refused files at once: the message scrolls */
-.error, .notice { flex: 0 0 auto; max-height: 22vh; overflow: auto; }
+.messages { flex: 1 1 0; min-width: 0; height: 28px; display: flex; flex-direction: column; justify-content: flex-end; position: relative; z-index: 7; font-size: 14px; }
+.messages-box { flex: none; max-height: 22vh; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.messages-box.let-through { pointer-events: none; }
+.message { display: flex; align-items: flex-end; gap: 4px; flex: 0 1 auto; min-height: 0; }
+.message:has(p:not(:empty)) { min-height: 28px; }
+.message > p { flex: 1 1 auto; min-width: 0; margin: 0; padding: 2px 10px; line-height: 22px; max-height: 100%; align-self: stretch; box-sizing: border-box; overflow: auto; }
+.message > button { flex: none; width: 28px; height: 28px; padding: 0; line-height: 1; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink, #222); cursor: pointer; }
+.message > button:hover { border-color: var(--accent); color: var(--accent); }
 /* The error/notice live regions stay permanently mounted (aria-live only reliably
    announces text inserted into an EXISTING region). When empty, collapse them
    visually — never display:none, which would drop them from the accessibility tree. */
@@ -473,7 +476,7 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
 /* redaction ("Schwärzen") mode */
 .win-page { position: relative; }
 .redact-overlay { position: absolute; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; outline: 2px dashed rgba(180, 35, 44, 0.45); outline-offset: -2px; }
-.redact-bar { position: absolute; box-sizing: border-box; background: #000; cursor: move; border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.redact-bar { position: absolute; box-sizing: border-box; background: #000; cursor: move; forced-color-adjust: none; border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
 .redact-bar.pattern { background: rgba(255, 176, 0, 0.4); border: 2px dashed #8a3b00; box-shadow: none; }
 .redact-bar.selected { outline: 3px solid #1a73e8; outline-offset: 1px; }
 .redact-bar:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
@@ -489,7 +492,10 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
 .redact-hits li { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; padding: 2px 0; }
 .redact-hit-text { font-weight: 600; word-break: break-all; }
 .redact-summary { margin: 4px 0; font-weight: 600; }
-.redact-actions { position: sticky; bottom: -8px; z-index: 1; padding: 6px 0; background: #fff7f7; } /* always reachable, whatever the panel shows */
+/* always in sight; in a small window the row would cover all the others */
+@media (min-width: 960px) and (min-height: 600px) {
+  .redact-actions { position: sticky; bottom: -8px; z-index: 1; padding: 6px 0; background: #fff7f7; }
+}
 .redact-actions .danger, .modal .primary.danger { background: #b4232c; color: #fff; border-color: #8c1b22; }
 .redact-modal { max-width: 560px; }
 .redact-modal h3 { margin: 10px 0 4px; font-size: 0.95rem; }

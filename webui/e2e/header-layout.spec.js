@@ -145,6 +145,59 @@ test.describe('header layout', () => {
     expect(await places()).toEqual(before)
   })
 
+  // Audit round 71: lying over tree and preview, the message hid the row in use, the scroll bar and the lower edge
+  // where a dragged entry makes the tree scroll.
+  const lines = { one: 'Film.mp4: Dateityp nicht unterstützt', many: 'Film.mp4: Dateityp nicht unterstützt; '.repeat(60) }
+  for (const [name, text] of Object.entries(lines)) {
+    test(`with a message of ${name} line(s) the row in use stays in sight and dragging still scrolls`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await installBridge(page, { more: 40 })
+      await page.goto('/')
+      await page.getByText('alpha').click()
+      await page.locator('p.error').evaluate((el, v) => { el.textContent = v }, text)
+      const top = await page.locator('p.error').evaluate((el) => el.getBoundingClientRect().top)
+      const paneEnd = await page.locator('.tree-pane').evaluate((el) => el.getBoundingClientRect().bottom)
+      if (name === 'one') expect(top).toBeGreaterThanOrEqual(paneEnd) // covers nothing at all
+      else expect(top).toBeLessThan(paneEnd)
+      for (let i = 0; i < 34; i++) {
+        await page.keyboard.press('ArrowDown')
+        const end = await page.locator('.row.primary').evaluate((el) => el.getBoundingClientRect().bottom)
+        expect(end).toBeLessThanOrEqual(Math.min(top, paneEnd))
+      }
+      const pane = page.locator('.tree-pane')
+      await pane.evaluate((el) => { el.scrollTop = 0 })
+      const from = await page.getByText('beta').boundingBox()
+      await page.mouse.move(from.x + 10, from.y + 8)
+      await page.mouse.down()
+      await page.mouse.move(from.x + 20, from.y + 40, { steps: 4 })
+      await expect.poll(async () => {
+        await page.mouse.move(from.x + 20 + Math.random() * 3, paneEnd - 6)
+        return pane.evaluate((el) => el.scrollTop)
+      }).toBeGreaterThan(100)
+      await page.mouse.up()
+    })
+  }
+
+  test('a message can be closed, and two long ones never cover the end of the lists', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 480 })
+    await installBridge(page, { more: 40 })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    await page.getByRole('button', { name: /^(Speichern|Save)$/ }).click()
+    await expect(page.locator('p.notice')).not.toBeEmpty()
+    await page.locator('.messages').getByRole('button', { name: /Schließen|Close/ }).click()
+    await expect(page.locator('p.notice')).toBeEmpty()
+    for (const kind of ['error', 'notice']) await page.locator(`p.${kind}`).evaluate((el, v) => { el.textContent = v }, lines.many)
+    await page.locator('.tree-pane, .win-preview').evaluateAll((all) => all.forEach((el) => { el.scrollTop = el.scrollHeight }))
+    const top = await page.locator('.messages-box').evaluate((el) => el.getBoundingClientRect().top)
+    for (const last of [page.getByRole('treeitem').last(), page.locator('.win-page').last()]) {
+      expect(await last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top)
+    }
+    for (const kind of ['error', 'notice']) { // both readable to the end
+      expect(await page.locator(`p.${kind}`).evaluate((el) => el.clientHeight > 20 && el.scrollHeight > el.clientHeight)).toBe(true)
+    }
+  })
+
   test('with high contrast the chosen entries and the drop position can be seen', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' })
     await installBridge(page)

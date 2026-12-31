@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
+import { dispatched, folder, installBridge, root, settle } from './test-bridge'
 
 // root
 //  ├ alpha   (leaf)
@@ -260,5 +261,53 @@ describe('the preview follows the method list when only the selection changes (a
     expect(selCount()).toBe(1)
     expect(screen.getByRole('combobox', { name: 'Komprimierungsmethode' }).value).toBe('png')
     expect(shown.at(-1)).toBe('png')
+  })
+})
+
+describe('selection — undo and folders (audit round 42)', () => {
+  it('undo that removes the primary entry hands over to one that is still selected', async () => {
+    installBridge(TREE, {
+      open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false }),
+      undo: () => ({ ok: true, session: 's', tree: { ...TREE, children: TREE.children.filter((c) => c.id !== 'C') }, can_undo: false, can_redo: false }),
+    })
+    render(<App />)
+    await screen.findByText(/alpha/)
+    fireEvent.click(screen.getByText(/alpha/))
+    fireEvent.click(screen.getByText(/gamma/), { ctrlKey: true })
+    fireEvent.click(screen.getByRole('button', { name: /Rückgängig/ }))
+    await waitFor(() => expect(screen.queryByText(/gamma/)).toBeNull())
+    expect(primaryText()).toMatch(/alpha/)
+  })
+
+  it('a folder shows no compression or rotation controls', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByText(/Gruppe/))
+    expect(document.querySelector('.preview-controls')).toBeNull()
+    fireEvent.click(screen.getByText(/alpha/))
+    expect(document.querySelector('.preview-controls')).not.toBeNull()
+  })
+})
+
+describe('deleting a folder from the context menu asks like the Delete key (audit R3-UI-6)', () => {
+  const T = root(folder('F', 'Ordner', [leaf('K', 'Kind')]))
+  async function openMenuDelete() {
+    const calls = installBridge(T)
+    render(<App />)
+    await screen.findByText(/Kind/)
+    fireEvent.contextMenu(screen.getByText(/Ordner/).closest('.row'), { clientX: 20, clientY: 20 })
+    fireEvent.click(await screen.findByText('Löschen'))
+    await settle()
+    return calls
+  }
+  it('cancelled confirm → no dispatch', async () => {
+    const conf = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const calls = await openMenuDelete()
+    expect(conf).toHaveBeenCalled()
+    expect(dispatched(calls)).toEqual([])
+  })
+  it('accepted confirm → deletes the folder', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const calls = await openMenuDelete()
+    expect(dispatched(calls)).toEqual([{ type: 'DeleteMany', node_ids: ['F'] }])
   })
 })

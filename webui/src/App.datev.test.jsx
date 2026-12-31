@@ -412,3 +412,35 @@ describe('App — DATEV filing races (audit r7 D1/D3/D6/D7)', () => {
     expect(screen.queryByText(/Teil A/)).toBeNull()
   })
 })
+
+describe('App — DATEV filing dialog (audit v4, W-5 and W-7)', () => {
+  const TWO = { ...UNLINKED_TREE, children: [leaf('A', 'seite1'), leaf('B', 'seite2')] }
+  const open = (extra = {}) => renderApp({
+    open: () => ({ ok: true, session: 's', tree: TWO, can_undo: false, can_redo: false }), ...extra,
+  })
+
+  it('W-5: Delete on a dialog button does not reach the tree', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const calls = await open({ datev_clients: () => ({ ok: true, clients: [{ guid: 'g', number: '1', name: 'Muster' }] }) })
+    fireEvent.click(screen.getByText(/seite2/))
+    fireEvent.click(await screen.findByText('Nach DATEV ablegen'))
+    const cancel = await screen.findByRole('button', { name: 'Abbrechen' })
+    const before = called(calls, 'dispatch').length
+    fireEvent.keyDown(cancel, { key: 'Delete' })
+    fireEvent.keyDown(cancel, { key: 'z', ctrlKey: true })
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(called(calls, 'dispatch').length).toBe(before)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('W-7: a late client list does not reopen a dialog the user cancelled', async () => {
+    let resolveClients
+    await open({ datev_clients: () => new Promise((r) => { resolveClients = () => r({ ok: true, clients: [{ guid: 'g', number: '1', name: 'Muster' }] }) }) })
+    fireEvent.click(await screen.findByText('Nach DATEV ablegen'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
+    expect(screen.queryByRole('button', { name: 'Ablegen' })).toBeNull()
+    resolveClients()
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(screen.queryByRole('button', { name: 'Ablegen' })).toBeNull()
+  })
+})

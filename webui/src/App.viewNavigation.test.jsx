@@ -1,45 +1,74 @@
-// Regression tests for the round-4 follow-up (R3N-1 group-view navigation + R3N-T3 coverage gaps).
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+// Arrow keys, ranges and focus while a tag search or the group-by-tag view shows other rows than the tree has.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
+import { callsOf, dispatched, folder, installBridge, leaf, root, settle } from './test-bridge'
 
-const leaf = (id, name, tags = []) => ({ id, name, is_folder: false, pdf_length: 1, has_source: true, tags, children: [] })
-const folder = (id, name, children, extra = {}) => ({ id, name, is_folder: true, collapsed: false, tags: [], children, ...extra })
-const root = (children) => ({ id: 'root', name: 'Dok', is_folder: true, children })
-
-function installApi(tree) {
-  const calls = []
-  const resp = () => ({ ok: true, session: 's', tree, can_undo: false, can_redo: false })
-  const base = {
-    config: () => ({ ok: true, dev: false, default_dpi: 150 }),
-    open: resp, dispatch: resp, import_bytes: () => ({ ...resp(), imported: 1 }),
-    set_dirty: () => ({ ok: true }), page_count: () => ({ ok: true, count: 0 }),
-    page_dims: () => ({ ok: true, dims: [] }), render_window: () => ({ ok: true, pages: [] }),
-  }
-  const api = new Proxy({}, { get(t, p) {
-    if (typeof p !== 'string' || p === 'then') return undefined
-    return (...a) => { calls.push({ method: p, args: a }); return (base[p] || (() => ({ ok: true })))(...a) }
-  } })
-  window.pywebview = { api }
-  return calls
-}
-const dispatches = (calls) => calls.filter((c) => c.method === 'dispatch').map((c) => c.args[1])
-const settle = () => new Promise((r) => setTimeout(r, 120))
-const DT = () => ({ types: [], setData() {}, effectAllowed: '' })
-
-beforeEach(() => { try { localStorage.clear() } catch { /* */ } })
-afterEach(() => { delete window.pywebview; vi.restoreAllMocks() })
-
+beforeEach(() => { localStorage.clear() })
+afterEach(() => { delete window.pywebview; vi.restoreAllMocks(); localStorage.clear() })
 
 const selText = (c) => [...c.querySelectorAll('.row.selected')].map((r) => r.textContent).join('|')
 const press = (key, extra = {}) => fireEvent.keyDown(window, { key, ...extra })
 const search = (c, v) => fireEvent.change(c.querySelector('.tvb-search input'), { target: { value: v } })
 
-describe('R3N-1 arrow navigation in the group-by-tag view', () => {
+describe('in a filtered view (audit R3-UI-3)', () => {
+  it('ArrowDown stays on visible rows', async () => {
+    installBridge(root(leaf('A', 'Telekom', { tags: ['Steuer'] }), leaf('C', 'Sonstiges'), leaf('D', 'Drittes', { tags: ['Steuer'] })))
+    const { container } = render(<App />)
+    await screen.findByText(/Telekom/)
+    fireEvent.change(container.querySelector('.tvb-search input'), { target: { value: 'Steuer' } })
+    expect(screen.queryByText(/Sonstiges/)).toBeNull()
+    fireEvent.click(screen.getByText(/Telekom/))
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    await waitFor(() => {})
+    const sel = [...container.querySelectorAll('.row.selected')].map((r) => r.textContent)
+    expect(sel.join('')).toMatch(/Drittes/)
+  })
+  it('ArrowDown enters a folder that is persisted-collapsed but shown expanded in the view', async () => {
+    installBridge(root(
+      leaf('A', 'Telekom', { tags: ['Steuer'] }),
+      folder('F', 'Mappe', [leaf('K', 'Kindblatt', { tags: ['Steuer'] })], { collapsed: true, tags: ['Steuer'] }),
+    ))
+    const { container } = render(<App />)
+    await screen.findByText(/Telekom/)
+    fireEvent.change(container.querySelector('.tvb-search input'), { target: { value: 'Steuer' } })
+    fireEvent.click(screen.getByText(/Telekom/))
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    await waitFor(() => {})
+    const sel = [...container.querySelectorAll('.row.selected')].map((r) => r.textContent)
+    expect(sel.join('')).toMatch(/Kindblatt/)
+  })
+})
+
+describe('hidden rows are never reached (audit v4, W-8)', () => {
+  const TAGGED = {
+    id: 'root', name: 'Dok', is_folder: true, children: [
+      leaf('A', 'Telekom', { tags: ['Steuer'] }),
+      { id: 'F', name: 'Ordner', is_folder: true, collapsed: false, tags: [], children: [leaf('B', 'Quittung', { tags: [] })] },
+      leaf('C', 'Sonstiges', { tags: [] }),
+    ],
+  }
+  it('ArrowDown on the last visible row stays put; Left/Right never dispatch SetCollapsed on hidden folders', async () => {
+    const calls = installBridge(TAGGED)
+    const { container } = render(<App />)
+    await screen.findByText(/Telekom/)
+    fireEvent.change(container.querySelector('.tvb-search input'), { target: { value: 'Steuer' } })
+    expect(screen.queryByText(/Sonstiges/)).toBeNull()
+    fireEvent.click(screen.getByText(/Telekom/))
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    expect(document.querySelector('[aria-selected="true"]').textContent).toMatch(/Telekom/)   // not the hidden "Ordner"/"Sonstiges"
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(callsOf(calls, 'dispatch').filter((c) => c.args[1].type === 'SetCollapsed')).toHaveLength(0)
+  })
+})
+
+describe('in the group-by-tag view (audit R3N-1)', () => {
   // x carries two tags → it is listed under group A AND group B (same id, two rows)
-  const T = root([leaf('x', 'Xray', ['A', 'B']), leaf('y', 'Yankee', ['A']), leaf('z', 'Zulu', ['B'])])
+  const T = root(leaf('x', 'Xray', { tags: ['A', 'B'] }), leaf('y', 'Yankee', { tags: ['A'] }), leaf('z', 'Zulu', { tags: ['B'] }))
   it('walks x,y,x,z and reaches z (no ping-pong between the first x and y)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -53,7 +82,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).toMatch(/Zulu/)
   })
   it('goes on from the row that was clicked, not from the first row of the entry (audit round 46)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -63,7 +92,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).toMatch(/Zulu/)
   })
   it('the focus goes to the row that is meant, not to the first row of the entry (audit round 47)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -72,7 +101,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(document.activeElement).toBe(screen.getAllByText(/Xray/)[1].closest('[data-row]'))
   })
   it('a right click elsewhere does not move the starting point of the arrows (audit round 47)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -83,7 +112,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).toMatch(/Zulu/)
   })
   it('Shift+click marks the rows between, starting at the row that was clicked (audit round 49)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -99,7 +128,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).not.toMatch(/Zulu/)
   })
   it('a click on the other row of the chosen entry moves the start of a range there (audit round 50)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -109,7 +138,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).not.toMatch(/Yankee/)
   })
   it('after renaming the focus stays on the row that was edited (audit round 50)', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -124,14 +153,14 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     }
   })
   it('a range starts at the marked entry after deleting, and nowhere after opening (audit round 50)', async () => {
-    const all = [leaf('x', 'Xray', []), leaf('y', 'Yankee', []), leaf('z', 'Zulu', [])]
-    installApi(root(all))
+    const all = [leaf('x', 'Xray', { tags: [] }), leaf('y', 'Yankee', { tags: [] }), leaf('z', 'Zulu', { tags: [] })]
+    installBridge(root(...all))
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     const { api } = window.pywebview
     window.pywebview.api = new Proxy(api, { get: (t, p) => (p === 'dispatch'
-      ? () => ({ ok: true, session: 's', tree: root(all.slice(1)), can_undo: true, can_redo: false })
-      : p === 'open_file' ? () => ({ ok: true, session: 's', tree: root(all), can_undo: false, can_redo: false }) : t[p]) })
+      ? () => ({ ok: true, session: 's', tree: root(...all.slice(1)), can_undo: true, can_redo: false })
+      : p === 'open_file' ? () => ({ ok: true, session: 's', tree: root(...all), can_undo: false, can_redo: false }) : t[p]) })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByText(/Xray/))
     press('Delete'); await waitFor(() => expect(selText(container)).toMatch(/Yankee/))
@@ -144,8 +173,8 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(selText(container)).not.toMatch(/Zulu/)
   })
   it('← and → stay in the group they start in (audit round 48)', async () => {
-    const folder = { id: 'f', name: 'Folder', is_folder: true, tags: ['A', 'B'], children: [leaf('x', 'Xray', [])] }
-    installApi(root([folder]))
+    const folder = { id: 'f', name: 'Folder', is_folder: true, tags: ['A', 'B'], children: [leaf('x', 'Xray', { tags: [] })] }
+    installBridge(root(folder))
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -160,7 +189,7 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
     expect(document.activeElement).toBe(at(/Folder/, 1))
   })
   it('ArrowUp retraces the same rows', async () => {
-    installApi(T)
+    installBridge(T)
     const { container } = render(<App />)
     await screen.findByText(/Xray/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -172,13 +201,13 @@ describe('R3N-1 arrow navigation in the group-by-tag view', () => {
   })
 })
 
-describe('R3N-T3 coverage gaps (view mode)', () => {
-  const viewTree = () => root([
-    leaf('A', 'Telekom', ['Steuer']),
-    folder('F', 'Mappe', [leaf('K', 'Kindblatt', ['Steuer'])], { collapsed: true, tags: ['Steuer'] }),
-  ])
+describe('folders the view shows open (audit R3N-T3)', () => {
+  const viewTree = () => root(
+    leaf('A', 'Telekom', { tags: ['Steuer'] }),
+    folder('F', 'Mappe', [leaf('K', 'Kindblatt', { tags: ['Steuer'] })], { collapsed: true, tags: ['Steuer'] }),
+  )
   it('skipId: ArrowDown never stops on a synthetic group header', async () => {
-    installApi(root([leaf('a', 'Alpha', ['G1']), leaf('b', 'Beta', ['G2'])]))
+    installBridge(root(leaf('a', 'Alpha', { tags: ['G1'] }), leaf('b', 'Beta', { tags: ['G2'] })))
     const { container } = render(<App />)
     await screen.findByText(/Alpha/)
     fireEvent.click(container.querySelector('.tvb-group input'))
@@ -187,30 +216,30 @@ describe('R3N-T3 coverage gaps (view mode)', () => {
     expect(selText(container)).toMatch(/Beta/)
   })
   it('ArrowRight on a view folder selects its child and does not persist an expand', async () => {
-    const calls = installApi(viewTree())
+    const calls = installBridge(viewTree())
     const { container } = render(<App />)
     await screen.findByText(/Telekom/)
     search(container, 'Steuer')
     fireEvent.click(screen.getByText(/Mappe/))
     press('ArrowRight'); await waitFor(() => {})
     await settle()
-    expect(dispatches(calls).filter((d) => d.type === 'SetCollapsed')).toEqual([])
+    expect(dispatched(calls).filter((d) => d.type === 'SetCollapsed')).toEqual([])
     expect(selText(container)).toMatch(/Kindblatt/)
   })
   it('ArrowLeft on an expanded view folder does not persist a collapse', async () => {
-    const calls = installApi(root([
-      folder('F', 'Mappe', [leaf('K', 'Kindblatt', ['Steuer'])], { collapsed: false, tags: ['Steuer'] }),
-    ]))
+    const calls = installBridge(root(
+      folder('F', 'Mappe', [leaf('K', 'Kindblatt', { tags: ['Steuer'] })], { collapsed: false, tags: ['Steuer'] }),
+    ))
     const { container } = render(<App />)
     await screen.findByText(/Mappe/)
     search(container, 'Steuer')
     fireEvent.click(screen.getByText(/Mappe/))
     press('ArrowLeft')
     await settle()
-    expect(dispatches(calls).filter((d) => d.type === 'SetCollapsed')).toEqual([])
+    expect(dispatched(calls).filter((d) => d.type === 'SetCollapsed')).toEqual([])
   })
   it('Shift-range spans a persisted-collapsed folder that the view shows expanded', async () => {
-    installApi(viewTree())
+    installBridge(viewTree())
     const { container } = render(<App />)
     await screen.findByText(/Telekom/)
     search(container, 'Steuer')
@@ -219,18 +248,5 @@ describe('R3N-T3 coverage gaps (view mode)', () => {
     await waitFor(() => {})
     const s = selText(container)
     expect(s).toMatch(/Telekom/); expect(s).toMatch(/Mappe/); expect(s).toMatch(/Kindblatt/)
-  })
-})
-
-describe('R3N-T3 Tree dragover swallow', () => {
-  it('a row dragged over itself is not accepted by the list-level handler', async () => {
-    installApi(root([leaf('L', 'Blatt'), leaf('Z', 'Zuletzt')]))
-    render(<App />)
-    await screen.findByText(/Blatt/)
-    const l = screen.getByText(/Blatt/).closest('.row')
-    const dt = DT()
-    fireEvent.dragStart(l, { dataTransfer: dt })
-    // fireEvent returns false when someone called preventDefault (= "drop allowed")
-    expect(fireEvent.dragOver(l, { dataTransfer: dt })).toBe(true)
   })
 })

@@ -224,3 +224,17 @@ describe('FZ-2/FZ-3 safety', () => {
     expect(applyMove(t, 'A', 'A', null)).toBe(t)
   })
 })
+
+describe('navStep — focus lost (audit x3, MU-27)', () => {
+  const order = [{ id: 'A' }, { id: 'B' }, { id: 'C' }]
+  it('an unknown / stale current id lands on the FIRST visible row; an empty tree yields null', () => {
+    expect(navStep(order, 'ghost', 'down')).toBe('A')
+    expect(navStep(order, 'ghost', 'up')).toBe('A')
+    expect(navStep(order, null, 'down')).toBe('A')
+    expect(navStep([], 'ghost', 'down')).toBe(null)
+  })
+  it('steps up and down by exactly one row', () => {
+    expect(navStep(order, 'B', 'down')).toBe('C')
+    expect(navStep(order, 'B', 'up')).toBe('A')
+  })
+})

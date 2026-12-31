@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { statusColor, statusDots, hasUndecided, DOT_LABEL, sweepCandidates } from './status'
+import { statusColor, statusDots, hasUndecided, DOT_LABEL, sweepCandidates, SWEEP_MAX_PAGES } from './status'
 
 const leaf = (status = '', extra = {}) => ({ is_folder: false, status, ...extra })
 const folder = (children) => ({ is_folder: true, status: '', children })
@@ -129,5 +129,46 @@ describe('aggregateStatus', () => {
 
   it('handles a null tree', () => {
     expect(aggregateStatus(null).size).toBe(0)
+  })
+})
+
+const L = (id, status = '', extra = {}) =>
+  ({ id, is_folder: false, status, compression_undecided: false, children: [], ...extra })
+const F = (id, children) => ({ id, is_folder: true, status: '', children })
+
+describe('aggregateStatus — folders without any status (audit x3, MU-21)', () => {
+  it('a folder whose leaves all have no status shows NO dots (no black marker)', () => {
+    const tree = F('root', [F('f', [L('a'), L('b')])])
+    const map = aggregateStatus(tree)
+    expect(map.get('f').dots).toEqual([])
+    expect(map.get('root').dots).toEqual([])
+    expect(map.get('a').dots).toEqual([])
+    expect(statusDots(tree.children[0])).toEqual([])  // the per-row helper agrees
+  })
+
+  it('an empty folder next to an unstatused leaf stays dot-free; next to a statused leaf it does not turn black', () => {
+    const t1 = F('root', [F('e', []), L('a')])
+    expect(aggregateStatus(t1).get('root').dots).toEqual([])
+    const t2 = F('root', [F('e', []), L('a', 'erfasst')])
+    expect(aggregateStatus(t2).get('root').dots).toEqual(['green'])   // no black: empty folders count as neither
+  })
+
+  it('mixed statused + unstatused leaves still add the black dot, statused-only does not', () => {
+    const mixed = F('root', [F('f', [L('a', 'erfasst'), L('b')])])
+    expect(aggregateStatus(mixed).get('f').dots).toEqual(['green', 'black'])
+    const only = F('root', [F('f', [L('a', 'erfasst'), L('b', 'zu erfassen')])])
+    expect(aggregateStatus(only).get('f').dots).toEqual(['yellow', 'green'])
+  })
+})
+
+describe('sweepCandidates default page cap (audit x3, MU-22)', () => {
+  const cand = (id, pages) => ({
+    id, is_folder: false, status: '', has_source: true, is_compressed: false,
+    no_compression: false, compression_undecided: true, pdf_length: pages,
+  })
+  it('SWEEP_MAX_PAGES is 5: a 5-page leaf is swept, a 6-page leaf is not', () => {
+    expect(SWEEP_MAX_PAGES).toBe(5)
+    const tree = { id: 'r', is_folder: true, children: [cand('p5', 5), cand('p6', 6), cand('p0', 0)] }
+    expect(sweepCandidates(tree)).toEqual(['p5'])
   })
 })

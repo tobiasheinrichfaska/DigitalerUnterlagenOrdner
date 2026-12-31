@@ -108,7 +108,7 @@ and the page-count guards. Parity tests (fitz as oracle): `tests/render/test_pdf
 **PyMuPDF is gone from the product (2026-11-26, step 3): rasterizing = pypdfium2 behind `belegtool_compress/raster.py`.**
 `raster.open_pdf(bytes)` → `page_count` / `page_size(i)` (points as displayed, rotation/CropBox/UserUnit) / `render(i, dpi, gray)` (PIL, white
 background, annotations + form fields drawn); `services/render.py` (`render_page`, `render_pdf_to_images/pngs`) and `compress.py`
-(`_render_chunk`/`_render_one_page`) call ONLY this interface. Backend = `PdfiumBackend` (pypdfium2 5.15.2, BSD-3/Apache-2.0, bundled `pdfium.dll`);
+(`_render_chunk`/`_render_one_page`) call ONLY this interface. Backend = `PdfiumBackend` (pypdfium2 5.16.1, BSD-3/Apache-2.0, bundled `pdfium.dll`);
 `BELEG_RASTER` selects another registered backend (default `pdfium`; PyMuPDF is registered only by the test oracle `tests/fitz_backend.py` in `belegtool-compress`).
 Behaviour worth knowing (all measured in [`docs/pdfium-spike.md`](docs/pdfium-spike.md), tool `scripts/raster_compare.py`):
 - **pdfium is NOT thread safe → one process-wide simple lock plus a foreground counter** around every pdfium call (belegtool-compress `v0.2.0`, PR #6; `v0.1.0` had a `PriorityLock`). A *foreground* session (interactive preview page; default for
@@ -239,7 +239,7 @@ method-name mapping and the `pywebviewready` wait/fail-fast). **Manual tests:**
 [`manual_tests/05_react_ui.md`](manual_tests/05_react_ui.md).
 
 **Two test layers (frontend):**
-- **jsdom unit/component** (`npm test`, Vitest, fast) — covers logic (`src/lib/`), and
+- **jsdom unit/component** (`npm test`, Vitest, fast; files by component or flow, never named after an audit round; bridge stub for App tests: [`src/test-bridge.js`](webui/src/test-bridge.js)) — covers logic (`src/lib/`), and
   components/integration by rendering against a **mocked `window.pywebview.api`** (a Proxy
   recording calls). Includes selection/multi-select + the keyboard multi-node `MoveMany`
   carry and its partial-folder resolver parity with drag (`App.select.test.jsx`,
@@ -302,7 +302,7 @@ Complete overview of the tracked tree (checked against `git ls-files` on 2026-12
 
 | Package | Purpose |
 |---|---|
-| `pypdfium2` 5.15.2 (BSD-3/Apache-2.0, bundles `pdfium.dll`) | PDF **rasterizing** only, via `belegtool_compress/raster.py` (`services/render.py`, `compress.py`); replaced PyMuPDF (AGPL/Artifex) 2026-11-26 — PyMuPDF is dev/test-only now (`requirements-dev.txt`: oracle + fixture generators) |
+| `pypdfium2` 5.16.1 (BSD-3/Apache-2.0, bundles `pdfium.dll`) | PDF **rasterizing** only, via `belegtool_compress/raster.py` (`services/render.py`, `compress.py`); replaced PyMuPDF (AGPL/Artifex) 2026-11-26 — PyMuPDF is dev/test-only now (`requirements-dev.txt`: oracle + fixture generators) |
 | `Pillow` | Image processing; HEIC support via `pi-heif` |
 | `pikepdf` | Advanced PDF manipulation (annotations, outline/bookmarks) |
 | `pypdf` | PDF read/write (base) |

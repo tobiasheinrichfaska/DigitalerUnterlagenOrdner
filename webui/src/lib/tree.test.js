@@ -82,3 +82,30 @@ describe('indexTree (R5-S4)', () => {
     expect(performance.now() - t0).toBeLessThan(300)
   })
 })
+
+describe('afterLevels — full level records (audit x3, MU-25)', () => {
+  // root → [a, f → [b, g(name) → [c]]]
+  const root = {
+    id: 'root', is_folder: true, children: [
+      { id: 'a' },
+      { id: 'f', is_folder: true, name: 'F', children: [
+        { id: 'b' },
+        { id: 'g', is_folder: true, name: 'G', children: [{ id: 'c' }] },
+      ] },
+    ],
+  }
+  it('every level carries parentId, post-row index, depth and the parent name (null at root)', () => {
+    expect(afterLevels(root, 'c')).toEqual([
+      { parentId: 'g', index: 1, depth: 2, parentName: 'G' },
+      { parentId: 'f', index: 2, depth: 1, parentName: 'F' },
+      { parentId: 'root', index: 2, depth: 0, parentName: null },
+    ])
+    expect(afterLevels(root, 'a')).toEqual([{ parentId: 'root', index: 1, depth: 0, parentName: null }])
+  })
+  it('a row that is NOT the last child of a nested folder offers only its own level', () => {
+    expect(afterLevels(root, 'b')).toEqual([{ parentId: 'f', index: 1, depth: 1, parentName: 'F' }])
+  })
+  it('an unknown id yields no levels', () => {
+    expect(afterLevels(root, 'ghost')).toEqual([])
+  })
+})

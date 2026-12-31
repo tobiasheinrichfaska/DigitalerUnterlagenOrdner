@@ -148,12 +148,13 @@ def test_a_page_missing_in_the_source_is_announced(tmp_path, pack):
     assert api.save(sid, str(tmp_path / "m.belegtool"))["ok"]
 
 
+@pytest.mark.parametrize("block", range(3))
 @pytest.mark.parametrize("pack", [pdf_file, pdf_in_a_zip])
-def test_whatever_is_imported_can_be_saved(tmp_path, pack):
+def test_whatever_is_imported_can_be_saved(tmp_path, pack, block):
     """Random damage: refused, or imported and then saved with every page the entry shows."""
     source = pages_pdf()
     problems = []
-    for seed in range(150):
+    for seed in range(block * 50, (block + 1) * 50):
         rnd = random.Random(seed)
         data = bytearray(source)
         for _ in range(rnd.randint(1, 4)):
@@ -221,9 +222,10 @@ def test_healthy_and_harmlessly_damaged_files_keep_their_bytes(tmp_path):
         assert not resp.get("warning") and first_entry(api, sid).original_data == data
 
 
-def test_random_damage_is_never_silent_about_lost_pages(tmp_path):
+@pytest.mark.parametrize("block", range(3))
+def test_random_damage_is_never_silent_about_lost_pages(tmp_path, block):
     source, problems = pages_pdf(4), []
-    for seed in range(1000, 1150):
+    for seed in range(1000 + block * 50, 1050 + block * 50):
         rnd = random.Random(seed)
         data = bytearray(source)
         for _ in range(rnd.randint(1, 4)):

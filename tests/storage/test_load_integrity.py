@@ -21,7 +21,11 @@ from pypdf import PdfReader, PdfWriter
 import formats.pdf_storage as ps
 from core.api import CoreApi
 from core.bridge import load_belegtool, save_belegtool
+from core.commands import CommandError, GroupIntoFolder, InsertNodes, Redact, Split, SplitInto
+from core.engine import RealEngine
 from core.model import Document, Node
+from core.redaction import Region
+from core.session import DocumentSession
 from formats.pdf_storage import PDFStorage
 from doc_support import file_with_structure
 import pikepdf
@@ -478,12 +482,99 @@ def _contents(root):
 _INTACT = {n: [f"{n}{i}" for i in range(k)] for n, k in _SIX}
 
 
-def test_a_lost_page_does_not_move_the_pages_of_the_documents_behind_it(tmp_path):
-    path = _six(tmp_path, lambda data, page, _: _blank(data, b"%d 0 obj" % page, _object_at(data, page)))
-    storage = PDFStorage(path)
+_GONE = "Kontoauszug: beschädigte Seiten fehlen (Anzahl: 1)"
+_REPAIRED = "Seitenbaum repariert – bitte als neue Datei speichern"
+
+
+def _wipe(data, page):
+    """Leave an empty dictionary of the page object."""
+    start = data.index(b"<<", _object_at(data, page)) + 2
+    end = data.index(b">>\nendobj", start)
+    data[start:end] = b" " * (end - start)
+
+
+@pytest.mark.parametrize("damage, warnings", [
+    (lambda data, page, _: _blank(data, b"%d 0 obj" % page, _object_at(data, page)), [_GONE]),
+    (lambda data, page, _: _wipe(data, page), [_GONE]),
+    (lambda data, page, _: _blank(data, b"<", _object_at(data, page)), [_REPAIRED, _GONE]),  # pypdf gives up
+], ids=["object gone", "object empty", "one byte"])
+def test_a_lost_page_does_not_move_the_pages_of_the_documents_behind_it(tmp_path, damage, warnings):
+    storage = PDFStorage(_six(tmp_path, damage))
     assert _contents(storage.root) == {**_INTACT, "Kontoauszug": ["Kontoauszug1"]}
-    assert storage.load_warnings == ["Kontoauszug: beschädigte Seiten fehlen (Anzahl: 1)"]
+    assert storage.load_warnings == warnings
     assert storage.root.children[1].pdf_length == 1
+
+
+def _nested(tmp_path, damaged):
+    """:func:`_six` with a page list written as a tree of two branches, as other programs do; the objects
+    ``damaged`` names (by the branches) are overwritten."""
+    path = _six(tmp_path, lambda *_: None)
+    out = io.BytesIO()
+    with pikepdf.open(path) as pdf:
+        kids, branches = list(pdf.Root.Pages.Kids), []
+        for part in (kids[:3], kids[3:]):
+            branch = pdf.make_indirect(pikepdf.Dictionary(
+                Type=pikepdf.Name.Pages, Parent=pdf.Root.Pages, Count=len(part), Kids=pikepdf.Array(part)))
+            for kid in part:
+                kid.Parent = branch
+            branches.append(branch)
+        pdf.Root.Pages.Kids = pikepdf.Array(branches)
+        pdf.save(out, object_stream_mode=pikepdf.ObjectStreamMode.disable)
+    with pikepdf.open(out) as pdf:
+        lost = [obj.objgen[0] for obj in damaged(list(pdf.Root.Pages.Kids))]
+    data = bytearray(out.getvalue())
+    for number in lost:
+        _blank(data, b"%d 0 obj" % number, _object_at(data, number))
+    Path(path).write_bytes(bytes(data))
+    return PDFStorage(path)
+
+
+def test_damage_in_a_nested_page_tree_keeps_the_places(tmp_path):
+    storage = _nested(tmp_path, lambda branches: [branches[0].Kids[1]])
+    assert _contents(storage.root) == {**_INTACT, "Kontoauszug": ["Kontoauszug1"]}
+    # a whole branch: the first two documents
+    storage = _nested(tmp_path, lambda branches: branches[:1])
+    assert _contents(storage.root) == {k: v for k, v in _INTACT.items() if k not in ("Mietvertrag", "Kontoauszug")}
+    assert storage.load_warnings == [f"{n}: alle Seiten beschädigt – übersprungen" for n in ("Mietvertrag", "Kontoauszug")]
+
+
+def test_a_page_tree_that_leads_back_to_itself_ends():
+    from infra.pdf_pages import page_slots
+    writer = PdfWriter()
+    writer.add_blank_page(72, 72)
+    buf = io.BytesIO()
+    writer.write(buf)
+    reader = PdfReader(io.BytesIO(buf.getvalue()))
+    assert page_slots(reader, 1) == [0]
+    pages = reader.root_object["/Pages"]
+    pages["/Kids"].append(reader.root_object.raw_get("/Pages"))
+    assert page_slots(reader, 2) is None
+    del pages["/Kids"][0]  # nothing but itself: no count ever grows
+    assert page_slots(reader, 1) is None
+
+
+def test_a_page_that_is_empty_after_the_repair_is_named(tmp_path):
+    def damage(data, _, content):
+        at = data.index(b"endstream", _object_at(data, content))
+        data[at + 8:at + 16] = bytes(8)
+    storage = PDFStorage(_six(tmp_path, damage))
+    assert _contents(storage.root) == {**_INTACT, "Kontoauszug": ["", "Kontoauszug1"]}
+    assert storage.load_warnings == [
+        _REPAIRED, "Kontoauszug: beschädigte Seiten sind leer (Anzahl: 1) – Originaldatei aufbewahren"]
+
+
+def test_the_file_is_written_anew_only_once(tmp_path, monkeypatch):
+    path = _six(tmp_path, lambda *_: None)
+    opened, real_copy, real_open = [], ps.copy_pages, ps.open_reader
+
+    def copy(writer, reader, indices):
+        if not opened or reader is not opened[-1]:
+            raise ValueError("synthetischer Schaden")
+        real_copy(writer, reader, indices)
+    monkeypatch.setattr(ps, "copy_pages", copy)
+    monkeypatch.setattr(ps, "open_reader", lambda *a, **k: opened.append(real_open(*a, **k)) or opened[-1])
+    assert _contents(PDFStorage(path).root) == _INTACT
+    assert len(opened) == 1
 
 
 def test_a_document_without_any_page_left_is_named(tmp_path):
@@ -549,4 +640,17 @@ def test_no_command_builds_a_document_too_big_to_be_opened(monkeypatch):
     assert [add()["ok"] for _ in range(3)] == [True] * 3
     assert add() == {"ok": False, "error": "Zu viele Einträge im Dokument (höchstens 3) – "
                                            "bitte auf mehrere Dokumente verteilen"}
+    sheets = Node(name="s", original_data=_pdf(4), pdf_length=4)
+    for command in (InsertNodes(root, (Node(name="n", original_data=b"x", pdf_length=1),)),
+                    GroupIntoFolder(tuple(n.id for n in api._sessions[sid].document.root.children[:2]), root)):
+        with pytest.raises(CommandError, match="Zu viele Einträge"):
+            api._sessions[sid].dispatch(command)
+    small = DocumentSession(Document(Node(name="root", is_folder=True, children=(sheets,))), RealEngine())
+    region = Region(0, 0.1, 0.1, 0.2, 0.2)
+    for command in (Split(sheets.id), SplitInto(sheets.id, 1)):
+        with pytest.raises(CommandError, match="Zu viele Einträge"):
+            small.dispatch(command)
+    monkeypatch.setattr("core.model.MAX_NODES", 1)
+    with pytest.raises(CommandError, match="Zu viele Einträge"):
+        small.dispatch(Redact(sheets.id, (region,), in_place=False))
     assert ps._MAX_NODES == 50_000

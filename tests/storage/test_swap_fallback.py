@@ -6,13 +6,14 @@ The suite may run as root (directory permissions do not bite), so a read-only DI
 is simulated: creating any new file inside it and ``os.replace`` into it raise
 PermissionError, while the existing target file stays writable."""
 
+import errno
 import builtins
 import io
 import os
 
 import pytest
 
-from formats import pdf_storage as P
+from formats import pdf_storage as P, pdf_storage as ps
 
 
 def _pdf(txt="A"):
@@ -231,3 +232,45 @@ def test_r12_3_retry_write_fails_again_and_restore_fails_keeps_good_bak(tmp_path
         P.write_file_atomic(str(t), new)
     monkeypatch.undo()
     assert open(_guard_bak(t), "rb").read() == good
+
+
+# --- audit R13
+def test_r13_3_stale_marker_cleared_by_atomic_save(tmp_path, monkeypatch):
+    T = str(tmp_path / "a.belegtool")
+    open(T, "wb").write(b"v1")
+    ps._make_guard(T)
+    open(T, "wb").write(b"v1-hybr")  # crash mid in-place write
+    tmp = T + ".tmp-1"
+    open(tmp, "wb").write(b"v2-NEW")
+    ps.swap_file_in(tmp, T)
+    assert sorted(os.listdir(tmp_path)) == ["a.belegtool"]
+    # later: replace refused + in-place write fails -> must restore v2, not stale v1
+    real_fsync = os.fsync
+    n = {"n": 0}
+
+    def deny(a, b):
+        raise PermissionError(errno.EACCES, "held")
+
+    def fs(fd):
+        n["n"] += 1
+        if n["n"] >= 2:
+            raise OSError(errno.ENOSPC, "disk full")
+        return real_fsync(fd)
+    monkeypatch.setattr(os, "replace", deny)
+    monkeypatch.setattr(os, "fsync", fs)
+    tmp = T + ".tmp-1"
+    open(tmp, "wb").write(b"v3-NEW")
+    with pytest.raises(OSError):
+        ps.swap_file_in(tmp, T)
+    monkeypatch.undo()
+    assert open(T, "rb").read() == b"v2-NEW"
+
+
+def test_r13_3_user_bak_without_marker_untouched(tmp_path):
+    T = str(tmp_path / "a.belegtool")
+    open(T, "wb").write(b"v1")
+    open(T + ".bak", "wb").write(b"user")
+    tmp = T + ".tmp-1"
+    open(tmp, "wb").write(b"v2")
+    ps.swap_file_in(tmp, T)
+    assert open(T + ".bak", "rb").read() == b"user"

@@ -19,6 +19,9 @@ import formats.pdf_storage as ps
 from core.bridge import save_belegtool
 from core.model import Document, Node
 from formats.pdf_storage import PDFStorage
+from core.api import _write_file_atomic, CoreApi
+from services import variant_store
+import pikepdf
 
 
 def _pdf(n=1):
@@ -115,3 +118,70 @@ def test_normal_save_roundtrips_and_leaves_no_temp(tmp_path):
     assert not getattr(reloaded, "load_warnings", [])
     leftovers = [p for p in os.listdir(tmp_path) if p != os.path.basename(path)]
     assert leftovers == []
+
+
+# --- audit R1
+def test_c4_atomic_write_keeps_original_on_failure(tmp_path, monkeypatch):
+    p = tmp_path / "a.pdf"
+    p.write_bytes(b"ORIGINAL")
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    # merge 2026-11-29: the shared writer falls back to a GUARDED in-place write when only
+    # os.replace is refused (IO-5); a failure while writing the temp itself must still
+    # leave the original untouched and no temp behind.
+    monkeypatch.setattr(os, "fsync", boom)
+    with pytest.raises(OSError):
+        _write_file_atomic(str(p), b"NEW")
+    monkeypatch.undo()
+    assert p.read_bytes() == b"ORIGINAL"
+    assert [x.name for x in tmp_path.iterdir()] == ["a.pdf"]  # no temp left behind
+    _write_file_atomic(str(p), b"NEW")
+    assert p.read_bytes() == b"NEW"
+
+
+# ---------------------------------------------------------------------------
+# Test-effectiveness additions (audit-r1b): each of these fails when its fix is reverted.
+# ---------------------------------------------------------------------------
+def test_c4_local_persist_call_site_is_atomic(tmp_path, monkeypatch):
+    """The CALL SITE in _datev_local_persist must go through the atomic writer: a failing
+    os.replace leaves the on-disk checkout .pdf untouched (open('wb') would have clobbered it)."""
+    p = tmp_path / "chk.pdf"
+    p.write_bytes(b"ORIGINAL")
+    api = CoreApi()
+    sid = api.open()["session"]
+    api._paths[sid] = str(p)
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "fsync", boom)  # merge: see test_c4_atomic_write_keeps_original_on_failure
+    try:
+        api._datev_local_persist(sid, b"NEW")
+    except OSError:
+        pass
+    monkeypatch.undo()
+    assert p.read_bytes() == b"ORIGINAL"
+    assert [x.name for x in tmp_path.iterdir()] == ["chk.pdf"]
+
+
+# --- audit v3 (S)
+def test_s2_failed_embed_leaves_saved_file_intact(tmp_path, monkeypatch):
+    p = tmp_path / "a.belegtool"
+    pdf = pikepdf.new()
+    pdf.add_blank_page()
+    pdf.save(p)
+    orig = p.read_bytes()
+    monkeypatch.setattr(variant_store, "_collect_variant_blobs", lambda *a, **k: {"x": b"y"})
+
+    real_save = pikepdf.Pdf.save
+
+    def boom(self, target, *a, **k):
+        with open(target, "wb") as f:
+            f.write(b"%PDF-partial")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pikepdf.Pdf, "save", boom)
+    assert variant_store.embed_variants(str(p), None, None) == 0
+    monkeypatch.setattr(pikepdf.Pdf, "save", real_save)
+    assert p.read_bytes() == orig
+    assert [x.name for x in tmp_path.iterdir()] == ["a.belegtool"]

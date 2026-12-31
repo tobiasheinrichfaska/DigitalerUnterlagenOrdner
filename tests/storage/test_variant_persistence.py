@@ -3,11 +3,16 @@
 """Compression variants persist in the .belegtool (embedded per-node attachments)
 and are rehydrated into the engine on reopen — no recompute."""
 
+from types import SimpleNamespace
+import io
+import os
+import zipfile
 import fitz
 
 from core.api import CoreApi
 from core.engine import RealEngine
-from services import variant_blobs
+from services import variant_blobs, variant_store
+import pikepdf
 
 
 def _make_pdf(n=2):
@@ -427,3 +432,57 @@ def test_seed_decoded_total_is_bounded_across_attachments(tmp_path, monkeypatch)
     eng = RealEngine()
     seeded = variant_store.seed_variants_from_file(bel, document, eng)
     assert seeded == 1  # 600 + 600 > 1000 total decoded budget
+
+
+# --- audit s3 (SV)
+def _deflate_blob(n_bytes):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("150/jpg", b"\0" * n_bytes)
+    return buf.getvalue()
+
+
+def test_sv3_decoded_total_is_shared_across_attachments(tmp_path, monkeypatch):
+    monkeypatch.setattr(variant_store, "MAX_TOTAL_DECODED_BYTES", 250_000, raising=False)
+    path = str(tmp_path / "f.pdf")
+    with pikepdf.new() as pdf:
+        pdf.add_blank_page()
+        for i in range(8):
+            pdf.attachments[f"variant_n{i}"] = pikepdf.AttachedFileSpec(
+                pdf, _deflate_blob(100_000), mime_type="application/zip")
+        pdf.save(path)
+    nodes = [SimpleNamespace(id=f"n{i}", is_folder=False, original_data=b"src%d" % i)
+             for i in range(8)]
+    doc = SimpleNamespace(root=SimpleNamespace(iter=lambda: iter(nodes)))
+    retained = []
+    engine = SimpleNamespace(seed_variants=lambda src, v: retained.append(
+        sum(len(b) for m in v.values() for b in m.values())))
+    variant_store.seed_variants_from_file(path, doc, engine)
+    assert sum(retained) <= 250_000
+
+
+# --- audit v3 (S)
+def test_s5_corrupt_blob_unpack_returns_empty():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("150/jpg", b"hello world " * 100)
+    raw = bytearray(buf.getvalue())
+    i = raw.index(b"150/jpg") + len(b"150/jpg")
+    for k in range(i + 4, i + 20):
+        raw[k] ^= 0xFF
+    assert variant_blobs.unpack(bytes(raw)) == {}
+
+
+# --- audit R10/R11
+def test_r10_embed_falls_back_in_place_when_replace_denied(tmp_path, monkeypatch):
+    p = tmp_path / "a.belegtool"
+    pdf = pikepdf.new(); pdf.add_blank_page(); pdf.save(p); pdf.close()
+    monkeypatch.setattr(variant_store, "_collect_variant_blobs", lambda *a, **k: {"variant_x": b"zz"})
+
+    def deny(*a, **k):
+        raise PermissionError(5, "held open")
+    monkeypatch.setattr(os, "replace", deny)
+    assert variant_store.embed_variants(str(p), None, None) == 1
+    with pikepdf.open(p) as q:
+        assert "variant_x" in q.attachments
+    assert not [f for f in os.listdir(tmp_path) if ".tmp-" in f]

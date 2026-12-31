@@ -10,7 +10,6 @@ and a local image file and assert that nothing is fetched / embedded.
 
 import base64
 import http.server
-import io
 import threading
 
 import pytest
@@ -92,3 +91,25 @@ def test_html_import_keeps_inline_data_images():
     data = "data:image/png;base64," + base64.b64encode(_PNG).decode()
     res = html_to_pdf(f'<html><body><p>hi</p><img src="{data}"></body></html>', "m.pdf")
     assert _image_sizes(res) == [(1, 1)]
+
+
+# --- dependency updates 2026-12
+def _data_uri(raw: bytes, mime: str = "image/png") -> str:
+    return f"data:{mime};base64," + base64.b64encode(raw).decode()
+
+
+@pytest.mark.parametrize("snippet", [
+    '<style>@font-face{{font-family:x;src:url("{url}/f.ttf")}}p{{font-family:x}}</style><p>x</p>',
+    '<img src="{svg}">',
+    '<img src="cid:a@b"><img src="HTTP://127.0.0.1:{port}/upper.png">',
+    '<pdf:template name="t" background="{url}/bg.pdf"></pdf:template><p>x</p>',
+])
+def test_html_import_never_contacts_the_network_through_newer_loaders(server, snippet):  # noqa: F811
+    srv, hits = server
+    url = f"http://127.0.0.1:{srv.server_port}"
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20" height="20">'
+           f'<image xlink:href="{url}/in-svg.png" width="10" height="10"/></svg>')
+    html_to_pdf("<html><body>" + snippet.format(url=url, port=srv.server_port,
+                                                svg=_data_uri(svg.encode(), "image/svg+xml")) + "</body></html>",
+                "m.pdf")
+    assert hits == [], f"importer fetched {hits}"

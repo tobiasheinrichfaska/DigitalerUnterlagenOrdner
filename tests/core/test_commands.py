@@ -22,6 +22,7 @@ from core.commands import (
     command_from_dict,
     command_to_dict,
 )
+from core import commands
 
 
 def doc() -> Document:
@@ -325,3 +326,21 @@ def test_document_order_across_levels_and_nesting_still_deduped():
     assert [c.id for c in d.find("grp").children] == ["a", "b"]
     d2 = apply(doc(), GroupIntoFolder(node_ids=["b", "f"], parent_id="root", name="G", new_id="grp"))
     assert [c.id for c in d2.find("grp").children] == ["f"]
+
+
+# --- mutation audit x3
+# MU-3  core/commands.py:281  `_handler` decorator must hand the function back
+def test_handler_decorator_returns_the_function():
+    class _Marker:
+        pass
+
+    def fn():
+        return 1
+
+    try:
+        assert commands._handler(_Marker)(fn) is fn
+        assert commands._HANDLERS[_Marker] is fn
+    finally:
+        commands._HANDLERS.pop(_Marker, None)
+    # the real handlers stay callable at module level (nobody may rely on them being None)
+    assert callable(commands._split_into) and callable(commands._merge)

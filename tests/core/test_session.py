@@ -4,7 +4,7 @@
 
 import pytest
 
-from core.commands import CommandError
+from core.commands import CommandError, SetDatev
 from core.model import Document, Node
 from core.commands import (
     AddFolder,
@@ -15,6 +15,8 @@ from core.commands import (
     command_from_dict,
 )
 from core.session import DocumentSession
+from core.api import CoreApi
+from doc_support import doc_abf, leaf_with_id
 
 
 def _set_no_gain(*ids):
@@ -207,3 +209,145 @@ def test_r3n_2_verdict_not_carried_over_when_bytes_differ():
     s._doc = s._doc.update_node("a", original_data=b"OTHER-BYTES-LONGER", compression_no_gain=False)
     s.undo()  # snapshot has the old bytes + verdict True: it describes THOSE bytes
     assert s.document.find("a").compression_no_gain
+
+
+# --- acceptance findings AC-1/2/4/5, IO-6
+# --- AC-5 (refuted on re-check: pin the existing behaviour) ------------------
+def test_noop_commands_do_not_dirty_or_add_undo(tmp_path):
+    from reportlab.pdfgen import canvas
+    p = tmp_path / "a.pdf"
+    c = canvas.Canvas(str(p)); c.drawString(50, 700, "x"); c.save()
+    api = CoreApi()
+    sid = api.open()["session"]
+    api.import_paths(sid, [str(p)], None, None)
+    st = api.get_state(sid)
+    a = st["tree"]["children"][0]["id"]
+    root = st["tree"]["id"]
+    api.dispatch(sid, {"type": "SetTags", "node_id": a, "tags": ["x"]})
+    api.dispatch(sid, {"type": "SetStatus", "node_id": a, "status": "erfasst"})
+    api.save(sid, str(tmp_path / "s.belegtool"))
+    name = api.get_state(sid)["tree"]["children"][0]["name"]
+    undo_len = len(api._sessions[sid]._undo)
+    for cmd in [
+        {"type": "TagMany", "node_ids": [a], "tag": "", "add": True},
+        {"type": "TagMany", "node_ids": [a], "tag": "zz", "add": False},
+        {"type": "SetStatus", "node_id": a, "status": "erfasst"},
+        {"type": "SetTags", "node_id": a, "tags": ["x"]},
+        {"type": "Rename", "node_id": a, "name": name},
+        {"type": "Move", "node_id": a, "new_parent_id": root, "index": 0},
+    ]:
+        r = api.dispatch(sid, cmd)
+        assert r["ok"], (cmd, r)
+        assert r["dirty"] is False, cmd
+        assert len(api._sessions[sid]._undo) == undo_len, cmd
+
+
+# --- mutation audit x3
+def _small_doc():
+    a = Node(name="a", id="a", original_data=b"DATA-LONG-ENOUGH")
+    return Document(Node(name="root", id="root", is_folder=True, children=(a,)))
+
+
+# MU-6  core/session.py:120,129  undo()/redo() return the resulting document
+def test_undo_and_redo_return_the_current_document():
+    s = DocumentSession(_small_doc())
+    start = s.document
+    s.dispatch(Rename("a", "A!"))
+    edited = s.document
+    assert s.undo() is s.document and s.document is start
+    assert s.redo() is s.document and s.document is edited
+    # the no-op branches return the unchanged document too
+    assert s.redo() is edited
+    s.undo()
+    assert s.undo() is start
+
+
+# MU-7  core/session.py:104  a silent SetDatev must also be carried into the REDO stack
+def test_silent_datev_is_carried_into_redo_snapshots():
+    s = DocumentSession(_small_doc())
+    s.dispatch(AddFolder("root", "x"))
+    s.undo()                                   # the edit now sits on the redo stack
+    s.apply_silent(SetDatev({"doc_guid": "g"}))
+    assert s.document.root.datev == {"doc_guid": "g"}
+    s.redo()
+    assert s.document.root.datev == {"doc_guid": "g"}
+    assert [c.name for c in s.document.root.children][-1] == "x"  # the folder came back too
+
+
+# --- core audit 2026-11
+def test_silent_datev_survives_undo_and_redo():
+    s = DocumentSession(doc_abf())
+    s.dispatch(AddFolder("root", "x"))
+    s.apply_silent(SetDatev({"doc_guid": "g"}))
+    s.undo()
+    assert s.document.root.datev == {"doc_guid": "g"}
+    s.redo()
+    assert s.document.root.datev == {"doc_guid": "g"}
+    s.undo()
+    assert not s.dirty
+
+
+# --- audit R1
+def test_d2_redo_keeps_provenance_changed_after_undo_and_dirty_marker():
+    from core.commands import SetDatev, Rename
+    doc = Document(Node(name="r", id="r", is_folder=True, children=(leaf_with_id("a"),)))
+    s = DocumentSession(doc)
+    s.dispatch(Rename("a", "b"))
+    s.undo()
+    s.apply_silent(SetDatev({"doc_guid": "g"}))          # provenance changes AFTER the undo
+    assert s.redo().root.datev == {"doc_guid": "g"}      # redo snapshot must not resurrect None
+    s.undo()
+    assert s.document.root.datev == {"doc_guid": "g"}
+    # saved-state marker follows the provenance: back at the start = clean
+    s2 = DocumentSession(doc)
+    s2.dispatch(Rename("a", "b"))
+    s2.apply_silent(SetDatev({"doc_guid": "h"}))
+    assert s2.dirty
+    s2.undo()
+    assert s2.document.root.datev == {"doc_guid": "h"} and not s2.dirty
+
+
+# --- mutation audit R20
+class _Eng:
+    def compress(self, b, dpi, method=None):
+        return None
+
+
+def test_t01_mark_saved_sees_through_a_chain_of_silent_facts():
+    a = Node(name="a", id="a", original_data=b"DATA-LONG-ENOUGH")
+    b = Node(name="b", id="b", original_data=b"OTHER-LONG-ENOUGH")
+    s = DocumentSession(Document(Node(name="root", id="root", is_folder=True, children=(a, b))), _Eng())
+    snap = s.document
+    s.apply_silent(command_from_dict({"type": "SetNoGain", "node_ids": ["a"]}))
+    s.apply_silent(command_from_dict({"type": "SetNoGain", "node_ids": ["b"]}))   # two derived hops
+    s.mark_saved(snap)
+    assert s.dirty is False
+
+
+@pytest.mark.parametrize("cmd", [SetDatev(None), Rename("root", "X")])
+def test_t01b_snapshot_before_a_carrying_silent_fact_is_still_clean(cmd):
+    s = DocumentSession(_small_doc(), _Eng())
+    snap = s.document
+    s.apply_silent(cmd)                  # e.g. Save-As of a clean DATEV doc: SetDatev(None) after the snapshot
+    s.mark_saved(snap)
+    assert s.dirty is False
+
+
+def test_t02_mark_saved_keeps_dirty_when_a_real_edit_happened_in_flight():
+    s = DocumentSession(_small_doc(), _Eng())
+    snap = s.document
+    s.dispatch(Rename("a", "b"))                       # edit while the write was running
+    s.mark_saved(snap)
+    assert s.dirty is True
+
+
+def test_t04_silent_root_rename_survives_undo_and_redo_and_stays_clean():
+    s = DocumentSession(_small_doc(), _Eng())
+    s.apply_silent(Rename("root", "Adopted"))
+    assert s.dirty is False
+    s.dispatch(Rename("a", "b"))
+    assert s.undo().root.name == "Adopted"
+    assert s.dirty is False
+    assert s.redo().root.name == "Adopted"
+    s.undo()
+    assert s.document.root.name == "Adopted" and s.document.find("a").name == "a"

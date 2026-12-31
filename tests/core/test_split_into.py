@@ -8,6 +8,7 @@ import pytest
 from core.model import Document, Node
 from core.commands import Split, SplitInto, Rotate, Merge, apply, CommandError
 from core.engine import RealEngine
+from doc_support import doc_of, TokenEngine, TOKENS
 
 ENGINE = RealEngine()
 
@@ -164,3 +165,47 @@ def test_split_into_in_place_puts_tags_on_the_parts():
         assert part.tags == ("Steuer",)
         assert (part.vz_start, part.vz_end) == (2024, 2024)
         assert part.dpi_original == 300
+
+
+# --- audit R7
+def test_split_into_size_not_smaller_than_pages_has_own_message():
+    # R8-H15: 3 pages, size >= 3 -> one chunk; message must not claim "one page"
+    d0 = doc_of(Node(name="a", id="a", pdf_length=3, original_data=b"1|2|3"))
+    for size in (10, 3):
+        with pytest.raises(CommandError, match="Teilgröße"):
+            apply(d0, SplitInto("a", size, False), TOKENS)
+    out = apply(d0, SplitInto("a", 2, False), TOKENS)
+    assert [c.name for c in out.root.children] == ["a_1", "a_2"]
+    one = apply(d0, SplitInto("a", 10, True), TOKENS)  # into_folder: one part allowed
+    assert len(one.root.children) == 1
+
+
+def test_split_into_folder_on_zero_page_leaf_is_an_error():
+    class Zero(TokenEngine):
+        def split_chunks(self, b, size):
+            return []
+    d0 = doc_of(Node(name="a", id="a", pdf_length=0, original_data=b"EMPTY"))
+    with pytest.raises(CommandError):
+        apply(d0, SplitInto("a", 1, True), Zero())
+
+
+# --- mutation audit x3
+def _pdf(pages):
+    import fitz
+    d = fitz.open()
+    for _ in range(pages):
+        d.new_page(width=200, height=200)
+    b = d.tobytes()
+    d.close()
+    return b
+
+
+# MU-1  core/commands.py:851  `f"{node.name}_{i + 1}"` (committed SplitInto branch)
+def test_split_into_committed_part_names_are_one_based_and_ordered():
+    leaf = Node(name="doc", original_data=None, current_data=_pdf(5), pdf_length=5,
+                is_compressed=True, compression_method="jpg")
+    doc = Document(Node(name="root", is_folder=True, children=(leaf,)))
+    d = apply(doc, SplitInto(node_id=leaf.id, size=2), engine=ENGINE)
+    assert [k.name for k in d.root.children] == ["doc_1", "doc_2", "doc_3"]
+    d2 = apply(doc, SplitInto(node_id=leaf.id, size=2, into_folder=True), engine=ENGINE)
+    assert [k.name for k in d2.root.children[0].children] == ["doc_1", "doc_2", "doc_3"]

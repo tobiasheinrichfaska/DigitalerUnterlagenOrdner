@@ -117,3 +117,8 @@ def test_next_fill_target_none_when_all_cached():
 
 def test_next_fill_target_unknown_focus_node():
     assert next_fill_target(NODES, focus_node="zzz", focus_page=0, cached=set()) is None
+
+
+# --- core audit 2026-11
+def test_repeated_focus_keeps_backward_bias():
+    assert predict_window([20, 19, 19], 40) == predict_window([20, 19], 40)

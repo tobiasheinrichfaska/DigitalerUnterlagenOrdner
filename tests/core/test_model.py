@@ -11,7 +11,6 @@ from core.model import (
     Node,
     STATUS_DONE,
     STATUS_NONE,
-    STATUS_TODO,
     find,
     insert_child,
     move_node,
@@ -21,6 +20,7 @@ from core.model import (
     replace_node,
     update_node,
 )
+from core.model import remove_nodes
 
 
 # --- helpers ---------------------------------------------------------------
@@ -188,3 +188,22 @@ def test_r7n5_normalize_tag_parity_fixture():
     assert len(cases) >= 10
     for c in cases:
         assert normalize_tag(c["input"]) == c["expected"], c
+
+
+# --- mutation audit x3
+# MU-4  core/model.py:126  Node.from_dict default for a missing `is_compressed`
+def test_from_dict_missing_flags_default_false():
+    n = Node.from_dict({"name": "x"})
+    assert n.is_compressed is False
+    assert n.no_compression is False and n.compression_no_gain is False
+    assert n.collapsed is False and n.is_folder is False
+
+
+# MU-5  core/model.py:312  remove_nodes(root in ids) must raise, like remove_node
+def test_remove_nodes_refuses_the_root():
+    root = Node(name="root", id="root", is_folder=True,
+                children=(Node(name="a", id="a"),))
+    with pytest.raises(ValueError):
+        remove_nodes(root, ["a", "root"])
+    with pytest.raises(ValueError):
+        Document(root).remove_nodes(["root"])

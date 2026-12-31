@@ -7,6 +7,9 @@ Locks the previously-untested top-level boundary split and adds the any-folder l
 The page level is covered separately. Grouping is pure (page counts only); the actual
 multi-file assembly is exercised lightly for validity.
 """
+import io
+import logging
+import os
 import pikepdf
 import fitz
 
@@ -14,6 +17,14 @@ from formats.pdf_node import PDFNode
 from formats.toc_export import (
     _split_at_boundaries, _pack_units, _plan_groups, count_node_pages,
 )
+from core import engine
+from core.api import CoreApi
+from core.bridge import save_belegtool
+from core.model import Document, Node
+from doc_support import api_with_children, api_with_sheets
+from helpers import create_valid_pdf
+from reportlab.pdfgen import canvas
+import core.api as capi
 
 
 def _pdf(n=1):
@@ -160,9 +171,8 @@ def test_export_split_on_empty_forest_writes_nothing(tmp_path):
 
 # --- N-1 + N-3 (QS 2026-11-04): split-TOC headers/offsets and failed page slices ----
 
-import os as _os
 
-from formats.toc_export import _slice_leaf, export_pdf_split_with_toc
+from formats.toc_export import _part_paths, _slice_leaf, export_pdf_split_with_toc
 
 
 def _toc_text(path, pages=3):
@@ -275,3 +285,170 @@ def test_f7_planning_does_not_reparent_source_leaves():
     plan_split_paths([folder, leaf], "x.pdf", 100, 'folder')
     from formats.pdf_storage import PDFStorage
     assert PDFStorage.filter_keep_ancestors([folder, leaf]) == [folder]
+
+
+# --- audit R1
+def test_c5_single_part_split_export_honours_options(tmp_path):
+    import pikepdf
+    node = Node(name="big", id="big", pdf_length=3, original_data=create_valid_pdf(pages=3))
+    api, sid = api_with_children([node])
+    out = tmp_path / "o.pdf"
+    r = api.export(sid, str(out), None, {"toc": False, "index": False, "bookmarks": False,
+                                         "split_pages": 2, "split_level": "top"})
+    assert r["ok"], r
+    with pikepdf.open(out) as pdf:
+        assert len(pdf.pages) == 3  # no TOC page prepended
+    assert r["paths"] == [str(out)]
+
+
+def test_c5_single_part_split_export_ignores_overwrite_guard(tmp_path):
+    """will_split=False for a single part: an existing target must NOT trigger the
+    split-part overwrite guard (the native save dialog already confirmed it)."""
+    node = Node(name="big", id="big", pdf_length=3, original_data=create_valid_pdf(pages=3))
+    api, sid = api_with_children([node])
+    out = tmp_path / "o.pdf"
+    out.write_bytes(b"old")
+    r = api.export(sid, str(out), None, {"toc": False, "split_pages": 2, "split_level": "top"})
+    assert r["ok"] and r.get("code") != "exists", r
+    assert out.read_bytes() != b"old"
+
+
+def test_n2_plan_split_paths_runs_once_and_bad_level_is_a_result(tmp_path, monkeypatch):
+    import formats.toc_export as te
+    node = Node(name="big", id="big", pdf_length=3, original_data=create_valid_pdf(pages=3))
+    api, sid = api_with_children([node])
+    calls = []
+    orig = te.plan_split_paths
+    monkeypatch.setattr(te, "plan_split_paths", lambda *a, **k: calls.append(1) or orig(*a, **k))
+    out = tmp_path / "o.pdf"
+    out.write_bytes(b"old")
+    r = api.export(sid, str(out), None, {"split_pages": 2, "split_level": "top"})
+    assert r["ok"] and len(calls) == 1
+    r = api.export(sid, str(tmp_path / "p.pdf"), None, {"split_pages": 2, "split_level": "bogus"})
+    assert r["ok"] is False and "error" in r  # no exception through the bridge
+
+
+# --- audit round 43
+def test_an_empty_folder_after_an_oversized_sheet_gets_no_file_of_its_own(tmp_path):
+    api, sid = api_with_sheets(tmp_path, [1, 5])
+    resp = api.export(sid, str(tmp_path / "E.pdf"), options={"split_pages": 2, "split_level": "top"})
+    assert resp["ok"] and len(resp["paths"]) == 2
+    assert _pack_units([("a", 6), ("leer", 0)], 5) == [["a", "leer"]]
+
+
+# --- audit round 37
+# --- split export: a part of its own for nothing but empty folders ------------------
+def test_an_empty_folder_gets_no_part_of_its_own(monkeypatch):
+    from formats import toc_export
+    monkeypatch.setattr(toc_export, "count_node_pages", len)
+    assert _split_at_boundaries(["", "aaaaaa", "bbbbb"], 5) == [["", "aaaaaa"], ["bbbbb"]]
+    assert _pack_units([("leer", 0), ("a", 6), ("b", 5)], 5) == [["leer", "a"], ["b"]]
+
+
+# --- mutation audit x3
+def _sheet(name, pages=1):
+    n = PDFNode(name=name, pdf_data=_pdf(pages))
+    n.pdf_length = pages
+    return n
+
+
+# MU-17  toc_export.py:737  part naming: one part keeps the base path, n>1 gets _Teil_i
+def test_part_paths_single_and_multi():
+    assert _part_paths("out.pdf", 1) == ["out.pdf"]
+    assert _part_paths("out.pdf", 0) == ["out.pdf"]
+    assert _part_paths(os.path.join("d", "out.pdf"), 3) == [
+        os.path.join("d", f"out_Teil_{i}.pdf") for i in (1, 2, 3)]
+    assert _part_paths("noext", 2) == ["noext_Teil_1.pdf", "noext_Teil_2.pdf"]
+
+
+# MU-18  toc_export.py:565/769/770/766  single-group + empty branches of the split export
+def test_split_export_with_one_group_writes_a_single_file_and_returns_its_path(tmp_path):
+    base = str(tmp_path / "all.pdf")
+    paths = export_pdf_split_with_toc([_sheet("A", 2), _sheet("B", 1)], base, max_pages=100)
+    assert paths == [base]
+    assert os.path.exists(base)
+    assert not os.path.exists(str(tmp_path / "all_Teil_1.pdf"))
+    with pikepdf.open(base) as pdf:
+        assert len(pdf.pages) == 1 + 3            # one TOC page + 3 content pages
+
+
+def test_split_export_of_an_empty_forest_writes_nothing(tmp_path):
+    base = str(tmp_path / "none.pdf")
+    assert export_pdf_split_with_toc([], base, max_pages=10) == []
+    assert not os.path.exists(base)
+
+
+# --- mutation audit R20
+def test_a12_export_with_exactly_max_parts_is_allowed(tmp_path, monkeypatch):
+    src = Document(Node(name="root", is_folder=True, children=tuple(
+        Node(name=f"N{i}", pdf_length=1, original_data=create_valid_pdf(1)) for i in range(6))))
+    p = tmp_path / "s.belegtool"
+    save_belegtool(src, p)
+    api = CoreApi()
+    sid = api.open(path=str(p))["session"]
+    opts = {"split_pages": 1, "split_level": "top"}
+    r0 = api.export(sid, str(tmp_path / "D.pdf"), options=opts)
+    n = len(r0["paths"])
+    assert r0["ok"] and n >= 2
+    monkeypatch.setattr(capi, "MAX_EXPORT_PARTS", n)
+    r = api.export(sid, str(tmp_path / "E.pdf"), options={"split_pages": 1, "split_level": "top"})
+    assert r["ok"] is True and len(r["paths"]) == n
+    monkeypatch.setattr(capi, "MAX_EXPORT_PARTS", n - 1)
+    r2 = api.export(sid, str(tmp_path / "F.pdf"), options={"split_pages": 1, "split_level": "top"})
+    assert r2["ok"] is False and "Teile" in r2["error"]
+
+
+# --- corpus findings CP-1 ... CP-3
+def test_cp3_slice_leaf_drops_dead_internal_links():
+    b = io.BytesIO()
+    c = canvas.Canvas(b)
+    for i in range(4):
+        c.bookmarkPage(f"p{i}")
+        c.drawString(100, 700, f"S{i}")
+        c.linkRect("", f"p{(i + 2) % 4}", (10, 10, 100, 40))
+        c.linkURL("https://example.org", (10, 100, 100, 140))
+        c.showPage()
+    c.save()
+    leaf = PDFNode(name="d", pdf_data=b.getvalue())
+    part = _slice_leaf(leaf, [0, 1])
+    with pikepdf.open(io.BytesIO(part.current_pdf_data)) as p:
+        n_uri = 0
+        own = {pg.obj.objgen for pg in p.pages}
+        for pg in p.pages:
+            for a in pg.obj.get("/Annots", []):
+                dest = a.get("/Dest")
+                if dest is not None:
+                    assert dest[0] is not None and dest[0].objgen in own
+                act = a.get("/A")
+                if act is not None and act.get("/S") == pikepdf.Name.GoTo:
+                    d = act.get("/D")
+                    assert d is not None and not isinstance(d, pikepdf.Name) and d[0].objgen in own
+                act = a.get("/A")
+                if act is not None and act.get("/S") == pikepdf.Name.URI:
+                    n_uri += 1
+        assert n_uri == 2
+
+
+# --- audit ST
+class _Boom:
+    def __contains__(self, k):
+        raise RuntimeError("inner-boom")
+
+
+class _Page:
+    def __init__(self, obj):
+        self.obj = obj
+
+
+class _BadObj(dict):
+    def get(self, k, d=None):
+        raise RuntimeError("outer-boom")
+
+
+def test_cut_cross_refs_logs_inner_and_outer_failures(caplog):
+    class Pdf:
+        pages = [_Page({"/Annots": [_Boom()]}), _Page(_BadObj())]
+    with caplog.at_level(logging.DEBUG, logger="core.engine"):
+        engine._cut_page_cross_references(Pdf())
+    text = " ".join(r.getMessage() + (r.exc_text or "") + repr(r.exc_info) for r in caplog.records)
+    assert "inner-boom" in text and "outer-boom" in text

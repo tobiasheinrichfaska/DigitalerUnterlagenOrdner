@@ -4,6 +4,7 @@
 
 "Visible" = pdfium (the app preview, Chrome/Edge) draws the value: the field rectangle holds
 as many dark pixels as in the source. Every path runs with and without appearance streams."""
+import os
 import base64
 import io
 
@@ -19,6 +20,10 @@ from formats.pdf_forms import concat_pages
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
 from infra import tools
+from pdf_support import changed_pdf, counted_leaf, form_with_looks, layered_pdf, node_folder, saved_bytes
+from pypdf import PdfReader
+from services.render import render_pdf_to_images
+import formats.pdf_storage as pdf_storage
 
 AP = pytest.mark.parametrize("ap", [True, False], ids=["ap", "no-ap"])
 WIDE, NARROW = "WWWWWWWW 4711", "iii 1"  # clearly different amounts of ink
@@ -341,3 +346,165 @@ def _scan_form(ap):
 @AP
 def test_tolerant_repair_copy_keeps_the_form(ap):
     assert ink(tools._rewrite_tolerant(form(ap))) == expected(ap)
+
+
+# --- audit round 49
+@pytest.mark.parametrize("special", [lambda: form(False, "Wert"), lambda: layered_pdf(1)], ids=["form", "layers"])
+def test_an_empty_folder_at_the_end_keeps_the_way_that_preserves_forms(tmp_path, monkeypatch, special):
+    def fallback(*_a, **_k):
+        raise AssertionError("pypdf way: fonts of the second form get lost")
+    monkeypatch.setattr(pdf_storage, "append_document", fallback)
+    data = saved_bytes(tmp_path / "m.belegtool", counted_leaf("F", special()), node_folder("leer", node_folder("auch leer")))
+    with pikepdf.open(io.BytesIO(data)) as pdf, pdf.open_outline() as outline:
+        assert [i.title for i in outline.root] == ["F", "leer"]
+        assert outline.root[1].children[0].title == "auch leer"
+
+
+# --- audit round 50
+def _pixels(data):
+    return [im.convert("L").tobytes() for im in render_pdf_to_images(data, 72)]
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_a_form_without_appearances_leaves_the_other_forms_as_they_are(order):
+    sources = [form_with_looks(False, "1234.5"), form_with_looks(True)]
+    want = [_pixels(s)[0] for s in sources]
+    merged = RealEngine().merge([sources[i] for i in order])
+    assert _pixels(merged) == [want[i] for i in order]
+    # a viewer that draws nothing by itself has something to show, too
+    with pikepdf.open(io.BytesIO(merged)) as pdf:
+        assert not pdf.Root.AcroForm.get("/NeedAppearances", False)
+        assert all("/AP" in p.Annots[0] for p in pdf.pages)
+
+
+def _filled_by_a_program(pdf, field):  # new value next to the old look
+    look = pdf.make_stream(b"/Tx BMC BT /Helv 16 Tf 0 g 4 8 Td (alt) Tj ET EMC")
+    look.Type, look.Subtype, look.BBox = Name.XObject, Name.Form, Array([0, 0, 360, 30])
+    look.Resources = pdf.Root.AcroForm.DR
+    field.AP = Dictionary(N=look)
+
+
+def _polish(_pdf, field):
+    field.V = String("Łódź Şahin")
+
+
+def _choice(_pdf, field):
+    field.FT, field.Ff, field.V = Name.Ch, 1 << 17, String("1")
+    field.Opt = Array([Array([String("1"), String("Österreich")]), Array([String("2"), String("Schweiz")])])
+
+
+def _checkbox(_pdf, field):  # audit round 52: no state said which of the drawn looks counts
+    field.FT, field.V, field.Rect = Name.Btn, Name.Yes, Array([20, 130, 40, 150])
+    field.MK = Dictionary(BC=Array([0, 0, 0]), BG=Array([0.5, 1, 0.5]))
+
+
+@pytest.mark.parametrize("change", [_filled_by_a_program, _polish, _choice, _checkbox])
+def test_the_saved_look_is_the_one_the_preview_shows(change):
+    """Audit round 51: pdfium's plain annotation drawing keeps an old look and drops letters."""
+    asks, other = changed_pdf(form_with_looks(True), change), form_with_looks(False)
+    assert _pixels(RealEngine().merge([asks, other])) == _pixels(asks) + _pixels(other)
+
+
+@pytest.mark.parametrize("change", [lambda pdf, _f: pdf.Root.AcroForm.__setitem__("/Fields", Array()),
+                                    lambda pdf, _f: pdf.Root.__delitem__("/AcroForm")])
+def test_fields_nobody_lists_keep_their_look_too(change):
+    """Audit round 51: pages taken out by other tools bring widgets without a field list."""
+    other = changed_pdf(form_with_looks(False), change)
+    # what the page itself brings, never the value of an equally named field of the other form
+    assert _pixels(RealEngine().merge([other, form_with_looks(True)]))[0] == _pixels(form_with_looks(False))[0]
+
+
+def test_forms_that_all_ask_for_it_keep_the_flag():
+    merged = RealEngine().merge([form_with_looks(True), form_with_looks(True)])
+    with pikepdf.open(io.BytesIO(merged)) as pdf:
+        assert bool(pdf.Root.AcroForm.NeedAppearances)
+
+
+# --- audit m3 (Y-4, Y-6), Z-1, L-1
+FORM = os.path.join(os.path.dirname(__file__), "..", "..", "webui", "public", "spike-form.pdf")
+
+
+def _blank_bytes(n=1):
+    p = pikepdf.Pdf.new()
+    for _ in range(n):
+        p.add_blank_page(page_size=(200, 300))
+    b = io.BytesIO()
+    p.save(b)
+    return b.getvalue()
+
+
+def test_acroform_survives_belegtool_roundtrip(tmp_path):
+    data = open(FORM, "rb").read()
+    with pikepdf.open(io.BytesIO(data)) as src:
+        nfields = len(src.Root.AcroForm.Fields)
+    assert nfields >= 1
+    from core.model import Document, Node
+    from core.bridge import load_belegtool, save_belegtool
+    form = Node(name="form", original_data=data, pdf_length=1)
+    plain = Node(name="plain", original_data=_blank_bytes(2), pdf_length=2)
+    doc = Document(Node(name="root", is_folder=True, children=(plain, form)))
+    out = str(tmp_path / "f.belegtool")
+    save_belegtool(doc, out)
+    back = load_belegtool(out)
+    nodes = {c.name: c for c in back.root.children}
+    for name, expect in (("form", True), ("plain", False)):
+        n = nodes[name]
+        with pikepdf.open(io.BytesIO(n.current_data or n.original_data)) as q:
+            assert ("/AcroForm" in q.Root) == expect
+            if expect:
+                assert len(q.Root.AcroForm.Fields) == nfields
+
+
+def _text_form(name, value):
+    from reportlab.pdfgen import canvas
+    b = io.BytesIO()
+    c = canvas.Canvas(b)
+    c.acroForm.textfield(name=name, x=50, y=700, width=100, height=20, value=value)
+    c.showPage()
+    c.save()
+    return b.getvalue()
+
+
+def test_z1_colliding_field_names_are_made_unique():
+    from formats.pdf_storage import PDFStorage
+    root = PDFNode(name="r", is_folder=True)
+    for nm, v in (("n1", "AAA"), ("n2", "BBB"), ("n3", "CCC")):
+        n = PDFNode(name=nm, parent=root, pdf_data=_text_form("name", v))
+        root.children.append(n)
+    st = PDFStorage()
+    st.root = root
+    r = PdfReader(io.BytesIO(st.to_bytes()))
+    tops = [f.get_object() for f in r.trailer["/Root"]["/AcroForm"]["/Fields"]]
+    names = [str(f["/T"]) for f in tops]
+    assert names[0] == "name" and len(set(names)) == 3
+    assert {str(f["/V"]) for f in tops} == {"AAA", "BBB", "CCC"}
+    assert {k: v.get("/V") for k, v in r.get_fields().items()}.__len__() == 3
+
+
+def _same_name_two_widgets_pdf():
+    """ONE source PDF, 2 pages, two separate top-level fields both named "Name"
+    (copied widget; viewers treat it as ONE field)."""
+    from pikepdf import Pdf, Dictionary, Name, Array, String
+    pdf = Pdf.new()
+    for _ in range(2):
+        pdf.add_blank_page(page_size=(200, 200))
+    ws = []
+    for p in pdf.pages:
+        w = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx,
+                                         T=String("Name"), Rect=[10, 10, 100, 30], P=p.obj))
+        p.obj.Annots = Array([w])
+        ws.append(w)
+    pdf.Root.AcroForm = Dictionary(Fields=Array(ws))
+    b = io.BytesIO()
+    pdf.save(b)
+    return b.getvalue()
+
+
+def test_l1_same_name_fields_within_one_node_keep_their_names():
+    from formats.pdf_storage import PDFStorage
+    root = PDFNode(name="r", is_folder=True)
+    root.children.append(PDFNode(name="n1", parent=root, pdf_data=_same_name_two_widgets_pdf()))
+    st = PDFStorage()
+    st.root = root
+    r = pikepdf.open(io.BytesIO(st.to_bytes()))
+    assert [str(f.T) for f in r.Root.AcroForm.Fields] == ["Name", "Name"]

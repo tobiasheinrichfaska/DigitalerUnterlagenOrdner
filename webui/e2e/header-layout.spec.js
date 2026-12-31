@@ -123,6 +123,48 @@ test.describe('header layout', () => {
     expect(await places()).toEqual(before)
   })
 
+  // Audit round 70: the message took its room from tree and preview; scrolled to their end, both jumped when it went away.
+  test('scrolled to the end, tree and preview do not jump when a message goes away', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await installBridge(page, { more: 40 })
+    await page.goto('/')
+    await page.getByText('mehr 30').click()
+    await expect(page.locator('.win-page img').first()).toBeVisible()
+    await page.getByRole('button', { name: /^(Speichern|Save)$/ }).click()
+    await expect(page.locator('p.notice')).not.toBeEmpty()
+    await page.locator('.tree-pane, .win-preview').evaluateAll((all) => all.forEach((el) => { el.scrollTop = el.scrollHeight }))
+    const last = page.locator('.tree-pane [role=treeitem], .win-page')
+    const places = () => last.evaluateAll((all) => all.slice(-40).map((el) => Math.round(el.getBoundingClientRect().bottom)))
+    const treeEnd = await page.getByRole('treeitem').last().evaluate((el) => el.getBoundingClientRect().bottom)
+    const pageEnd = await page.locator('.win-page').last().evaluate((el) => el.getBoundingClientRect().bottom)
+    const message = await page.locator('p.notice').evaluate((el) => el.getBoundingClientRect().top)
+    expect(Math.max(treeEnd, pageEnd)).toBeLessThanOrEqual(message) // nothing stays covered
+    const before = await places()
+    await page.locator('.preview-controls').getByRole('button', { name: /drehen|rotate/i }).last().click()
+    await expect(page.locator('p.notice')).toBeEmpty()
+    expect(await places()).toEqual(before)
+  })
+
+  test('with high contrast the chosen entries and the drop position can be seen', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await installBridge(page)
+    await page.goto('/')
+    const [a, b, c] = ['alpha', 'beta', 'gamma'].map((name) => page.getByRole('treeitem', { name }))
+    const row = (item) => item.evaluate((el) => {
+      const r = el.matches('.row') ? el : el.querySelector('.row')
+      const line = getComputedStyle(r, '::before')
+      return [getComputedStyle(r).outlineStyle, getComputedStyle(r).outlineWidth, line.borderTopWidth, line.borderBottomWidth].join(' ')
+    })
+    const mark = (item, cls) => item.evaluate((el, name) => (el.matches('.row') ? el : el.querySelector('.row')).classList.add(name), cls)
+    await page.getByText('alpha').click()
+    await page.getByText('beta').click({ modifiers: ['Control'] })
+    await page.locator('body').evaluate(() => document.activeElement.blur())
+    const looks = [await row(a), await row(b), await row(c)]
+    expect(new Set(looks).size).toBe(3) // chosen, shown in the preview, neither
+    await mark(c, 'drop-before')
+    expect(await row(c)).toMatch(/^none \S+ 2px 0px$/)
+  })
+
   // Audit round 69: "verbinde…" went away once DATEV answered; Rückgängig then lay where Schwärzen had been.
   for (const width of [1920, 1500, 1350, 1280, 1000]) {
     for (const settled of [{ connected: true, connecting: false }, { connected: false, connecting: false }]) {

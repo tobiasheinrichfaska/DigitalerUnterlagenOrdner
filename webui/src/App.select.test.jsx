@@ -175,6 +175,26 @@ describe('selection — closing a folder over it (audit round 68)', () => {
   })
 })
 
+describe('deleting on a slow machine (audit round 70)', () => {
+  it('an entry chosen while the deletion runs stays chosen: a second Delete never hits another one', async () => {
+    const [a, b, c] = [leaf('A', 'alpha'), leaf('B', 'beta'), leaf('C', 'gamma')]
+    let answer
+    installBridge(root(a, b, c), { dispatch: () => new Promise((done) => {
+      answer = () => done({ ok: true, session: 's', tree: root(b, c), can_undo: true, can_redo: false })
+    }) })
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    await waitFor(() => expect(answer).toBeTruthy())
+    fireEvent.click(screen.getByText(/gamma/))
+    answer()
+    await waitFor(() => expect(screen.queryByText(/alpha/)).toBeNull())
+    await settle()
+    expect([isSel('beta'), isSel('gamma')]).toEqual([false, true])
+    expect(primaryText()).toMatch(/gamma/)
+  })
+})
+
 describe('selection — collapse back to single', () => {
   it('a plain click after a multi-selection selects only the clicked node', async () => {
     await renderApp()

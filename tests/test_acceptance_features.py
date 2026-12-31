@@ -1315,11 +1315,22 @@ class TestDatev:
         core._datev_mode = True
         core._datev_attempted = True            # connect already failed
         core._datev_service = None
+        connects = []
+
+        def unreachable(*_a, **_k):             # never a real request from a test
+            connects.append(1)
+            raise OSError("host unreachable")
+        from datev.inapp import DatevService
+        monkeypatch.setattr(DatevService, "connect", unreachable)
         sid = core.open(path=_belegtool_file(tmp_path))["session"]
-        assert core.datev_file(sid, client_guid="c")["ok"] is False
-        assert core.datev_export(sid, client_guid="c")["ok"] is False
-        assert core.datev_save_back(sid)["ok"] is False
-        assert core.datev_clients()["ok"] is False                          # no client list -> UI blocks filing
+        for op in (lambda: core.datev_file(sid, client_guid="c"),
+                   lambda: core.datev_export(sid, client_guid="c"),
+                   lambda: core.datev_save_back(sid),
+                   core.datev_clients):                                     # no client list -> UI blocks filing
+            before = len(connects)
+            assert op()["ok"] is False
+            assert len(connects) <= before + 1                              # one retry per action, no storm
+        assert connects
 
     def test_opening_a_checkout_shows_the_linked_badge_with_provenance(self, tmp_path, monkeypatch):
         prov = {"doc_guid": GUID, "file_id": 9085411, "structure_item_id": 9085409,

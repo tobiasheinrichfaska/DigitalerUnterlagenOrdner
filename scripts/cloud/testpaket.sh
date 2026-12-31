@@ -2,13 +2,12 @@
 # Testpaket aus der CI holen (Edge gibt es nur unter Windows). Nach einer Aenderung an manual_tests/*.md:
 #   1. committen, pushen   2. scripts/cloud/testpaket.sh start <zweig>   3. scripts/cloud/testpaket.sh holen <run-id>
 # "holen" wartet auf das Artefakt, kopiert es ueber den Checkout und testet es; committen muss man selbst.
-# In diesem manuellen Lauf ist test_kit_on_disk_matches_the_sources rot - erwartet, das Paket ist da noch alt.
 set -eu
 cd "$(dirname "$0")/../.."
 R=repos/tobiasheinrichfaska/DigitalerUnterlagenOrdner
 case ${1:-} in
   start)
-    gh api -X POST "$R/actions/workflows/ci.yml/dispatches" -f ref="$2"; sleep 8
+    gh api -X POST "$R/actions/workflows/ci.yml/dispatches" -f ref="$2" -f "inputs[auftrag]=testpaket"; sleep 8
     sha=$(git rev-parse "origin/$2")
     gh api "$R/actions/runs?per_page=20" -q ".workflow_runs[]|select(.head_sha==\"$sha\" and .event==\"workflow_dispatch\")|.id" | head -1 ;;
   holen)
@@ -22,5 +21,5 @@ case ${1:-} in
     { grep '^ D ' "$d/k/aenderungen.txt" || true; } | cut -c4- | tr -d '"' | while read -r f; do rm -f -- "$f"; done
     "${BELEG_PYTHON:-/opt/belegvenv/bin/python}" -m pytest -q -p no:cacheprovider tests/test_testkit.py | tail -1
     git status --short ;;
-  *) sed -n 2,5p "$0"; exit 2 ;;
+  *) sed -n 2,4p "$0"; exit 2 ;;
 esac

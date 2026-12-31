@@ -10,13 +10,19 @@ on:
     branches: [master, test] # Zweigregel: eigener Zweig -> test -> master (CLAUDE.md)
     tags: ["v*"]
   pull_request:
-  workflow_dispatch:
+  workflow_dispatch: # von Hand: nur der gewaehlte Auftrag laeuft, nicht die ganze CI mit
+    inputs:
+      auftrag:
+        description: Was soll laufen?
+        type: choice
+        options: [testpaket, exe, tests]
+        default: testpaket
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.auftrag }}
   cancel-in-progress: true
 
 jobs:
@@ -24,6 +30,7 @@ jobs:
   # Office-Tests (marker "office") ueberspringen sich selbst, wenn Word/Excel/PowerPoint fehlen.
   pytest:
     name: pytest (Python ${{ matrix.python }}, windows-latest)
+    if: github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -62,14 +69,15 @@ jobs:
         # test_lock_io.py skippen still per pytest.importorskip - ohne dieses Gate wuerde ein
         # kaputtes pywebview/pythonnet/PyMuPDF die Schutztests unbemerkt ausschalten.
         run: python -I -c "import webview, fitz, xhtml2pdf, win32file, win32com.client"
-      - name: pytest (ein Prozess je Kern, jede Testdatei bleibt in einem Prozess)
-        run: python -m pytest -rs -n auto --dist loadfile --durations=15
+      - name: pytest (ein Prozess je logischem Kern, jede Testdatei bleibt in einem Prozess)
+        run: python -m pytest -rs -n logical --dist loadfile --durations=15
 
   # Raster-Paritaet pypdfium2 (Produktion) gegen PyMuPDF (nur Dev-Orakel), Messwerkzeug + Paritaetstests.
   # Grundlage/Schwellen: docs/pdfium-spike.md. Zeitmessung (speed) und Latenz sind absichtlich NICHT im CI
   # (geteilte Runner = verrauscht); Thread-Sicherheit/Prioritaet sind per pytest abgedeckt.
   raster-parity:
     name: raster-parity pdfium vs PyMuPDF (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -97,6 +105,7 @@ jobs:
   # Der ausgelieferte Abhaengigkeitssatz (nur requirements.txt, OHNE PyMuPDF) rendert und komprimiert.
   no-pymupdf-runtime:
     name: Laufzeit ohne PyMuPDF (windows-latest)
+    if: github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -115,6 +124,7 @@ jobs:
   # weil dort die Entwicklung und der Build laufen (Pool vmThreads, Pfade, Zeitverhalten).
   webui:
     name: webui lint + vitest + build (${{ matrix.label }})
+    if: github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -143,6 +153,7 @@ jobs:
   # Playwright-e2e (echtes Chromium, Stub-Bridge). Braucht die echten LFS-PDFs (z. B. public/spike-link.pdf).
   e2e:
     name: Playwright e2e (ubuntu)
+    if: github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -159,6 +170,7 @@ jobs:
           cache-dependency-path: webui/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+        timeout-minutes: 5 # haengt der Download, soll nicht der ganze Job warten
       - run: npm run test:e2e
       - run: npm run test:csp
       - name: Playwright-Spuren hochladen (bei Fehlern)
@@ -174,6 +186,7 @@ jobs:
   # geschriebenen Dateien. Linux laeuft mit, damit die Huelle auch im Container (ohne pywin32) nutzbar bleibt.
   host-e2e:
     name: Playwright gegen Python-API (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -202,10 +215,15 @@ jobs:
           python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: npm ci
         working-directory: webui
-      - run: npx playwright install --with-deps chromium
+      - name: Browser installieren (Windows nimmt das vorhandene Edge)
+        if: runner.os != 'Windows'
+        run: npx playwright install --with-deps chromium
         working-directory: webui
+        timeout-minutes: 5
       - run: npm run test:host
         working-directory: webui
+        env:
+          PW_CHANNEL: ${{ runner.os == 'Windows' && 'msedge' || '' }}
       - name: Playwright-Spuren hochladen (bei Fehlern)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -215,12 +233,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Eine Pruefung fuer alle Testjobs: gruen nur, wenn jeder davon gruen ist (uebersprungen zaehlt nicht als gruen).
+  # Neuer Testjob -> hier eintragen (Waechter: tests/test_ci_workflow.py).
+  gate:
+    name: Gate
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests')
+    needs: [pytest, raster-parity, no-pymupdf-runtime, webui, e2e, host-e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ergebnisse aller Testjobs
+        env:
+          ERGEBNISSE: ${{ toJSON(needs) }}
+        run: |
+          echo "$ERGEBNISSE" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"'
+          echo "$ERGEBNISSE" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null
+
   # Optional/manuell: baut das Testpaket (manual_tests/testpakete) mit Edge und legt die geaenderten Dateien als
   # Artefakt ab. So braucht eine Aenderung an manual_tests/*.md keinen PC: Artefakt laden, manual_tests/ und
   # docs/ ins Repo kopieren, die in aenderungen.txt mit " D" markierten Dateien loeschen, committen. Der Job schreibt selbst nichts ins Repo (Token nur lesend).
   testpaket:
     name: Testpaket bauen (manuell)
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.auftrag == 'testpaket'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -255,7 +289,7 @@ jobs:
   # Startet die GUI NICHT (dafuer ist ein spaeterer GUI-Job vorgesehen, siehe Plan).
   exe-smoke:
     name: PyInstaller-Exe bauen + Bundle pruefen (manuell)
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.auftrag == 'exe'
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:

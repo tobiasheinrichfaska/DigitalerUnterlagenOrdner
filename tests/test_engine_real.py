@@ -127,33 +127,42 @@ def test_digest_memo_distinguishes_equal_lifetimes():
 
 
 def test_persisted_layer_is_safe_under_concurrent_seed_and_read():
-    # Regression: seed_variants wrote _persisted unlocked while variants_for
-    # iterated it on another thread -> "dictionary changed size during iteration".
+    # Regression: seed_variants wrote the persisted layer unlocked while variants_for iterated it on
+    # another thread -> "dictionary changed size during iteration". Both threads use the SAME source:
+    # since the digest index (PF-2) a reader only walks the entries of its own source.
+    import sys
     import threading
+    import time
     eng = RealEngine()
-    reader_src = b"%PDF-reader-source"
-    eng.seed_variants(reader_src, {150: {"jpg": b"V"}})
+    src = b"%PDF-reader-source"
+    eng.seed_variants(src, {150: {"jpg": b"V"}})
     errors = []
     done = threading.Event()
 
     def seeder():
         try:
-            for i in range(3000):
-                eng.seed_variants(b"PDF-seed-" + str(i).encode(),
-                                  {100 + (i % 50): {"jpg": b"x"}})
+            for i in range(10):  # one lock round per entry
+                eng.seed_variants(src, {1000 * (i + 1) + n: {"jpg": b"x"} for n in range(1000)})
         finally:
             done.set()
 
     def reader():
         try:
             while not done.is_set():
-                eng.variants_for(reader_src)
-                eng.evaluated(reader_src)
+                eng.variants_for(src)
+                eng.evaluated(src)
+                time.sleep(0)  # let the seeder in: a tight loop starved it for up to 5 minutes on Windows
         except RuntimeError as e:  # pragma: no cover - only on regression
             errors.append(e)
 
     t1, t2 = threading.Thread(target=seeder), threading.Thread(target=reader)
-    t2.start(); t1.start()
-    t1.join(); t2.join()
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)  # switch threads as often as possible, also inside the reader's loop
+    try:
+        t2.start(); t1.start()
+        t1.join(); t2.join()
+    finally:
+        sys.setswitchinterval(interval)
     assert errors == []
-    assert eng.variants_for(reader_src) == {150: {"jpg": b"V"}}
+    known = eng.variants_for(src)
+    assert len(known) == 10_001 and known[150] == {"jpg": b"V"}

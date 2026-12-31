@@ -15,7 +15,7 @@ import importlib.metadata
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 FORBIDDEN = ("fitz", "pymupdf")                                  # compared after lower() and "-" / "." -> "_"
 # Production code = everything except dev-only places: tests, build/fixture scripts, the web UI and tooling dirs.
 _SKIP_DIRS = {".git", ".claude", "node_modules", "dist", "build", ".build_venv", ".venv", "venv", "__pycache__",

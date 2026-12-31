@@ -7,7 +7,7 @@ window is made by ``host._open_window``, so the page gets exactly the functions
 ``host._expose_api`` hands to WebView2 (incl. the JSON guard and the close guard).
 
 Never part of the product: it lives under ``tests/`` (not collected by
-``belegtool.spec``; guard ``tests/test_e2e_host.py``). It listens on 127.0.0.1 only,
+``belegtool.spec``; guard ``tests/host/test_e2e_host.py``). It listens on 127.0.0.1 only,
 wants a random token, works in its own temp directory (also used as the user
 profile) and refuses every DATEV call.
 

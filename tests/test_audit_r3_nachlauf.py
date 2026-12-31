@@ -8,7 +8,7 @@ from core.api import CoreApi
 from core.model import Document, Node
 from core.session import DocumentSession
 from helpers import create_valid_pdf
-from test_load_node_types import _parse
+from tests.storage.test_load_node_types import _parse
 
 
 def _api():

@@ -146,7 +146,7 @@ def test_a17_clients_cache_is_per_service_object():
 
 
 def test_a20_close_pdftool_frees_its_session_lock():
-    from test_node_lock import _api_with_leaf
+    from tests.core.test_node_lock import _api_with_leaf
     api, sid = _api_with_leaf()
     pt = api.open_node_in_pdftool(sid, "L")["session"]
     api._slock(pt)                                      # any call on the tool session creates it

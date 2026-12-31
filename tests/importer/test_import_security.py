@@ -71,7 +71,7 @@ def test_html_link_blocks_remote_and_local(uri):
     # Only self-contained inline content may load; everything else is dropped,
     # so a malicious HTML/.eml/.msg cannot embed a local file or call out. The result is
     # an inert data: placeholder — NEVER None (xhtml2pdf falls back to the original uri then;
-    # see tests/test_html_import_e2e.py).
+    # see tests/importer/test_html_import_e2e.py).
     from universal_importer.converters import _BLOCKED_PLACEHOLDER
     assert block(uri, "") == _BLOCKED_PLACEHOLDER
 

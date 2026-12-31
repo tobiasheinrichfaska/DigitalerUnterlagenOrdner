@@ -17,7 +17,7 @@ import pytest
 
 from scripts import gen_third_party_notices as gen
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 REQ_NAMES = gen.parse_requirements(ROOT / "requirements.txt")
 
 

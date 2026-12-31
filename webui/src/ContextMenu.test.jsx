@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { ContextMenu } from './ContextMenu'
 
 // The status keys come from the core at runtime via config().statuses (that
-// core↔config contract is asserted in tests/test_status_config.py); their UI labels
+// core↔config contract is asserted in tests/core/test_status_config.py); their UI labels
 // are German display text run through t() (see statusLabel/STATUS_DE in ContextMenu).
 // Components render without a LanguageProvider here, so t() yields the default
 // language (German) — the assertions below expect the German labels.

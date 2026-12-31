@@ -119,7 +119,7 @@ def test_r7_d4_bookmarks_without_any_page_do_not_crash(tmp_path):
 def test_r9_t1_index_order_is_fold_then_codepoint_and_matches_shared_fixture():
     import json
     import pathlib
-    cases = json.loads((pathlib.Path(__file__).parent / "tag_sort_cases.json").read_text("utf-8"))
+    cases = json.loads((pathlib.Path(__file__).parents[1] / "tag_sort_cases.json").read_text("utf-8"))
     for c in cases:
         n = _leaf("D", tags=c["input"])
         got = [it.text for it in _build_index_items([n]) if it.is_header]
@@ -161,14 +161,14 @@ def test_index_tag_order_is_deterministic_for_case_variants():
 
 def test_index_tag_order_independent_of_hash_seed():
     import os, subprocess, sys
-    code = ("from tests.test_export_index import _leaf\n"
+    code = ("from tests.export.test_export_index import _leaf\n"
             "from formats.toc_export import _build_index_items\n"
             "print([i.text for i in _build_index_items([_leaf('D', tags=['alpha','Alpha','ALPHA','Beta'])]) if i.is_header])")
     outs = set()
     for seed in ("0", "1", "2", "3", "4", "5"):
         env = dict(os.environ, PYTHONHASHSEED=seed)
         r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
-                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                           cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
         assert r.returncode == 0, r.stderr
         outs.add(r.stdout.strip())
     assert len(outs) == 1

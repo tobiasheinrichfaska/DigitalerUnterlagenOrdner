@@ -461,7 +461,7 @@ _NO_JS_API = _NullJsApi()
 
 
 # Parameter names through which page JS hands a session id to the bridge. A value other than None
-# must be a session of THIS window (audit 2026-12-21 #15); guard: tests/test_host_session_binding.py.
+# must be a session of THIS window (audit 2026-12-21 #15); guard: tests/host/test_host_session_binding.py.
 _SESSION_PARAMS = ("session", "pdftool_session")
 _FOREIGN_SESSION = {"ok": False, "code": "foreign_session",
                     "error": "Diese Sitzung gehört nicht zu diesem Fenster."}

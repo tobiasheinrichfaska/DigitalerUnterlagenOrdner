@@ -16,7 +16,7 @@ import fitz  # noqa: E402
 
 from universal_importer import UniversalImporter  # noqa: E402
 
-FIXTURE = os.path.join(os.path.dirname(__file__), "data", "input", "golden_heic.heic")
+FIXTURE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "input", "golden_heic.heic")
 W, H = 96, 64
 
 

@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("webview", reason="host.py needs pywebview (Windows host dependency)")
 import host  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "webui" / "src"
 
 

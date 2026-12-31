@@ -67,5 +67,5 @@ def test_pillow_heif_is_not_installed():
             "not be in the build venv (use pi-heif, see docs/licence-audit.md).",
             stacklevel=1,
         )
-    reqs = (Path(__file__).resolve().parent.parent / "requirements.txt").read_text(encoding="utf-8")
+    reqs = (Path(__file__).resolve().parents[2] / "requirements.txt").read_text(encoding="utf-8")
     assert "pillow-heif" not in reqs.lower().replace("_", "-")

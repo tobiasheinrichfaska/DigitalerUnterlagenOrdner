@@ -7,7 +7,7 @@ its window's ``HostApi.set_language``. German is the source language; English is
 host-side translation (every other language falls back to German, like the web UI does for
 keys still pending in the batch translation). The keys are the German texts and MUST also
 exist in ``webui/src/i18n/en.js`` with the same English value (guarded by
-``tests/test_dialog_text.py``)."""
+``tests/host/test_dialog_text.py``)."""
 
 EN = {
     "Ungespeicherte Änderungen": "Unsaved changes",

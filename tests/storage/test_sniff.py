@@ -43,7 +43,7 @@ def test_module_imports_no_heavy_or_ui_libraries():
     code = ("import sys, core.sniff; "
             "bad = {'pikepdf','pypdf','PIL','webview','fitz','pypdfium2'} & set(sys.modules); "
             "sys.exit(1 if bad else 0)")
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[2]
     assert subprocess.run([sys.executable, "-c", code], cwd=root).returncode == 0
 
 

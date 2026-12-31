@@ -8,7 +8,7 @@ import os
 import pytest
 
 from core.commands import Rename
-from test_datev_coreapi import GUID, FakeService, _belegtool, _core_with_service
+from tests.datev.test_datev_coreapi import GUID, FakeService, _belegtool, _core_with_service
 from datev.writeback import decide_save_back
 
 

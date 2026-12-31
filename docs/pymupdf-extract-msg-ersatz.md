@@ -5,7 +5,7 @@ Keine Rechtsberatung. Grundlage: `docs/licence-audit.md` (beide waren rot für d
 ## 0. Status Schritt 1 (C) – erledigt 2026-11-25
 
 Ersetzt durch pikepdf (kein `fitz` mehr dafuer): `split_chunks` (`core/engine.py`), `page_count`/`page_dims` (`belegtool_compress/pdfinfo.py`, `services/render.py` delegiert), `PDFNode._get_pdf_length`, die Seitenzahl-Guards und der Bild→PDF-Aufbau in `belegtool_compress/compress.py` (`_assemble_pdf`). **Verbleibend auf `fitz`: nur Rastern** (`services/render.py` render_page/render_pdf_to_*, `compress.py` `_render_chunk`/`_render_one_page`/`n_pages` fuer das Raster) – plus Test-/Skript-Generatoren.
-Paritaet: `tests/test_pdf_nonraster_parity.py` (94 Faelle, fitz als Orakel: /Rotate 90/270/450/-90/45, MediaBox-Offset/invertiert/leer, CropBox, UserUnit, vererbte Attribute, verschluesselt (leeres Passwort), Objekt-/xref-Streams, kaputte xref, 0 Seiten, 300 Seiten) und `belegtool-compress/tests/test_assemble_images.py`/`test_assemble_odd_images.py`. Bewusste Abweichungen: interne GoTo-Links fehlen in Split-Teilen (URI bleibt); PNG-Seiten im Kompressor sind jetzt deflated statt Rohsamples (Variante „png" wird dadurch real klein), 16-bit-Grau-PNG rendert nicht mehr schwarz; 0-Seiten-Dokument wird nie als „kleinere Variante" angeboten.
+Paritaet: `tests/render/test_pdf_nonraster_parity.py` (94 Faelle, fitz als Orakel: /Rotate 90/270/450/-90/45, MediaBox-Offset/invertiert/leer, CropBox, UserUnit, vererbte Attribute, verschluesselt (leeres Passwort), Objekt-/xref-Streams, kaputte xref, 0 Seiten, 300 Seiten) und `belegtool-compress/tests/test_assemble_images.py`/`test_assemble_odd_images.py`. Bewusste Abweichungen: interne GoTo-Links fehlen in Split-Teilen (URI bleibt); PNG-Seiten im Kompressor sind jetzt deflated statt Rohsamples (Variante „png" wird dadurch real klein), 16-bit-Grau-PNG rendert nicht mehr schwarz; 0-Seiten-Dokument wird nie als „kleinere Variante" angeboten.
 Messwerte (300 Seiten, 18 MB, alt fitz → neu pikepdf): `page_count` 0,4 → 12 ms (50 Seiten/1 MB: 0,11 → 0,97 ms; 1 Seite: 0,10 → 0,05 ms); `page_dims` 17 → 19 ms; `split_chunks(100)` 103 → 57 ms; `split_chunks(1)` (300 Teile) 2400 → 70 ms; Bildaufbau 300 Seiten JPEG 598 → 176 ms, PNG 1417 → 452 ms.
 
 ## 0b. Status Schritt 2 (A, `.msg`) – erledigt 2026-11-26
@@ -18,7 +18,7 @@ Messwerte (300 Seiten, 18 MB, alt fitz → neu pikepdf): `page_count` 0,4 → 12
 (`open_pdf` → `page_count`/`page_size`/`render`, Auswahl per `BELEG_RASTER`, Default `pdfium`) mit **pypdfium2 5.15.2** (BSD-3/Apache-2.0).
 `services/render.py` und `belegtool_compress/compress.py` rufen nur noch diese Schnittstelle. `requirements.txt` ohne PyMuPDF (pypdfium2 gepinnt),
 PyMuPDF nur in `requirements-dev.txt` (Orakel + Fixture-Generatoren) und als Extra `oracle` des Pakets; `belegtool.spec` bündelt `pypdfium2_raw/pdfium.dll`
-und excludet `fitz`/`pymupdf`; Guard `tests/test_no_agpl_pdf_deps.py`; Laufzeit-Smoke `scripts/smoke_no_pymupdf.py` (CI-Job `no-pymupdf-runtime`).
+und excludet `fitz`/`pymupdf`; Guard `tests/repo/test_no_agpl_pdf_deps.py`; Laufzeit-Smoke `scripts/smoke_no_pymupdf.py` (CI-Job `no-pymupdf-runtime`).
 Vorgehen wie geplant (§4): erst Spike mit harten Schwellen ([`pdfium-spike.md`](pdfium-spike.md), `scripts/raster_compare.py`), dann Umbau test-first.
 
 Messwerte (Linux, geteilter Host; Details/Tabellen in `pdfium-spike.md`): Pixelmaße in allen Fällen/DPI **exakt gleich**; Pixelabweichung nach AA-Glättung ≤ 3 (Text)/≤ 6 (Scan) bis auf zwei dokumentierte

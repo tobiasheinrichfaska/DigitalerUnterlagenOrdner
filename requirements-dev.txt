@@ -5,6 +5,6 @@
 pytest==9.2.0
 pytest-xdist==3.9.0
 # Test oracle + fixture generators ONLY (AGPL/Artifex - never part of the shipped product; guard:
-# tests/test_no_agpl_pdf_deps.py). Parity tests compare pypdfium2 against it; scripts/raster_compare.py needs numpy.
+# tests/repo/test_no_agpl_pdf_deps.py). Parity tests compare pypdfium2 against it; scripts/raster_compare.py needs numpy.
 PyMuPDF==2.3
 numpy==2.5.5

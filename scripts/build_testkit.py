@@ -31,7 +31,7 @@ from version_info import VERSION  # noqa: E402
 MANUAL = ROOT / "manual_tests"
 KIT = MANUAL / "testpakete"
 # What each PDF was printed from. Lets a test tell a stale PDF from a current one
-# without needing a browser (tests/test_testkit.py).
+# without needing a browser (tests/repo/test_testkit.py).
 MANIFEST = MANUAL / "testpakete.manifest.json"
 SCRATCH = ROOT / ".tmp" / "testkit"
 OVERVIEW_SRC = MANUAL / "README.md"

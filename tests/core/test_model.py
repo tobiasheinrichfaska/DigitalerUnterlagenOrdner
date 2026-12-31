@@ -184,7 +184,7 @@ def test_r7n5_normalize_tag_parity_fixture():
     import json
     import pathlib
     from core.model import normalize_tag
-    cases = json.loads((pathlib.Path(__file__).parent / "tag_normalize_cases.json").read_text("utf-8"))
+    cases = json.loads((pathlib.Path(__file__).parents[1] / "tag_normalize_cases.json").read_text("utf-8"))
     assert len(cases) >= 10
     for c in cases:
         assert normalize_tag(c["input"]) == c["expected"], c

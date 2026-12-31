@@ -12,8 +12,8 @@ from core.api import CoreApi
 from core.bridge import save_belegtool
 from core.model import Document, Node
 from tests.test_audit47 import _dark, _layered
-from tests.test_form_fields_survive_copies import form
-from tests.test_datev_coreapi import _pdf
+from tests.export.test_form_fields_survive_copies import form
+from tests.datev.test_datev_coreapi import _pdf
 
 
 def _leaf(name, data):

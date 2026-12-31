@@ -4,7 +4,7 @@
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 OWN = ("datev-dokab", "belegtool-archives", "belegtool-compress")
 SHA_RE = re.compile(r"^(?P<name>[\w.-]+) @ git\+https://github\.com/tobiasheinrichfaska/(?P=name)\.git@[0-9a-f]{40}(\s+#.*)?$")
 

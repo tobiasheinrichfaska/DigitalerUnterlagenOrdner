@@ -5,7 +5,7 @@
 import ast
 import pathlib
 
-SRC = pathlib.Path(__file__).resolve().parent.parent / "tools" / "datev_probe" / "probe_gui.py"
+SRC = pathlib.Path(__file__).resolve().parents[2] / "tools" / "datev_probe" / "probe_gui.py"
 
 
 def _calls_outside_try(tree, name):

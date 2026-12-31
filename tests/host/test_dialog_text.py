@@ -6,7 +6,7 @@ import re
 
 from infra.dialog_text import EN, tr
 
-EN_JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+EN_JS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                      "webui", "src", "i18n", "en.js")
 
 

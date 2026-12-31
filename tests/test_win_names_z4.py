@@ -72,7 +72,7 @@ def test_open_tolerates_non_ascii_digit_checkout_names(tmp_path, stem):
     d = tmp_path / guid
     d.mkdir()
     # any readable file will do; the name decides the checkout routing
-    from tests.test_datev_coreapi import _pdf
+    from tests.datev.test_datev_coreapi import _pdf
     f = d / f"{stem}.pdf"
     f.write_bytes(_pdf(1))
     api = CoreApi()

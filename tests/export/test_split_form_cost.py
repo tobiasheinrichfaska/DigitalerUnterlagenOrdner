@@ -4,6 +4,7 @@
 
 Counts operations instead of seconds (review 2026-12: 400 pages x 5 fields took 62 s)."""
 import io
+import threading
 
 import pikepdf
 import pytest
@@ -57,10 +58,12 @@ def _values(data):
 
 
 def _count(monkeypatch, owner, name):
-    real, calls = getattr(owner, name), []
+    """Calls made by this thread only: preview threads of an earlier test may still open documents."""
+    real, calls, me = getattr(owner, name), [], threading.get_ident()
 
     def counted(*args, **kwargs):
-        calls.append(None)
+        if threading.get_ident() == me:
+            calls.append(None)
         return real(*args, **kwargs)
 
     monkeypatch.setattr(owner, name, counted)

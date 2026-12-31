@@ -379,6 +379,10 @@ def _inherit_usage(cat, obj) -> dict:
             for k in (procs.keys() if isinstance(procs, Dictionary) else []):
                 if isinstance(procs[k], Stream):
                     blobs.append(_decoded(procs[k]))
+        elif cat == "/ExtGState" and isinstance(obj, Dictionary) and isinstance(obj.get("/SMask"), Dictionary):
+            group = obj["/SMask"].get("/G")  # audit round 72: the picture that says what shows through
+            if isinstance(group, Stream) and "/Resources" not in group:
+                blobs.append(_decoded(group))
         for blob in blobs:
             for c, names in _content_usage(blob).items():
                 out[c] |= names
@@ -403,13 +407,13 @@ def content_of(owner) -> bytes:
 
 def usage(res, data: bytes) -> dict:
     """``{category: names}`` a page's content ``data`` looks up in ``res``, tokenised (never a name in a string
-    or comment, never a name of another category), plus - transitively - what its forms, patterns and Type3
-    fonts without own ``/Resources`` look up in the same dictionary."""
+    or comment, never a name of another category), plus - transitively - what its forms, patterns, soft
+    masks and Type3 fonts without own ``/Resources`` look up in the same dictionary."""
     used = _content_usage(data)
     seen, changed = set(), True
     while changed and isinstance(res, Dictionary):
         changed = False
-        for cat in ("/XObject", "/Font", "/Pattern"):
+        for cat in ("/XObject", "/Font", "/Pattern", "/ExtGState"):
             sub = res.get(cat)
             if not isinstance(sub, Dictionary):
                 continue
@@ -944,7 +948,44 @@ def _taint_value(key, v, strict=False):
 _SYMBOL_DROP = ("/RC", "/AC")  # rollover / alternate caption of a button: free text, not a symbol
 
 
-def _taint(node, owned, depth=0) -> set:
+class _Burned:
+    """What the burned pages show, to tell a widget there from one that lies on no page at all (splitting
+    leaves the widgets of the other parts in their field)."""
+
+    def __init__(self, src, plans):
+        kept = {plan.index for plan in plans}
+        self._objects, self._above, self._stray = set(), set(), {}
+        for index, page in enumerate(src.pages):
+            if index in kept:
+                continue
+            self._objects.add(page.obj.objgen)
+            annots = page.obj.get("/Annots")
+            for node in (annots if isinstance(annots, Array) else []):
+                for depth in range(64):
+                    if not isinstance(node, Dictionary):
+                        break
+                    _tick()
+                    if node.is_indirect:
+                        (self._above if depth else self._objects).add(node.objgen)
+                    node = node.get("/Parent")
+        self._shown = self._objects | self._above
+
+    def has_none_below(self, field, kid) -> bool:
+        """``kid`` of ``field`` provably lies on no burned page. A field with a widget there that is not listed
+        among its kids (a copy) is not told apart."""
+        if not kid.is_indirect or (field.is_indirect and field.objgen in self._above):
+            return False
+        if kid.objgen not in self._stray:
+            self._stray[kid.objgen] = not any(self._shows(n) for n in _subtree(kid))
+        return self._stray[kid.objgen]
+
+    def _shows(self, node) -> bool:
+        page = node.get("/P") if isinstance(node, Dictionary) else None
+        return (node.is_indirect and node.objgen in self._shown
+                or isinstance(page, Dictionary) and page.is_indirect and page.objgen in self._objects)
+
+
+def _taint(node, owned, depth=0, burned=None) -> set:
     """Kept field nodes that share their field with a burned widget: every kept node ABOVE a node that has a burned
     (not owned) kid - up to the top field, so a value inherited from the named field is covered too - and the
     ``/T``-less kids (widgets of the same field) below every such node, at any depth. A kid with its own ``/T`` is
@@ -962,7 +1003,8 @@ def _taint(node, owned, depth=0) -> set:
             up_memo[n.objgen] = False  # a cycle counts as "nothing burned below" on re-entry
         raw = n.get("/Kids")
         kids = [k for k in (raw if isinstance(raw, Array) else []) if isinstance(k, Dictionary)]
-        hit = any(not k.is_indirect or k.objgen not in owned for k in kids)
+        hit = any((not k.is_indirect or k.objgen not in owned)
+                  and not (burned and burned.has_none_below(n, k)) for k in kids)
         for k in kids:
             if k.is_indirect and k.objgen in owned and up(k, d + 1):
                 hit = True
@@ -998,6 +1040,7 @@ class FormPlan:
         self.tops, self.owned_objs, self.dr_entries, self.scalars = [], [], [], {}
         self.tainted = set()  # objgens of kept field nodes whose field also has a widget on a burned page
         self.keep_empty = False  # write an (empty) /AcroForm although no field is kept
+        self.listed = True  # the source has an /AcroForm; without one a viewer shows no field at all
 
 
 def _subtree(node, depth=0, seen=None):
@@ -1055,9 +1098,11 @@ def plan_form(src, plans) -> tuple:
             if top.objgen not in seen_tops and ("/FT" in top or "/T" in top):
                 seen_tops.add(top.objgen)
                 form.tops.append(top)
+    burned = _Burned(src, plans) if form.tops else None
     for top in form.tops:
-        form.tainted |= _taint(top, owned)
+        form.tainted |= _taint(top, owned, burned=burned)
     srcform = src.Root.get("/AcroForm")
+    form.listed = isinstance(srcform, Dictionary)
     # pdfium draws a kept annotation that has no /AP (FreeText, Text, Square, Stamp ...) only when the catalog has an
     # /AcroForm (its /NeedAppearances, /DA, /DR): keep an empty one even without a kept field
     form.keep_empty = isinstance(srcform, Dictionary) and any("/AP" not in a for p in plans for a in p.annots)
@@ -1715,7 +1760,7 @@ def build_page(walker: Walker, plan: PagePlan):
 
 
 def build_acroform(walker: Walker, dst, form: FormPlan):
-    if not form.tops and not form.keep_empty:
+    if not form.listed or not (form.tops or form.keep_empty):
         return
     tops = [walker.kept_nodes[t.objgen][1] for t in form.tops if t.objgen in walker.kept_nodes]
     out = Dictionary(Fields=Array(tops))

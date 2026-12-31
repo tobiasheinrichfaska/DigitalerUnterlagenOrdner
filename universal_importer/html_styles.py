@@ -3,9 +3,12 @@
 """Style sheets of an HTML page in a form xhtml2pdf reads as a browser does (pure).
 
 xhtml2pdf ignores the condition of an ``@media`` rule, so what a page hides on a phone was missing
-and the dark view was printed; a colour like ``rgb(0 0 0 / 5%)`` lost its transparency."""
+and the dark view was printed; a colour like ``rgb(0 0 0 / 5%)`` lost its transparency. A surface it
+does not draw (a gradient, ``<body bgcolor>``, ``!important`` in a tag) left white text on white paper."""
 
 import re
+
+from PIL import ImageColor
 
 from .html_fields import _COMMENT, _STYLE
 
@@ -18,6 +21,13 @@ _LENGTH = re.compile(r"(\d*\.?\d+)\s*(px|r?em|pt|cm|mm|in)?$")
 _PX = {None: 1, "px": 1, "em": 16, "rem": 16, "pt": 96 / 72, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4}
 _COLOUR = re.compile(r"\b(rgb|hsl)a?\(\s*([\w.%+-]+)\s+([\w.%+-]+)\s+([\w.%+-]+)\s*(?:/\s*([\d.]+)(%?)\s*)?\)", re.I)
 _TAG = re.compile(r"<[a-z][^<>]*>", re.I)
+_BACKGROUND = re.compile(r"(?<![\w-])background(?:-image)?\s*:([^;{}\"']*)", re.I)
+_GRADIENT = re.compile(r"gradient\((.*)", re.I | re.S)
+_ANY_COLOUR = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^()]*\)|(?<![\w-])[a-z]+(?![\w(-])", re.I)
+_IMPORTANT = re.compile(r"!\s*important\b", re.I)
+_STYLE_VALUE = re.compile(r"""(\sstyle\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)""", re.I)
+_BODY = re.compile(r"<body\b[^<>]*>", re.I)
+_BODY_COLOUR = re.compile(r"""\s(bgcolor|text)\s*=\s*["']?\s*(#?\w+)""", re.I)
 
 
 def _pixels(text: str):
@@ -92,7 +102,37 @@ def _old_colours(css: str) -> str:
     return _COLOUR.sub(written, css)
 
 
+def _plain_surfaces(css: str) -> str:
+    """A gradient as its first colour one can see: xhtml2pdf draws none."""
+    def drawn(match) -> str:
+        gradient = _GRADIENT.search(match[1])
+        for colour in _ANY_COLOUR.findall(gradient[1]) if gradient else ():
+            if colour[0] == "#" or "(" in colour or colour.lower() in ImageColor.colormap:
+                last = " !important" if _IMPORTANT.search(match[1]) else ""
+                return f"background-color:{colour}{last}"
+        return match[0]
+    return _BACKGROUND.sub(drawn, css)
+
+
+def _printed_tag(match) -> str:
+    tag = match[0]
+    if "(" in tag:
+        tag = _plain_surfaces(_old_colours(tag))
+    # xhtml2pdf drops what is marked so in a tag; it stands above every sheet anyway
+    return _STYLE_VALUE.sub(lambda m: m[1] + _IMPORTANT.sub("", m[2]), tag) if "!" in tag else tag
+
+
+def _body_colours(match) -> str:
+    """The colours of an old ``<body bgcolor text>`` as a rule, below everything a style says."""
+    names = {"bgcolor": "background-color", "text": "color"}
+    rules = [f"{names[name.lower()]}:{'#' if re.fullmatch(r'[0-9a-fA-F]{6}', value) else ''}{value}"
+             for name, value in _BODY_COLOUR.findall(match[0])]
+    return f"<style>body{{{';'.join(rules)}}}</style>{match[0]}" if rules else match[0]
+
+
 def printed_styles(html: str) -> str:
-    """``html`` with only those ``@media`` rules that apply, and its colours in the older notation."""
-    html = _STYLE.sub(lambda m: m[0].replace(m[1], _old_colours(_without_other_media(m[1]))) if m[1] else m[0], html)
-    return _TAG.sub(lambda m: _old_colours(m[0]) if "(" in m[0] else m[0], html)
+    """``html`` with only those ``@media`` rules that apply, and colours and surfaces xhtml2pdf can draw."""
+    def sheet(match) -> str:
+        return match[0].replace(match[1], _plain_surfaces(_old_colours(_without_other_media(match[1]))))
+    html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
+    return _BODY.sub(_body_colours, _TAG.sub(_printed_tag, html), count=1)

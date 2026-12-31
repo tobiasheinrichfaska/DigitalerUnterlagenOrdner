@@ -17,6 +17,7 @@ from redact_pdf_parts import (
     redact_corner, redact_top, S_KIDT, S_KIDV, save_pdf, SEC, text_pages, three_blank_pages, TOP_STRIP, World,
 )
 from redact_support import leaks
+from services.render import render_page
 
 
 # --- structural audit 2026-12-18
@@ -467,3 +468,42 @@ def test_a_parent_that_is_no_field_node_is_not_followed():
     pdf.pages[1].obj.Annots = Array([w])
     pdf.Root.AcroForm = pdf.make_indirect(Dictionary(Fields=Array([w])))
     assert b"ZTHREADsecret" not in all_bytes(redact_pdf(save_pdf(pdf), PAGE_1))
+
+
+# --- audit round 72
+@pytest.mark.parametrize("burned_kid", ["stray", "names its page", "copied into the page"])
+def test_a_widget_on_no_page_at_all_takes_no_value_away(burned_kid):
+    """Splitting leaves the widgets of the other part in the field: they belong to no page here."""
+    pdf = _shared_field(widget_pages=(1,))
+    field = pdf.Root.AcroForm.Fields[0]
+    other = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Rect=Array([72, 600, 172, 620]), F=4,
+                                         Parent=field))
+    field.Kids.append(other)
+    if burned_kid == "names its page":
+        other.P = pdf.pages[0].obj
+    if burned_kid == "copied into the page":
+        pdf.pages[0].obj.Annots = Array([Dictionary(Type=Name.Annot, Subtype=Name.Widget, F=4, Parent=field,
+                                                    Rect=Array([72, 600, 172, 620]))])
+    out = redact_corner(save_pdf(pdf))
+    with pikepdf.open(io.BytesIO(out)) as result:
+        assert ("/V" in result.Root.AcroForm.Fields[0]) == (burned_kid == "stray")
+
+
+def test_a_part_of_a_split_form_keeps_the_value_on_the_page_that_stays():
+    pdf = _shared_field(widget_pages=(1, 2, 3))
+    part = ENGINE.split_chunks(save_pdf(pdf), 2)[0][0]
+    with pikepdf.open(io.BytesIO(redact_corner(part))) as result:
+        assert str(result.Root.AcroForm.Fields[0].V) == SEC
+
+
+def test_fields_the_document_never_showed_stay_unseen():
+    """A page cut out by another program keeps its fields, but no viewer draws them without /AcroForm. With a
+    new one they came up on the kept page and covered its print."""
+    pdf = _shared_field(widget_pages=(1,))
+    look = pdf.make_stream(b"0 0 0 rg 0 0 100 20 re f")
+    look.Type, look.Subtype, look.BBox = Name.XObject, Name.Form, Array([0, 0, 100, 20])
+    pdf.pages[1].obj.Annots[0].AP = Dictionary(N=look)
+    del pdf.Root.AcroForm
+    data = save_pdf(pdf)
+    out = redact_corner(data)
+    assert render_page(data, 1, 72) == render_page(out, 1, 72)

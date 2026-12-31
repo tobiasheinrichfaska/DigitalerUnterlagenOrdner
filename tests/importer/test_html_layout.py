@@ -5,6 +5,7 @@ media rules; what cannot be shown is announced."""
 import base64
 import io
 import re
+import time
 
 import pypdfium2 as pdfium
 import pytest
@@ -401,3 +402,56 @@ def test_html_with_several_data_images_and_a_dangling_cid():
     data = res.data.getvalue()
     assert (13, 7) in _image_sizes(data) and (5, 11) in _image_sizes(data)
     assert "Rechnung Müller" in _page_text(data) and "Ende der Mail" in _page_text(data)
+
+
+# --- audit round 72: white text on a coloured surface that was not drawn could not be read
+_WHITE = '<b style="color:#fff">Betrag 4711</b>'
+_HEAD = '<td bgcolor="#003366">' + _WHITE + "</td>"
+
+
+@pytest.mark.parametrize("html", [
+    f"<table width=100%><tr><td>Rechnung</td>{_HEAD}</tr></table>",
+    f"<table width=100%><tr><td>Rechnung</td></tr><tr bgcolor=#003366><td>{_WHITE}</td></tr></table>",
+    f'<body bgcolor="#003366">{_WHITE}</body>', f"<body bgcolor=003366 style='margin:0'>{_WHITE}</body>",
+    f'<div style="background-color:#036 !important">{_WHITE}</div>',
+    f"<div style='background:#036!important;'>{_WHITE}</div>",
+    f'<div style="background:linear-gradient(90deg, #036, #069)">{_WHITE}</div>',
+    f'<div style="background-image:linear-gradient(to right, rgb(0,51,102) 0%, #069 100%)">{_WHITE}</div>',
+    f"<style>.k{{background:-webkit-linear-gradient(top, navy, #069)}}</style><div class=k>{_WHITE}</div>",
+])
+def test_the_surface_behind_white_text_is_drawn(html):
+    _r, text, image, _n = _page(html)
+    assert "4711" in text and _share(image, lambda r, g, b: r < 60 and 80 < b < 160) > 0.005
+
+
+def test_a_colour_stays_with_the_cell_that_has_it():
+    _r, _t, image, _n = _page(f"<table width=100%><tr>{_HEAD}<td>Betrag 4711 EUR</td><td>offen</td></tr></table>")
+    assert _share(image, lambda r, g, b: r < 60 and 80 < b < 160) < 0.012  # one cell of three, not the row
+
+
+def test_a_page_of_white_letters_on_a_dark_ground_keeps_both():
+    _r, _t, image, _n = _page('<body bgcolor="#003366" text="#ffffff"><p>Betrag 4711</p></body>')
+    assert _share(image, lambda r, g, b: r > 150) > 0 and _share(image, lambda r, g, b: b < 80) == 0
+
+
+def test_each_list_counts_in_its_own_way():
+    _r, text, _i, _n = _page('<ol type="a"><li>eins</li></ol><ol><li>zwei</li></ol><ol type="I"><li>drei</li></ol>')
+    assert [line.split()[0] for line in text.splitlines() if line.strip()] == ["a.", "1.", "I."]
+
+
+@pytest.mark.parametrize("value, written", [
+    ("linear-gradient(transparent 60%, yellow 60%)", "background-color:yellow"),
+    ("radial-gradient(circle at center, #123456, white) no-repeat", "background-color:#123456"),
+    ("linear-gradient(rgba(0,0,0,.5), black), url(x.jpg) !important", "background-color:rgba(0,0,0,.5) !important"),
+    ("url(x.jpg)", "background:url(x.jpg)"), ("linear-gradient(var(--a), var(--b))",) * 2,
+])
+def test_a_gradient_becomes_its_first_colour(value, written):
+    written = written if written.startswith("background") else "background:" + written
+    assert printed_styles(f"<style>a{{background:{value}}}</style>") == f"<style>a{{{written}}}</style>"
+
+
+def test_many_broken_styles_take_no_time():
+    started = time.monotonic()
+    for part in ("background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important "):
+        printed_styles("<style>" + part * 100_000 + "</style><p style='" + part * 100_000 + "'>")
+    assert time.monotonic() - started < 10

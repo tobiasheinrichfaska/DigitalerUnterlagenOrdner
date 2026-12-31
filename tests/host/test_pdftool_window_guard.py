@@ -2,13 +2,14 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """PDF-Tool audit x4: PT-2 (dirty close guard), PT-4 (unedited save is a no-op),
 PT-5 (organizer close vs. its open tool windows)."""
-import base64
 
 import host
 from core.api import CoreApi
 from core.model import Document, Node
 from core.session import DocumentSession
 from helpers import create_valid_pdf
+from doc_support import api_with_children, leaf_with_id
+import pytest
 
 
 class _Closing:
@@ -111,3 +112,80 @@ def test_pt5_organizer_close_closes_clean_tool_windows_silently(monkeypatch):
     _bind(core, tw, tool)
     assert close_o() is True and not ow.asked
     assert pt not in core._pdftool_bindings and tw.destroyed
+
+
+# --- audit R2
+def test_r2_08_has_open_pdftool_and_message():
+    api, sid = api_with_children([leaf_with_id("L")])
+    assert not api.has_open_pdftool(sid)
+    pt = api.open_node_in_pdftool(sid, "L")["session"]
+    assert api.has_open_pdftool(sid)
+    api.close_session(sid)
+    r = api.save_node_back(pt)
+    assert not r["ok"] and "als Datei speichern" in r["error"]
+
+
+def test_r2_08_close_guard_asks_when_pdftool_open():
+    pytest.importorskip("webview")  # host imports pywebview (absent on headless CI boxes)
+    import host
+    captured = []
+
+    class _Closing:
+        def __iadd__(self, fn):
+            captured.append(fn)
+            return self
+
+    class _W:
+        uid = "w"
+        asked = []
+
+        def __init__(self):
+            self.events = type("E", (), {"closing": _Closing()})()
+
+        def create_confirmation_dialog(self, title, msg):
+            self.asked.append(title)
+            return False
+
+    core = CoreApi()
+    api = host.HostApi(core)
+    api._session = api.open()["session"]
+    core._sessions[api._session] = DocumentSession(
+        Document(Node(name="root", id="r", is_folder=True, children=(leaf_with_id("L"),))), engine=core._engine)
+    core.open_node_in_pdftool(api._session, "L")
+    w = _W()
+    host._bind_close(w, api)
+    assert captured[0]() is False  # user declined → window stays open
+    assert w.asked and api._session in core._sessions
+
+
+# --- audit R2, follow-up
+def test_r2n_4_close_guard_stays_open_when_pdftool_question_breaks():
+    pytest.importorskip("webview")
+    import host
+    captured = []
+
+    class _Closing:
+        def __iadd__(self, fn):
+            captured.append(fn)
+            return self
+
+    class _W:
+        uid = "w"
+
+        def __init__(self):
+            self.events = type("E", (), {"closing": _Closing()})()
+
+        def create_confirmation_dialog(self, title, msg):
+            raise RuntimeError("dialog broke")
+
+    core = CoreApi()
+    api = host.HostApi(core)
+    api._session = api.open()["session"]
+    core._sessions[api._session] = DocumentSession(
+        Document(Node(name="root", id="r", is_folder=True, children=(
+            Node(name="L", id="L", pdf_length=1, original_data=create_valid_pdf(pages=1)),))),
+        engine=core._engine)
+    core.open_node_in_pdftool(api._session, "L")
+    host._bind_close(_W(), api)
+    assert captured[0]() is False  # fail safe: window stays open, binding intact
+    assert api._session in core._sessions and core.has_open_pdftool(api._session)

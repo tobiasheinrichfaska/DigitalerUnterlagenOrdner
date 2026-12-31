@@ -14,6 +14,8 @@ from core.commands import (
     command_from_dict,
     command_to_dict,
 )
+from core.commands import SplitInto
+from doc_support import doc_of, TOKENS
 
 
 class FakeEngine:
@@ -283,3 +285,45 @@ def test_set_node_bytes_without_engine_keeps_old_count():
     doc = Document(Node(name="root", id="root", is_folder=True, children=(a,)))
     d1 = apply(doc, SetNodeBytes("a", b"N1|N2"), None)  # no engine → keep, don't guess
     assert d1.find("a").pdf_length == 1
+
+
+# --- audit R7
+# --- R7-M2: committed + source merge must not be recompressible --------------
+def test_merge_committed_with_source_is_not_recompressible():
+    a = Node(name="a", id="a", pdf_length=1, original_data=b"a1")
+    b = Node(name="b", id="b", pdf_length=1, original_data=None, current_data=b"Cb1",
+             is_compressed=True, dpi_current=150, compression_method="jpg")
+    d1 = apply(doc_of(a, b), Merge(("a", "b")), TOKENS)
+    merged = d1.root.children[0]
+    assert merged.no_compression is True
+    with pytest.raises(CommandError):
+        apply(d1, Compress(merged.id, dpi=150, method="jpg"), TOKENS)
+
+
+# --- R7-L1: is_compressed implies dpi_current --------------------------------
+def test_merge_committed_with_different_dpi_keeps_a_dpi():
+    def committed(i, dpi, data):
+        return Node(name=i, id=i, pdf_length=1, original_data=None, current_data=data,
+                    is_compressed=True, dpi_current=dpi, compression_method="jpg")
+    d1 = apply(doc_of(committed("a", 100, b"A"), committed("b", 150, b"B")),
+               Merge(("a", "b")), TOKENS)
+    m = d1.root.children[0]
+    assert m.is_compressed is True and m.dpi_current == 100  # lowest = effective quality
+
+
+# --- R7-L2 / L3: no silent no-ops, no empty folder ---------------------------
+def test_split_of_a_single_page_says_so():
+    d0 = doc_of(Node(name="a", id="a", pdf_length=1, original_data=b"ONE"))
+    with pytest.raises(CommandError, match="eine Seite"):
+        apply(d0, Split("a"), TOKENS)
+    with pytest.raises(CommandError, match="eine Seite"):
+        apply(d0, SplitInto("a", 5, False), TOKENS)
+
+
+# --- mutation audit x3
+# MU-2  core/commands.py:253  Merge.__post_init__ `if not isinstance(..., tuple)`
+def test_merge_normalises_list_node_ids_to_hashable_tuple():
+    m = Merge(["a", "b"])
+    assert m.node_ids == ("a", "b") and isinstance(m.node_ids, tuple)
+    assert hash(m) == hash(Merge(("a", "b")))
+    assert m == Merge(("a", "b"))

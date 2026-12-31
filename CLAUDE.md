@@ -67,7 +67,7 @@ SPDX: `scripts/add_spdx_headers.py` only covers this repo now.
 >
 > Historisch: [`docs/PC_START_2026-11-29.md`](docs/PC_START_2026-11-29.md) und [`docs/UEBERGABE_2026-11-29.md`](docs/UEBERGABE_2026-11-29.md) (Statuszeile oben in der Datei; Audit-Berichte in `docs/audit-2026-11-package-rounds/`).
 
-**Package pins (2026-12-21, belegtool-archives `v0.2.2` + belegtool-compress `v0.2.1`; datev-dokab 2026-12-04):** datev-dokab `v0.2.0` (`78f54e8eff73a8971c2953b45a37a493280547ba`), belegtool-compress `v0.2.1` (`f892021e7c16a8505701c6996397455bc49b5132`; Windows thread-priority fix), belegtool-archives `v0.2.2` (`2778644f1946b98ef55977a0d6b009965b037723`; mail charset labels via data table, BOM-prefixed .eml, text after an attachment becomes `namenloser Anhang <Zeit>.txt/.html` instead of the stub `kein Dateiname`, host guard `tests/importer/test_nameless_attachment_gate.py`; stricter TAR/MSG limits and more visible stubs, see its CHANGELOG; since `v0.2.0` includes #3: nameless mail attachments are named `namenloser Anhang <Zeit>.<ext>`, host guard `tests/importer/test_nameless_attachment_gate.py`). **Host side done with the pin bump:** `engine._all_methods` passes `strict=True` (a `CompressionFailed` is not memoised; `compress_options` and `render_compressed_window` answer `ok:false`, no no-gain verdict; guard `tests/render/test_compress_failed_not_cached.py`); the host-side `_zip_ratio_guard` is gone, the ZIP ratio guard is the package's and degrades the single member (`tests/test_r20_hardening.py` S-5); `scripts/raster_compare.py` no longer uses the removed `raster.PDFIUM_LOCK` (guard `tests/repo/test_scripts_raster_api.py`). datev-dokab `v0.2.0` returns no baseline for empty bytes, so `_datev_complete_baseline` passes a placeholder (guard `tests/datev/test_datev_coreapi.py::test_open_checkout_does_not_block_on_connecting_service`; without it every deferred checkout write-back answered `conflict_changed`). A failed server read while completing or re-establishing a baseline is not kept: the next write-back asks again (guards `…_is_retried_after_a_transient_server_error`, `…_without_server_stamp_is_not_cached`). `PreviewControls` shows a failed evaluation and retries on the next dropdown open. Note: for a deferred or re-established baseline `open_change_dt` is read at write-back time, so only the content hash guards against foreign changes there.
+**Package pins (2026-12-21, belegtool-archives `v0.2.2` + belegtool-compress `v0.2.1`; datev-dokab 2026-12-04):** datev-dokab `v0.2.0` (`78f54e8eff73a8971c2953b45a37a493280547ba`), belegtool-compress `v0.2.1` (`f892021e7c16a8505701c6996397455bc49b5132`; Windows thread-priority fix), belegtool-archives `v0.2.2` (`2778644f1946b98ef55977a0d6b009965b037723`; mail charset labels via data table, BOM-prefixed .eml, text after an attachment becomes `namenloser Anhang <Zeit>.txt/.html` instead of the stub `kein Dateiname`, host guard `tests/importer/test_nameless_attachment_gate.py`; stricter TAR/MSG limits and more visible stubs, see its CHANGELOG; since `v0.2.0` includes #3: nameless mail attachments are named `namenloser Anhang <Zeit>.<ext>`, host guard `tests/importer/test_nameless_attachment_gate.py`). **Host side done with the pin bump:** `engine._all_methods` passes `strict=True` (a `CompressionFailed` is not memoised; `compress_options` and `render_compressed_window` answer `ok:false`, no no-gain verdict; guard `tests/render/test_compress_failed_not_cached.py`); the host-side `_zip_ratio_guard` is gone, the ZIP ratio guard is the package's and degrades the single member (`tests/importer/test_containers.py` S-5); `scripts/raster_compare.py` no longer uses the removed `raster.PDFIUM_LOCK` (guard `tests/repo/test_scripts_raster_api.py`). datev-dokab `v0.2.0` returns no baseline for empty bytes, so `_datev_complete_baseline` passes a placeholder (guard `tests/datev/test_datev_coreapi.py::test_open_checkout_does_not_block_on_connecting_service`; without it every deferred checkout write-back answered `conflict_changed`). A failed server read while completing or re-establishing a baseline is not kept: the next write-back asks again (guards `…_is_retried_after_a_transient_server_error`, `…_without_server_stamp_is_not_cached`). `PreviewControls` shows a failed evaluation and retries on the next dropdown open. Note: for a deferred or re-established baseline `open_change_dt` is read at write-back time, so only the content hash guards against foreign changes there.
 
 ### `datev-dokab` (import name `datev`, no dependencies)
 
@@ -284,7 +284,7 @@ Complete overview of the tracked tree (checked against `git ls-files` on 2026-12
 | `universal_importer/` | Multi-format import (`importer`, `converters`, `html_fields`, `html_styles` (applicable `@media` rules, colour notation), `archives` shim, `office_process`) |
 | `tools/datev_probe/` | Maintained research tool for live DATEVconnect (not shipped) |
 | `webui/` | React/Vite SPA: `src/` (components, `hooks/`, `lib/` UI-free logic, `i18n/` one file per language, `help/`, `pdftool/` second surface), `e2e/` (Playwright, stub bridge), `e2e-host/` (Playwright against the real host), `public/`, `index.html`, `pdf-tool.html`, Vite/ESLint/Playwright configs |
-| `tests/` | pytest suite, in topic folders: `core/`, `importer/`, `storage/`, `export/`, `render/`, `redaction/`, `datev/`, `host/`, `repo/` (file names must be unique over all folders; a new test goes into the file of its topic, never into one named after an audit round; the round-named files still directly under `tests/` are being dissolved, `docs/TESTPLAN_2026-12-26.md` section 4); `data/input` + `data/expected` fixtures, `e2e_host/` shim, `make_fixtures.py`, `conftest.py` |
+| `tests/` | pytest suite, in topic folders: `core/`, `importer/`, `storage/`, `export/`, `render/`, `redaction/`, `datev/`, `host/`, `repo/` (file names must be unique over all folders; a new test goes into the file of its topic, never into one named after an audit round: the round stands in a comment above it; shared builders: `helpers.py`, `doc_support.py` (documents, sessions), `pdf_support.py` (PDFs, mails, archives); only `test_acceptance_features.py`, which crosses all topics, lies directly under `tests/`); `data/input` + `data/expected` fixtures, `e2e_host/` shim, `make_fixtures.py`, `conftest.py` |
 | `manual_tests/` | Human-tester instructions `00_installation` … `11_schwaerzen`, `README.md`, generated kit `testpakete/` + `testpakete.manifest.json` |
 | `scripts/` | Build/maintenance scripts (`build_testkit.py` + `testkit/`, `gen_third_party_notices.py`, `add_spdx_headers.py`, `raster_compare.py`, `smoke_no_pymupdf.py`, fixture makers, `windows_testlauf.ps1`, `build_datev_probe.ps1`, `diagnose_msg.py`, `cloud/` = helpers of a cloud session (`gate.sh` whole local gate, `pr.sh` checks + merge into `test`, `testpaket.sh` tester kit from CI), `zweigregel.mjs` + `zweigregel.test.mjs` = check „Zweigregel“ (own workflow `.github/workflows/zweigregel.yml`, also runs when a pull request's target is changed): `master` only from `test`, judged by the target branch's copy of the SCRIPT (a pull request can still edit the workflow file itself; no branch protection on this plan) — until `master` has the script (first `test` → `master`), the pull request's own copy decides) |
 | `docs/` | `data-model.html` (generated reference), `DATA_CONTRACT.md`, design notes (`pdf-tool.md`, `datev-*.md`, `pdfium-spike.md`, `terminal-server-readiness.md`, `licence-audit.md`, `cross-platform-port.md`, …), audit and hand-over reports (`AUDIT_*`, `UEBERGABE_*`, `PC_START_*`, `audit-2026-11-package-rounds/`), `installation-microsoft-store.md` + `Installation_Microsoft_Store.pdf` |
@@ -308,7 +308,7 @@ Complete overview of the tracked tree (checked against `git ls-files` on 2026-12
 | `pypdf` | PDF read/write (base) |
 | `reportlab` | Render TOC pages (Canvas) |
 | `xhtml2pdf` | HTML-to-PDF (0.2.29: no longer pulls `pyHanko` or `python-bidi`) |
-| `cryptography` | AES decryption in `pypdf` (e.g. empty-password PDFs); direct pin since 2026-12-05, guard `tests/test_deps_pc_gate.py` |
+| `cryptography` | AES decryption in `pypdf` (e.g. empty-password PDFs); direct pin since 2026-12-05, guard `tests/repo/test_requirements_pins.py` |
 | `olefile` 0.47 (BSD-2) + `compressed-rtf` 1.0.7 (MIT) | Own Outlook `.msg` reader in `belegtool_archives/msg_reader.py` (replaced extract-msg GPLv3 + RTFDE LGPL on 2026-11-26) |
 | `pywin32` | Word/Excel/PPT conversion via COM |
 | `pyinstaller` | Build tool |
@@ -358,7 +358,7 @@ a per-page pixel budget (`services/render.MAX_RENDER_PIXELS`) against oversized-
 MediaBox allocation bombs — on the preview paths **and** the compression raster
 path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 
-**Nothing is lost silently on import (audit 2, 2026-12-13;** guard `tests/test_import_audit2.py`):
+**Nothing is lost silently on import (audit 2, 2026-12-13;** guards `tests/importer/test_containers.py`, `test_text_and_charset.py`):
 - *HTML charset:* non-ASCII bytes that are valid UTF-8 win over `<meta charset>` (the package hands the mail body over
   re-encoded as UTF-8, old `<meta>` included).
 - *HTML that cannot be laid out* (e.g. a spacer column, a huge font) is imported as **plain text** with a **warning**
@@ -370,7 +370,7 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 - *Decomposed (NFD) umlauts* are composed (NFC) where the base-14 fonts draw them; other characters get a readable
   stand-in (− → -, Ş → S), what is left becomes „?“ with a warning if it was a letter, digit or sign
   (`infra/latin_text.py`, used by text, HTML and the table of contents).
-- *HTML layout* (audit rounds 37/38, `tests/test_import_audit37.py`): lines that cannot be broken (`<pre>`, `nowrap`,
+- *HTML layout* (audit rounds 37/38, `tests/importer/test_html_layout.py`): lines that cannot be broken (`<pre>`, `nowrap`,
   long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
   being shrunk (`converters._Table` cuts only a row that fits no page and leaves the other rows' alignment alone); a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
   Three names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_Table`, `_inline_picture`). A row
@@ -517,7 +517,7 @@ appearance streams): `tests/export/test_form_fields_survive_copies.py`.
 
 **Layers go the same way (audit 47, 2026-12-25):** which layers are switched off stands only in the catalog
 (`/OCProperties`). `has_form` answers for both, `concat_pages` carries the state of the layers its pages use, the loader
-does it in `pdf_storage._carry_layers`. Without it a hidden watermark or draft showed after saving. Guard `tests/test_audit47.py`.
+does it in `pdf_storage._carry_layers`. Without it a hidden watermark or draft showed after saving. Guard `tests/export/test_layers.py`.
 
 ### File lock — single-writer (v3.9.0, off by default)
 
@@ -1204,7 +1204,7 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   is lost is shown as a load warning. The same check applies to `.dbeleg` and to PDFs inside
   archives/mails (`universal_importer/archives._check_pdf_member`: refused member „… – nicht
   importierbar (Grund)“, no repair offer there). Tests: `tests/storage/test_sniff.py`, `tests/storage/test_sniff_app.py`,
-  `tests/test_audit_save_export_guards.py`,
+  `tests/storage/test_damaged_pdf.py`, `tests/storage/test_save_policy.py`,
   `webui/src/App.repair.test.jsx`. Accepted edges: BOM/blank lines before the header are
   tolerated; junk after `%%EOF` without PDF objects is tolerated; a cut that leaves an intact
   earlier `%%EOF` and no opened object behind it is not noticed; an Office file renamed to

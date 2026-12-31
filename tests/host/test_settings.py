@@ -10,6 +10,7 @@ from infra.settings import (
     settings_path,
     update_settings,
 )
+from infra import settings
 
 
 def test_load_missing_file_returns_defaults(tmp_path):
@@ -107,3 +108,24 @@ def test_failed_write_removes_tmp_and_raises(tmp_path, monkeypatch):
         save_settings({"datev_mode": True}, p)
     monkeypatch.undo()
     assert os.listdir(tmp_path) == []
+
+
+# --- audit s3 (SV)
+def test_sv1_deeply_nested_settings_fall_back_to_defaults(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text("[" * 100000 + "]" * 100000)
+    assert settings.load_settings(str(p)) == dict(settings.DEFAULTS)
+
+
+# --- audit v3 (S)
+def test_s3_invalid_utf8_settings_load_defaults(tmp_path):
+    p = tmp_path / "s.json"
+    p.write_bytes(b"\xff\xfe\x00b")
+    assert load_settings(str(p)) == DEFAULTS
+
+
+def test_s4_settings_types_validated(tmp_path):
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"datev_mode": "false", "dms_base_url": 5}))
+    got = load_settings(str(p))
+    assert got["datev_mode"] is False and got["dms_base_url"] is None

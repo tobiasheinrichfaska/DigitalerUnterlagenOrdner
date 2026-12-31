@@ -64,6 +64,36 @@ test.describe('header layout', () => {
     expect(await boxes()).toEqual(before)
   })
 
+  // The result of the evaluation makes the method list wider: the rotate buttons slid away while being pressed,
+  // and what came under the pointer was "Lesbarkeit geprüft", which applies the compression (2026-12-31).
+  for (const width of [1500, 1280, 900]) {
+    test(`the rotate buttons stay in place when the compression result arrives (${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 })
+      await installBridge(page, { pageCount: 3 })
+      await page.addInitScript(() => {
+        const api = window.pywebview.api
+        const result = { ok: true, original_size: 900000, options: [{ method: 'jpg', size: 100000 }, { method: 'png', size: 200000 }] }
+        window.pywebview = { api: new Proxy({}, { get: (_t, p) => {
+          if (p === 'compress_options') return () => new Promise((done) => { window.__answer = () => done(result) })
+          return p === 'render_compressed_window' ? (s, id, _dpi, _method, ...range) => api.render_window(s, id, ...range) : api[p]
+        } }) }
+      })
+      await page.goto('/')
+      await page.getByText('alpha').click()
+      await page.waitForFunction(() => window.__answer)
+      const buttons = page.locator('.preview-controls').getByRole('button', { name: /drehen|rotate/i })
+      const boxes = () => buttons.evaluateAll((all) => all.map((b) => {
+        const { x, y } = b.getBoundingClientRect()
+        return [Math.round(x), Math.round(y)]
+      }))
+      const before = await boxes()
+      expect(before).toHaveLength(2)
+      await page.evaluate(() => window.__answer())
+      await expect(page.locator('.compress-select option')).toHaveCount(3)
+      expect(await boxes()).toEqual(before)
+    })
+  }
+
   test('PDF-Tool link badge has a tooltip with its full text', async ({ page }) => {
     await page.addInitScript(() => {
       window.pywebview = { api: {

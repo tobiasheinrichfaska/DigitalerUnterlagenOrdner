@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Audit finding 4: content-based import validation (magic-byte sniffing)."""
 
+import zipfile
 import pytest
 
-from universal_importer import UniversalImporter, _not_importable
+from universal_importer import _not_importable, converters, UniversalImporter
 
 verify = UniversalImporter.verify_content_matches_extension
 
@@ -260,3 +261,45 @@ def test_html_has_a_page_cap_too(monkeypatch):
     many = "".join(f"<p style='page-break-after:always'>{i}</p>" for i in range(5))
     with pytest.raises(ValueError, match="zu groß"):
         html_to_pdf(many)
+
+
+# --- audit v3 (F)
+@pytest.mark.parametrize("target", ["/\\h\\s\\t.dotm", "\\/h/s/t.dotm", "http:\\\\h\\t.dotm"])
+def test_f5_slash_variants_flagged(tmp_path, target):
+    p = tmp_path / "x.docx"
+    rels = ('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="r1" Type="http://x/attachedTemplate" TargetMode="External" Target="%s"/></Relationships>'
+            % target.replace("&", "&amp;"))
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("word/_rels/settings.xml.rels", rels)
+    assert converters.scan_ooxml_external_targets(str(p)) == target
+
+
+# --- audit ST
+_BODY = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+         '<Relationship Id="r1" Type="x/styles" Target="styles.xml"/></Relationships>')
+_BOMB = ('<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+         + _BODY)
+
+
+def _docx(tmp_path, rels: bytes):
+    p = tmp_path / "t.docx"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("word/_rels/document.xml.rels", rels)
+    return str(p)
+
+
+@pytest.mark.parametrize("raw", [
+    _BOMB.encode("utf-8"),
+    _BOMB.replace("DOCTYPE", "doctype").replace("ENTITY", "entity").encode("utf-8"),
+    b"\xff\xfe" + _BOMB.encode("utf-16-le"),
+    b"\xfe\xff" + _BOMB.encode("utf-16-be"),
+    _BOMB.encode("utf-16-le"),
+    _BOMB.encode("utf-16-be"),
+])
+def test_rels_with_doctype_is_refused(tmp_path, raw):
+    assert converters.scan_ooxml_external_targets(_docx(tmp_path, raw)) == converters.SCAN_UNREADABLE
+
+
+def test_plain_rels_still_ok(tmp_path):
+    assert converters.scan_ooxml_external_targets(_docx(tmp_path, _BODY.encode())) is None

@@ -2,7 +2,14 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """RenderCache + RenderService — deterministic, with a fake renderer and fake CPU."""
 
+import threading
+import zlib
 from services.render_service import RenderCache, RenderService
+from core.api import CoreApi
+from core.model import Document, Node
+from core.session import DocumentSession
+from helpers import create_valid_pdf
+import core.api as api_mod
 
 
 class FakeRenderer:
@@ -251,3 +258,106 @@ def test_fill_until_idle_does_not_cache_or_count_empty_renders():
     warmed = svc.fill_until_idle(SPECS, "a", 0, lambda nid: nid.encode(), 100)
     assert warmed == 0
     assert len(svc.cache) == 0
+
+
+# --- audit R10/R11
+def test_r11_failing_page_is_not_rerendered_forever():
+    calls = []
+
+    def fail(data, page, dpi):
+        calls.append(page)
+        return b""
+    svc = RenderService(fail, cpu_load=lambda: 0.0, max_workers=1)
+    for _ in range(10):
+        svc.render_window("n", 1, b"x", 0, 1, 100)
+    assert len(calls) <= 3
+    # background fill must not re-submit known failures either
+    n = len(calls)
+    svc.fill_until_idle([("n", 1, 3)], "n", 0, lambda nid: b"x", 100)
+    svc.fill_until_idle([("n", 1, 3)], "n", 0, lambda nid: b"x", 100)
+    assert calls.count(0) <= 3 and len(calls) - n <= 2
+    svc.invalidate("n")
+    svc.render_window("n", 1, b"x", 0, 1, 100)
+    assert len(calls) > n
+
+
+# --- audit R10/R11, follow-up
+def test_q2_transient_failure_is_retried_after_ttl():
+    state = {"fail": 2, "t": 1000.0}
+
+    def render(data, page, dpi):
+        if state["fail"] > 0:
+            state["fail"] -= 1
+            return b""
+        return b"PNG"
+    svc = RenderService(render, cpu_load=lambda: 0.0, max_workers=1)
+    svc._clock = lambda: state["t"]
+    assert [svc.render_window("n", 1, b"x", 0, 1, 100)[0] for _ in range(3)] == [b"", b"", b""]
+    state["t"] += svc.FAILURE_TTL + 1
+    assert svc.render_window("n", 1, b"x", 0, 1, 100) == [b"PNG"]
+
+
+# --- audit R3
+def _tagged_leaf(tag, extra=b""):
+    return Node(name="d" + tag, is_folder=False, pdf_length=1,
+                original_data=create_valid_pdf(pages=1) + b"\n%" + tag.encode() * 10 + extra)
+
+
+def _doc(tag):
+    n = _tagged_leaf(tag)
+    return Document(Node(name="root" + tag, is_folder=True, children=(n,))), n
+
+
+# --- R3-C4 -------------------------------------------------------------------
+def test_r3_c4_render_window_hashes_the_bytes_once(monkeypatch):
+    api = CoreApi()
+    doc, n = _doc("W")
+    api._sessions["s"] = DocumentSession(doc, engine=api._engine)
+    api._renderer()._render_page = lambda d, p, dpi: b"png"
+    data = n.original_data
+    real = zlib.crc32
+    seen = []
+
+    def counting(d, *a):
+        if d is data:
+            seen.append(threading.current_thread().name)
+        return real(d, *a)
+
+    monkeypatch.setattr(api_mod.zlib, "crc32", counting)
+    api.render_window("s", n.id, 0, 1, 100)
+    api.render_window("s", n.id, 0, 1, 100)
+    api._renderer()._exec().submit(lambda: None).result(timeout=10)  # drain the prefetch
+    assert len(seen) == 1, seen
+
+
+# --- R3-C1 -------------------------------------------------------------------
+def test_r3_c1_stale_prefetch_jobs_do_not_rebuild(monkeypatch):
+    N = 70  # > _vcache LRU size (64): a stale job that builds anyway thrashes it
+    base = create_valid_pdf(pages=1)
+    leaves = [Node(name=f"d{i}", is_folder=False, pdf_length=1,
+                   original_data=base + b"\n%" + str(i).encode() + b"x" * 64) for i in range(N)]
+    api = CoreApi()
+    api._sessions["s"] = DocumentSession(
+        Document(Node(name="r", is_folder=True, children=tuple(leaves))), engine=api._engine)
+    svc = api._renderer()
+    svc._render_page = lambda d, p, dpi: b"png"
+    ids = {id(n.original_data) for n in leaves}
+    real = zlib.crc32
+    calls = [0]
+
+    def counting(d, *a):
+        if id(d) in ids:
+            calls[0] += 1
+        return real(d, *a)
+
+    monkeypatch.setattr(api_mod.zlib, "crc32", counting)
+    gate = threading.Event()
+    ex = svc._exec()
+    ex.submit(gate.wait)  # block the single seed worker so the jobs pile up
+    for k in range(30):  # 30 scroll events, each one supersedes the previous prefetch
+        api._seed_around("s", leaves[0].id, 0, 100)
+        svc.note_access(leaves[0].id, k)
+    api._seed_around("s", leaves[0].id, 0, 100)  # the one current job
+    gate.set()
+    ex.submit(lambda: None).result(timeout=60)
+    assert calls[0] <= 2 * N, calls[0]

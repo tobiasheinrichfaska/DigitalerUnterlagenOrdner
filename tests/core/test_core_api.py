@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Unit tests for the in-process core façade (core/api.py) — no pipe, no GUI."""
 
+import base64
+import threading
 import os
 import time
 
@@ -9,6 +11,7 @@ from core.api import CoreApi, sweep_stale_view_dirs
 from core.bridge import save_belegtool
 from core.model import Document, Node
 from helpers import create_valid_pdf
+from doc_support import api_with_doc
 
 
 def test_hello_creates_session():
@@ -871,3 +874,68 @@ def test_get_state_unknown_session():
 
 def api_unknown():
     return CoreApi().get_state("nope")
+
+
+# --- API audit v2 (A-2 ... A-9)
+def _tree():
+    leaf = Node(name="scan", id="L", pdf_length=1, original_data=create_valid_pdf(pages=1))
+    folder = Node(name="F", id="F", is_folder=True, children=(leaf,))
+    return Document(Node(name="root", id="r", is_folder=True, children=(folder,)))
+
+
+# --- A-4 -------------------------------------------------------------------
+def test_a4_slow_dispatch_does_not_stall_other_sessions():
+    api, sid = api_with_doc(_tree())
+    entered, release = threading.Event(), threading.Event()
+    s = api._sessions[sid]
+    real = s.dispatch
+
+    def slow(cmd):
+        entered.set()
+        release.wait(5)
+        return real(cmd)
+    s.dispatch = slow
+    t = threading.Thread(target=lambda: api.dispatch(sid, {"type": "Rename", "node_id": "L", "name": "y"}))
+    t.start()
+    try:
+        assert entered.wait(5)
+        done = []
+        probe = threading.Thread(target=lambda: done.append(api.session_count()))
+        probe.start()
+        probe.join(2)
+        assert done, "another caller was blocked by the in-flight mutation (global lock held)"
+    finally:
+        release.set()
+        t.join(5)
+    assert api._sessions[sid].document.find("L").name == "y"
+
+
+# --- audit round 50
+TXT = base64.b64encode(b"Text").decode()
+
+
+def _names(resp):
+    return [c["name"].split(".")[0] for c in resp["tree"]["children"]]
+
+
+def test_a_dropped_file_goes_next_to_its_neighbour_not_to_a_number():
+    api = CoreApi()
+    sid = api.open(None, None)["session"]
+    for n in ("a", "b", "c"):
+        resp = api.import_bytes(sid, f"{n}.txt", TXT)
+    a, _b, c = (x["id"] for x in resp["tree"]["children"])
+    api.dispatch(sid, {"type": "Delete", "node_id": a})  # while the file is converted
+    resp = api.import_bytes(sid, "neu.txt", TXT, None, 2, None, c)
+    assert _names(resp) == ["b", "neu", "c"]
+    resp = api.import_bytes(sid, "neu2.txt", TXT, None, 2, resp["imported_last"], c)
+    assert _names(resp) == ["b", "neu", "neu2", "c"]
+    resp = api.import_bytes(sid, "d.txt", TXT, None, 0, "weg", ["kein", "Text"])  # unknown: the number
+    assert _names(resp)[0] == "d"
+
+
+def test_a_position_in_a_deleted_folder_is_no_position_at_the_top():
+    api = CoreApi()
+    sid = api.open(None, None)["session"]
+    api.import_bytes(sid, "a.txt", TXT)
+    resp = api.import_bytes(sid, "b.txt", TXT, "gibt-es-nicht", 0)
+    assert _names(resp) == ["a", "b"]

@@ -34,3 +34,9 @@ def test_workflow_actions_pinned_to_sha():
 def test_build_ps1_uses_npm_ci():
     text = (ROOT / "build.ps1").read_text(encoding="utf-8")
     assert not re.search(r"^\s*npm install\b", text, re.M)
+
+
+# --- dependency updates 2026-12
+def test_cryptography_is_pinned_directly():
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert [ln for ln in lines if re.match(r"cryptography==\d", ln)], "cryptography must be a direct pin"

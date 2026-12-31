@@ -8,10 +8,13 @@ import hashlib
 import fitz
 
 from core.api import CoreApi
-from core.commands import apply, command_from_dict
+from core.commands import apply, command_from_dict, SetNodeBytes
 from core.engine import RealEngine
 from core.model import Document, Node, STATUS_NONE, STATUS_DONE, STATUS_TODO, STATUS_PRIOR_YEAR
 from core.session import DocumentSession
+from doc_support import api_with_children, api_with_data, api_with_doc, leaf_with_id
+from helpers import create_valid_pdf
+from pdf_support import lines_pdf
 
 
 def _pdf(n=1, title=""):
@@ -185,7 +188,6 @@ def test_undecided_false_when_no_gain_persisted():
 def test_no_gain_is_baked_on_save_and_persists(tmp_path):
     api = CoreApi()
     sid = api.open()["session"]
-    import os
     p = str(tmp_path / "src.pdf")
     with open(p, "wb") as f:
         f.write(_pdf())
@@ -281,3 +283,98 @@ def test_rotate_clears_no_gain_and_restores_dot(tmp_path):
     api.dispatch(sid, {"type": "Rotate", "node_id": leaf.id, "direction": "right"})
     assert api._sessions[sid].document.find(leaf.id).compression_no_gain is False
     assert _flag(api, sid, leaf.id) is True                    # new bytes, unevaluated -> dot
+
+
+# --- API audit v2 (A-2 ... A-9)
+def _tree():
+    leaf = Node(name="scan", id="L", pdf_length=1, original_data=create_valid_pdf(pages=1))
+    folder = Node(name="F", id="F", is_folder=True, children=(leaf,))
+    return Document(Node(name="root", id="r", is_folder=True, children=(folder,)))
+
+
+# --- A-3 -------------------------------------------------------------------
+def test_a3_stale_no_gain_verdict_is_dropped_when_bytes_changed_mid_evaluation():
+    api, sid = api_with_doc(_tree())
+    new_bytes = create_valid_pdf(pages=2)
+
+    class Eng:
+        def compress_methods(self, data, dpi, cancel=None):
+            api._sessions[sid].dispatch(SetNodeBytes("L", new_bytes))  # bytes replaced mid-call
+            return {}
+    api._engine = Eng()
+    api.compress_options(sid, "L", 150)
+    node = api._sessions[sid].document.find("L")
+    assert node.original_data == new_bytes
+    assert node.compression_no_gain is False
+
+
+# --- audit R1
+def test_c3_no_gain_verdict_for_replaced_bytes_is_dropped():
+    api, sid = api_with_children([leaf_with_id("L")])
+    api._mark_no_gain(sid, "L", b"stale bytes")
+    assert not api._sessions[sid].document.find("L").compression_no_gain
+    api._mark_no_gain(sid, "L", api._sessions[sid].document.find("L").original_data)
+    assert api._sessions[sid].document.find("L").compression_no_gain
+
+
+# --- audit R2
+def test_r2_c1_no_gain_only_from_reference_dpi(monkeypatch):
+    api, sid = api_with_children([leaf_with_id("L")])
+    monkeypatch.setattr(api._engine, "compress_methods", lambda data, dpi, cancel=None: {})
+    flag = lambda: api._sessions[sid].document.find("L").compression_no_gain
+    assert api.compress_options(sid, "L", 300)["options"] == []
+    assert not flag()
+    # saving after a 300-only evaluation must not bake the verdict either. R2N-1: the
+    # monkeypatch above bypasses the engine memo, so record the 300-only evaluation the
+    # way the real engine does — otherwise _bake_no_gain is a no-op for another reason.
+    data = api._sessions[sid].document.find("L").original_data
+    api._engine._mcache[(api._engine._digest(data), 300)] = {}
+    assert api._engine.evaluated(data)
+    baked = api._bake_no_gain(api._sessions[sid].document)
+    assert not baked.find("L").compression_no_gain
+    api.compress_options(sid, "L", 150)
+    assert flag()
+
+
+# --- audit R2, follow-up
+def _api_with_one_leaf():
+    api = CoreApi()
+    sid = api.open()["session"]
+    leaf = Node(name="L", id="L", pdf_length=1, original_data=create_valid_pdf(pages=1))
+    api._sessions[sid] = DocumentSession(
+        Document(Node(name="root", id="r", is_folder=True, children=(leaf,))), engine=api._engine)
+    return api, sid
+
+
+def test_r2n_2_any_dpi_finding_a_variant_clears_no_gain(monkeypatch):
+    api, sid = _api_with_one_leaf()
+    flag = lambda: api._sessions[sid].document.find("L").compression_no_gain
+    sizes = {}
+    monkeypatch.setattr(api._engine, "compress_methods", lambda d, dpi, cancel=None: sizes)
+    api.compress_options(sid, "L", 150)
+    assert flag()  # nothing smaller at the reference DPI
+    sizes["jpg"] = 10
+    assert api.compress_options(sid, "L", 100)["options"]
+    assert not flag()  # a lower DPI finds a variant -> the verdict is withdrawn
+    assert not api._sessions[sid].can_undo() and not api._sessions[sid].dirty  # derived, silent
+    assert api._compression_undecided(api._sessions[sid].document.find("L"))
+
+
+# --- backend round 2026-11-28
+def test_compress_failure_does_not_mark_no_gain():
+    api, sid, nid = api_with_data(lines_pdf(2))
+
+    def boom(*a, **k):
+        raise RuntimeError("kaputt")
+    api._engine.compress_methods = boom
+    r = api.compress_options(sid, nid, 150)
+    assert r["ok"] is False and r["error"] == "Komprimierung fehlgeschlagen."
+    assert api._sessions[sid].document.find(nid).compression_no_gain is False
+
+
+def test_compress_cancelled_does_not_mark_no_gain():
+    api, sid, nid = api_with_data(lines_pdf(2))
+    api._engine.compress_methods = lambda *a, **k: {}
+    api._cancel_token(nid).set()
+    api.compress_options(sid, nid, 150)
+    assert api._sessions[sid].document.find(nid).compression_no_gain is False

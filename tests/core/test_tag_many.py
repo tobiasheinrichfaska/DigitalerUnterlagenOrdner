@@ -4,8 +4,10 @@
 single undoable step, preserving each node's other tags. (SetTags replaces a whole
 set and only ever targeted one node.)
 """
-from core.commands import apply, command_from_dict, command_to_dict
-from core.model import Document, Node
+import unicodedata
+from core.commands import apply, command_from_dict, command_to_dict, SetTags, TagMany
+from core.model import Document, Node, normalize_tag
+from doc_support import doc_of
 
 
 def _do(doc, cmd_dict):
@@ -75,3 +77,32 @@ def test_wire_roundtrip():
     # round-trips back to an equivalent command
     again = command_from_dict(d)
     assert again.node_ids == cmd.node_ids and again.tag == cmd.tag and again.add == cmd.add
+
+
+# --- audit R7
+# --- R7-L6: tag normalisation -------------------------------------------------
+NFC, NFD = "étude", unicodedata.normalize("NFD", "étude")
+
+
+def test_normalize_tag():
+    assert NFC != NFD
+    assert normalize_tag(NFD) == NFC
+    assert normalize_tag("  a   b ") == "a b"
+    assert normalize_tag("   ") == ""
+
+
+def test_settags_and_tagmany_normalise():
+    d0 = doc_of(Node(name="a", id="a", original_data=b"A"))
+    d1 = apply(d0, SetTags("a", (NFC, NFD, " x ", "x", "  ")), None)
+    assert d1.find("a").tags == (NFC, "x")
+    d2 = apply(d1, TagMany(("a",), NFD, False), None)
+    assert d2.find("a").tags == ("x",)
+    d3 = apply(d2, TagMany(("a",), "  y  z ", True), None)
+    assert d3.find("a").tags == ("x", "y z")
+
+
+def test_loader_normalises_tags():
+    from formats.pdf_storage import PDFStorage
+    st = PDFStorage.__new__(PDFStorage)
+    st.load_warnings = []
+    assert st._tags(["x", "x ", " x", "", "  ", NFD, NFC], "n") == ["x", NFC]

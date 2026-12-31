@@ -8,19 +8,21 @@ open must NOT bind the on-disk path — otherwise a plain Ctrl+S overwrites the
 still-rescuable original with the degraded tree (the H-1 data-loss chain).
 """
 
+import os
 import io
 import json
 from pathlib import Path
 
 import fitz
-import pytest
 from pypdf import PdfReader, PdfWriter
 
 import formats.pdf_storage as ps
 from core.api import CoreApi
-from core.bridge import save_belegtool
+from core.bridge import load_belegtool, save_belegtool
 from core.model import Document, Node
 from formats.pdf_storage import PDFStorage
+from doc_support import file_with_structure
+import pikepdf
 
 
 def _pdf(n=1, tag="P"):
@@ -355,3 +357,87 @@ def test_import_corrupt_belegtool_is_refused_with_reason(tmp_path, monkeypatch):
     resp = core.import_paths(sid, [bad])
     assert resp["ok"] is False
     assert "beschädigt" in resp.get("error", ""), resp
+
+
+# --- security audit R20
+def _shared_image_belegtool(tmp_path, n, img_bytes=20000, leaves=None):
+    p = pikepdf.new()
+    img = p.make_stream(os.urandom(img_bytes))
+    img.Type = pikepdf.Name.XObject
+    img.Subtype = pikepdf.Name.Image
+    img.Width, img.Height = 100, img_bytes // 300
+    img.ColorSpace = pikepdf.Name.DeviceRGB
+    img.BitsPerComponent = 8
+    for _ in range(n):
+        pg = pikepdf.Dictionary(
+            Type=pikepdf.Name.Page, MediaBox=[0, 0, 100, 100],
+            Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im=img)),
+            Contents=p.make_stream(b"q 100 0 0 100 0 0 cm /Im Do Q"))
+        p.pages.append(pikepdf.Page(pg))
+    kids = [{"name": f"n{i}", "is_folder": False, "pdf_length": 1} for i in range(leaves or n)]
+    p.docinfo["/JSONStructure"] = pikepdf.String(json.dumps(
+        {"name": "root", "is_folder": True, "children": kids}))
+    f = tmp_path / "x.belegtool"
+    p.save(str(f))
+    return str(f)
+
+
+# S-1 ------------------------------------------------------------------------
+def test_s1_slice_multiplication_is_capped(tmp_path, monkeypatch):
+    f = _shared_image_belegtool(tmp_path, 40)
+    monkeypatch.setattr(ps, "_SLICE_BYTES_FLOOR", 100_000)
+    monkeypatch.setattr(ps, "_SLICE_BYTES_RATIO", 1)
+    st = ps.PDFStorage(f)
+    assert any("Speicherlimit" in w for w in st.load_warnings)
+    assert len(st.root.children) < 40
+
+
+def test_s1_legit_file_unaffected(tmp_path):
+    f = _shared_image_belegtool(tmp_path, 5)
+    st = ps.PDFStorage(f)
+    assert st.load_warnings == []
+    assert len(st.root.children) == 5
+
+
+# S-4 ------------------------------------------------------------------------
+def test_s4_node_count_capped(tmp_path, monkeypatch):
+    f = _shared_image_belegtool(tmp_path, 30)
+    monkeypatch.setattr(ps, "_MAX_NODES", 10)
+    st = ps.PDFStorage(f)
+    assert any("Zu viele Einträge" in w for w in st.load_warnings)
+    assert len(st.root.children) == 10
+
+
+# --- audit R6
+def _blank_pdf():
+    from pypdf import PdfWriter
+    import io
+    w = PdfWriter(); w.add_blank_page(72, 72); b = io.BytesIO(); w.write(b)
+    return b.getvalue()
+
+
+# ---- I-3
+def test_root_status_tags_period_roundtrip(tmp_path):
+    root = Node(name="root", id="r", is_folder=True, status="erfasst", tags=("x", "y"),
+                vz_start=2023, vz_end=2024,
+                children=(Node(name="a", id="a", pdf_length=1, original_data=_blank_pdf()),))
+    p = str(tmp_path / "d.belegtool")
+    save_belegtool(Document(root), p)
+    r = load_belegtool(p).root
+    assert (r.status, tuple(r.tags), r.vz_start, r.vz_end) == ("erfasst", ("x", "y"), 2023, 2024)
+
+
+# --- audit R5
+def test_open_too_deep_returns_error_not_raise(tmp_path):
+    deep = ('{"name":"root","is_folder":true,"children":['
+            + '{"name":"d","is_folder":true,"children":[' * 250 + ']}' * 250 + ']}')
+    out = file_with_structure(tmp_path, lambda s: deep)
+    r = CoreApi().open(path=str(out))
+    assert r["ok"] is False and "Baumtiefe" in r["error"]
+
+
+def test_open_garbage_returns_error_not_raise(tmp_path):
+    p = tmp_path / "junk.belegtool"
+    p.write_bytes(b"not a pdf at all")
+    r = CoreApi().open(path=str(p))
+    assert r["ok"] is False and r["error"]

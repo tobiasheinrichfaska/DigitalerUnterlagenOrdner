@@ -16,6 +16,7 @@ from core.commands import (
     command_from_dict,
     command_to_dict,
 )
+from doc_support import api_with_children, doc_of, leaf_with_id, TokenEngine, TOKENS
 
 
 class FakeEngine:
@@ -152,3 +153,30 @@ def test_rotate_invalid_direction_and_no_engine():
 ])
 def test_engine_command_serialisation_roundtrip(cmd):
     assert command_from_dict(command_to_dict(cmd)) == cmd
+
+
+# --- audit R7
+# --- R7-M1: a compress result with a different page count is refused ---------
+def test_compress_with_wrong_page_count_is_refused():
+    class Truncating(TokenEngine):
+        def compress(self, b, dpi, method=None):
+            return b"X|Y"  # 2 pages for a 3-page node (e.g. stale persisted variant)
+    a = Node(name="a", id="a", pdf_length=3, original_data=b"1|2|3")
+    d0 = doc_of(a)
+    with pytest.raises(CommandError, match="Seitenzahl"):
+        apply(d0, Compress("a", dpi=150, method="jpg"), Truncating())
+    assert d0.find("a").current_data is None
+
+
+def test_compress_page_count_guard_skipped_when_pdf_length_unknown():
+    a = Node(name="a", id="a", pdf_length=0, original_data=b"1|2|3")
+    out = apply(doc_of(a), Compress("a", dpi=150, method="jpg"), TOKENS)
+    assert out.find("a").is_compressed is True
+
+
+# --- audit R2
+def test_r2_c2_compress_with_unoffered_method_is_an_error():
+    api, sid = api_with_children([leaf_with_id("L")])
+    r = api.dispatch(sid, {"type": "Compress", "node_id": "L", "dpi": 300, "method": "jpg"})
+    assert not r["ok"] and "keine kleinere Fassung" in r["error"]
+    assert not api._sessions[sid].can_undo()

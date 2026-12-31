@@ -3,6 +3,7 @@
 """Pure validation for window-geometry persistence — so a window saved on a now-gone
 monitor falls back to the default instead of opening off-screen."""
 from infra.window_geometry import geometry_visible, maximized_geometry, valid_geometry
+from infra import window_geometry
 
 VS = (0, 0, 1920, 1080)            # single monitor
 DUAL = (0, 0, 3840, 1080)          # two 1920-wide monitors side by side
@@ -68,3 +69,23 @@ def test_the_next_start_is_maximized_again(monkeypatch, tmp_path):
     assert host._load_geometry() == {**G, "maximized": True}
     host._save_geometry(types.SimpleNamespace(**G))
     assert host._load_geometry() == G
+
+
+# --- audit R9
+def test_w9_geometry_visible_scale():
+    vs = (0, 0, 1920, 1080)
+    g = {"x": 1000, "y": 100, "width": 1280, "height": 820}  # logical at scale 1.5 -> 1500 physical
+    assert geometry_visible(g, vs, scale=1.0)
+    # at 1.5 scale the window starts at x=1500 physical with width 1920: still visible
+    assert geometry_visible(g, vs, scale=1.5)
+    far = {**g, "x": 1400}  # 2100 physical > 1920-120 -> off-screen
+    assert geometry_visible(far, vs, scale=1.0)
+    assert not geometry_visible(far, vs, scale=1.5)
+
+
+# --- audit s3 (SV)
+def test_sv2_infinity_geometry_is_invalid_not_raising():
+    g = {"x": float("inf"), "y": 0, "width": 500, "height": 500}
+    assert window_geometry.valid_geometry(g) is False
+    g = {"x": 0, "y": 0, "width": float("inf"), "height": 500}
+    assert window_geometry.valid_geometry(g) is False

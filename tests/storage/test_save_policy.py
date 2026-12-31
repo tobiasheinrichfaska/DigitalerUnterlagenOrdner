@@ -12,6 +12,8 @@ import pytest
 
 from core import save_policy
 from core.api import CoreApi
+from helpers import create_valid_pdf
+from pdf_support import blank_pages, repaired_copy, write_file
 
 CONFIRM = "confirm_overwrite"
 
@@ -292,3 +294,212 @@ def test_host_overwrite_original_pdf(tmp_path):
 def test_host_datev_checkout_detection_is_the_shared_one():
     import host
     assert host._is_datev_checkout_path is save_policy.is_datev_checkout_path
+
+
+# --- audit 2026-12-13
+def _open_original(tmp_path, name="scan.pdf", data=None):
+    original = data or blank_pages()
+    path = write_file(tmp_path / name, original)
+    api = CoreApi()
+    res = api.open(None, path)
+    assert res["ok"], res
+    return api, res["session"], path, original
+
+
+# --- 2: export targets follow the same overwrite rules --------------------------
+def test_export_onto_the_opened_original_asks_and_writes_nothing(tmp_path):
+    api, sid, path, original = _open_original(tmp_path)
+    res = api.export(sid, path)
+    assert res["ok"] is False and res["code"] == CONFIRM and res["path"] == path
+    assert _read(path) == original
+
+
+def test_confirmed_export_onto_the_original_takes_the_backup_first(tmp_path):
+    api, sid, path, original = _open_original(tmp_path)
+    api.confirm_overwrite(sid, path)
+    assert api.export(sid, path)["ok"] is True
+    assert _read(path + ".original.bak") == original
+
+
+def test_export_writes_nothing_when_the_backup_fails(tmp_path, monkeypatch):
+    api, sid, path, original = _open_original(tmp_path)
+    api.confirm_overwrite(sid, path)
+
+    def boom(_path):
+        raise OSError("Zugriff verweigert")
+
+    monkeypatch.setattr(save_policy, "create_backup", boom)
+    res = api.export(sid, path)
+    assert res["ok"] is False and "Sicherungskopie" in res["error"]
+    assert _read(path) == original
+
+
+def test_split_part_onto_an_opened_original_asks_too(tmp_path):
+    original = blank_pages(3)
+    api, sid, path, _ = _open_original(tmp_path, "scan_Teil_2.pdf", original)
+    options = {"split_pages": 1, "split_level": "page", "overwrite": True}
+    res = api.export(sid, str(tmp_path / "scan.pdf"), None, options)
+    assert res["ok"] is False and res["code"] == CONFIRM and res["path"] == path
+    assert _read(path) == original and not (tmp_path / "scan_Teil_1.pdf").exists()
+
+
+def test_export_never_overwrites_the_damaged_original(tmp_path):
+    api, sid, path, damaged = repaired_copy(tmp_path)
+    res = api.export(sid, path)
+    assert res["ok"] is False and "beschädigte Originaldatei" in res["error"]
+    assert _read(path) == damaged
+
+
+def test_export_to_another_name_needs_no_question(tmp_path):
+    api, sid, _path, _ = _open_original(tmp_path)
+    assert api.export(sid, str(tmp_path / "export.pdf"))["ok"] is True
+
+
+class _Window:
+    def __init__(self, path, answer):
+        self.path, self.answer, self.asked = path, answer, []
+
+    def create_file_dialog(self, *_a, **_k):
+        return (self.path,)
+
+    def create_confirmation_dialog(self, title, message):
+        self.asked.append((title, message))
+        return self.answer
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_export_dialog_asks_before_replacing_the_original(tmp_path, monkeypatch, answer):
+    import host
+    api, sid, path, original = _open_original(tmp_path)
+    window = _Window(path, answer)
+    h = host.HostApi(api)
+    monkeypatch.setattr(h, "_win", lambda: window)
+    res = h.export_dialog(sid)
+    assert len(window.asked) == 1 and "scan.pdf.original.bak" in window.asked[0][1]
+    if answer:
+        assert res["ok"] and _read(path + ".original.bak") == original
+    else:
+        assert res == {"ok": False, "error": "cancelled"} and _read(path) == original
+
+
+def test_export_dialog_promises_no_backup_after_it_was_skipped(tmp_path, monkeypatch):
+    """Audit round 22: after a redaction the user may skip the backup; the question must say so."""
+    import host
+    api, sid, path, _original = _open_original(tmp_path)
+    api._overwrite.mark_redacted(sid)
+    assert api.forgo_original_backup(sid, True)["ok"]
+    window = _Window(path, True)
+    h = host.HostApi(api)
+    monkeypatch.setattr(h, "_win", lambda: window)
+    assert h.export_dialog(sid)["ok"]
+    assert "Es wird keine Sicherungskopie angelegt." in window.asked[0][1]
+    assert not os.path.exists(path + ".original.bak")
+
+
+# --- 3: reopening forgets consent and backup ------------------------------------
+def test_reopening_a_file_asks_again_and_backs_up_again(tmp_path):
+    api, sid, path, original = _open_original(tmp_path)
+    api.confirm_overwrite(sid, path)
+    assert api.save(sid, path)["ok"]
+    new_scan = blank_pages(2)
+    write_file(path, new_scan)
+    api.open(sid, path)
+    assert api.save(sid, path)["code"] == CONFIRM
+    api.confirm_overwrite(sid, path)
+    assert api.save(sid, path)["ok"]
+    assert _read(path + ".original.bak") == original
+    assert _read(path + ".original-2.bak") == new_scan
+
+
+def test_opening_another_file_drops_the_old_consent(tmp_path):
+    api, sid, path, _ = _open_original(tmp_path)
+    api.confirm_overwrite(sid, path)
+    api.open(sid, write_file(tmp_path / "zwei.pdf", blank_pages()))
+    assert api.confirm_overwrite(sid, path) is False
+
+
+def test_failed_open_keeps_the_protection_of_the_current_file(tmp_path, monkeypatch):
+    api, sid, path, _ = _open_original(tmp_path)
+    other = write_file(tmp_path / "zwei.pdf", blank_pages())
+
+    def boom(_sid):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(api, "_doc_response_locked", boom)
+    assert api.open(sid, other)["ok"] is False
+    monkeypatch.undo()
+    assert api.save(sid, path)["code"] == CONFIRM
+
+
+# --- 4: a backup that was not made does not count --------------------------------
+def test_file_missing_for_a_moment_is_still_backed_up_later(tmp_path):
+    path = write_file(tmp_path / "net.pdf", b"original")
+    guard = save_policy.OverwriteGuard()
+    guard.register("s", path)
+    guard.confirm("s", path)
+    os.rename(path, path + ".away")
+    guard.secure("s", path)  # provably not there: writing loses nothing
+    os.rename(path + ".away", path)
+    guard.secure("s", path)
+    assert _read(path + ".original.bak") == b"original"
+
+
+def test_unreachable_folder_blocks_the_write(tmp_path):
+    folder = tmp_path / "share"
+    folder.mkdir()
+    path = write_file(folder / "net.pdf", b"original")
+    guard = save_policy.OverwriteGuard()
+    guard.register("s", path)
+    guard.confirm("s", path)
+    os.rename(folder, tmp_path / "offline")
+    with pytest.raises(OSError, match="nicht erreichbar"):
+        guard.secure("s", path)
+
+
+def test_file_that_is_listed_but_reported_missing_blocks_the_write(tmp_path, monkeypatch):
+    path = write_file(tmp_path / "net.pdf", b"original")
+    guard = save_policy.OverwriteGuard()
+    guard.register("s", path)
+    guard.confirm("s", path)
+    monkeypatch.setattr(save_policy, "create_backup", lambda _p: None)
+    with pytest.raises(OSError, match="nicht erreichbar"):
+        guard.secure("s", path)
+
+
+# --- 7: PDF-Tool "Speichern unter" -----------------------------------------------
+def test_pdftool_save_as_never_overwrites_the_damaged_original(tmp_path):
+    api, sid, path, damaged = repaired_copy(tmp_path)
+    res = api.save_pdf_as(sid, _b64(blank_pages()), path)
+    assert res["ok"] is False and "beschädigte Originaldatei" in res["error"]
+    assert _read(path) == damaged
+
+
+# --- audit round 42
+def _sample_file(path):
+    path.write_bytes(create_valid_pdf())
+    return str(path)
+
+
+def _document(tmp_path, name="Mappe.belegtool"):
+    """A saved document: folder "Bank" with one sheet, one sheet beside it."""
+    api = CoreApi()
+    sid = api.open()["session"]
+    tree = api.import_paths(sid, [_sample_file(tmp_path / "eins.pdf"), _sample_file(tmp_path / "zwei.pdf")])["tree"]
+    api.dispatch(sid, {"type": "GroupIntoFolder", "node_ids": [tree["children"][0]["id"]],
+                       "parent_id": tree["id"], "name": "Bank"})
+    path = str(tmp_path / name)
+    assert api.save(sid, path)["ok"]
+    return api, sid, path
+
+
+@pytest.mark.parametrize("name", ["Mappe.belegtool", "Mappe.pdf"])
+def test_an_export_never_replaces_the_document_itself(tmp_path, name):
+    api, sid, path = _document(tmp_path, name)
+    before = open(path, "rb").read()
+    other = api.open()["session"]  # a second window must not do it either
+    api.import_paths(other, [str(tmp_path / "eins.pdf")])
+    for session in (sid, other):
+        resp = api.export(session, path)
+        assert resp["ok"] is False and "anderen Namen" in resp["error"]
+    assert open(path, "rb").read() == before
+    assert api.export(sid, str(tmp_path / "Ausgabe.pdf"))["ok"]

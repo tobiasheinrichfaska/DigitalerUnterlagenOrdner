@@ -12,6 +12,10 @@ from core.api import CoreApi
 from core.commands import SetNodeBytes
 from core.model import Document, Node
 from core.session import DocumentSession
+from core.bridge import save_belegtool
+from doc_support import api_with_children, api_with_doc, leaf_with_id
+from helpers import create_valid_pdf
+import pytest
 
 
 def _pdf(tag="A"):
@@ -139,3 +143,79 @@ def test_close_pdftool_releases_lock_and_frees_session():
     api.close_pdftool(pt)
     assert not api.node_locked(sid, "L")
     assert pt not in api._sessions
+
+
+# --- API audit v2 (A-2 ... A-9)
+def _tree():
+    leaf = Node(name="scan", id="L", pdf_length=1, original_data=create_valid_pdf(pages=1))
+    folder = Node(name="F", id="F", is_folder=True, children=(leaf,))
+    return Document(Node(name="root", id="r", is_folder=True, children=(folder,)))
+
+
+# --- A-2 -------------------------------------------------------------------
+def test_a2_deleting_ancestor_folder_of_locked_node_is_blocked():
+    api, sid = api_with_doc(_tree())
+    assert api.open_node_in_pdftool(sid, "L")["ok"]
+    r = api.dispatch(sid, {"type": "Delete", "node_id": "F"})
+    assert not r["ok"] and r["code"] == "node_locked"
+
+
+def test_a2_undo_redo_refused_while_a_node_is_locked():
+    api, sid = api_with_doc(_tree())
+    assert api.dispatch(sid, {"type": "Rename", "node_id": "L", "name": "x"})["ok"]
+    assert api.open_node_in_pdftool(sid, "L")["ok"]
+    for op in (api.undo, api.redo):
+        r = op(sid)
+        assert not r["ok"] and r["code"] == "node_locked"
+
+
+# --- audit R1
+def test_c2_deleting_a_folder_above_a_locked_leaf_is_blocked():
+    folder = Node(name="F", id="F", is_folder=True, children=(leaf_with_id("L"),))
+    api, sid = api_with_children([folder])
+    assert api.open_node_in_pdftool(sid, "L")["ok"]
+    r = api.dispatch(sid, {"type": "Delete", "node_id": "F"})
+    assert not r["ok"] and r["code"] == "node_locked"
+
+
+def test_c6_reopen_drops_locks_and_bindings_of_vanished_nodes(tmp_path):
+    path = tmp_path / "s.belegtool"
+    save_belegtool(Document(Node(name="x", id="rx", is_folder=True, children=(leaf_with_id("keep"),))), path)
+    api, sid = api_with_children([leaf_with_id("gone")])
+    pt = api.open_node_in_pdftool(sid, "gone")["session"]
+    assert (sid, "gone") in api._node_locks and pt in api._pdftool_bindings
+    assert api.open(session=sid, path=str(path))["ok"]
+    assert (sid, "gone") not in api._node_locks
+    assert pt not in api._pdftool_bindings  # N-5
+
+
+# --- audit R4
+# --- PT3 ------------------------------------------------------------------
+def test_pt3_undo_and_redo_respect_the_pdftool_lock():
+    api, sid = api_with_children([leaf_with_id("L")])
+    assert api.dispatch(sid, {"type": "Rotate", "node_id": "L", "direction": "right"})["ok"]
+    pt = api.open_node_in_pdftool(sid, "L")["session"]
+    r = api.undo(sid)
+    assert not r["ok"] and r["code"] == "node_locked"
+    api.close_pdftool(pt)
+    assert api.undo(sid)["ok"]
+    api.open_node_in_pdftool(sid, "L")
+    r = api.redo(sid)
+    assert not r["ok"] and r["code"] == "node_locked"
+
+
+# --- PT4 ------------------------------------------------------------------
+def test_pt4_failed_window_open_releases_the_lock(monkeypatch):
+    pytest.importorskip("webview")
+    import host
+    core = CoreApi()
+    api = host.HostApi(core)
+    sid = api.open()["session"]
+    core._sessions[sid] = DocumentSession(
+        Document(Node(name="root", id="r", is_folder=True, children=(leaf_with_id("L"),))), engine=core._engine)
+
+    def boom(*a, **k):
+        raise RuntimeError("no window")
+    monkeypatch.setattr(host, "_open_window", boom)
+    assert not api.open_node_in_pdftool(sid, "L")["ok"]
+    assert not core.node_locked(sid, "L") and not core.has_open_pdftool(sid)

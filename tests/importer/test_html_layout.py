@@ -1,0 +1,403 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
+"""What a reader saw of an HTML page or mail reaches the visible page: long lines, tables over pages, pictures, style sheets,
+media rules; what cannot be shown is announced."""
+import base64
+import io
+import re
+
+import pypdfium2 as pdfium
+import pytest
+from PIL import Image, ImageOps
+from pypdf import PdfReader
+
+from helpers import pdfium_locked, pdfium_page_texts
+from pdf_support import visible_text
+from services.render import render_page
+from universal_importer import converters as C
+from universal_importer.converters import html_to_pdf
+from universal_importer.html_styles import media_applies, printed_styles
+
+
+# --- audit round 37
+_WORDS = [f"wort{i:03d}" for i in range(60)]
+_LINE = " ".join(_WORDS)
+_PARA = ("<p>Sehr geehrter Herr Muster, wir bestätigen den Eingang Ihrer Unterlagen und bitten um "
+         "Ergänzung der Angaben zu den Vermietungseinkünften.</p>")
+
+
+@pdfium_locked
+def _capital_heights(data: bytes) -> list:
+    out = []
+    for page in pdfium.PdfDocument(data):
+        text = page.get_textpage()
+        for i in range(text.count_chars()):
+            if text.get_text_range(i, 1) == "S":
+                _l, bottom, _r, top = text.get_charbox(i)
+                out.append(top - bottom)
+    return out
+
+
+# --- text beyond the right edge -------------------------------------------------
+@pytest.mark.parametrize("html", [
+    f'<pre class="moz-quote-pre">{_LINE}</pre>',
+    f'<pre style="white-space:pre-wrap">{_LINE}</pre>',
+    f'<p style="white-space:nowrap">{_LINE}</p>',
+    f"<blockquote><pre>{_LINE}</pre></blockquote>",
+    f'<table><tr><td style="white-space:nowrap">{_LINE}</td><td>x</td></tr></table>',
+    f"<p>https://example.org/{'/'.join(_WORDS)}</p>",
+    f'<p style="overflow-wrap:normal">https://example.org/{"/".join(_WORDS)}</p>',
+])
+def test_long_lines_stay_on_the_page(html):
+    result = C.html_to_pdf(html)
+    seen = visible_text(result.data.getvalue())
+    assert [w for w in _WORDS if w not in seen] == []
+    assert result.warning is None
+
+
+def test_pre_keeps_its_line_breaks():
+    text = pdfium_page_texts(C.html_to_pdf("<pre>eins\n  zwei\ndrei</pre>").data.getvalue())[0]
+    assert text.split() == ["eins", "zwei", "drei"]
+    assert len(text.splitlines()) == 3
+
+
+def test_text_that_still_leaves_the_page_is_announced():
+    assert C.html_to_pdf('<p style="margin-left:900px">Frist 1.3.</p>').warning == C._UNSEEN_NOTE
+
+
+def test_text_a_mail_hides_on_purpose_is_not_announced():
+    html = '<div style="position:absolute;left:-9999px">Vorschautext</div><p>Inhalt</p>'
+    assert C.html_to_pdf(html).warning is None
+
+
+# --- a long table cell ----------------------------------------------------------
+@pytest.mark.parametrize("frame", [
+    "<table><tr><td>{}</td></tr></table>",
+    "<table><tr><td>Kopf</td></tr><tr><td>{}</td></tr><tr><td>Fuß</td></tr></table>",
+    '<table><tr><td width="100">Menü</td><td>{}</td></tr></table>',
+])
+def test_a_long_table_cell_goes_on_over_pages_in_the_same_size(frame):
+    long, short = (C.html_to_pdf(frame.format(_PARA * n)).data.getvalue() for n in (120, 1))
+    assert visible_text(long).count("Vermietungseinkünften") == 120
+    assert min(_capital_heights(long)) == pytest.approx(min(_capital_heights(short)), abs=0.1)
+    assert len(pdfium_page_texts(long)) > 2
+
+
+@pytest.mark.parametrize("html", [
+    '<p>Anfang</p><table><tr><td><p>Rechnung</p><p style="page-break-before:always">Seite</p>'
+    "<p>Summe</p></td></tr></table><p>Ende</p>",
+    "<style>.pb{page-break-after:always}</style><p>Anfang</p><table><tr><td><table><tr><td><p>Rechnung</p>"
+    '<div class="pb">Seite</div><p>Summe</p></td></tr></table></td></tr></table><p>Ende</p>',
+    '<p>Anfang</p><table><tr><td><div style="border:1px solid"><p>Rechnung</p>'
+    '<p style="page-break-before:right">Seite</p><p>Summe</p></div></td></tr></table><p>Ende</p>',
+    '<p>Anfang</p><div style="border:1px solid"><p>Rechnung</p>'
+    '<p style="page-break-before:always">Seite</p><p>Summe</p></div><p>Ende</p>',
+    '<p>Anfang</p><p>Rechnung</p><p style="page-break-before:always">Seite</p><p>Summe</p><p>Ende</p>',
+])
+def test_a_page_break_never_removes_text(html):
+    result = C.html_to_pdf(html)
+    assert visible_text(result.data.getvalue()) == "AnfangRechnungSeiteSummeEnde"
+    assert result.warning is None
+
+
+def _screenshot(width=1170, height=2532):
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), "navy").save(buffer, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def test_a_tall_picture_does_not_shrink_the_text_around_it():
+    html = f'<table><tr><td>{_PARA * 20}<img src="{_screenshot()}">{_PARA * 20}</td></tr></table>'
+    result = C.html_to_pdf(html)
+    normal = min(_capital_heights(C.html_to_pdf(_PARA).data.getvalue()))
+    assert min(_capital_heights(result.data.getvalue())) == pytest.approx(normal, abs=0.1)
+    assert result.warning is None
+
+
+def test_text_shrunk_until_nobody_can_read_it_is_announced():
+    cell = f'<table><tr><td rowspan="2">Logo</td><td>{_PARA * 200}</td></tr><tr><td>b</td></tr></table>'
+    assert C.html_to_pdf(cell).warning == C._UNSEEN_NOTE
+    assert C.html_to_pdf('<p>Text</p><p style="font-size:2px">vom Absender so klein</p>').warning is None
+
+
+def test_most_of_the_text_missing_is_announced(monkeypatch):
+    monkeypatch.setattr(C, "_cell_content", lambda content: [])
+    html = f"<p>Anfang</p><table><tr><td>{_PARA}</td></tr></table>"
+    assert C.html_to_pdf(html).warning == C._UNSEEN_NOTE
+    hidden = f'<div style="display:none">{_PARA}<br><img src="x">{_PARA}</div><p>Anfang</p>'
+    assert C.html_to_pdf(hidden).warning is None
+
+
+_PLAIN = "<p>Sehr geehrte Damen und Herren, anbei erhalten Sie die Rechnung Nr. 4711.</p>"
+_TERMS = "Bitte beachten Sie die Lieferbedingungen und das Zahlungsziel von vierzehn Tagen. "
+
+
+def _uneven(before, sentences):
+    """Nested layout tables whose rows have a different number of columns."""
+    inner = (f'<table cellpadding="3"><tr><td>Hinweis</td><td><h2>Ihre Bestellung</h2>{_TERMS * sentences}'
+             "</td></tr></table>")
+    return (f'{_PLAIN * before}<table cellpadding="3"><tr><td>1</td><td colspan="2"><table><tr><td>{inner}</td>'
+            f"</tr><tr><td><p>{_TERMS}</p></td><td>netto</td><td>brutto</td></tr></table></td></tr></table>")
+
+
+@pytest.mark.parametrize("before", [22, 33])  # 22: beyond the lower edge, 33: over the text above
+def test_uneven_nested_tables_stay_on_the_page_and_off_other_text(before):
+    html = _uneven(before, 4 if before == 22 else 1)
+    result = C.html_to_pdf(html)
+    assert C._text_state(result.data.getvalue(), html) == C._CLEAN
+    assert result.warning is None
+
+
+def _statement(cell, rows=40):
+    return ('<table width="600">' + "".join(
+        f'<tr><td>{cell.format(i)}</td><td align="right">{i}9,99</td></tr>' for i in range(100, 100 + rows)) + "</table>")
+
+
+@pdfium_locked
+def _position(data, text):
+    """(page, middle of the line on it) of the first place `text` stands at."""
+    doc = pdfium.PdfDocument(data)
+    for number, page in enumerate(doc):
+        found = page.get_textpage().search(text).get_next()
+        if found:
+            _left, bottom, _right, top = page.get_textpage().get_charbox(found[0], loose=True)
+            return number, (bottom + top) / 2
+
+
+def test_an_amount_stays_beside_its_position_in_a_table_over_two_pages():
+    data = C.html_to_pdf(_statement("Oben {0}<br>Mitte {0}<br>Unten {0}")).data.getvalue()
+    for row in (105, 139):  # the first and the last page
+        page, height = _position(data, f"Mitte {row}")
+        assert _position(data, f"{row}9,99") == (page, pytest.approx(height, abs=3))
+
+
+def test_a_row_that_fits_the_next_page_is_not_cut():
+    data = C.html_to_pdf(_statement(f"Oben {{0}} {_TERMS * 6} Unten {{0}}")).data.getvalue()
+    for row in range(100, 140):
+        assert _position(data, f"Oben {row}")[0] == _position(data, f"Unten {row}")[0]
+
+
+def test_a_cell_taller_than_a_page_moves_no_other_row():
+    tall = f"<tr><td>{_TERMS * 90}</td><td>lang</td></tr></table>"
+    data = C.html_to_pdf(_statement("Oben {0}<br>Mitte {0}<br>Unten {0}", 5).replace("</table>", tall)).data.getvalue()
+    page, height = _position(data, "Mitte 103")
+    assert _position(data, "1039,99") == (page, pytest.approx(height, abs=3))
+    assert _position(data, "lang")[0] == page  # no gap before the tall row
+
+
+def test_the_head_of_a_table_stands_once_on_a_page_with_a_cut_row():
+    rows = "".join(f"<tr><td>{i}.</td><td>Buchung</td></tr>" for i in range(4))
+    html = (f"<table><thead><tr><th>Datum</th><th>Beschreibung</th></tr></thead>{rows}"
+            f"<tr><td>5.</td><td>{''.join(f'Zeile {i};<br>' for i in range(120))}</td></tr></table>")
+    pages = pdfium_page_texts(C.html_to_pdf(html).data.getvalue())
+    assert [page.count("Beschreibung") for page in pages] == [1] * len(pages)
+    assert all("".join(pages).count(f"Zeile {i};") == 1 for i in range(120))
+
+
+def test_text_the_page_itself_prints_over_other_text_is_not_announced():
+    html = '<div style="position:absolute;top:50px;left:50px">Stempel</div>' * 2
+    assert C.html_to_pdf(html).warning is None
+
+
+@pytest.mark.parametrize("extra", [
+    "<select>" + "<option>Deutschland</option>" * 30 + "</select>",
+    "<noscript>" + _TERMS * 3 + "</noscript>",
+    '<style>.mobil{color:red;display:none}</style><div class="x mobil">' + _TERMS * 3 + "</div>",
+])
+def test_text_no_reader_ever_saw_is_not_missed(extra):
+    assert C.html_to_pdf(f"<p>Kurzer Text.</p>{extra}").warning is None
+
+
+# --- audit round 58
+@pytest.mark.parametrize("size, expected", [
+    ("width:100%; max-width:300px", (300, 90)), ("height:100%", (300, 90)), ("width:200px; height:100%", (150, 45)),
+])
+def test_a_picture_sized_in_percent_by_css_is_shown(size, expected):
+    """Audit round 62: such a logo was set 0 pt wide and was missing without a word."""
+    from universal_importer.converters import html_to_pdf
+    png = io.BytesIO()
+    Image.new("RGB", (400, 120), (0, 90, 160)).save(png, "PNG")
+    src = base64.b64encode(png.getvalue()).decode()
+    data = html_to_pdf(f'<p>Oben</p><img src="data:image/png;base64,{src}" style="{size}"><p>Unten</p>').data
+    box = ImageOps.invert(Image.open(io.BytesIO(render_page(data.getvalue(), 0, 72))).convert("L")).crop((0, 0, 595, 400))
+    dark = box.point(lambda v: 255 if v > 100 else 0)
+    columns = [x for x in range(595) if dark.crop((x, 0, x + 1, 400)).getbbox()]
+    rows = [y for y in range(400) if dark.crop((0, y, 595, y + 1)).histogram()[255] > expected[0] * 0.9]
+    assert abs(columns[-1] - columns[0] + 1 - expected[0]) <= 2 and abs(len(rows) - expected[1]) <= 2
+
+
+@pytest.mark.parametrize("target", ["#", "#fehlt"])
+def test_a_link_to_nowhere_in_a_button_keeps_the_layout(target):
+    """Audit round 62: one dead link in an inline block turned the whole page into plain text."""
+    from universal_importer.converters import html_to_pdf
+    page = html_to_pdf(f'<a style="display:inline-block" href="{target}">Drucken</a><p>Rechnung</p>')
+    assert page.warning is None
+
+
+# --- audit round 63
+TABLE = ('<table><tr><th>Datum</th><th class="steuer">USt</th></tr>'
+         '<tr><td>1.2.2026</td><td class="steuer">19 %</td></tr></table>')
+
+
+def _page(html):
+    result = html_to_pdf(html)
+    data = result.data.getvalue()
+    reader = PdfReader(io.BytesIO(data))
+    image = Image.open(io.BytesIO(render_page(data, 0, 72))).convert("RGB")
+    return result, "\n".join(p.extract_text() for p in reader.pages), image, len(reader.pages)
+
+
+def _share(image, wanted) -> float:
+    pixels = image.width * image.height
+    return sum(n for n, colour in image.getcolors(pixels) if wanted(*colour)) / pixels
+
+
+def _picture():
+    out = io.BytesIO()
+    Image.new("RGB", (400, 120), (0, 90, 160)).save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+@pytest.mark.parametrize("query, applies", [
+    ("(max-width:767.98px)", False), ("(max-width: 600px), print", True), ("all and (max-width:40em)", False),
+    ("(min-width:768px)", True), ("(min-width:600px) and (max-width:900px)", False), ("(width<=600px)", False),
+    ("(400px <= width <= 2000px)", True), ("(max-device-width:480px)", False), ("(orientation:landscape)", False),
+    ("(prefers-color-scheme:dark)", False), ("(prefers-color-scheme: light)", True), ("print", True),
+    ("screen", False), ("not print", False), ("not screen", True), ("not all and (max-width:600px)", True),
+    ("", True), ("(color)", True), ("(hover: hover)", True), ("only print and (min-width: 10cm)", True),
+])
+def test_media_queries_are_judged_for_the_printed_page(query, applies):
+    assert media_applies(query) is applies
+
+
+def test_only_the_blocks_that_do_not_apply_go():
+    sheet = ("<style>a{color:red}@media (max-width:9px){b{c:d}@media print{e{f:g}}}/* } */h{i:j}"
+             "@media print{k{l:m}}n{o:p}</style>")
+    assert printed_styles(sheet) == "<style>a{color:red}h{i:j}@media all {k{l:m}}n{o:p}</style>"
+
+
+def test_what_only_a_phone_hides_is_printed():
+    _r, text, _i, _n = _page("<style>@media (max-width:767.98px){.steuer{display:none}}</style>" + TABLE)
+    assert "USt" in text and "19 %" in text
+
+
+def test_the_dark_view_is_not_printed():
+    _r, text, image, _n = _page("<style>@media (prefers-color-scheme:dark){body{background:#111;color:#fff}}</style>"
+                                "<body>" + TABLE + "</body>")
+    assert "19 %" in text and _share(image, lambda r, g, b: r > 240) > 0.9
+
+
+@pytest.mark.parametrize("colour", ["rgb(0 0 0 / 5%)", "rgb(0 0 0 / 0.05)", "rgba(0 0 0 / 5%)"])
+def test_a_colour_in_the_new_notation_keeps_its_transparency(colour):
+    _r, _t, image, _n = _page(f'<div style="background:{colour};padding:60px">Summe</div>')
+    assert _share(image, lambda r, g, b: r < 100) < 0.01 < _share(image, lambda r, g, b: 200 < r < 250)
+
+
+@pytest.mark.parametrize("source, warned", [("https://x.example/logo.png", False), ("Rechnung-Dateien/logo.png", True)])
+def test_a_picture_that_is_not_loaded_is_no_red_block(source, warned):
+    result, text, image, pages = _page(f'<p>Oben</p><img src="{source}" width="600"><p>Unten</p>' * 2)
+    assert _share(image, lambda r, g, b: r > 200 and g < 100) == 0
+    assert pages == 1 and text.count("Unten") == 2
+    assert bool(result.warning) is warned
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_an_aligned_picture_sized_in_percent_keeps_the_layout(side):
+    result, _t, image, _n = _page(f'<p><img align="{side}" src="{_picture()}" style="width:100%;max-width:200px">Firma</p>')
+    assert result.warning is None and _share(image, lambda r, g, b: b > 140 and r < 60) > 0.03
+
+
+def test_a_picture_the_page_hides_stays_hidden():
+    _r, _t, image, _n = _page(f'<p>Oben</p><img src="{_picture()}" style="width:0;height:0"><p>Unten</p>')
+    assert _share(image, lambda r, g, b: b > 140 and r < 60) == 0
+
+
+@pytest.mark.parametrize("width", ['width="1%" nowrap', 'style="width:1%"'])
+def test_a_column_as_narrow_as_its_content_is_not_one_letter_wide(width):
+    _r, text, _i, _n = _page(f'<table width="100%"><tr><td {width}>Rechnungsdatum</td><td>01.02.2026</td></tr></table>')
+    assert "Rechnungsdatum" in text
+
+
+@pytest.mark.parametrize("link", ['onclick="if(a>b)x()" href="#"', 'href=" #"', 'href="&#35;x"'])
+def test_a_dead_link_in_another_spelling_keeps_the_layout(link):
+    assert html_to_pdf(f'<a style="display:inline-block" {link}>Drucken</a><p>Rechnung</p>').warning is None
+
+
+def _words(html):
+    """Left edge of each word on the first page, in points."""
+    import pypdfium2
+    from belegtool_compress import raster
+    data = html_to_pdf(html).data.getvalue()
+    with raster._pdfium_call(False), pypdfium2.PdfDocument(data) as doc:
+        text = doc[0].get_textpage()
+        words = re.findall(r"[A-ZÄÖÜ][a-zäöüß]+", text.get_text_range())
+        return {word: text.get_charbox(text.search(word).get_next()[0])[0] for word in words}
+
+
+def test_a_margin_of_a_few_percent_stays_narrow():
+    """Audit round 64: such a column took a third of the page, twice nested most of it."""
+    def framed(inner):
+        return (f'<table width="100%" cellpadding="0"><tr><td width="3%">&nbsp;</td><td>{inner}</td>'
+                '<td width="3%">&nbsp;</td></tr></table>')
+    edge = _words("<p>Rand</p>")["Rand"]
+    assert _words(framed(framed("Inhalt")))["Inhalt"] < edge + 60
+
+
+@pytest.mark.parametrize("widths", [("3%", None, "10%", "20%"), ("2%", "50%", "50%"), ("3%", "60%", "47%"),
+                                    ("1%", "50%", "50%"), ("1%", None, None)])
+def test_a_narrow_column_is_as_wide_as_its_longest_word_needs(widths):
+    names = ("Position", "Artikel", "Menge", "Preis")
+    cells = "".join(f'<td{f" width={w}" if w else ""}>{name}</td>' for w, name in zip(widths, names))
+    found = _words(f'<table width="100%"><tr>{cells}</tr></table>')
+    assert 25 < found["Artikel"] - found["Position"] < 40
+
+
+@pytest.mark.parametrize("source", ["", "#", "about:blank", "blob:https://x.example/1"])
+def test_no_notice_for_a_picture_that_names_no_file(source):
+    assert html_to_pdf(f'<p>Oben</p><img src="{source}" width="20">').warning is None
+
+
+def test_columns_a_newsletter_puts_side_by_side_stand_below_each_other_when_they_do_not_fit():
+    """Audit round 64: the usual two columns of an MJML newsletter left the page."""
+    column = '<div class="half" style="display:inline-block;width:100%;vertical-align:top"><p>{}</p></div>'
+    html = ("<style>@media only screen and (min-width:480px){.half{width:50%!important}}</style><table><tr><td>"
+            + column.format("Linke Spalte mit Text") + column.format("Rechte Spalte mit Text") + "</td></tr></table>")
+    result, text, _i, _n = _page(html)
+    assert result.warning is None and "Linke Spalte" in text and "Rechte Spalte" in text
+
+
+# --- dependency updates 2026-12
+fitz = pytest.importorskip("fitz")
+
+
+def _page_text(data: bytes) -> str:
+    with fitz.open(stream=data, filetype="pdf") as d:
+        return "\n".join(p.get_text() for p in d)
+
+
+# --- HTML / mail import with inline images ----------------------------------------------------
+def _png(w: int, h: int, color) -> bytes:
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), color).save(b, "PNG")
+    return b.getvalue()
+
+
+def _data_uri(raw: bytes, mime: str = "image/png") -> str:
+    return f"data:{mime};base64," + base64.b64encode(raw).decode()
+
+
+def _image_sizes(data: bytes) -> list:
+    with fitz.open(stream=data, filetype="pdf") as d:
+        return sorted((i[2], i[3]) for p in d for i in p.get_images())
+
+
+def test_html_with_several_data_images_and_a_dangling_cid():
+    html = (f'<html><body><h1>Rechnung Müller</h1><img src="{_data_uri(_png(13, 7, (200, 0, 0)))}">'
+            f'<table><tr><td><img src="{_data_uri(_png(5, 11, (0, 0, 200)))}"></td></tr></table>'
+            '<img src="cid:fehlt@example"><p>Ende der Mail</p></body></html>')
+    res = html_to_pdf(html, "m.pdf")
+    assert res.name == "m.pdf"  # not the "nicht konvertierbar" fallback
+    data = res.data.getvalue()
+    assert (13, 7) in _image_sizes(data) and (5, 11) in _image_sizes(data)
+    assert "Rechnung Müller" in _page_text(data) and "Ende der Mail" in _page_text(data)

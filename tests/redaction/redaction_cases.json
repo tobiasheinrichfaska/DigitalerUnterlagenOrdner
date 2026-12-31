@@ -43,6 +43,7 @@
     {"id": "email", "text": "Mail an max.mustermann+rechnung@example-firma.de bitte", "expect": [["email", "max.mustermann+rechnung@example-firma.de"]]},
     {"id": "email-subdomain", "text": "a@b.c.example.org.", "expect": [["email", "a@b.c.example.org"]]},
     {"id": "email-no-tld", "text": "name@localhost", "expect": []},
+    {"id": "email-list", "text": "max.mustermann@web.de\nerika.musterfrau@gmx.de\nhans.meier@t-online.de", "expect": [["email", "max.mustermann@web.de"], ["email", "erika.musterfrau@gmx.de"], ["email", "hans.meier@t-online.de"]]},
     {"id": "email-double-dot", "text": "a..b@example.de", "expect": []},
 
     {"id": "phone-national", "text": "Tel. 0721 1234567", "expect": [["telefon", "0721 1234567"]]},

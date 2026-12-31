@@ -166,6 +166,22 @@ def test_merge_keeps_colliding_fields_apart(ap):
 
 
 @AP
+@pytest.mark.parametrize("titles", [("name", "name_2"), ("name_2", "name")])
+def test_a_new_field_name_is_not_one_the_same_source_uses(ap, titles):
+    """Audit round 71: merged forms hold ``name`` and ``name_2``. Behind another ``name`` the first became
+    ``name_2`` as well, and viewers showed one value in both."""
+    def titled(names, values):
+        with pikepdf.open(io.BytesIO(form(ap, *values))) as pdf:
+            for field, title in zip(pdf.Root.AcroForm.Fields, names):
+                field.T = String(title)
+            return _bytes(pdf)
+    first, second = titled(["name"], ["ANNA"]), titled(titles, [WIDE, NARROW])
+    both = RealEngine().merge([first, second])
+    assert sorted(values(both).values()) == sorted(["ANNA", WIDE, NARROW])
+    assert [ink(both, 1), ink(both, 2)] == [expected(ap), expected(ap, NARROW)]
+
+
+@AP
 def test_merge_keeps_each_sources_font(ap):
     """Same resource name for another font, and a font name only the second source has."""
     merged = RealEngine().merge([form(ap), form(ap, base="Courier"), form(ap, font_name="/F7", base="Times-Roman")])

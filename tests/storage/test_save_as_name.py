@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """"Speichern unter" names an untitled document after its file, and only then."""
+import base64
+
 from core.api import CoreApi
+from pdf_support import pages_pdf
 
 
 # --- backend round 2026-11-28
@@ -59,3 +62,35 @@ def test_a02_untitled_save_to_same_stem_reports_no_rename(tmp_path):
     name = api.document_name(sid)
     r = api.save(sid, str(tmp_path / f"{name}.belegtool"))
     assert r["ok"] and "name" not in r
+
+
+def test_the_name_survives_a_slow_action_that_was_running(tmp_path):
+    """Audit round 71: the merge wrote back the tree it had started with, old name included."""
+    import threading
+    from core.engine import RealEngine
+    at_work, go_on = threading.Event(), threading.Event()
+
+    class Slow(RealEngine):
+        def merge(self, *args, **kwargs):
+            at_work.set()
+            go_on.wait(10)
+            return super().merge(*args, **kwargs)
+
+    api = CoreApi(engine=Slow())
+    sid = api.open()["session"]
+    root = api.get_state(sid)["tree"]["id"]
+    for name in "ab":
+        tree = api.import_bytes(sid, f"{name}.pdf", base64.b64encode(pages_pdf(1)).decode(), root)["tree"]
+    ids = [c["id"] for c in tree["children"]]
+    merge = threading.Thread(target=api.dispatch, args=(sid, {"type": "Merge", "node_ids": ids}))
+    merge.start()
+    assert at_work.wait(10)
+    save = threading.Thread(target=api.save, args=(sid, str(tmp_path / "Mandant Meier.belegtool")))
+    save.start()
+    save.join(1)  # it may wait for the merge
+    go_on.set()
+    merge.join(10)
+    save.join(10)
+    assert not merge.is_alive() and not save.is_alive()
+    assert api.document_name(sid) == "Mandant Meier"
+    assert api.get_state(sid)["dirty"] is True  # the file holds the state before the merge

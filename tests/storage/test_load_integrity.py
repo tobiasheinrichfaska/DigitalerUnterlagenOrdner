@@ -563,6 +563,16 @@ def test_a_page_that_is_empty_after_the_repair_is_named(tmp_path):
         _REPAIRED, "Kontoauszug: beschädigte Seiten sind leer (Anzahl: 1) – Originaldatei aufbewahren"]
 
 
+def test_a_file_whose_pages_and_entries_are_both_gone_never_opens_as_an_empty_document(tmp_path):
+    # nothing names a lost entry then: bound and without a word, the next save would replace the file
+    path = _six(tmp_path, lambda *_: None)
+    data = Path(path).read_bytes().replace(b'"children"', b'"chXldren"', 1).replace(b"/Kids", b"/Kxds")
+    Path(path).write_bytes(data)
+    api = CoreApi()
+    r = api.open(path=path)
+    assert not r["ok"] or (r["warning"] and api.document_path(r["session"]) is None)
+
+
 def test_the_file_is_written_anew_only_once(tmp_path, monkeypatch):
     path = _six(tmp_path, lambda *_: None)
     opened, real_copy, real_open = [], ps.copy_pages, ps.open_reader

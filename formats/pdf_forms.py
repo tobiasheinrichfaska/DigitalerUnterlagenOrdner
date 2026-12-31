@@ -275,7 +275,7 @@ class _Form:
             self.defaults.setdefault(key, value)
         if bool(source.get("/NeedAppearances", False)):
             self.need_appearances = True
-        own = set()
+        own = {str(top["/T"]) for top in tops if "/T" in top}  # also the names still to come
         for top in tops:
             if renames:
                 for node in _field_tree(top):

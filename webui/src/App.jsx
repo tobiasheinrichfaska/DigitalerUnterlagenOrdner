@@ -9,6 +9,7 @@ import { ExportDialog } from './ExportDialog'
 import { Toolbar } from './Toolbar'
 import { TagViewBar } from './TagViewBar'
 import { StatusBar } from './StatusBar'
+import { Messages } from './Messages'
 import { DatevBar } from './DatevBar'
 import { DatevFileDialog } from './DatevFileDialog'
 import { RedactionConfirmDialog, RedactionResultDialog } from './RedactionDialog'
@@ -1114,16 +1115,6 @@ export default function App() {
         />
       </div>
 
-      {/* Always-mounted live regions: screen readers only reliably announce TEXT
-          inserted into an existing aria-live node, not a node mounted with its text.
-          Empty → visually collapsed via the :empty CSS rule (never display:none,
-          which would drop the region from the accessibility tree). They lie over the lower edge of tree and
-          preview and take no room: a message coming or going moves nothing away from the pointer. */}
-      <div className="messages">
-        <p className="error" dir="auto" aria-live="polite">{error ? `⚠ ${localizeMessage(t, error)}` : ''}</p>
-        <p className="notice" dir="auto" aria-live="polite">{notice ? `✓ ${notice}` : ''}</p>
-      </div>
-
       <ContextMenu menu={menu} dispatch={dispatch} onClose={() => setMenu(null)} mergeIds={mergeable} group={groupable} onExport={exportPdf} confirmHidden={confirmHidden} onDelete={deleteSelection} onGroup={groupSelection} onOpenInPdfTool={openInPdfTool} onRedact={startRedaction} selectedIds={selectedIds}
         onSetCollapsed={setCollapsedFor} onExpandAll={expandAll} onCollapseAll={collapseAll} statuses={config?.statuses ?? []} editLocked={viewActive} draftId={draftNodeId} />
 
@@ -1178,7 +1169,10 @@ export default function App() {
         </div>
       )}
 
-      <StatusBar docPages={docPages} />
+      <StatusBar docPages={docPages}>
+        <Messages error={error ? `⚠ ${localizeMessage(t, error)}` : ''} notice={notice ? `✓ ${notice}` : ''}
+          onCloseError={() => setError(null)} onCloseNotice={() => setNotice(null)} />
+      </StatusBar>
     </div>
   )
 }

@@ -1,14 +1,14 @@
 // Bottom status bar: shows what's happening in the background (compression /
 // preview rendering / cache prefetch) and the render-cache occupancy. Activity
 // counts come from core.js (in-flight heavy calls); cache stats are polled from
-// the core (cheap render_stats).
+// the core (cheap render_stats). Between the two: the messages (children, see Messages.jsx).
 import { useEffect, useState } from 'react'
 import { core, onActivity } from './lib/core'
 import { useT } from './i18n/LanguageProvider'
 
 const mb = (b) => Math.round((b || 0) / (1024 * 1024))
 
-export function StatusBar({ docPages = 0 }) {
+export function StatusBar({ docPages = 0, children }) {
   const { t } = useT()
   const [act, setAct] = useState({ compress: 0, render: 0 })
   const [stats, setStats] = useState(null)
@@ -38,6 +38,7 @@ export function StatusBar({ docPages = 0 }) {
       <span className={busy ? 'sb-activity busy' : 'sb-activity'} role="status">
         {busy ? `⚙ ${parts.join(' · ')}` : t('Bereit')}
       </span>
+      {children}
       {stats && (
         <span className="sb-cache" title={t('Vorschau-Cache · {free} MB frei', { free: mb(stats.cache_free) })}>
           📦 {t('Cache {used}/{total} MB · {pages}/{doc} Seiten', {

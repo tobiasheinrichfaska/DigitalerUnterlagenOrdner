@@ -890,6 +890,11 @@ class PDFStorage:
                 self.root.add_child(node)
 
         self._data, self._rescue = b"", None
+        if not isinstance(structure.get("children"), list) and not total_pages:
+            # our writer always lists them, an empty document too: with the list damaged and no page
+            # left nothing else would tell that this file held something (audit round 71)
+            self.load_warnings.append(
+                "Seitenbaum nicht lesbar – Dokumentinhalt konnte nicht geladen werden")
         if self._unreadable and not self._slice_bytes:
             raise ValueError("keine Seite einzeln lesbar")  # one entry with the whole file is better
 

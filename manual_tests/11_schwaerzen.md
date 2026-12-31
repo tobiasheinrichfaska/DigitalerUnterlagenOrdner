@@ -97,7 +97,7 @@
    - Ergebnisdialog mit dem Text „… wurde im Original geschwärzt. Die Selbstprüfung des Aufbaus hat bestanden: Die geschwärzten Seiten sind reine Bilder ohne Text. Ob alles Vertrauliche abgedeckt ist, prüft sie nicht – bitte das Ergebnis selbst ansehen.“; die Seite zeigt den schwarzen Balken, der Entwurf ist leer.
 4. Falls der Ergebnisdialog **Sicherungskopie beim Speichern weglassen…** anbietet: anklicken.
    - Eine Rückfrage mit dem Warntext erscheint; nach **OK** gilt die Auswahl nur für dieses geöffnete Dokument.
-   - *Nicht offensichtlich:* Nach **OK** schließt sich der Ergebnisdialog samt Hinweisliste; unten, direkt über der Statuszeile, erscheint die Meldung „✓ Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“
+   - *Nicht offensichtlich:* Nach **OK** schließt sich der Ergebnisdialog samt Hinweisliste; unten in der Statuszeile erscheint die Meldung „✓ Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“
 
 **Erwartet:** Schlägt die Selbstprüfung fehl, erscheint „Schwärzen fehlgeschlagen“ mit Grund – nie stilles Scheitern. *Nicht offensichtlich:* „Selbstprüfung bestanden“ heißt nur, dass der **Aufbau** stimmt (Seitenzahl, geschwärzte Seiten ohne Text); ob jede vertrauliche Stelle von einem Balken getroffen wurde, sehen nur Sie – schauen Sie das Ergebnis an.
 
@@ -181,7 +181,7 @@
 3. Im Ordner der Datei nachsehen, ob eine `.original.bak`-Datei entstanden ist.
 4. Eine **frische Kopie** von `Teil_A_1_Seite.pdf` aus dem Testpaket in einen leeren Ordner legen (die gespeicherte Datei aus Schritt 2 ist jetzt eine BelegTool-Datei, für sie gibt es keine Sicherungskopie). Diese Kopie über **📂 Öffnen** öffnen, schwärzen, im Ergebnisdialog des Schwärzens **Sicherungskopie beim Speichern weglassen…** wählen und die Warnung bestätigen, dann speichern und die Frage „Originaldatei überschreiben?“ bestätigen.
 
-**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. In Schritt 4 schließt sich der Ergebnisdialog nach dem Bestätigen, unten, direkt über der Statuszeile, erscheint die Meldung „✓ Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“ Die Frage beim Speichern sagt „Es wird keine Sicherungskopie angelegt.“ Nach dem Speichern liegt neben der frischen Kopie keine `.original.bak`; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
+**Erwartet:** Nach Schritt 3 liegt die `.original.bak` mit der **ungeschwärzten** Fassung neben der Datei – sie muss selbst gelöscht werden. In Schritt 4 schließt sich der Ergebnisdialog nach dem Bestätigen, unten in der Statuszeile erscheint die Meldung „✓ Beim Speichern wird keine Sicherungskopie der Originaldatei angelegt.“ Die Frage beim Speichern sagt „Es wird keine Sicherungskopie angelegt.“ Nach dem Speichern liegt neben der frischen Kopie keine `.original.bak`; die ungeschwärzte Fassung ist danach nicht mehr wiederherstellbar. Die Auswahl gilt nur für diese geöffnete Datei und wird beim erneuten Öffnen vergessen.
 
 ## MT-S7: Beschädigter Seitenbaum
 

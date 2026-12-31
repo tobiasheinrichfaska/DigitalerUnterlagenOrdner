@@ -218,7 +218,7 @@ build-time only (the prod build is static assets under `webui/dist/`).
 | `webui/src/SaveSplitButton.jsx` | Save split-button: main part saves in place (dirty „•"), caret opens „Speichern unter…" via `hooks/useMenu.js`. |
 | `webui/src/DatevBar.jsx` | **The v3.10 in-app DATEV UI** — header „DATEV" toggle (`set_datev_mode`), „von DATEV" badge, write-back / „nach DATEV ablegen" actions. |
 | `webui/src/Preview.jsx`, `PreviewPane.jsx` | Virtualized windowed preview (IntersectionObserver + aspect placeholders + ±5 prefetch + per-node scroll memory + zoom anchor via `lib/zoomAnchor.js`); `PreviewPane` is its container. |
-| `webui/src/StatusBar.jsx` | Bottom status bar: background activity (compression / preview / cache prefetch) and the render-cache size with −/＋ buttons. Errors and notices are the two live regions directly above it (`App.jsx`, `.messages`: they lie over the lower edge of tree and preview and take no room, so that a message never moves what the user is about to click; both lists end with `--message-room`; guard `e2e/header-layout.spec.js`); the unsaved „•“ sits in the title. |
+| `webui/src/StatusBar.jsx` | Bottom status bar: background activity (compression / preview / cache prefetch) and the render-cache size with −/＋ buttons. Errors and notices stand in its middle (`Messages.jsx`, two always-mounted live regions, each with ✕): one line covers and moves nothing, more lines reach up over tree and preview (≤ 22vh in all; `--message-cover` keeps the chosen row clear, both lists end with `--message-room`; guard `e2e/header-layout.spec.js`); the unsaved „•“ sits in the title. |
 | `webui/src/OverwriteDialog.jsx` | Asks before an opened plain PDF is replaced (which files, and the backup, are decided in `core/save_policy.py`). |
 | `webui/src/DatevFileDialog.jsx` | The organizer's DATEV filing dialog (Mandant search, folder/register, Belegdatum, Veranlagungszeitraum); prop-driven, logic in `lib/datevFiling.js`. |
 | `webui/src/ExportDialog.jsx`, `SaveDialog.jsx` | Export-options dialog (TOC / tag index / bookmarks / split + „Nach DATEV ablegen"); save/embed-variants prompt. |
@@ -1094,6 +1094,8 @@ Deferred *features* and the full rationale live under **Open / deferred items** 
   combined; overflow folds into names) so a crafted archive can never produce a tree the
   `.belegtool` loader (`_MAX_TREE_DEPTH = 200`) refuses to REOPEN — all guarded by
   `tests/test_zip_member_guard.py` + `tests/test_archive_total_depth.py` in `belegtool-archives`.
+- **Moving an entry while a split is still running (audit 71, accepted).** `Move` carries a position in the tree the user saw; if the split of an earlier
+  sibling finishes first, the entry lands that many places too early. The window is under a second for a 1000-page file, undo restores it.
 - **Damaged pages in a `.belegtool` (audit 69).** A page tree entry that holds no page any more keeps its place
   (`infra/pdf_pages.page_slots`), so the documents behind it keep their own pages; damage pypdf stops at is repaired by
   writing the file anew once, then only the page itself is lost (`PDFStorage._leaf_pages`); a page that comes out of it

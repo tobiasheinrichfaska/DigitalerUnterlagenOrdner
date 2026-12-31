@@ -1895,8 +1895,6 @@ class CoreApi:
                 # CC-2: a session closed meanwhile must not be re-bound
                 self._paths[session] = path  # bind the session to this file for in-place saves
                 self._degraded.discard(session)  # the rescue is saved — a normal session again
-                if was_untitled:
-                    renamed = self._adopt_file_name_locked(s, path)  # AC-3
             else:
                 # ST-2: closed or replaced (open on the same id) while we wrote: the file is
                 # written, but the new binding/dirty state belongs to the new document
@@ -1904,6 +1902,10 @@ class CoreApi:
             view_dir = self._view_dirs.get(session)
             # an edit made while we wrote keeps the document dirty: the UI mirrors this
             dirty = s is not None and s.dirty
+        if was_untitled:  # AC-3; under the mutation lock: a running merge would write the old name back
+            with self._slock(session), self._lock:
+                if self._sessions.get(session) is snap_session:
+                    renamed = self._adopt_file_name_locked(snap_session, path)
         if view_dir:
             self._touch_view_dir(view_dir)  # saving through a view keeps it sweep-safe
         out = {"ok": True, "session": session, "path": path, "dirty": dirty}
@@ -2346,7 +2348,7 @@ class CoreApi:
                 "original_size": len(data), "options": options}
 
     def _clear_no_gain(self, session: str, node_id: str, evaluated) -> None:
-        with self._lock:
+        with self._slock(session), self._lock:
             s = self._sessions.get(session)
             if s is None:
                 return

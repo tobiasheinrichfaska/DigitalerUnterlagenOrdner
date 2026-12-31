@@ -252,6 +252,13 @@ describe('applying to the original', () => {
     expect(dlg.textContent).toContain('keine Texterkennung')
     expect(dlg.textContent).toContain('nicht rückgängig')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveFocus()) // Enter never destroys
+    fireEvent.keyDown(document.body, { key: 'n', ctrlKey: true }) // shortcuts are off behind the dialog (audit round 69)
+    await new Promise((r) => { setTimeout(r, 30) })
+    expect(callsOf(calls, 'new_window')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'n', ctrlKey: true })
+    await waitFor(() => expect(callsOf(calls, 'new_window')).toHaveLength(1))
   })
 
   it('Abbrechen sends nothing more and keeps the bars', async () => {

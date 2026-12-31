@@ -126,43 +126,34 @@ def test_digest_memo_distinguishes_equal_lifetimes():
     assert eng.variants_for(b) == {}
 
 
-def test_persisted_layer_is_safe_under_concurrent_seed_and_read():
+def test_the_persisted_layer_is_only_touched_under_its_lock():
     # Regression: seed_variants wrote the persisted layer unlocked while variants_for iterated it on
-    # another thread -> "dictionary changed size during iteration". Both threads use the SAME source:
-    # since the digest index (PF-2) a reader only walks the entries of its own source.
-    import sys
-    import threading
-    import time
+    # another thread -> "dictionary changed size during iteration". Racing two threads showed the
+    # missing lock only in some runs, so every access is checked instead (audit 69).
     eng = RealEngine()
+    touched = []
+
+    def checked(name):
+        def method(self, *args):
+            touched.append(name)
+            assert eng._mcache_lock.locked(), f"{name} without the lock"
+            if name == "setdefault" and args[1] == {}:
+                args = args[0], Guarded()  # the entries of one source are iterated as well
+            return getattr(dict, name)(self, *args)
+        return method
+
+    Guarded = type("Guarded", (dict,), {name: checked(name) for name in (
+        "__getitem__", "__setitem__", "__delitem__", "__iter__", "__contains__",
+        "get", "setdefault", "pop", "items", "keys", "values", "clear")})
+    eng._persisted, eng._pidx = Guarded(), Guarded()
     src = b"%PDF-reader-source"
+    eng.seed_variants(src, {150: {"jpg": b"V"}, 200: {"jpg": b"W"}})
+    assert eng.variants_for(src) == {150: {"jpg": b"V"}, 200: {"jpg": b"W"}}
+    assert eng.evaluated(src)
+    assert eng._all_methods(src, 150) == {"jpg": b"V"}
+    eng.prune_persisted([src], [])
+    assert eng.variants_for(src) == {}
     eng.seed_variants(src, {150: {"jpg": b"V"}})
-    errors = []
-    done = threading.Event()
-
-    def seeder():
-        try:
-            for i in range(10):  # one lock round per entry
-                eng.seed_variants(src, {1000 * (i + 1) + n: {"jpg": b"x"} for n in range(1000)})
-        finally:
-            done.set()
-
-    def reader():
-        try:
-            while not done.is_set():
-                eng.variants_for(src)
-                eng.evaluated(src)
-                time.sleep(0)  # let the seeder in: a tight loop starved it for up to 5 minutes on Windows
-        except RuntimeError as e:  # pragma: no cover - only on regression
-            errors.append(e)
-
-    t1, t2 = threading.Thread(target=seeder), threading.Thread(target=reader)
-    interval = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)  # switch threads as often as possible, also inside the reader's loop
-    try:
-        t2.start(); t1.start()
-        t1.join(); t2.join()
-    finally:
-        sys.setswitchinterval(interval)
-    assert errors == []
-    known = eng.variants_for(src)
-    assert len(known) == 10_001 and known[150] == {"jpg": b"V"}
+    eng.forget(src)
+    eng.release_all()
+    assert {"__setitem__", "__iter__", "get", "setdefault", "pop", "clear"} <= set(touched)

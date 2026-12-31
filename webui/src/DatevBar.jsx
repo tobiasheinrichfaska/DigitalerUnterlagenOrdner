@@ -15,7 +15,7 @@ export function DatevBar({ datevMode, connected, serviceConnected, sourceName, c
   // so the actions are disabled and the reason is shown — never a dead button.
   const online = serviceConnected === true
   const connecting = serviceConnected == null
-  const connLabel = connecting ? t('verbinde…') : t('keine Verbindung')
+  const labels = [`⏳ ${t('verbinde…')}`, `⚠️ ${t('keine Verbindung')}`, `✓ ${t('verbunden')}`]
   return (
     <div className={`datev-bar${datevMode ? ' on' : ''}`}>
       <button type="button" className={`datev-toggle${datevMode ? ' active' : ''}`}
@@ -23,10 +23,11 @@ export function DatevBar({ datevMode, connected, serviceConnected, sourceName, c
         title={t('DATEV-Modus ein-/ausschalten')}>
         DATEV{datevMode ? ' ●' : ''}
       </button>
-      {datevMode && !online && (
-        <span className={`datev-conn${connecting ? ' connecting' : ' offline'}`}
-          title={t('Verbindung zur DATEV-Schnittstelle')}>
-          {connecting ? '⏳' : '⚠️'} {connLabel}
+      {/* always as wide as its longest text: the answer comes at any time and must not move the toolbar */}
+      {datevMode && (
+        <span className={`datev-conn${connecting ? ' connecting' : online ? '' : ' offline'}`}
+          title={t('Verbindung zur DATEV-Schnittstelle')} data-widest={labels.join('\n')}>
+          {labels[connecting ? 0 : online ? 2 : 1]}
         </span>
       )}
       {datevMode && connected && (

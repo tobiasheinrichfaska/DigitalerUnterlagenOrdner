@@ -45,6 +45,10 @@ STATUS_PRIOR_YEAR = "vorjahreswert"
 STATUSES = (STATUS_NONE, STATUS_TODO, STATUS_DONE, STATUS_PRIOR_YEAR)
 
 
+# A document with more entries (the root not counted) is not loaded completely any more
+# (formats/pdf_storage.py), so no command may build one.
+MAX_NODES = 50_000
+
 _SURROGATES = re.compile("[\ud800-\udfff]")
 
 

@@ -258,6 +258,36 @@ def append_document(writer, data) -> PdfReader:
             logger.warning("Seiten nicht kopierbar – Datei neu geschrieben: %s", type(e).__name__)
 
 
+def page_slots(reader, expected: int):
+    """The pages of ``reader`` in the order of the page tree, with None for every entry that holds no
+    page any more: pypdf leaves those out, and all later pages move up. Answers None unless exactly
+    ``expected`` places are found; where pages are missing then cannot be told."""
+    slots, found = [], 0
+    stack = [(reader.root_object.get("/Pages"), 0)]
+    ancestors = []
+    while stack:
+        node, depth = stack.pop()
+        del ancestors[depth:]
+        node = node.get_object() if node is not None else None
+        kind = None
+        if isinstance(node, DictionaryObject):
+            kind = node["/Type"] if "/Type" in node else "/Pages" if "/Kids" in node else "/Page"
+        if kind == "/Pages":
+            if any(node is a for a in ancestors) or len(slots) + len(stack) > 2 * expected + 1000:
+                return None
+            ancestors.append(node)
+            kids = node.get("/Kids")
+            kids = kids.get_object() if kids is not None else None
+            if isinstance(kids, ArrayObject):
+                stack.extend((kid, depth + 1) for kid in reversed(list(list.__iter__(kids))))
+        elif kind == "/Page":
+            slots.append(found)
+            found += 1
+        else:
+            slots.append(None)
+    return slots if len(slots) == expected and found == len(reader.pages) else None
+
+
 def missing_pages(pdf) -> int:
     """Entries of the page tree that hold no page any more. Open with
     ``inherit_page_attributes=False`` and ask before ``pdf.pages``: both drop them silently."""

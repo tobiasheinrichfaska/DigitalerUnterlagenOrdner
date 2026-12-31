@@ -257,6 +257,7 @@ describe('App — shortcuts are off while the DATEV filing dialog is open (F3, a
     const cancel = await screen.findByText('Abbrechen')
     cancel.focus()
     fireEvent.keyDown(cancel, { key: 'Delete' })
+    fireEvent.keyDown(document.body, { key: 'Delete' }) // not on a button: only the lock stops it
     await new Promise((r) => setTimeout(r, 50)) // the bridge call is async — give it time to (wrongly) fire
     expect(called(calls, 'dispatch').length).toBe(0)
     // control: after the dialog closed the very same key DOES delete (the test can fail)
@@ -426,8 +427,7 @@ describe('App — DATEV filing dialog (audit v4, W-5 and W-7)', () => {
     fireEvent.click(await screen.findByText('Nach DATEV ablegen'))
     const cancel = await screen.findByRole('button', { name: 'Abbrechen' })
     const before = called(calls, 'dispatch').length
-    fireEvent.keyDown(cancel, { key: 'Delete' })
-    fireEvent.keyDown(cancel, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(cancel, { key: 'Delete' }) // Ctrl+Z: App.keyboard.test.jsx, modal gating
     await new Promise((r) => { setTimeout(r, 50) })
     expect(called(calls, 'dispatch').length).toBe(before)
     expect(confirm).not.toHaveBeenCalled()

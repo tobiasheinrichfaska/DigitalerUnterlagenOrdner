@@ -78,6 +78,7 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 - *Besonders wichtig:* **💾 Speichern überschreibt die beschädigte Datei NICHT** — es öffnet den **Speichern-unter-Dialog** (die App hat den Pfad absichtlich nicht übernommen). Der vorgeschlagene Dateiname endet auf **„(wiederhergestellt)"**, damit nicht versehentlich per Enter + „Ersetzen" doch das Original überschrieben wird. Das Original bleibt unverändert auf der Platte.
 - In Versionen vor 3.11.4 öffnete eine beschädigte Datei **still** als leeres oder flaches Dokument und Strg+S überschrieb das Original kommentarlos — genau dieses Verhalten darf nicht mehr auftreten.
 - Der Import einer beschädigten `.belegtool` über **📥 Importieren** wird mit Begründung **abgelehnt** (statt ein beschädigtes Fragment einzubetten).
+- *Nicht offensichtlich:* Ist in einer Mappe nur eine einzelne Seite beschädigt, fehlt nur diese Seite; die Meldung nennt den Eintrag, und alle anderen Einträge behalten ihre eigenen Seiten. Fehlen Seiten, deren Platz nicht mehr feststellbar ist (wie in dieser Beispieldatei), steht zusätzlich „Seiten fehlen, die Zuordnung ist unsicher – bitte jeden Eintrag prüfen“ in der Meldung.
 - *Hinweis:* Auch extern veränderte Dateien werden erkannt — z. B. meldet eine von einem Fremdwerkzeug um Seiten ergänzte Datei „… Seiten mehr als die Struktur beschreibt", und ein von einem Fremdwerkzeug „optimiertes"/neu geschriebenes BelegTool-Dokument behält seine Ordnerstruktur.
 
 ---

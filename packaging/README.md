@@ -127,7 +127,7 @@ missing, and refreshes the shell. Idempotent; keeps a copy of itself in the inst
 For `.pdf` both install ways only offer „Open with": the MSIX declares a second
 `FileTypeAssociation`; the script adds ProgID `BelegTool.Pdf` to `.pdf\OpenWithProgids` (never the
 default program, `UserChoice` untouched) and uninstall removes exactly that entry. Guard:
-`tests/test_pdf_open_with.py`.
+`tests/repo/test_pdf_open_with.py`.
 
 ⚠️ Per-user `UserChoice` for `.belegtool` outranks HKLM — clear any stale per-user
 association first, or it overrides this machine-wide handler.

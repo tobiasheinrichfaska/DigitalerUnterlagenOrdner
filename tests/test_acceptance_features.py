@@ -1854,5 +1854,5 @@ class TestFileLock:
 # 11. Red front dot rendering and the background "proactive sweep" of <=5-page leaves after load
 #              (App.jsx): vitest App.sweep tests, manual_tests/06 MT-44/MT-47.
 # 13. A real exclusive Win32 handle / "in use" message for a second user, locked in-place save and
-#              save-as re-lock: Windows-only -> tests/test_file_lock_integration.py (skipped on
+#              save-as re-lock: Windows-only -> tests/storage/test_file_lock_integration.py (skipped on
 #              Linux), manual_tests/ (file lock case).

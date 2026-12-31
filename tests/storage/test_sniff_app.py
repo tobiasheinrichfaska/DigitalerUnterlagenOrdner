@@ -14,7 +14,7 @@ import host
 from core.api import CoreApi
 from helpers import create_valid_pdf
 
-INPUT = Path(__file__).resolve().parent / "data" / "input"
+INPUT = Path(__file__).resolve().parents[1] / "data" / "input"
 
 
 def _put(tmp_path, name, data):

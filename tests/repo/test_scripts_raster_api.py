@@ -6,7 +6,7 @@ from pathlib import Path
 
 from belegtool_compress import raster
 
-SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 
 def test_scripts_use_only_existing_raster_names():

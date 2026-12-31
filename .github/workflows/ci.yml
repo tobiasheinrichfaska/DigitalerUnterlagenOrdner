@@ -234,7 +234,7 @@ jobs:
           retention-days: 7
 
   # Eine Pruefung fuer alle Testjobs: gruen nur, wenn jeder davon gruen ist (uebersprungen zaehlt nicht als gruen).
-  # Neuer Testjob -> hier eintragen (Waechter: tests/test_ci_workflow.py).
+  # Neuer Testjob -> hier eintragen (Waechter: tests/repo/test_ci_workflow.py).
   gate:
     name: Gate
     if: always() && (github.event_name != 'workflow_dispatch' || inputs.auftrag == 'tests')
@@ -270,7 +270,7 @@ jobs:
             requirements-dev.txt
       - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: python scripts/build_testkit.py
-      - run: python -m pytest -q tests/test_testkit.py
+      - run: python -m pytest -q tests/repo/test_testkit.py
       - name: Geaenderte Dateien sammeln
         shell: bash
         run: |

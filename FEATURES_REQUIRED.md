@@ -66,15 +66,15 @@ notice reports the file count. (Split mode uses its own TOC, not the index/bookm
   and PDF-Tool) asks „Originaldatei überschreiben?" (overwrite / save as / cancel) once per session
   and file, and writes a `<file>.original.bak` (never overwritten: `…original-2.bak`) before the first
   write. A failed backup writes nothing and is shown. `.belegtool`, structured PDFs and DATEV
-  checkouts save as before. Guards: `tests/test_save_policy.py`, `webui/src/App.overwrite.test.jsx`,
+  checkouts save as before. Guards: `tests/storage/test_save_policy.py`, `webui/src/App.overwrite.test.jsx`,
   `webui/e2e/pdftool-overwrite.spec.js`; manual MT-15e.
 - **A multi-page plain PDF opens as a new unsaved document**: opened directly (double click,
   „Öffnen mit“, 📂 Öffnen) it shows in the organizer with „•“; **Speichern** asks for a name and
   never writes the original by itself. A one-page PDF, a `.belegtool`, a structured PDF and a DATEV
-  checkout open as before. Guard: `tests/test_open_multipage_pdf.py`; manual MT-15c / MT-15f.
+  checkout open as before. Guard: `tests/storage/test_open_multipage_pdf.py`; manual MT-15c / MT-15f.
 - **„Öffnen mit" for `.pdf`** (MSIX and `install-machinewide.ps1`): BelegTool is offered, never set
   as the default program; uninstall removes the entry. No single-instance forwarding. Guard:
-  `tests/test_pdf_open_with.py`; manual MT-15f.
+  `tests/repo/test_pdf_open_with.py`; manual MT-15f.
 
 ## 7. DATEV mode (v3.10.0 / v3.11.x — off by default, opt-in per user)
 Only when the per-user **DATEV mode** is on (header „DATEV" toggle); when off, the `datev`
@@ -94,7 +94,7 @@ package is never imported and none of this is reachable.
   `.belegtool` or a PDF with `/JSONStructure`, or saved once), „Nach DATEV ablegen“ and „Nach DATEV
   zurückschreiben“ hand over the complete file (tree, metadata, variant attachments, unsaved changes); a new
   filing is named `.belegtool`. A plain PDF stays a PDF. Export → DATEV stays flat PDFs on purpose.
-  Guard: `tests/test_datev_belegtool_filing.py`.
+  Guard: `tests/datev/test_datev_belegtool_filing.py`.
 - **Export → DATEV (same client)**: with a connected document, the export dialog offers „Nach
   DATEV ablegen (gleicher Mandant)"; `datev_export` files **every produced PDF** (single or each
   split part) as its own new document; a partial failure reports „Nur X von Y …".
@@ -111,7 +111,7 @@ package is never imported and none of this is reachable.
   provenance + write-back baseline in the session AND in the written copy (a later write-back
   reports „nicht verknüpft"); an in-place save keeps the link. DATEV provenance is also not part
   of undo/redo (undo/redo never drops or rewinds it). Guards: `test_save_as_clears_datev_link_and_copy_carries_none`,
-  `test_save_in_place_keeps_datev_link`, `test_provenance_survives_undo_redo` (`tests/test_datev_coreapi.py`).
+  `test_save_in_place_keeps_datev_link`, `test_provenance_survives_undo_redo` (`tests/datev/test_datev_coreapi.py`).
 - **Filing dialog (v3.11.0)**: „Nach DATEV ablegen" opens a filing
   dialog (searchable Mandant, folder/register, Belegdatum, Veranlagungsjahr/-monat). A **Bezeichnung**
   (the DATEV document name, prefilled) is required; filing without one is refused.

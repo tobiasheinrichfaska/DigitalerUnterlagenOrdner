@@ -177,7 +177,7 @@ def test_os_releases_lock_when_holder_process_dies(tmp_path):
     p = _file(tmp_path)
     ready = str(tmp_path / "ready.flag")
     errfile = str(tmp_path / "child.err")
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     child = subprocess.Popen([sys.executable, "-c", textwrap.dedent(f"""
         import sys, time
         sys.path.insert(0, {root!r})

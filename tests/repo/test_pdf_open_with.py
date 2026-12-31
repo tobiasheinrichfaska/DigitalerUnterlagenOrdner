@@ -8,7 +8,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UAP = "{http://schemas.microsoft.com/appx/manifest/uap/windows10}"
 
 

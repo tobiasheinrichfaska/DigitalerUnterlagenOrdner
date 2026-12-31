@@ -24,7 +24,7 @@ archives_imports = collect_submodules('belegtool_archives')
 compress_imports = collect_submodules('belegtool_compress')
 
 # PDF rasterizer: pypdfium2 + its native pdfium DLL (pypdfium2_raw/pdfium.dll) and the version.json files it reads at
-# import. PyMuPDF (fitz) is NOT bundled any more (AGPL; guarded by tests/test_no_agpl_pdf_deps.py).
+# import. PyMuPDF (fitz) is NOT bundled any more (AGPL; guarded by tests/repo/test_no_agpl_pdf_deps.py).
 pdfium_binaries = collect_dynamic_libs('pypdfium2_raw') + collect_dynamic_libs('pypdfium2')
 pdfium_datas = collect_data_files('pypdfium2') + collect_data_files('pypdfium2_raw')
 pdfium_imports = collect_submodules('pypdfium2') + collect_submodules('pypdfium2_raw')
@@ -90,8 +90,8 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     # extract_msg (GPLv3) / RTFDE (LGPL) were replaced by the own olefile reader -- never bundle them again
-    # (guarded by tests/test_no_gpl_msg_deps.py). PyMuPDF (AGPL/Artifex) is a dev-only test oracle: never bundle it
-    # (guarded by tests/test_no_agpl_pdf_deps.py).
+    # (guarded by tests/repo/test_no_gpl_msg_deps.py). PyMuPDF (AGPL/Artifex) is a dev-only test oracle: never bundle it
+    # (guarded by tests/repo/test_no_agpl_pdf_deps.py).
     excludes=['pytest', 'unittest', 'extract_msg', 'RTFDE', 'fitz', 'pymupdf'],
     noarchive=False,
     # LGPL relinking/exchangeability (docs/licence-audit.md, "LGPL: Austausch/Relinking"): the pure-Python LGPL libraries

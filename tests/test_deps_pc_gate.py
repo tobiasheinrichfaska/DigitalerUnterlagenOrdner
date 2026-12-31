@@ -18,7 +18,7 @@ from reportlab.pdfgen import canvas
 from core.api import CoreApi
 from formats.pdf_node import PDFNode
 from formats.toc_export import export_pdf
-from test_html_import_e2e import server  # noqa: F401  (local HTTP server fixture)
+from tests.importer.test_html_import_e2e import server  # noqa: F401  (local HTTP server fixture)
 from universal_importer.converters import html_to_pdf
 from universal_importer.importer import UniversalImporter
 

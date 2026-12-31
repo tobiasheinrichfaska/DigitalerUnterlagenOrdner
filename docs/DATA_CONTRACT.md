@@ -148,5 +148,5 @@ these from the core rather than hardcoding them.
   (MINOR). Loaders must ignore unknown fields.
 - Renaming/removing a field, or changing `.belegtool`'s `/JSONStructure` key or
   page-mapping rule = **breaking** (MAJOR) — provide a migration/loader fallback.
-- Round-trip is covered by `tests/test_pdf_storage_structure.py`,
-  `tests/test_import_belegtool_root.py`, and the split/merge golden masters.
+- Round-trip is covered by `tests/storage/test_pdf_storage_structure.py`,
+  `tests/importer/test_import_belegtool_root.py`, and the split/merge golden masters.

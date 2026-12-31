@@ -4,7 +4,7 @@
 import re
 from pathlib import Path
 
-CI = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+CI = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 JOBS = dict(re.findall(r"(?ms)^  ([a-z0-9-]+):\n(    .*?)(?=^  [a-z0-9-]+:\n|\Z)", CI.split("\njobs:\n", 1)[1]))
 
 

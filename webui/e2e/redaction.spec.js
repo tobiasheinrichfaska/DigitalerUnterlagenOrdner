@@ -67,6 +67,52 @@ for (const [width, height] of [[853, 480], [911, 440], [683, 384], [640, 400], [
   })
 }
 
+// Audit round 72: the test above scrolls each control to the middle; the Tab key scrolls only as far as needed.
+for (const [width, height] of [[960, 600], [1024, 700], [1280, 720], [1366, 768]]) {
+  test(`what the Tab key reaches in the panel is seen (${width}x${height})`, async ({ page }) => {
+    await startMode(page)
+    await page.setViewportSize({ width, height })
+    await page.getByRole('button', { name: 'Tags', exact: false }).first().click() // the tag line takes room as well
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Balken hinzufügen' }).click()
+    await page.getByTestId('redact-panel').focus()
+    const seen = []
+    const hidden = []
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab')
+      const at = await page.evaluate(() => {
+        const el = document.activeElement
+        if (!el.closest('.redact-panel')) return null
+        const { x, y, width: w, height: h } = el.getBoundingClientRect()
+        const hit = document.elementFromPoint(x + w / 2, y + h / 2)
+        return { name: el.textContent || el.type, ok: hit === el || el.contains(hit) || (hit?.tagName === 'LABEL' && hit.contains(el)) }
+      })
+      if (!at) break
+      seen.push(at.name)
+      if (!at.ok) hidden.push(at.name)
+    }
+    expect(seen.length).toBeGreaterThan(8)
+    expect(hidden).toEqual([])
+    const free = await page.getByTestId('redact-panel').evaluate((el) => {
+      const row = el.querySelector('.redact-actions')
+      return getComputedStyle(row).position === 'sticky' ? 1 - row.offsetHeight / el.clientHeight : 1
+    })
+    expect(free).toBeGreaterThan(0.6)
+  })
+}
+
+test('a bar the keyboard reaches lies above a long message', async ({ page }) => {
+  await startMode(page)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Balken hinzufügen' }).click()
+  await page.locator('p.error').evaluate((el) => { el.textContent = 'Film.mp4: Dateityp nicht unterstützt; '.repeat(60) })
+  await expect.poll(() => page.evaluate(() => parseInt(document.documentElement.style.getPropertyValue('--message-cover'), 10))).toBeGreaterThan(50)
+  const bar = page.locator('.redact-bar').last()
+  await page.locator('.win-preview').evaluate((el) => { el.scrollTop = 0 })
+  await bar.evaluate((el) => { el.blur(); el.focus() })
+  const [end, top] = [(await bar.boundingBox()), await page.locator('.messages-box').boundingBox()]
+  expect(end.y + end.height).toBeLessThanOrEqual(top.y + 1)
+})
+
 test('a bar never covers the message that a page could not be loaded', async ({ page }) => {
   await startMode(page)
   await drag(page, page.getByTestId('redact-overlay').first(), [0.1, 0.02], [0.9, 0.3])

@@ -19,6 +19,7 @@ Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches
 **Erwartet:**
 - Links steht, was im Hintergrund läuft: **⚙ Komprimiere N**, **Vorschau lädt N**, **Cache füllt** – oder **Bereit**, wenn nichts zu tun ist.
 - *Nicht offensichtlich:* **Komprimiere N** zählt **Dokumente**, nicht einzelne Rechenschritte.
+- *Nicht offensichtlich:* Solange in der Mitte eine Meldung steht, zeigen beide Seiten nur ihr Symbol (⚙, 📦); mit **✕** an der Meldung kommt der Text zurück.
 - Die Cache-Anzeige steigt, während Seiten gezeichnet werden: **belegt / Budget in MB** und **zwischengespeicherte / gesamte Seiten**.
 - *Nicht offensichtlich:* Die Zahl der zwischengespeicherten Seiten kann die Seitenzahl des Dokuments **übersteigen** – die normale und die komprimierte Darstellung eines Dokuments werden getrennt gespeichert.
 - Schritt 4: Der Hinweistext nennt den freien Speicher („Vorschau-Cache · … MB frei“).

@@ -86,6 +86,20 @@ describe('help content', () => {
     }
   })
 
+  it('names states and the quoted buttons as the window shows them (audit round 72)', () => {
+    for (const lang of Object.keys(HELP).filter((l) => !['de', 'en', 'en-US', 'en-GB', 'qya', 'sjn'].includes(l))) {
+      const help = helpFor(lang)
+      const text = help.flatMap((s) => s.items).join(' ')
+      const names = ['Als Kopie schwärzen', 'Auf Original anwenden…', 'Nach DATEV ablegen', 'Nach DATEV zurückschreiben', 'Im PDF-Tool öffnen', 'Treffer suchen']
+      names.push('Zu erfassen', 'Erfasst', 'Vorjahr', 'Kein Status')
+      for (const name of names) expect(text, lang).toContain(translate(lang, name))
+      expect(text, lang).not.toMatch(/\{|"(Redact as copy|Find hits|File to DATEV|Rasterize the whole file)"/)
+    }
+    const fr = helpFor('fr').flatMap((s) => s.items).join(' ')
+    expect(fr).toContain('"Ganze Datei rastern"') // shortened quotes stay short
+    expect(fr).toContain('"<name> (geschwärzt)"')
+  })
+
   it('has an entry for every authored language', () => {
     // de + en + en-US/en-GB + 17 others (incl. qya/sjn best-effort Elvish) = 23
     expect(Object.keys(HELP)).toHaveLength(23)

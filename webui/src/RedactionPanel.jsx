@@ -1,6 +1,6 @@
 // Control strip shown above the preview while the redaction mode is on. Presentational: all state
 // and the actions come from useRedaction.
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { PatternSearch } from './PatternSearch'
 import { CopyKeepsOriginal } from './RedactionDialog'
@@ -25,6 +25,22 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   const { regions } = rd.draft
   if (rangeMsg && rangeMsg.regions !== regions) setRangeMsg(rangeMsg.regions ? null : { ...rangeMsg, regions })
 
+  // The row of buttons stays in sight as long as most of the panel is left beside it.
+  const panel = useRef(null)
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const el = panel.current
+    const row = el.querySelector('.redact-actions')
+    const measure = () => {
+      el.classList.toggle('roomy', el.clientHeight >= 3 * row.offsetHeight)
+      el.style.setProperty('--row', `${row.offsetHeight + 4}px`)
+    }
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    watch.observe(row)
+    return () => watch.disconnect()
+  }, [])
+
   const copy = () => {
     if (working) return // the draft is frozen while a redaction runs (Enter in the field has no disabled state)
     const r = rd.copyToRange(range, pageCount)
@@ -33,7 +49,7 @@ export function RedactionPanel({ rd, pageCount, currentPage, name, onClose }) {
   }
 
   return (
-    <section className="redact-panel" tabIndex={-1} aria-label={t('Schwärzen')} data-testid="redact-panel">
+    <section className="redact-panel" ref={panel} tabIndex={-1} aria-label={t('Schwärzen')} data-testid="redact-panel">
       <h3>{t('Schwärzen: {name}', { name })}</h3>
       <p className="redact-help">
         {t('Mit gedrückter Maustaste Balken über die Vorschau ziehen. Ein Balken lässt sich verschieben (ziehen oder Pfeiltasten), mit Umschalt+Pfeiltasten vergrößern und mit Entf löschen. Nichts wird verändert, bis Sie unten bestätigen.')}

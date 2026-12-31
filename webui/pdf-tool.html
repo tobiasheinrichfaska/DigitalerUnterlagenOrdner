@@ -26,7 +26,7 @@
         -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
       #pdf-status { margin-left: auto; color: #4b5563; white-space: nowrap;
         flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      #pdf-status:empty { display: none; }  /* a message that does not fit gets a line of its own */
+      #pdf-status:empty { position: absolute; }  /* takes no room, but stays a live region (never display: none) */
       .tb-group { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
       #zoom-label { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
       #page-input { width: 3em; font: inherit; padding: 3px 4px; text-align: center;
@@ -59,7 +59,7 @@
       </span>
       <button id="btn-datev" type="button" data-i18n-title="Mit DATEV verknüpftes Dokument zurückschreiben / ablegen" title="Mit DATEV verknüpftes Dokument zurückschreiben / ablegen" hidden></button>
       <span id="datev-link" dir="auto" hidden></span>
-      <span id="pdf-status" dir="auto"></span>
+      <span id="pdf-status" role="status" dir="auto"></span>
     </div>
     <div id="viewerArea"><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></div>
     <script type="module" src="/src/pdftool/main.js"></script>

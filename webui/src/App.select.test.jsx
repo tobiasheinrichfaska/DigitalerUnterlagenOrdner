@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
-import { dispatched, folder, installBridge, root, settle } from './test-bridge'
+import { dispatched, folder, installBridge, leaf as bridgeLeaf, root, settle } from './test-bridge'
 
 // root
 //  ├ alpha   (leaf)
@@ -329,5 +329,25 @@ describe('deleting a folder from the context menu asks like the Delete key (audi
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const calls = await openMenuDelete()
     expect(dispatched(calls)).toEqual([{ type: 'DeleteMany', node_ids: ['F'] }])
+  })
+})
+
+describe('the chosen entry goes away (audit round 72)', () => {
+  it('after merging, the new entry is chosen and the arrow keys go on from there', async () => {
+    const answers = {
+      dispatch: () => ({ ok: true, session: 's', can_undo: true, can_redo: false,
+        tree: root(bridgeLeaf('A', 'alpha'), bridgeLeaf('N', 'neu'), bridgeLeaf('D', 'delta')) }),
+    }
+    installBridge(root(bridgeLeaf('A', 'alpha'), bridgeLeaf('B', 'beta'), bridgeLeaf('C', 'gamma'), bridgeLeaf('D', 'delta')), answers)
+    render(<App />)
+    fireEvent.click(await screen.findByText(/beta/))
+    fireEvent.click(screen.getByText(/gamma/), { ctrlKey: true })
+    fireEvent.contextMenu(screen.getByText(/gamma/))
+    fireEvent.click(await screen.findByText(/Zusammenführen → 1 PDF/))
+    await waitFor(() => expect(isSel('neu')).toBe(true))
+    expect(primaryText()).toMatch(/neu/)
+    expect(selCount()).toBe(1)
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    await waitFor(() => expect(isSel('delta')).toBe(true))
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { indexTree, findNode, findParent, depthOf, isAncestorOf, afterLevels, newFolderTarget } from './tree'
+import { indexTree, findNode, findParent, depthOf, isAncestorOf, afterLevels, newFolderTarget, buildIndex, successor } from './tree'
 
 // root → [a, f → [b, g → [c]]]
 const root = {
@@ -107,5 +107,27 @@ describe('afterLevels — full level records (audit x3, MU-25)', () => {
   })
   it('an unknown id yields no levels', () => {
     expect(afterLevels(root, 'ghost')).toEqual([])
+  })
+})
+
+// audit round 72
+describe('successor: what is chosen when a change removed the chosen entry', () => {
+  const n = (id, ...children) => ({ id, name: id, is_folder: children.length > 0, children })
+  const old = n('root', n('a'), n('F', n('b'), n('c'), n('d')), n('e'))
+  const next = (tree, id) => successor(old, id, buildIndex(tree))?.id ?? null
+  it('takes what came in its place', () => {
+    expect(next(n('root', n('a'), n('F', n('new'), n('d')), n('e')), 'c')).toBe('new')
+    expect(next(n('root', n('p1'), n('p2'), n('F', n('b'), n('c'), n('d')), n('e')), 'a')).toBe('p1')
+  })
+  it('takes the neighbour below, else above, else the folder', () => {
+    expect(next(n('root', n('a'), n('F', n('b'), n('d')), n('e')), 'c')).toBe('d')
+    expect(next(n('root', n('a'), n('F', n('b')), n('e')), 'c')).toBe('b')
+    expect(next(n('root', n('a'), { ...n('F'), is_folder: true }, n('e')), 'c')).toBe('F')
+    expect(next(n('root', n('a'), n('e')), 'c')).toBe('e')
+  })
+  it('leaves an entry that is still there alone and survives an empty document', () => {
+    expect(next(old, 'c')).toBeNull()
+    expect(next(n('root'), 'c')).toBeNull()
+    expect(successor(null, 'c', buildIndex(old))).toBeNull()
   })
 })

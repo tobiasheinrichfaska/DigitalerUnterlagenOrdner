@@ -74,6 +74,7 @@ test.describe('PDF-Tool DATEV', () => {
     await page.goto('/pdf-tool.html')
     await page.locator('#btn-datev').click({ timeout: 20000 })
     const status = page.locator('#pdf-status')
+    await expect(status).toHaveAttribute('role', 'status') // told to screen readers
     await expect(status).toHaveText(/Der Serverstand weicht/, { timeout: 20000 })
     const { text, box } = await status.evaluate((n) => ({ text: n.scrollWidth, box: n.clientWidth }))
     expect(text).toBeLessThanOrEqual(box)

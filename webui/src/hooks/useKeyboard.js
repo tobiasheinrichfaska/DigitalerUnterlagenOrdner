@@ -185,7 +185,7 @@ export function useKeyboard({
     // The click is held back and repeated after the drop, so that it works on the new order.
     const onButton = (e) => {
       const button = grab && e.target?.closest?.('button')
-      if (!button || button.closest('[role="tree"]')) return
+      if (!button || button.closest('[role="tree"], .status-bar')) return // closing a message changes no document
       e.preventDefault()
       e.stopPropagation()
       drop(() => button.click())

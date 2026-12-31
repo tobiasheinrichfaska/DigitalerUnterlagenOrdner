@@ -17,7 +17,7 @@ import { useRedaction } from './hooks/useRedaction'
 import { displayName } from './lib/displayName'
 import { isDatevConnected, datevVerdictKey, datevSavedNotice } from './lib/datev'
 import { allTags, filterTree, groupByTag, isGroupNode, displayedNodeIds, realSelectionIds, countHiddenLeaves } from './lib/tags'
-import { findNode, findParent, buildIndex, afterLevels, newFolderTarget, isAncestorOf } from './lib/tree'
+import { findNode, findParent, buildIndex, afterLevels, newFolderTarget, isAncestorOf, successor } from './lib/tree'
 import { sweepCandidates } from './lib/status'
 import { useResizablePane } from './hooks/useResizablePane'
 import { useOsFileDrop } from './hooks/useOsFileDrop'
@@ -253,7 +253,9 @@ export default function App() {
 
   // push this window's unsaved state to the host (per-window close guard).
   // (A Python-side flag, not evaluate_js — the latter hangs during window close.)
-  useEffect(() => { core.setDirty(dirty).catch(() => {}) }, [dirty])
+  const [changing, setChanging] = useState(0) // changes sent but not answered yet: unsaved as well
+  const unsaved = dirty || changing > 0
+  useEffect(() => { core.setDirty(unsaved).catch(() => {}) }, [unsaved])
 
   // DATEV mode + SERVICE connection. The connect runs in the background on the host now
   // (it does a slow SSO handshake), so status can come back connecting:true — poll until it
@@ -296,7 +298,7 @@ export default function App() {
 
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
-  const liveRef = useRef({ state: null, dirty: false, busy: 0, selectedIds: [] })
+  const liveRef = useRef({ state: null, dirty: false, busy: 0, selected: null, selectedIds: [], viewActive: false })
   const afterChange = useCallback(
     (resp, { sync = false } = {}) => {
       if (sync) { // nobody acted in this window: what the user has not read yet stays
@@ -311,21 +313,25 @@ export default function App() {
         setGrab(null) // a whole-document change invalidates any keyboard-carry snapshot (AP-1)
         const ix = buildIndex(resp.tree)
         setSelectedIds((ids) => ids.filter((id) => ix.has(id))) // drop vanished ids
-        const heir = ix.get(liveRef.current.selectedIds.find((id) => ix.has(id)))?.node || null
+        const kept = ix.get(liveRef.current.selectedIds.find((id) => ix.has(id)))?.node
+        // nothing of it left (merged, split, undone): the place in a long tree is kept
+        const next = kept || liveRef.current.viewActive ? null : successor(liveRef.current.state?.tree, liveRef.current.selected?.id, ix)
+        if (next) { setSelectedIds([next.id]); setAnchorId(next.id) }
+        const heir = kept || next || null
         // functional update: a late response (e.g. a slow import) must refresh the CURRENT
         // primary selection, not the one captured when the call started (W-3). If it vanished,
         // an entry that is still selected takes over: never a marked row without a preview.
         setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
       }
     },
-    [apply, setSelected, setSelectedIds],
+    [apply, setSelected, setSelectedIds, setAnchorId],
   )
 
   // W-1: another window (the PDF-Tool's save_node_back) can change THIS session behind our
   // back. The organizer's React state only follows its own call responses, so re-read the
   // session when the window regains focus and adopt it if it differs. A host without
   // `get_state` (or any failure) is ignored.
-  useEffect(() => { liveRef.current = { state, dirty, busy, selectedIds } })
+  useEffect(() => { liveRef.current = { state, dirty, busy, selected, selectedIds, viewActive } })
   useEffect(() => {
     if (!session) return undefined
     let inflight = false
@@ -344,10 +350,16 @@ export default function App() {
     return () => window.removeEventListener('focus', onFocus)
   }, [session, afterChange])
 
-  const dispatch = useCallback(
-    (command) => run(core.dispatch(session, command)).then(afterChange),
-    [session, afterChange, run],
-  )
+  // A change on its way counts as unsaved (opening another file or closing the window asks); an answer that
+  // arrives after another document was opened belongs to nobody any more.
+  const change = useCallback((call) => {
+    const epoch = docEpoch.current
+    setChanging((n) => n + 1)
+    return run(call.then((resp) => (epoch === docEpoch.current ? resp : null)))
+      .then((resp) => { if (resp) afterChange(resp) })
+      .finally(() => setChanging((n) => n - 1))
+  }, [afterChange, run])
+  const dispatch = useCallback((command) => change(core.dispatch(session, command)), [session, change])
   // R4-PT2: the host calls this after a PDF-Tool save-back changed a node behind our back —
   // re-read the document (tree, dirty flag; the new `selected` identity re-renders the preview).
   useEffect(() => {
@@ -355,8 +367,8 @@ export default function App() {
     window.__belegRefresh = () => { core.docState(session).then((resp) => afterChange(resp, { sync: true })).catch(() => {}) }
     return () => { delete window.__belegRefresh }
   }, [session, afterChange])
-  const undo = () => run(core.undo(session)).then(afterChange)
-  const redo = () => run(core.redo(session)).then(afterChange)
+  const undo = () => change(core.undo(session))
+  const redo = () => change(core.redo(session))
 
   // imports land in the selected folder (or root if a leaf/nothing is selected)
   const importTarget = () => (selected?.is_folder ? selected.id : null)
@@ -749,7 +761,7 @@ export default function App() {
   const openFile = () => {
     if (refuseWhileFiling()) return
     if (refuseWhileRedacting()) return // a running redaction finishes on this document first
-    if (dirty && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
+    if (unsaved && !window.confirm(t('Eine andere Datei öffnen und die ungespeicherten Änderungen verwerfen?'))) return
     if (redactDraftRef.current && !confirmDiscard()) return // opening another file ends the redaction mode
     const opened = run(core.openFile(session)).then((resp) => { adoptOpened(resp); return resp })
     openingRef.current = opened

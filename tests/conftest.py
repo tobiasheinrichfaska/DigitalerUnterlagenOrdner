@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 # Datei: tests/conftest.py
+import logging
 import os
+import shutil
 import sys
 import tempfile
 import types
@@ -11,11 +13,27 @@ import types
 # Import - eine Funktions-Fixture kaeme zu spaet. Tests, die Pfade brauchen, setzen sie weiter selbst
 # per monkeypatch. Office-Golden-Tests (Marker `office`) brauchen das Profil nicht (nur die installierte
 # Office-App; COM-Server laufen im eigenen Prozess unter dem echten Profil) - Ausnahme daher unnoetig.
-_ISOLATED_HOME = tempfile.mkdtemp(prefix="beleg_testhome_")
+# Der Ordner fuer pytest (tmp_path) bleibt im System-Temp; bei pytest-xdist erben die Prozesse die Variable.
+_TEMP_ROOT = os.environ.setdefault("PYTEST_DEBUG_TEMPROOT", tempfile.gettempdir())
+_ISOLATED_HOME = tempfile.mkdtemp(prefix="beleg_testhome_", dir=_TEMP_ROOT)
 for _var, _sub in (("HOME", ""), ("USERPROFILE", ""), ("APPDATA", "AppData/Roaming"), ("LOCALAPPDATA", "AppData/Local")):
     _p = os.path.join(_ISOLATED_HOME, _sub) if _sub else _ISOLATED_HOME
     os.makedirs(_p, exist_ok=True)
     os.environ[_var] = _p
+
+# Eigener Temp-Ordner je Prozess: test_core_api raeumt beleg_*-Ordner jeden Alters ab und traf bei mehreren
+# Prozessen den Export eines anderen Tests ("Zielordner nicht gefunden"). Verschwindet am Ende mit dem Profil.
+_ISOLATED_TMP = os.path.join(_ISOLATED_HOME, "tmp")
+os.makedirs(_ISOLATED_TMP, exist_ok=True)
+for _var in ("TMPDIR", "TEMP", "TMP"):
+    os.environ[_var] = _ISOLATED_TMP
+tempfile.tempdir = _ISOLATED_TMP
+
+
+def pytest_unconfigure():
+    logging.shutdown()  # Windows loescht keine offene Protokolldatei
+    shutil.rmtree(_ISOLATED_HOME, ignore_errors=True)
+
 
 # Ohne pywin32 (Linux, Cloud-Sitzung) sind die COM-Module nicht importierbar, universal_importer.converters
 # importiert sie aber auf Modulebene. Platzhalter hier zentral, damit die ganze Suite sammelt und nicht von

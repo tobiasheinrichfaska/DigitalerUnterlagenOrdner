@@ -154,3 +154,26 @@ describe('App — another document opened during a drop import', () => {
     expect(screen.queryByText(/blattA/)).toBeNull()
   })
 })
+
+describe('a change on its way (audit round 72)', () => {
+  it('counts as unsaved, and its late answer does not touch the next document', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const answer = deferred()
+    const calls = installApi({ open: () => doc(treeA), undo: () => answer.promise, can_undo: true,
+      dispatch: () => answer.promise })
+    render(<App />)
+    fireEvent.click(await screen.findByText(/blattA/, {}, SLOW))
+    fireEvent.keyDown(window, { key: 'F2' })
+    const field = await waitFor(() => { const f = document.querySelector('.rename-input'); expect(f).toBeTruthy(); return f })
+    fireEvent.change(field, { target: { value: 'neu' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(called(calls, 'dispatch')).toHaveLength(1), SLOW)
+    await waitFor(() => expect(called(calls, 'set_dirty').at(-1).args[0]).toBe(true), SLOW)
+    fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
+    await screen.findByText(/blattB/, {}, SLOW)
+    expect(asked).toHaveBeenCalledTimes(1)
+    await act(async () => { answer.resolve({ ok: false, error: 'unknown session' }) })
+    expect(document.querySelector('p.error').textContent).toBe('')
+    await waitFor(() => expect(called(calls, 'set_dirty').at(-1).args[0]).toBe(false), SLOW)
+  })
+})

@@ -178,6 +178,73 @@ test.describe('header layout', () => {
     })
   }
 
+  // Audit round 72: background work took the message's room; with every count it wrapped anew.
+  for (const [lang, width] of [['de', 1280], ['fr', 900], ['de', 683]]) {
+    test(`a message keeps its room while work goes on in the background (${lang}, ${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 600 })
+      await installBridge(page)
+      await page.addInitScript((l) => {
+        localStorage.setItem('beleg.lang', l)
+        const api = window.pywebview.api
+        const own = {
+          import_dialog: () => ({ ok: false, error: 'Vertrag.docx: Datei ist passwortgeschützt; Film.mp4: Dateityp nicht unterstützt' }),
+          render_window: () => new Promise((done) => { window.__done = () => done({ ok: true, pages: [] }) }),
+          render_stats: () => ({ ok: true, cache_used: 187 * 1048576, cache_budget: 200 * 1048576, cache_free: 13 * 1048576, cache_pages: 1234, prefetch_active: true }),
+        }
+        window.pywebview = { api: new Proxy({}, { get: (_t, p) => own[p] || api[p] }) }
+      }, lang)
+      await page.goto('/')
+      await page.getByText('alpha').click()
+      await page.keyboard.press('Control+i')
+      await page.locator('.toolbar button[title^="Import"]').first().click()
+      await expect(page.locator('p.error')).not.toBeEmpty()
+      await expect(page.locator('.sb-activity')).toHaveClass(/busy/)
+      const place = () => page.locator('p.error').evaluate((el) => {
+        const { width: w, height: h } = el.getBoundingClientRect()
+        return [Math.round(w), Math.round(h)]
+      })
+      const working = await place()
+      expect(working[0]).toBeGreaterThan(width - 260)
+      const [close, cache] = await Promise.all(['.message button', '.sb-cache'].map((s) => page.locator(s).first().boundingBox()))
+      expect(close.x + close.width).toBeLessThanOrEqual(cache.x)
+      await expect.poll(() => page.locator('.sb-activity').textContent()).toMatch(/\d/) // still told to screen readers
+      await page.evaluate(() => window.__done())
+      expect(await place()).toEqual(working)
+    })
+  }
+
+  test('closing a message keeps the focus and moves no carried entry (audit round 72)', async ({ page }) => {
+    await installBridge(page, { more: 5 })
+    await page.goto('/')
+    const say = async () => {
+      await page.getByRole('button', { name: /^(Speichern|Save)$/ }).click()
+      await expect(page.locator('p.notice')).not.toBeEmpty()
+    }
+    const close = page.locator('.messages').getByRole('button', { name: /Schließen|Close/ })
+    const beta = page.getByRole('treeitem', { name: /beta/ })
+    await page.getByText('beta').click()
+    await say()
+    await page.getByText('beta').click()
+    await expect(beta).toBeFocused()
+    await close.click()
+    await expect(page.locator('p.notice')).toBeEmpty()
+    await expect(beta).toBeFocused()
+    await say()
+    await close.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('p.notice')).toBeEmpty()
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+    await say()
+    await page.getByText('beta').click()
+    await page.keyboard.press('Insert')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('.row.grabbed')).toHaveCount(1)
+    await close.click()
+    await expect(page.locator('p.notice')).toBeEmpty()
+    await expect(page.locator('.row.grabbed')).toHaveCount(1)
+    expect(await page.evaluate(() => window.__beleg.calls.filter((c) => c.method === 'dispatch'))).toEqual([])
+  })
+
   test('a message can be closed, and two long ones never cover the end of the lists', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 480 })
     await installBridge(page, { more: 40 })

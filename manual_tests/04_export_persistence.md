@@ -137,13 +137,15 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 3. Auf **💾 Speichern** klicken. In der Rückfrage auf **Abbrechen** klicken und den Ordner im Explorer ansehen.
 4. Erneut auf **💾 Speichern** klicken und diesmal **Überschreiben** wählen. Den Ordner ansehen.
 5. Noch einmal drehen und **💾 Speichern**.
-6. BelegTool schließen, neu starten, dieselbe PDF-Datei öffnen, drehen, **💾 Speichern** und **Überschreiben** wählen.
+6. BelegTool schließen, neu starten, dieselbe PDF-Datei öffnen, drehen und **💾 Speichern**.
+7. BelegTool schließen. Die PDF-Datei im Ordner (nicht die `.bak`) durch eine **neue Kopie** der Beispieldatei mit demselben Namen ersetzen. BelegTool starten, die Datei öffnen, drehen, **💾 Speichern** und **Überschreiben** wählen.
 
 **Erwartet:**
 - Schritt 3: Die Rückfrage „Originaldatei überschreiben?“ nennt die Datei und die Sicherungskopie. Nach **Abbrechen** sind Datei (Änderungsdatum) und Ordner unverändert, das „•“ bleibt.
 - Schritt 4: Im Ordner liegt zusätzlich `Teil_A_1_Seite.pdf.original.bak` mit dem **alten** Stand; die PDF-Datei ist neu geschrieben.
 - Schritt 5: Gespeichert **ohne** erneute Rückfrage; es entsteht keine weitere Sicherung.
-- Schritt 6: Die Rückfrage kommt wieder. Die neue Sicherung heißt `…original-2.bak`; die erste bleibt unverändert.
+- Schritt 6: Gespeichert **ohne** Rückfrage, keine weitere Sicherung: Seit Schritt 4 ist die Datei eine BelegTool-Datei.
+- Schritt 7: Die Rückfrage kommt wieder. Die neue Sicherung heißt `…original-2.bak`; die erste bleibt unverändert.
 - *Nicht offensichtlich:* Ein **mehrseitiges** PDF kommt gar nicht so weit: **💾 Speichern** fragt dort nach einem Namen (MT-15c); wählt man darin das Original, erscheint dieselbe Rückfrage.
 - *Nicht offensichtlich:* Um die Sicherung anzusehen, eine Kopie davon anlegen und die Endung `.bak` entfernen.
 - *Nicht offensichtlich:* Dieselbe Rückfrage kommt im PDF-Tool-Fenster (Öffnen mit, MT-15f). Lässt sich die Sicherungskopie nicht anlegen (z. B. Ordner ohne Schreibrecht für neue Dateien), erscheint eine Meldung und das Original bleibt unverändert.

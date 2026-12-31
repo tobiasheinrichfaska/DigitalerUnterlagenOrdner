@@ -319,3 +319,11 @@ def test_q1_path_branch_nul_gate_sees_4k(tmp_path, monkeypatch):
     except ValueError:
         return
     raise AssertionError("binary content with MZ header accepted as .txt")
+
+
+@pytest.mark.parametrize("lines, pages", [(52, 1), (53, 1), (54, 2), (106, 2), (107, 3)])
+def test_a_text_that_fills_its_page_gets_no_empty_one(lines, pages):  # audit round 72
+    for end in ("", "\n", "\n\n\n"):
+        data = converters.txt_to_pdf("\n".join(f"Zeile {i}" for i in range(lines)) + end).data.getvalue()
+        texts = [p.extract_text() for p in PdfReader(io.BytesIO(data)).pages]
+        assert len(texts) == pages and all(t.strip() for t in texts)

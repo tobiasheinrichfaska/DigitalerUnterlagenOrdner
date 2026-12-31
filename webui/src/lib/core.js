@@ -8,8 +8,9 @@ function waitForApi() {
   return new Promise((resolve, reject) => {
     if (apiObj()) return resolve(apiObj())
     window.addEventListener('pywebviewready', () => resolve(apiObj()), { once: true })
-    // Fail fast if we're not running inside the host (e.g. opened in a browser).
-    setTimeout(() => {
+    // Fail fast if we're not running inside the host (dev server in a browser). The product always has a
+    // host; on a slow computer it is waited for.
+    if (import.meta.env.DEV) setTimeout(() => {
       if (!apiObj()) reject(new Error('core API not available (not running in the host)'))
     }, 4000)
   })

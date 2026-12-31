@@ -3,6 +3,7 @@
 """Resources of the kept pages (fonts, images, forms, colour spaces): a kept page carries exactly what its own content
 uses. Nothing of a burned page travels along - not through shared or inherited /Resources, unknown keys, a name that
 only occurs in a string or comment - and nothing the page needs is lost or nulled. The proof checks it independently."""
+import base64
 import io
 import random
 import zlib
@@ -580,3 +581,52 @@ def test_indirect_name_as_colour_space_entry():
     out = redact_pdf(save_pdf(pdf), PAGE_1)
     with pikepdf.open(io.BytesIO(out)) as p:
         assert p.pages[1].obj.Resources.ColorSpace.CS0 == Name.DeviceRGB
+
+
+# --- audit round 72: what a kept page uses in a way the reader of its content did not see
+def _page_two(content, resources):
+    pdf = two_pages_with_text()
+    font = helvetica(pdf)
+    for page in pdf.pages:
+        page.obj.Resources = Dictionary(Font=Dictionary(F1=font))
+    pdf.pages[1].obj.Resources = resources(pdf, font)
+    pdf.pages[1].obj.Contents = pdf.make_stream(content)
+    return save_pdf(pdf)
+
+
+def _looks_alike(before, after):
+    difference = ImageChops.difference(render_page(before, 1), render_page(after, 1)).convert("L")
+    return sum(difference.histogram()[100:]) < 200  # a page made a picture has softer edges
+
+
+@pytest.mark.parametrize("own", [True, False])
+def test_a_soft_mask_that_uses_the_resources_of_the_page_keeps_them(own):
+    def resources(pdf, font):
+        picture = pdf.make_stream(b"\xff" * 100)
+        picture.Type, picture.Subtype, picture.Width, picture.Height = Name.XObject, Name.Image, 10, 10
+        picture.BitsPerComponent, picture.ColorSpace = 8, Name.DeviceGray
+        group = pdf.make_stream(b"q 400 0 0 400 50 300 cm /Mask1 Do Q")
+        group.Type, group.Subtype, group.BBox = Name.XObject, Name.Form, Array([0, 0, 612, 792])
+        group.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceGray)
+        found = Dictionary(Font=Dictionary(F1=font), ExtGState=Dictionary(GS1=Dictionary(
+            Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=group))))
+        (group if own else found)[Name.Resources if own else Name.XObject] = (
+            Dictionary(XObject=Dictionary(Mask1=picture)) if own else Dictionary(Mask1=picture))
+        return found
+    data = _page_two(b"q /GS1 gs BT /F1 40 Tf 80 500 Td (Betrag 4711) Tj ET Q", resources)
+    out = ENGINE.redact(data, BOX, False, ())
+    assert "Betrag 4711" in pdfium_text(out) and _looks_alike(data, out)
+
+
+@pytest.mark.parametrize("ends", [(b"\nEI", b"\nEI"), (b"EI", b"\nEI"), (b"EI", b"EI")])
+@pytest.mark.parametrize("packed", ["a85", "flate"])
+def test_what_stands_between_two_inline_pictures_stays(packed, ends):
+    pixels = zlib.compress(bytes([200, 3, 199, 20] * 4))
+    def picture(x, end):
+        head = b"q 50 0 0 50 %d 100 cm BI /W 4 /H 4 /BPC 8 /CS /G /F " % x
+        body = b"[/A85 /Fl] ID " + base64.a85encode(pixels) + b"~>" if packed == "a85" else b"/Fl ID " + pixels
+        return head + body + end + b" Q\n"
+    data = _page_two(picture(60, ends[0]) + b"BT /F1 40 Tf 80 500 Td (Betrag 4711) Tj ET q 200 0 0 200 300 100 cm /FX Do Q\n" + picture(160, ends[1]),
+                     lambda pdf, font: Dictionary(Font=Dictionary(F1=font),
+                                                  XObject=Dictionary(FX=secret_image(pdf))))
+    assert _looks_alike(data, ENGINE.redact(data, BOX, False, ()))

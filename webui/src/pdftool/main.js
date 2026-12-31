@@ -482,6 +482,7 @@ async function setupDatevUi() {
 // instant window.pywebview was missing, so a fresh window lost the bridge and fell
 // through to the dev sample PDF (the "SPIKE" form) for BOTH node and .pdf opens.
 const withoutPdf = (name) => String(name || '').replace(/\.pdf$/i, '')
+const noAnswer = () => toolT('Das Programm antwortet noch nicht – bitte warten.')
 const BRIDGE_METHODS = ['config', 'get_pdf_bytes', 'open']
 
 // The live api iff window.pywebview.api exists AND every method we need is bound.
@@ -489,8 +490,9 @@ const bridgeReady = () => readyBridge(window, BRIDGE_METHODS)
 
 // Resolve the host bridge, waiting out the 2nd-window injection race. Fast path:
 // the 'pywebviewready' event. Safety net: poll until the methods bind. After the
-// timeout with still no host (a plain browser / e2e) → null, so the surface loads a
-// sample/URL document instead of hanging. Matches lib/core.js's 4 s budget.
+// timeout with still no host the dev build (a plain browser / e2e) → null, so the surface loads a
+// sample/URL document instead of hanging. Matches lib/core.js's 4 s budget. The product always has a
+// host: a slow computer is waited for and told so, never answered with the sample.
 async function getBridge(timeoutMs = 4000) {
   const ready = bridgeReady()
   if (ready) return ready
@@ -499,7 +501,10 @@ async function getBridge(timeoutMs = 4000) {
     const tick = () => {
       const api = bridgeReady()
       if (api) return resolve(api)
-      if (Date.now() - t0 >= timeoutMs) return resolve(null)  // no host → sample URL
+      if (Date.now() - t0 >= timeoutMs) {
+        if (import.meta.env.DEV) return resolve(null)  // no host → sample URL
+        setStatus(noAnswer())
+      }
       setTimeout(tick, 50)
     }
     window.addEventListener('pywebviewready', tick, { once: true })
@@ -548,6 +553,7 @@ async function resolveDocumentArgs() {
     if (res?.ok) return { data: base64ToUint8(res.data_b64) }
     throw new Error(toolT('Beleg konnte nicht geladen werden: {error}', { error: te((res && res.error) || toolT('unbekannt')) }))
   }
+  if (!import.meta.env.DEV) throw new Error(toolT('Kein gebundener Beleg'))
   return { url: urlFallback }  // host present but nothing bound (shouldn't happen)
 }
 
@@ -584,6 +590,7 @@ resolveDocumentArgs()
     if (saveBtn) saveBtn.disabled = !(bridge && boundSession)
     setupDatevUi()  // reveal the DATEV action for a checkout .pdf opened in DATEV mode
     if (loadWarning) setStatus(te(loadWarning))
+    else if (statusEl?.textContent === noAnswer()) setStatus('')
   })
   .catch((err) => {
     window.__viewerError = String(err)

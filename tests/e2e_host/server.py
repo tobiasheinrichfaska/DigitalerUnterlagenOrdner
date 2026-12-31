@@ -179,9 +179,11 @@ class Shim:
         raise KeyError(f"no such window: {uid}")
 
     def windows(self):
+        # Like a page in WebView2 a window counts once the host has bound its functions: seen a moment earlier,
+        # the test opened it without any.
         apis = self.host._WINDOW_APIS
         return [{"uid": w.uid, "page": w.page, "methods": sorted(w.functions),
-                 "dirty": bool(getattr(apis.get(w.uid), "_dirty", False))} for w in list(self.desktop.windows)]
+                 "dirty": bool(getattr(apis.get(w.uid), "_dirty", False))} for w in list(self.desktop.windows) if w.functions]
 
     # --- control operations (test side only) ---------------------------------------
     def control(self, op: str, body: dict):

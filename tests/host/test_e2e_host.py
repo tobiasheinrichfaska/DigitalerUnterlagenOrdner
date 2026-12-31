@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -108,3 +109,18 @@ def test_shim_is_local_token_guarded_and_has_no_datev(shim):
     proc.stdin.close()
     proc.wait(timeout=30)
     assert not work.exists(), "the temp work directory is removed"
+
+
+def test_a_window_is_listed_only_with_its_functions():
+    # PR 163: the fixture opened a window between create_window and expose, i.e. without any function.
+    sys.path.insert(0, str(SERVER.parent))
+    try:
+        import server
+    finally:
+        sys.path.remove(str(SERVER.parent))
+    shim = server.Shim.__new__(server.Shim)
+    shim.host = types.SimpleNamespace(_WINDOW_APIS={})
+    shim.desktop = types.SimpleNamespace(windows=[server.FakeWindow(None, "w1", "pdf-tool.html")])
+    assert shim.windows() == []
+    shim.desktop.windows[0].expose(len)
+    assert [w["methods"] for w in shim.windows()] == [["len"]]

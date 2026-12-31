@@ -55,11 +55,13 @@ def _find_ei(data: bytes, start: int) -> int:
         j = data.find(b"EI", i)
         if j < 0:
             raise Unparseable("inline image without EI")
-        before_ok = j == start or data[j - 1] in WS
+        before_ok = j == start or data[j - 1] in WS or data[j - 2:j] == b"~>"
         after = data[j + 2:j + 12]
         after_ok = (j + 2 >= len(data)) or (data[j + 2] in WS and all(32 <= b < 127 or b in WS for b in after))
         if before_ok and after_ok:
             return j + 2
+        if after_ok:  # the end, or part of the picture: what follows would be taken for the other
+            raise Unparseable("inline image with an unclear end")
         i = j + 1
 
 

@@ -466,10 +466,8 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
         out.append(cur)
         return out
 
-    for line in text.splitlines():
+    for line in text.rstrip().splitlines():
         for chunk in _wrap(line):
-            c.drawString(margin, y, chunk)
-            y -= 14
             if y < margin:
                 pages += 1
                 if pages > MAX_TEXT_PAGES:
@@ -477,6 +475,8 @@ def txt_to_pdf(text: Union[str, bytes], name: str = "text.pdf") -> ConvertedPDF:
                 c.showPage()
                 c.setFont(font_name, font_size)  # font resets on a new page
                 y = height - margin
+            c.drawString(margin, y, chunk)
+            y -= 14
 
     c.save()
     buffer.seek(0)
@@ -625,7 +625,9 @@ def _text_fallback(html: str, name: str, reason: str, lost: bool) -> ConvertedPD
 
 
 # A line that cannot be broken (<pre>, white-space:nowrap, a long link) ran off the page.
-_HTML_CSS = DEFAULT_CSS + "\nhtml { overflow-wrap: break-word; }\n"
+# The last rule matches nothing: xhtml2pdf gives an element the style of a brother that differs only in an
+# attribute no rule names, so one coloured cell had coloured its whole row, or lost its colour.
+_HTML_CSS = DEFAULT_CSS + "\nhtml { overflow-wrap: break-word; }\nnone[bgcolor][type] { color: black; }\n"
 # A style attribute that would switch this off again (xhtml2pdf knows no !important here).
 _NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", re.I)
 

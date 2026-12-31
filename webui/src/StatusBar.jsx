@@ -36,15 +36,15 @@ export function StatusBar({ docPages = 0, children }) {
   return (
     <footer className="status-bar">
       <span className={busy ? 'sb-activity busy' : 'sb-activity'} role="status">
-        {busy ? `⚙ ${parts.join(' · ')}` : t('Bereit')}
+        {busy && '⚙ '}<span className="sb-text">{busy ? parts.join(' · ') : t('Bereit')}</span>
       </span>
       {children}
       {stats && (
         <span className="sb-cache" title={t('Vorschau-Cache · {free} MB frei', { free: mb(stats.cache_free) })}>
-          📦 {t('Cache {used}/{total} MB · {pages}/{doc} Seiten', {
+          📦 <span className="sb-text">{t('Cache {used}/{total} MB · {pages}/{doc} Seiten', {
             used: mb(stats.cache_used), total: mb(stats.cache_budget),
             pages: stats.cache_pages, doc: docPages,
-          })}
+          })}</span>
           <button className="sb-plus" title={t('Cache verkleinern (−50 MB)')} aria-label={t('Cache verkleinern (−50 MB)')} onClick={shrink}>−</button>
           <button className="sb-plus" title={t('Cache vergrößern (+50 MB)')} aria-label={t('Cache vergrößern (+50 MB)')} onClick={enlarge}>＋</button>
         </span>

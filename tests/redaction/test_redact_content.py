@@ -81,9 +81,15 @@ def _terminates_early(blob):
 def test_names_in_the_inline_image_data_block_never_count(seed):
     rnd = random.Random(seed)
     blob = _blob(rnd)
-    if _terminates_early(blob):
-        pytest.skip("data legitimately contains a terminator")
     stream = b"q BI /W 1 /H 1 /BPC 8 /CS /G ID " + blob + b"\nEI Q /Real Do /F1 12 Tf"
+    try:
+        early = _terminates_early(blob)
+    except rcont.Unparseable:  # audit round 72: maybe the end, maybe not - nothing is concluded then
+        with pytest.raises(rcont.Unparseable):
+            rcont.used_resources(stream)
+        return
+    if early:
+        pytest.skip("data legitimately contains a terminator")
     got = rcont.used_resources(stream)
     assert got["/XObject"] == {"/Real"}
     assert got["/Font"] == {"/F1"}

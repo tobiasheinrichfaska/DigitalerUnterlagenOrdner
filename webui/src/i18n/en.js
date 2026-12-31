@@ -333,6 +333,7 @@ export const en = {
   'DATEV-Ablage läuft bereits.': 'A DATEV filing is already running.',
   'Inzwischen wurde ein anderes Dokument geöffnet – die Schwärzung wurde nicht übernommen.': 'Another document was opened in the meantime – the redaction was not applied.',
   'Mehr als {max} Balken sind nicht möglich – es wurde kein Balken angelegt.': 'More than {max} bars are not possible – no bar was added.',
+  'Das Programm antwortet noch nicht – bitte warten.': 'The program is not answering yet – please wait.',
   'Schwärzen läuft – bitte warten.': 'Redaction in progress – please wait.',
   'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.':
     'The document was switched while filing – link not adopted.',

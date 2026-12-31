@@ -7,6 +7,7 @@
 // adding a key here + to the HELP map. Keep sections short; this is a quick reference.
 
 import { translate } from '../i18n'
+import { en as EN } from '../i18n/en'
 
 export const HELP_FLAG_LANGS = ['de', 'en'] // the two authoritative versions (flag buttons)
 
@@ -192,7 +193,7 @@ const fr = [
     'Ctrl+S enregistrer, Ctrl+O ouvrir, Ctrl+E exporter, Ctrl+N nouvelle fenêtre, Ctrl+Z/Y annuler/rétablir, Suppr supprimer.',
   ] },
   { t: 'Pastilles de statut', items: [
-    'Les nouveaux nœuds n’ont pas de statut (pas de pastille). Clic droit → Statut : jaune = À saisir, vert = Saisi, rouge = Année précédente, ou Aucun statut.',
+    'Les nouveaux nœuds n’ont pas de statut (pas de pastille). Clic droit → Statut : jaune = {Zu erfassen}, vert = {Erfasst}, rouge = {Vorjahr}, ou {Kein Status}.',
     'Définir un statut sur un dossier l’applique à tous les documents qu’il contient (enfants et petits-enfants).',
     'Les dossiers affichent les statuts contenus sous forme de petites pastilles ; une pastille noire signifie : certains avec, d’autres sans statut.',
   ] },
@@ -242,7 +243,7 @@ const es = [
     'Ctrl+S guardar, Ctrl+O abrir, Ctrl+E exportar, Ctrl+N ventana nueva, Ctrl+Z/Y deshacer/rehacer, Supr eliminar.',
   ] },
   { t: 'Puntos de estado', items: [
-    'Los nodos nuevos no tienen estado (sin punto). Clic derecho → Estado: amarillo = Por registrar, verde = Registrado, rojo = Año anterior, o Sin estado.',
+    'Los nodos nuevos no tienen estado (sin punto). Clic derecho → Estado: amarillo = {Zu erfassen}, verde = {Erfasst}, rojo = {Vorjahr}, o {Kein Status}.',
     'Asignar un estado a una carpeta lo aplica a todos los documentos que contiene (hijos y nietos).',
     'Las carpetas muestran los estados contenidos como puntos pequeños; un punto negro significa: unos con estado y otros sin él.',
   ] },
@@ -276,7 +277,7 @@ const ca = [
   { t: 'Importar', items: ['📥 Importar o arrossegar fitxers a l\'arbre.', 'Compatible: PDF, imatges (JPG/PNG/WEBP/HEIC), Office (cal Office instal·lat), correu (EML/MSG), arxius (ZIP/TAR).'] },
   { t: 'Arbre i arrossegar', items: ['Clic selecciona; Ctrl-clic en selecciona diversos, Maj-clic un interval.', 'Arrossega una fila sobre una altra: quart superior = abans, inferior = després, centre d\'una carpeta = a dins.'] },
   { t: 'Teclat', items: ['↑/↓ navegar, ←/→ plegar/desplegar una carpeta.', 'Insert «agafa» el node; mou-lo amb les fletxes, Insert el deixa anar, Esc cancel·la.', 'F2 reanomena; Ctrl+S desar, Ctrl+O obrir, Ctrl+E exportar, Ctrl+Z/Y desfer/refer, Supr esborrar.'] },
-  { t: 'Punts d\'estat', items: ['Els nodes nous no tenen estat (sense punt). Clic dret → Estat: groc = Per registrar, verd = Registrat, vermell = Any anterior, o Cap estat.', 'Posar un estat a una carpeta l\'aplica a tot el contingut. Les carpetes mostren punts agregats; un punt negre = uns amb estat i uns sense.'] },
+  { t: 'Punts d\'estat', items: ['Els nodes nous no tenen estat (sense punt). Clic dret → Estat: groc = {Zu erfassen}, verd = {Erfasst}, vermell = {Vorjahr}, o {Kein Status}.', 'Posar un estat a una carpeta l\'aplica a tot el contingut. Les carpetes mostren punts agregats; un punt negre = uns amb estat i uns sense.'] },
   { t: 'Compressió', items: ['Un punt vermell al davant = compressió encara no decidida.', 'A la previsualització, tria un mètode i aplica «Lesbarkeit geprüft». Si no hi ha res més petit, queda decidit. Atenció: després de desar un node comprimit, l\'original es perd.'] },
   { t: 'Etiquetes', items: ['🏷️ activa les etiquetes; filtra o agrupa per etiqueta; una vista per etiqueta es pot obrir en una finestra nova.'] },
   { t: 'Exportar', items: ['⬇ Export PDF genera un PDF amb índex, enllaços i marcadors; amb una selecció, només aquests.'] },
@@ -288,7 +289,7 @@ const ru = [
   { t: 'Импорт', items: ['📥 Импорт или перетаскивание файлов в дерево.', 'Поддержка: PDF, изображения (JPG/PNG/WEBP/HEIC), Office (нужен установленный Office), почта (EML/MSG), архивы (ZIP/TAR).'] },
   { t: 'Дерево и перетаскивание', items: ['Клик выбирает узел; Ctrl-клик — несколько, Shift-клик — диапазон.', 'Перетащите строку на другую: верхняя четверть = до, нижняя = после, середина папки = внутрь.'] },
   { t: 'Клавиатура', items: ['↑/↓ навигация, ←/→ свернуть/развернуть папку.', 'Insert «берёт» узел; двигайте стрелками, Insert опускает, Esc отменяет.', 'F2 переименовать; Ctrl+S сохранить, Ctrl+O открыть, Ctrl+E экспорт, Ctrl+Z/Y отменить/повторить, Del удалить.'] },
-  { t: 'Точки статуса', items: ['Новые узлы без статуса (нет точки). ПКМ → Статус: жёлтый = К обработке, зелёный = Обработано, красный = Прошлый год, или Без статуса.', 'Статус на папке применяется ко всему содержимому. У папок — сводные точки; чёрная точка = часть со статусом, часть без.'] },
+  { t: 'Точки статуса', items: ['Новые узлы без статуса (нет точки). ПКМ → Статус: жёлтый = {Zu erfassen}, зелёный = {Erfasst}, красный = {Vorjahr}, или {Kein Status}.', 'Статус на папке применяется ко всему содержимому. У папок — сводные точки; чёрная точка = часть со статусом, часть без.'] },
   { t: 'Сжатие', items: ['Красная точка спереди = решение о сжатии ещё не принято.', 'В предпросмотре выберите метод и примените «Lesbarkeit geprüft». Если меньше не найдено — считается решённым. Внимание: после сохранения сжатого узла оригинал теряется.'] },
   { t: 'Метки', items: ['🏷️ включает метки; фильтр или группировка по метке; вид по метке можно открыть в новом окне.'] },
   { t: 'Экспорт', items: ['⬇ Export PDF создаёт PDF с оглавлением, ссылками и закладками; при выделении — только его.'] },
@@ -300,7 +301,7 @@ const uk = [
   { t: 'Імпорт', items: ['📥 Імпорт або перетягування файлів у дерево.', 'Підтримка: PDF, зображення (JPG/PNG/WEBP/HEIC), Office (потрібен встановлений Office), пошта (EML/MSG), архіви (ZIP/TAR).'] },
   { t: 'Дерево і перетягування', items: ['Клік вибирає вузол; Ctrl-клік — кілька, Shift-клік — діапазон.', 'Перетягніть рядок на інший: верхня чверть = перед, нижня = після, середина теки = всередину.'] },
   { t: 'Клавіатура', items: ['↑/↓ навігація, ←/→ згорнути/розгорнути теку.', 'Insert «бере» вузол; рухайте стрілками, Insert опускає, Esc скасовує.', 'F2 перейменувати; Ctrl+S зберегти, Ctrl+O відкрити, Ctrl+E експорт, Ctrl+Z/Y скасувати/повторити, Del видалити.'] },
-  { t: 'Точки статусу', items: ['Нові вузли без статусу (немає точки). ПКМ → Статус: жовтий = До обробки, зелений = Оброблено, червоний = Минулий рік, або Без статусу.', 'Статус на теці застосовується до всього вмісту. У тек — зведені точки; чорна = частина зі статусом, частина без.'] },
+  { t: 'Точки статусу', items: ['Нові вузли без статусу (немає точки). ПКМ → Статус: жовтий = {Zu erfassen}, зелений = {Erfasst}, червоний = {Vorjahr}, або {Kein Status}.', 'Статус на теці застосовується до всього вмісту. У тек — зведені точки; чорна = частина зі статусом, частина без.'] },
   { t: 'Стиснення', items: ['Червона точка спереду = рішення про стиснення ще не ухвалене.', 'У перегляді виберіть метод і застосуйте «Lesbarkeit geprüft». Якщо меншого не знайдено — вважається вирішеним. Увага: після збереження стисненого вузла оригінал втрачається.'] },
   { t: 'Мітки', items: ['🏷️ вмикає мітки; фільтр або групування за міткою; вигляд за міткою можна відкрити в новому вікні.'] },
   { t: 'Експорт', items: ['⬇ Export PDF створює PDF зі змістом, посиланнями та закладками; за вибору — лише його.'] },
@@ -312,7 +313,7 @@ const hr = [
   { t: 'Uvoz', items: ['📥 Uvoz ili povlačenje datoteka u stablo.', 'Podržano: PDF, slike (JPG/PNG/WEBP/HEIC), Office (treba instaliran Office), e-pošta (EML/MSG), arhive (ZIP/TAR).'] },
   { t: 'Stablo i povlačenje', items: ['Klik odabire čvor; Ctrl-klik više njih, Shift-klik raspon.', 'Povucite redak na drugi: gornja četvrtina = prije, donja = poslije, sredina mape = unutra.'] },
   { t: 'Tipkovnica', items: ['↑/↓ navigacija, ←/→ sklopi/rasklopi mapu.', 'Insert „uhvati" čvor; pomičite strelicama, Insert spušta, Esc odustaje.', 'F2 preimenuj; Ctrl+S spremi, Ctrl+O otvori, Ctrl+E izvoz, Ctrl+Z/Y poništi/ponovi, Del izbriši.'] },
-  { t: 'Točke statusa', items: ['Novi čvorovi nemaju status (nema točke). Desni klik → Status: žuto = Za obradu, zeleno = Obrađeno, crveno = Prošla godina, ili Bez statusa.', 'Status na mapi primjenjuje se na sav sadržaj. Mape pokazuju skupne točke; crna = dio sa statusom, dio bez.'] },
+  { t: 'Točke statusa', items: ['Novi čvorovi nemaju status (nema točke). Desni klik → Status: žuto = {Zu erfassen}, zeleno = {Erfasst}, crveno = {Vorjahr}, ili {Kein Status}.', 'Status na mapi primjenjuje se na sav sadržaj. Mape pokazuju skupne točke; crna = dio sa statusom, dio bez.'] },
   { t: 'Sažimanje', items: ['Crvena točka sprijeda = odluka o sažimanju još nije donesena.', 'U pregledu odaberite metodu i primijenite „Lesbarkeit geprüft". Ako nema ništa manje, smatra se odlučenim. Pažnja: nakon spremanja sažetog čvora original je izgubljen.'] },
   { t: 'Oznake', items: ['🏷️ uključuje oznake; filtriraj ili grupiraj po oznaci; prikaz po oznaci može se otvoriti u novom prozoru.'] },
   { t: 'Izvoz', items: ['⬇ Export PDF stvara PDF sa sadržajem, poveznicama i knjižnim oznakama; uz odabir, samo njih.'] },
@@ -324,7 +325,7 @@ const ko = [
   { t: '가져오기', items: ['📥 가져오기 또는 파일을 트리로 끌어다 놓기.', '지원: PDF, 이미지(JPG/PNG/WEBP/HEIC), Office(설치 필요), 이메일(EML/MSG), 압축(ZIP/TAR).'] },
   { t: '트리와 드래그', items: ['클릭으로 노드 선택, Ctrl-클릭 다중 선택, Shift-클릭 범위 선택.', '행을 다른 행 위로 끌기: 위쪽 1/4 = 앞, 아래 = 뒤, 폴더 가운데 = 안으로.'] },
   { t: '키보드', items: ['↑/↓ 이동, ←/→ 폴더 접기/펼치기.', 'Insert로 노드를 "잡고" 화살표로 이동, Insert로 놓기, Esc로 취소.', 'F2 이름 변경; Ctrl+S 저장, Ctrl+O 열기, Ctrl+E 내보내기, Ctrl+Z/Y 실행취소/다시, Del 삭제.'] },
-  { t: '상태 점', items: ['새 노드는 상태 없음(점 없음). 우클릭 → 상태: 노랑 = 처리 예정, 초록 = 처리됨, 빨강 = 전년도, 또는 상태 없음.', '폴더에 상태를 지정하면 모든 내용에 적용됩니다. 폴더는 집계 점을 표시하고, 검은 점은 일부만 상태가 있음을 뜻합니다.'] },
+  { t: '상태 점', items: ['새 노드는 상태 없음(점 없음). 우클릭 → 상태: 노랑 = {Zu erfassen}, 초록 = {Erfasst}, 빨강 = {Vorjahr}, 또는 {Kein Status}.', '폴더에 상태를 지정하면 모든 내용에 적용됩니다. 폴더는 집계 점을 표시하고, 검은 점은 일부만 상태가 있음을 뜻합니다.'] },
   { t: '압축', items: ['앞쪽의 빨간 점 = 아직 압축이 결정되지 않음.', '미리보기에서 방법을 고르고 "Lesbarkeit geprüft"를 적용하세요. 더 작은 것이 없으면 결정된 것으로 간주됩니다. 주의: 압축된 노드를 저장하면 원본이 사라집니다.'] },
   { t: '태그', items: ['🏷️ 태그 켜기; 태그로 필터/그룹화; 태그 보기를 새 창에서 별도 문서로 열 수 있습니다.'] },
   { t: '내보내기', items: ['⬇ Export PDF는 목차, 링크, 북마크가 있는 PDF를 만듭니다. 선택 시 해당 항목만.'] },
@@ -336,7 +337,7 @@ const la = [
   { t: 'Importare', items: ['📥 Importare aut tabellas in arborem trahere.', 'Sustinentur: PDF, imagines (JPG/PNG/WEBP/HEIC), Office (Office requiritur), epistulae (EML/MSG), archiva (ZIP/TAR).'] },
   { t: 'Arbor et tractus', items: ['Ictus nodum eligit; Ctrl-ictus plures, Shift-ictus intervallum.', 'Ordinem in alium trahe: quadrans superior = ante, inferior = post, medium plicae = intus.'] },
   { t: 'Clavis', items: ['↑/↓ navigare, ←/→ plicam claudere/aperire.', 'Insert nodum "capit"; sagittis move, Insert deponit, Esc revocat.', 'F2 renominat; Ctrl+S servare, Ctrl+O aperire, Ctrl+E exportare, Ctrl+Z/Y revocare/iterare, Del delere.'] },
-  { t: 'Puncta status', items: ['Novi nodi sine statu sunt (nullum punctum). Dextrum-ictus → Status: flavum = Notandum, viride = Notatum, rubrum = Annus prior, vel Nullus status.', 'Status in plica omnibus contentis applicatur. Plicae puncta summaria monstrant; punctum nigrum = quaedam cum statu, quaedam sine.'] },
+  { t: 'Puncta status', items: ['Novi nodi sine statu sunt (nullum punctum). Dextrum-ictus → Status: flavum = {Zu erfassen}, viride = {Erfasst}, rubrum = {Vorjahr}, vel {Kein Status}.', 'Status in plica omnibus contentis applicatur. Plicae puncta summaria monstrant; punctum nigrum = quaedam cum statu, quaedam sine.'] },
   { t: 'Compressio', items: ['Punctum rubrum ante = de compressione nondum decretum est.', 'In praevisione modum elige et "Lesbarkeit geprüft" applica. Si nihil minus invenitur, decretum habetur. Cave: post nodum compressum servatum, originale perit.'] },
   { t: 'Notae', items: ['🏷️ notas accendit; per notam filtra aut congrega; visus per notam in nova fenestra aperiri potest.'] },
   { t: 'Exportare', items: ['⬇ Export PDF PDF cum indice, nexibus et signaculis creat; cum selectione, ea sola.'] },
@@ -349,7 +350,7 @@ const bar = [
   { t: 'Importiern', items: ['📥 Importiern oder Dateien in Baam ziagn.', 'Geht: PDF, Buidl (JPG/PNG/WEBP/HEIC), Office (braucht Office), E-Mail (EML/MSG), Archive (ZIP/TAR).'] },
   { t: 'Baam & Ziang', items: ['Klick wöhlt an Knotn; Strg-Klick mehrere, Umschoit-Klick an Beroach.', 'A Zeil auf a andane ziang: obn = davor, untn = danoch, Mittn vo am Ordner = eini.'] },
   { t: 'Tastatur', items: ['↑/↓ navigiern, ←/→ Ordner zua/auf.', 'Einfg greift an Knotn; mit Pfeil verschiebn, Einfg lasst foin, Esc bricht o.', 'F2 umbenenna; Strg+S speichern, Strg+O aufmacha, Strg+E exportiern, Strg+Z/Y zruck/vor, Entf löschn.'] },
-  { t: 'Status-Punkt', items: ['Neie Knotn ham koan Status (koa Punkt). Rechtsklick → Status: gööb = Z erfassn, gria = Erfasst, rot = Vorjahr, oder Koa Status.', 'Status afm Ordner güit fia ois drin. Ordner zoagn zammgfasste Punkt; a schwoaza Punkt = teils mit, teils ohne Status.'] },
+  { t: 'Status-Punkt', items: ['Neie Knotn ham koan Status (koa Punkt). Rechtsklick → Status: gööb = {Zu erfassen}, gria = {Erfasst}, rot = {Vorjahr}, oder {Kein Status}.', 'Status afm Ordner güit fia ois drin. Ordner zoagn zammgfasste Punkt; a schwoaza Punkt = teils mit, teils ohne Status.'] },
   { t: 'Komprimierung', items: ['A rota Punkt vorn = üba d Komprimierung is no ned entschiedn.', 'In da Vorschau a Methode wöhln und "Lesbarkeit geprüft" anwendn. Findt si nix Kloanas, güits ois entschiedn. Achtung: nochm Speichern vo am komprimiertn Knotn is s Original weg.'] },
   { t: 'Tags', items: ['🏷️ schoit Tags ei; nach Tags fütern oder gruppiern; a Tag-Ansicht ko ma in am neichn Fenster aufmacha.'] },
   { t: 'Exportiern', items: ['⬇ Export PDF macht a PDF mit Inhaltsverzeichnis, Links und Lesezeichn; bei ana Auswoi grod de.'] },
@@ -361,7 +362,7 @@ const nds = [
   { t: 'Importeren', items: ['📥 Importeren oder Dateien in den Boom trecken.', 'Geiht: PDF, Biller (JPG/PNG/WEBP/HEIC), Office (bruukt Office), Mail (EML/MSG), Archive (ZIP/TAR).'] },
   { t: 'Boom & Trecken', items: ['Klick wählt een Knütt; Strg-Klick mehr, Ümschalt-Klick een Rebeet.', 'Een Reeg op een annere trecken: baven = vörher, nerrn = naher, Midd vun en Ordner = rin.'] },
   { t: 'Tastatuur', items: ['↑/↓ navigeren, ←/→ Ordner to/op.', 'Insert gript den Knütt; mit Pielen schuven, Insert lett fallen, Esc brickt af.', 'F2 ümnömen; Strg+S sekern, Strg+O opmaken, Strg+E exporteren, Strg+Z/Y torüch/wedder, Entf wegdoon.'] },
-  { t: 'Status-Pünkt', items: ['Niege Knütten hebbt keen Status (keen Pünkt). Rechtsklick → Status: geel = To erfaten, gröön = Erfaat, root = Vörjohr, oder Keen Status.', 'Status op en Ordner gellt för allns dorin. Ordner wiest tosamenfaat Pünkt; en swatt Pünkt = deels mit, deels ahn Status.'] },
+  { t: 'Status-Pünkt', items: ['Niege Knütten hebbt keen Status (keen Pünkt). Rechtsklick → Status: geel = {Zu erfassen}, gröön = {Erfasst}, root = {Vorjahr}, oder {Kein Status}.', 'Status op en Ordner gellt för allns dorin. Ordner wiest tosamenfaat Pünkt; en swatt Pünkt = deels mit, deels ahn Status.'] },
   { t: 'Komprimeren', items: ['En root Pünkt vörn = över de Komprimeren is noch nich beslaten.', 'In de Vörschau en Methood utwählen un "Lesbarkeit geprüft" bruken. Find sik nix Lütteres, gellt dat as beslaten. Acht: na dat Sekern vun en komprimeert Knütt is dat Original weg.'] },
   { t: 'Tags', items: ['🏷️ maakt Tags an; na Tags filtern oder gruppeern; en Tag-Ansicht kann in en nieg Finster opmaakt warrn.'] },
   { t: 'Exporteren', items: ['⬇ Export PDF maakt en PDF mit Inhoolt, Links un Leestekens; bi en Utwahl bloots de.'] },
@@ -373,7 +374,7 @@ const vie = [
   { t: 'Importiern', items: ['📥 Importiern oda Dateien in Baam ziagn.', 'Geht: PDF, Buidln (JPG/PNG/WEBP/HEIC), Office (brauchts Office), E-Mail (EML/MSG), Archive (ZIP/TAR).'] },
   { t: 'Baam & Ziang', items: ['Klick wöht an Knotn; Strg-Klick mehrane, Umschoit-Klick an Beraich.', 'A Zeun auf a aundane ziang: obm = davoa, untn = danoch, Mittn vo am Ordna = eine.'] },
   { t: 'Tastatua', items: ['↑/↓ navigian, ←/→ Ordna zua/auf.', 'Einfg greift an Knotn; mit Pfeu vaschiabn, Einfg losst foin, Esc bricht o.', 'F2 umbenenna; Strg+S speichern, Strg+O aufmochn, Strg+E exportiern, Strg+Z/Y zruck/vua, Entf löschn.'] },
-  { t: 'Status-Punkt', items: ['Neiche Knotn haum kan Status (kan Punkt). Rechtsklick → Status: göb = Z erfossn, grea = Erfosst, rot = Voajoa, oda Kan Status.', 'Status aufm Ordna güit fia ois drin. Ordna zagn zaummgfosste Punkt; a schwoaza Punkt = teus mit, teus ohne Status.'] },
+  { t: 'Status-Punkt', items: ['Neiche Knotn haum kan Status (kan Punkt). Rechtsklick → Status: göb = {Zu erfassen}, grea = {Erfasst}, rot = {Vorjahr}, oda {Kein Status}.', 'Status aufm Ordna güit fia ois drin. Ordna zagn zaummgfosste Punkt; a schwoaza Punkt = teus mit, teus ohne Status.'] },
   { t: 'Komprimierung', items: ['A rota Punkt voa = üba d Komprimierung is no ned entschiedn.', 'In da Voschau a Methode auswöhn und "Lesbarkeit geprüft" auwendn. Findt si nix Kloanas, güits ois entschiedn. Ochtung: nochm Speichern vo am komprimiatn Knotn is s Original weg.'] },
   { t: 'Tags', items: ['🏷️ schoit Tags ei; noch Tags füten oda gruppian; a Tag-Ansicht ko ma in am neichn Fensta aufmochn.'] },
   { t: 'Exportiern', items: ['⬇ Export PDF mocht a PDF mitm Inhoitsverzeichnis, Links und Lesezeichn; bei ana Auswoi grod de.'] },
@@ -386,7 +387,7 @@ const cy = [
   { t: 'Mewnforio', items: ['📥 Mewnforio neu lusgo ffeiliau i\'r goeden.', 'Cefnogir: PDF, delweddau (JPG/PNG/WEBP/HEIC), Office (angen Office), e-bost (EML/MSG), archifau (ZIP/TAR).'] },
   { t: 'Coeden a llusgo', items: ['Clic yn dewis nod; Ctrl-glic sawl un, Shift-glic ystod.', 'Llusgwch res ar un arall: chwarter uchaf = o flaen, gwaelod = ar ôl, canol ffolder = i mewn.'] },
   { t: 'Bysellfwrdd', items: ['↑/↓ llywio, ←/→ cau/agor ffolder.', 'Insert yn "gafael" nod; symudwch â\'r saethau, Insert i\'w ollwng, Esc i ganslo.', 'F2 ailenwi; Ctrl+S cadw, Ctrl+O agor, Ctrl+E allforio, Ctrl+Z/Y dadwneud/ailwneud, Del dileu.'] },
-  { t: 'Dotiau statws', items: ['Nid oes statws gan nodau newydd (dim dot). Clic dde → Statws: melyn = I\'w gofnodi, gwyrdd = Wedi\'i gofnodi, coch = Blwyddyn flaenorol, neu Dim statws.', 'Mae gosod statws ar ffolder yn berthnasol i\'r cynnwys i gyd. Mae ffolderi\'n dangos dotiau cyfun; mae dot du = rhai â statws, rhai heb.'] },
+  { t: 'Dotiau statws', items: ['Nid oes statws gan nodau newydd (dim dot). Clic dde → Statws: melyn = {Zu erfassen}, gwyrdd = {Erfasst}, coch = {Vorjahr}, neu {Kein Status}.', 'Mae gosod statws ar ffolder yn berthnasol i\'r cynnwys i gyd. Mae ffolderi\'n dangos dotiau cyfun; mae dot du = rhai â statws, rhai heb.'] },
   { t: 'Cywasgu', items: ['Dot coch ar y blaen = heb benderfynu ar gywasgu eto.', 'Yn y rhagolwg, dewiswch ddull a chymhwyso "Lesbarkeit geprüft". Os na cheir dim llai, fe\'i hystyrir wedi\'i benderfynu. Sylwer: ar ôl cadw nod wedi\'i gywasgu, mae\'r gwreiddiol wedi mynd.'] },
   { t: 'Tagiau', items: ['🏷️ yn troi tagiau ymlaen; hidlo neu grwpio yn ôl tag; gellir agor golwg tag mewn ffenestr newydd.'] },
   { t: 'Allforio', items: ['⬇ Export PDF yn creu PDF gyda thabl cynnwys, dolenni a nodau tudalen; gyda dewis, dim ond y rheini.'] },
@@ -398,7 +399,7 @@ const ga = [
   { t: 'Iompórtáil', items: ['📥 Iompórtáil nó comhaid a tharraingt isteach sa chrann.', 'Tacaithe: PDF, íomhánna (JPG/PNG/WEBP/HEIC), Office (Office de dhíth), ríomhphost (EML/MSG), cartlanna (ZIP/TAR).'] },
   { t: 'Crann agus tarraingt', items: ['Roghnaíonn cliceáil nód; Ctrl-chliceáil roinnt, Shift-chliceáil raon.', 'Tarraing ró ar cheann eile: ceathrú uachtarach = roimh, bun = tar éis, lár fillteáin = isteach.'] },
   { t: 'Méarchlár', items: ['↑/↓ nascleanúint, ←/→ fillteán a laghdú/leathnú.', 'Beireann Insert ar an nód; bog le saigheada, Insert chun é a scaoileadh, Esc chun cealú.', 'F2 athainmnigh; Ctrl+S sábháil, Ctrl+O oscail, Ctrl+E easpórtáil, Ctrl+Z/Y cealaigh/athdhéan, Del scrios.'] },
-  { t: 'Poncanna stádais', items: ['Níl stádas ag nóid nua (gan ponc). Deaschliceáil → Stádas: buí = Le taifeadadh, glas = Taifeadta, dearg = Bliain roimhe, nó Gan stádas.', 'Baineann stádas ar fhillteán leis an ábhar ar fad. Taispeánann fillteáin poncanna comhiomlána; ciallaíonn ponc dubh = cuid le stádas, cuid gan.'] },
+  { t: 'Poncanna stádais', items: ['Níl stádas ag nóid nua (gan ponc). Deaschliceáil → Stádas: buí = {Zu erfassen}, glas = {Erfasst}, dearg = {Vorjahr}, nó {Kein Status}.', 'Baineann stádas ar fhillteán leis an ábhar ar fad. Taispeánann fillteáin poncanna comhiomlána; ciallaíonn ponc dubh = cuid le stádas, cuid gan.'] },
   { t: 'Comhbhrú', items: ['Ponc dearg chun tosaigh = níor socraíodh an comhbhrú fós.', 'San réamhamharc, roghnaigh modh agus cuir "Lesbarkeit geprüft" i bhfeidhm. Mura bhfaightear aon rud níos lú, meastar é socraithe. Aire: tar éis nód comhbhrúite a shábháil, tá an bunleagan imithe.'] },
   { t: 'Clibeanna', items: ['🏷️ cuireann clibeanna ar siúl; scag nó grúpáil de réir clibe; is féidir amharc clibe a oscailt i bhfuinneog nua.'] },
   { t: 'Easpórtáil', items: ['⬇ Export PDF cruthaíonn PDF le clár ábhair, naisc agus leabharmharcanna; le roghnúchán, iadsan amháin.'] },
@@ -410,7 +411,7 @@ const gd = [
   { t: 'Ion-phortadh', items: ['📥 Ion-phortadh no faidhlichean a shlaodadh dhan chraoibh.', 'Le taic: PDF, dealbhan (JPG/PNG/WEBP/HEIC), Office (feumar Office), post-d (EML/MSG), tasglannan (ZIP/TAR).'] },
   { t: 'Craobh is slaodadh', items: ['Taghaidh briogadh nòd; Ctrl-bhriogadh grunn, Shift-bhriogadh raon.', 'Slaod sreath air fear eile: cairteal àrd = ron, bonn = às dèidh, meadhan pasgain = a-steach.'] },
   { t: 'Meur-chlàr', items: ['↑/↓ seòladh, ←/→ pasgan a dhùnadh/fhosgladh.', 'Glacaidh Insert an nòd; gluais le saighdean, Insert ga leigeil, Esc gus sgur.', 'F2 ath-ainmich; Ctrl+S sàbhail, Ctrl+O fosgail, Ctrl+E às-phortadh, Ctrl+Z/Y neo-dhèan/ath-dhèan, Del sguab às.'] },
-  { t: 'Dotagan inbhe', items: ['Chan eil inbhe aig nòdan ùra (gun dotag). Briogadh deas → Inbhe: buidhe = Ri chlàradh, uaine = Clàraichte, dearg = Bliadhna roimhe, no Gun inbhe.', 'Tha inbhe air pasgan a\' buntainn ris an t-susbaint gu lèir. Seallaidh pasganan dotagan iomlan; tha dotag dhubh = cuid le inbhe, cuid gun.'] },
+  { t: 'Dotagan inbhe', items: ['Chan eil inbhe aig nòdan ùra (gun dotag). Briogadh deas → Inbhe: buidhe = {Zu erfassen}, uaine = {Erfasst}, dearg = {Vorjahr}, no {Kein Status}.', 'Tha inbhe air pasgan a\' buntainn ris an t-susbaint gu lèir. Seallaidh pasganan dotagan iomlan; tha dotag dhubh = cuid le inbhe, cuid gun.'] },
   { t: 'Teannachadh', items: ['Dotag dhearg air thoiseach = cha do cho-dhùnadh an teannachadh fhathast.', 'San ro-shealladh, tagh dòigh is cuir "Lesbarkeit geprüft" an sàs. Mura lorgar dad nas lugha, thathar ga mheas air a cho-dhùnadh. An aire: às dèidh nòd teannaichte a shàbhaladh, tha an tùs air falbh.'] },
   { t: 'Tagaichean', items: ['🏷️ a\' cur tagaichean air; sìolaich no buidhnich a rèir taga; gabhaidh sealladh taga fhosgladh ann an uinneag ùr.'] },
   { t: 'Às-phortadh', items: ['⬇ Export PDF a\' cruthachadh PDF le clàr-innse, ceanglaichean is comharran-leabhair; le taghadh, iadsan a-mhàin.'] },
@@ -422,7 +423,7 @@ const yi = [
   { t: 'אימפּאָרטירן', items: ['📥 אימפּאָרטירן אָדער שלעפּן טעקעס אין בוים.', 'געשטיצט: PDF, בילדער (JPG/PNG/WEBP/HEIC), Office (דאַרף Office), אי־מעיל (EML/MSG), ארכיוון (ZIP/TAR).'] },
   { t: 'בוים און שלעפּן', items: ['אַ קליק קלייבט אויס אַ קנופּ; Ctrl־קליק עטלעכע, Shift־קליק אַ באַרייך.', 'שלעפּ אַ רייע אויף אַן אַנדערער: אויבן = פאַר, אונטן = נאָך, מיטן פון אַ פּאַפּקע = אַריין.'] },
   { t: 'קלאַוויאַטור', items: ['↑/↓ נאַוויגירן, ←/→ פאַרמאַכן/עפענען אַ פּאַפּקע.', 'Insert "כאַפּט" דעם קנופּ; באַוועג מיט פיילן, Insert לאָזט עס פאַלן, Esc אַנולירט.', 'F2 איבערנעמען; Ctrl+S אויפהיטן, Ctrl+O עפענען, Ctrl+E עקספּאָרטירן, Ctrl+Z/Y צוריק/ווידער, Del אויסמעקן.'] },
-  { t: 'סטאַטוס־פּינטלעך', items: ['נייע קנעפּ האָבן נישט קיין סטאַטוס (קיין פּינטל). רעכטס־קליק → סטאַטוס: געל = צו פאַרצייכענען, גרין = פאַרצייכנט, רויט = פאַראַיאָר, אָדער קיין סטאַטוס.', 'אַ סטאַטוס אויף אַ פּאַפּקע גילט פאַר אַלץ אינעווייניק. פּאַפּקעס ווייזן צונויפגענומענע פּינטלעך; אַ שוואַרץ פּינטל = טייל מיט, טייל אָן סטאַטוס.'] },
+  { t: 'סטאַטוס־פּינטלעך', items: ['נייע קנעפּ האָבן נישט קיין סטאַטוס (קיין פּינטל). רעכטס־קליק → סטאַטוס: געל = {Zu erfassen}, גרין = {Erfasst}, רויט = {Vorjahr}, אָדער {Kein Status}.', 'אַ סטאַטוס אויף אַ פּאַפּקע גילט פאַר אַלץ אינעווייניק. פּאַפּקעס ווייזן צונויפגענומענע פּינטלעך; אַ שוואַרץ פּינטל = טייל מיט, טייל אָן סטאַטוס.'] },
   { t: 'קאָמפּרעסיע', items: ['אַ רויט פּינטל פאָרנט = די קאָמפּרעסיע איז נאָך נישט באַשלאָסן.', 'אין דער פאָרויסיקער אָנבליק, קלייב אַ מעטאָד און נוץ "Lesbarkeit geprüft". געפינט מען נישט קיין קלענערס, רעכנט מען עס פאַר באַשלאָסן. אַכטונג: נאָכן אויפהיטן אַ קאָמפּרעסירטן קנופּ איז דער אָריגינאַל אַוועק.'] },
   { t: 'טאַגן', items: ['🏷️ שאַלט אָן טאַגן; פילטער אָדער גרופּיר לויט טאַג; אַ טאַג־אָנבליק קען מען עפענען אין אַ נייעם פֿענצטער.'] },
   { t: 'עקספּאָרטירן', items: ['⬇ Export PDF שאַפט אַ PDF מיט אַן אינהאַלט, לינקען און צייכנס; מיט אַן אויסקלייב, נאָר זיי.'] },
@@ -435,7 +436,7 @@ const tlh = [
   { t: 'HIj', items: ['📥 HIj pagh raSDaq teywI\' DIn.', 'lo\'laH: PDF, mIllogh (JPG/PNG/WEBP/HEIC), Office (Office poQ), QIn (EML/MSG), ngaS (ZIP/TAR).'] },
   { t: 'raS \'ej DIn', items: ['wIv: pe\'. Ctrl-pe\': law\'. Shift-pe\': \'ay\'.', 'latlhDaq raS DIn: Dung = nungbogh, bIng = veb, botlh = qoD.'] },
   { t: 'naQHom', items: ['↑/↓ leng, ←/→ ngaSwI\' SoQmoH/poSmoH.', 'Insert: raS jon. naQHommey lo\': vIH. Insert: pum. Esc: qIl.', 'F2 pong choH; Ctrl+S choq, Ctrl+O poS, Ctrl+E HIj, Ctrl+Z/Y chID/ghItlh, Del Qaw\'.'] },
-  { t: 'Dotmey Dotlh', items: ['raS chu\': Dotlh Hutlh (Dot Hutlh). nIH-pe\' → Dotlh: SuD = qonmeH, SuDqu\' = qonta\', Doq = ben, pagh Dotlh Hutlh.', 'ngaSwI\'Daq Dotlh: Hoch qoD lo\'. ngaSwI\'mey: Dotmey boq; qIj Dot = \'op Dotlh, \'op Hutlh.'] },
+  { t: 'Dotmey Dotlh', items: ['raS chu\': Dotlh Hutlh (Dot Hutlh). nIH-pe\' → Dotlh: SuD = {Zu erfassen}, SuDqu\' = {Erfasst}, Doq = {Vorjahr}, pagh {Kein Status}.', 'ngaSwI\'Daq Dotlh: Hoch qoD lo\'. ngaSwI\'mey: Dotmey boq; qIj Dot = \'op Dotlh, \'op Hutlh.'] },
   { t: 'boqHa\'ghach', items: ['nung Doq Dot: boqHa\'ghach wIvbe\'lu\'.', 'chovnatlhDaq mIw wIv, "Lesbarkeit geprüft" lo\'. machHa\' tu\'be\'lu\'chugh, wIvlu\'. yep: boqHa\' raS choqlu\'pa\', Hutlh tlhol.'] },
   { t: 'per', items: ['🏷️ per chu\'moH; per pIqmey pagh boqmoH; latlh QorwaghDaq per legh poSlaH.'] },
   { t: 'HIj PDF', items: ['⬇ Export PDF: PDF chenmoH (chovnatlh, rar, pormey); wIvlu\'chugh, chaH neH.'] },
@@ -447,7 +448,7 @@ const mnn = [
   { t: 'Import', items: ['📥 Import o drag file la tree.', 'OK: PDF, image (JPG/PNG/WEBP/HEIC), Office (need Office), email (EML/MSG), archive (ZIP/TAR).'] },
   { t: 'Tree & drag', items: ['Click = pick uno; Ctrl-click = mucho; Shift-click = range.', 'Drag row la otra: top = before, bottom = after, middle folder = inside-a.'] },
   { t: 'Keyboard', items: ['↑/↓ move, ←/→ folder close/open.', 'Insert grab node; arrow move; Insert drop; Esc no-no.', 'F2 rename; Ctrl+S save, Ctrl+O open, Ctrl+E export, Ctrl+Z/Y undo/redo, Del bye-bye.'] },
-  { t: 'Status banana-dots', items: ['New node = no status (no dot). Right-click → Status: yellow = to do, green = done, red = last year, o no status.', 'Status la folder → tutti inside. Folder show dots; black dot = some yes some no.'] },
+  { t: 'Status banana-dots', items: ['New node = no status (no dot). Right-click → Status: yellow = {Zu erfassen}, green = {Erfasst}, red = {Vorjahr}, o {Kein Status}.', 'Status la folder → tutti inside. Folder show dots; black dot = some yes some no.'] },
   { t: 'Compression', items: ['Red dot front = compression no decide yet.', 'Preview: pick method, "Lesbarkeit geprüft" tatata. No smaller → decide. Careful: save compressed → original poopaye gone.'] },
   { t: 'Tags', items: ['🏷️ tags on; filter o group by tag; tag-view open new window. Banana!'] },
   { t: 'Export', items: ['⬇ Export PDF → PDF (table, links, marks); selection → only those. Poulet tiki!'] },
@@ -510,15 +511,25 @@ const NOT_TRANSLATED = ['Right-click menu', 'DATEV mode', 'PDF tool', 'Redaction
 
 export const HELP = { de, en, 'en-US': en, 'en-GB': en, fr, es, ca, ru, uk, hr, ko, la, bar, nds, vie, cy, ga, gd, yi, tlh, mnn, qya, sjn }
 
+// An English section quotes a button in English; the window shows it in the reader's language, or in
+// German where that is not translated yet. A quote that shortens a text (…, no bracket) finds it too.
+function asShown(quote, lang) {
+  const start = quote.replace(/ …$/, '')
+  const [key] = Object.entries(EN).find(([, v]) => v === quote) || Object.entries(EN).find(([, v]) => v.startsWith(`${start} `)) || []
+  if (!key) return quote
+  const label = translate(lang, key)
+  return start === quote && EN[key] !== quote ? label.replace(/ \(.*$/, '') : label
+}
+
 // Pick the help for a UI language, falling back to English when not authored yet.
-// The best-effort languages name the button as the window does, and what they do not have yet
-// follows in English - above all that "Redact as copy" keeps the unredacted original.
+// The best-effort languages name buttons and states as the window does ({German text}), and what they do
+// not have yet follows in English - above all that "Redact as copy" keeps the unredacted original.
 export function helpFor(lang) {
   const own = HELP[lang] || en
   if (own === de || own === en) return own
-  const label = translate(lang, 'Lesbarkeit geprüft')
+  const each = (sections, fn) => sections.map((s) => ({ ...s, items: s.items.map(fn) }))
   return [
-    ...own.map((s) => ({ ...s, items: s.items.map((it) => it.replace('Lesbarkeit geprüft', label)) })),
-    ...en.filter((s) => NOT_TRANSLATED.includes(s.t)),
+    ...each(own, (it) => it.replace('Lesbarkeit geprüft', '{Lesbarkeit geprüft}').replace(/\{([^}]+)\}/g, (_m, key) => translate(lang, key))),
+    ...each(en.filter((s) => NOT_TRANSLATED.includes(s.t)), (it) => it.replace(/"([^"]+)"/g, (_m, quote) => `"${asShown(quote, lang)}"`)),
   ]
 }

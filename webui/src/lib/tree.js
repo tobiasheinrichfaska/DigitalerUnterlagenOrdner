@@ -45,6 +45,23 @@ export function findParent(node, id, parent = null) {
   return null
 }
 
+/** The entry to choose when a change removed the chosen one: what came in its place (merge, split and their
+ *  undo bring new ids), else its neighbour, else its folder. `ix` = buildIndex of the new tree. */
+export function successor(oldRoot, id, ix) {
+  const old = oldRoot && id ? buildIndex(oldRoot) : null
+  if (!old?.has(id) || ix.has(id)) return null
+  for (const [key, { node, parent }] of ix) if (parent && !old.has(key)) return node
+  for (let at = id; old.get(at).parent; at = old.get(at).parent.id) {
+    const sisters = old.get(at).parent.children
+    const i = sisters.findIndex((c) => c.id === at)
+    const near = [...sisters.slice(i + 1), ...sisters.slice(0, i).reverse()].find((c) => ix.has(c.id))
+    if (near) return ix.get(near.id).node
+    const up = ix.get(old.get(at).parent.id)
+    if (up?.parent) return up.node
+  }
+  return null
+}
+
 /** Depth of a node (root's children = 0). */
 export function depthOf(root, id, d = -1) {
   if (root.id === id) return d

@@ -259,7 +259,11 @@ test('exporting a folder from its menu takes the entry carried into it along', a
 // Audit round 63: the drop came before the click reached its row, which had moved: no menu opened.
 for (const [where, prepare, target] of [
   ['the carried row in its new folder', async () => {}, 'Deckblatt'],
-  ['a row of a folder that closes again', async (page) => { await row(page, '02 Bank').click(); await page.keyboard.press('ArrowLeft') }, 'Kontoauszug_2025-01'],
+  ['a row of a folder that closes again', async (page) => {
+    await row(page, '02 Bank').click()
+    await page.keyboard.press('ArrowLeft')
+    await expect(row(page, 'Kontoauszug_2025-01')).toHaveCount(0) // an answer that comes later ends the carry
+  }, 'Kontoauszug_2025-01'],
 ]) {
   test(`the menu opens while an entry is carried: ${where}`, async ({ host }) => {
     const page = await start(host)

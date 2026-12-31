@@ -93,4 +93,24 @@ test.describe('Content-Security-Policy (production build)', () => {
     expect(violations, violations.join('\n')).toEqual([])
     expect(errors, errors.join('\n')).toEqual([])
   })
+  // A computer that took more than 4 s to bind the functions got the built-in sample form shown as its document.
+  test('PDF-Tool waits for a slow host instead of showing the sample', async ({ page }) => {
+    const samples = []
+    page.on('request', (r) => { if (r.url().includes('spike')) samples.push(r.url()) })
+    await page.addInitScript((data) => {
+      const api = {}
+      window.pywebview = { api }
+      window.__bind = () => Object.assign(api, {
+        config: async () => ({ ok: true, dev: false, startup_kind: 'node', startup_session: 's' }),
+        get_pdf_bytes: async () => ({ ok: true, data_b64: data }),
+        open: async () => ({ ok: true }),
+      })
+    }, tinyPdf().toString('base64'))
+    await page.goto('/pdf-tool.html')
+    await expect(page.locator('#pdf-status')).toHaveText(/antwortet noch nicht|not answering yet/, { timeout: 10000 })
+    expect(samples).toEqual([])
+    await page.evaluate(() => window.__bind())
+    await expect(page.locator('.textLayer')).toContainText('CSP-SMOKE-TEXT', { timeout: 20000 })
+    await expect(page.locator('#pdf-status')).toBeEmpty()
+  })
 })

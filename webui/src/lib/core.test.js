@@ -70,4 +70,15 @@ describe('core.js api readiness', () => {
     vi.advanceTimersByTime(4000)
     await expect(pending).rejects.toThrow(/not running in the host/)
   })
+
+  it('the product waits for a slow computer instead of giving up', async () => {
+    vi.stubEnv('DEV', false)
+    vi.useFakeTimers()
+    const pending = core.config()
+    vi.advanceTimersByTime(20000)
+    window.pywebview = { api: fakeApi() }
+    window.dispatchEvent(new Event('pywebviewready'))
+    expect((await pending).method).toBe('config')
+    vi.unstubAllEnvs()
+  })
 })

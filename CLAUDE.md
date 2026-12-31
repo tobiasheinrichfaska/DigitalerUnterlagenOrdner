@@ -772,10 +772,10 @@ installed in this workspace's playwright cache; if a fresh machine lacks it, run
 `npx playwright install chromium` first.
 
 **Host end-to-end (separate, needs Python and Node):** `npm run test:host` in `webui/` (builds, then Playwright
-against the real `HostApi`/`CoreApi`; `BELEG_PYTHON` picks the interpreter, default `.build_venv`). The TEST-ONLY shim
+against the real `HostApi`/`CoreApi`, 4 tests at a time; `BELEG_PYTHON` picks the interpreter, default `.build_venv`; `PW_CHANNEL=msedge` uses the installed Edge, as the CI does on Windows). The TEST-ONLY shim
 [`tests/e2e_host/server.py`](tests/e2e_host/server.py) replaces only the pywebview window and its dialogs: 127.0.0.1,
 random token, temp directories, DATEV refused; guard `tests/test_e2e_host.py` (product and build never include it).
-Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu).
+Specs: [`webui/e2e-host/`](webui/e2e-host); CI job `host-e2e` (Windows + Ubuntu). The CI check **„Gate“** is green only when every test job is; a new job goes into its `needs` (guard `tests/test_ci_workflow.py`).
 
 ### Cloud session (Linux) — what runs there and what does not (checked 2026-12-25)
 
@@ -795,8 +795,8 @@ request's CI (windows-latest) decides.
 | Step | Where |
 |---|---|
 | Development, audits, Dependabot bundles, pull request → `test` | cloud session |
-| Tester kit after a `manual_tests/*.md` change | CI job „Testpaket bauen (manuell)“ (windows-latest has Edge): start the workflow CI by hand on the branch, download the artifact `testpaket`, copy its `manual_tests/` and `docs/` over the checkout, delete the files marked ` D` in `aenderungen.txt` (do not commit that list), commit |
-| Exe to try the state of `test` | same manual run, artifact `BelegTool-exe` (14 days) |
+| Tester kit after a `manual_tests/*.md` change | CI job „Testpaket bauen (manuell)“ (windows-latest has Edge): start the workflow CI by hand on the branch with the choice `testpaket` (`scripts/cloud/testpaket.sh start <branch>`; only that job runs), download the artifact `testpaket`, copy its `manual_tests/` and `docs/` over the checkout, delete the files marked ` D` in `aenderungen.txt` (do not commit that list), commit |
+| Exe to try the state of `test` | workflow CI by hand with the choice `exe`, artifact `BelegTool-exe` (14 days) |
 | Office conversion with real Office, DATEVconnect, look and feel in WebView2/RDP, printing, Store upload | Tobias' PC |
 
 ### What each layer covers

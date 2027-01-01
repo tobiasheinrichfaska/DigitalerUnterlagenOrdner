@@ -223,6 +223,30 @@ describe('drawing bars', () => {
   })
 })
 
+describe('what the mode works on (audit round 84)', () => {
+  it('one entry only: several chosen ones offer no „Schwärzen“', async () => {
+    installApi()
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    const button = screen.getByRole('button', { name: 'Schwärzen' })
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(screen.getByText(/beta/), { ctrlKey: true })
+    expect(button).toBeDisabled()
+  })
+
+  it('the applied version, not the smaller one just looked at', async () => {
+    const calls = installApi({ compress_options: () => ({ ok: true, options: [{ method: 'jpg', size: 1 }], original_size: 9 }),
+      render_compressed_window: (s, id, method, dpi, first, count) => ({ ok: true, pages: Array.from({ length: count || 1 }, () => PX) }) })
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    await waitFor(() => expect(callsOf(calls, 'render_compressed_window').length).toBeGreaterThan(0))
+    calls.length = 0
+    fireEvent.click(screen.getByRole('button', { name: 'Schwärzen' }))
+    await screen.findByTestId('redact-panel')
+    await waitFor(() => expect(callsOf(calls, 'render_window').length).toBeGreaterThan(0))
+  })
+})
+
 describe('keyboard operation', () => {
   it('adds a bar by button, moves it with the arrows, resizes, undoes and deletes — never touching the tree', async () => {
     const calls = await startMode()
@@ -252,6 +276,16 @@ describe('keyboard operation', () => {
     await startMode()
     fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
+    expect(summary()).toContain('2 Balken')
+    const [first, second] = screen.getAllByTestId('redact-bar')
+    expect(parseFloat(second.style.top)).toBeGreaterThanOrEqual(parseFloat(first.style.top) + parseFloat(first.style.height))
+    const chosen = screen.getByRole('button', { name: 'Ausgewählten Balken löschen' })
+    expect(chosen).toBeEnabled()
+    fireEvent.keyDown(second, { key: 'Escape' })
+    expect(chosen).toBeDisabled()
+    fireEvent.keyDown(second, { key: 'Backspace' })
+    expect(summary()).toContain('1 Balken')
+    fireEvent.click(screen.getByRole('button', { name: 'Balken rückgängig' }))
     expect(summary()).toContain('2 Balken')
     fireEvent.click(screen.getByRole('button', { name: 'Balken rückgängig' }))
     expect(summary()).toContain('1 Balken')
@@ -988,6 +1022,8 @@ describe('audit 2026-12-23 round 3', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' })).toBeDisabled())
     fireEvent.keyDown(ask, { key: 'Escape' })
+    fireEvent.mouseDown(ask.parentElement)
+    fireEvent.click(ask.parentElement)
     expect(ask).toBeInTheDocument()
     release()
     await screen.findByRole('dialog', { name: 'Geschwärzt' })

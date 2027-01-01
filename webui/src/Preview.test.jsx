@@ -166,6 +166,15 @@ describe('Preview — render failures are visible (N-5, QS 2026-11-04)', () => {
     await bannerShown()
   })
 
+  it('takes the banner away with the entry it belongs to', async () => {
+    installFailingApi({ renderFails: true })
+    const { rerender } = render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
+    await bannerShown()
+    installApi()
+    rerender(<Preview session="s1" node={{ ...node, id: 'n2' }} zoom={1} previewReq={null} onPage={null} />)
+    await waitFor(() => expect(document.body.textContent).not.toContain('Seite konnte nicht geladen werden'))
+  })
+
   it('shows no banner on a healthy render', async () => {
     installApi()
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)

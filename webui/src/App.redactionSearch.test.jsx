@@ -194,6 +194,9 @@ describe('result', () => {
     await waitFor(() => expect(hits()).toHaveLength(2))
     fireEvent.click(screen.getByRole('button', { name: 'Treffer auf Seite 1 anzeigen: 0721 123456' }))
     await waitFor(() => expect(bars()[1]).toHaveFocus())
+    fireEvent.click(boxOf(hits()[1])) // no bar any more: nothing to show
+    expect(within(hits()[1]).getByRole('button')).toBeDisabled()
+    expect(within(hits()[0]).getByRole('button')).toBeEnabled()
   })
 
   it('a refused search shows the reason, no partial list', async () => {

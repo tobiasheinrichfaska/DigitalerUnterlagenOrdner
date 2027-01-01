@@ -143,6 +143,12 @@ describe('App — another document opened during a drop import', () => {
     expect(screen.queryByText(/cancelled/)).toBeNull()
   })
 
+  it('an import the core broke off names its files', async () => {
+    await renderApp({ import_dialog: () => ({ ok: false, stale: true, error: 'cancelled', imported: ['eins.pdf'] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
+    await screen.findByText(/Nicht importiert: eins\.pdf/)
+  })
+
   it('an answer from before the switch is not applied over the new document', async () => {
     const pending = deferred()
     await renderApp({ import_bytes: () => pending.promise })
@@ -233,9 +239,9 @@ describe('a failure that comes while something else is running (audit round 73)'
 describe('App — an answer that comes after a newer one', () => {
   const state = (rev, ...names) => doc({ ...treeA, datev: null, children: names.map((n) => leaf(n, n)) }, { rev, dirty: true, can_undo: true })
   const rows = () => [...document.querySelectorAll('.tree-pane .row .name')].map((e) => e.textContent.replace('📄 ', ''))
-  const start = async (method) => {
+  const start = async (method, more = {}) => {
     const answers = []
-    installApi({ open: () => state(1, 'blattA', 'zweites', 'drittes'), doc_state: () => state(3, 'drittes'), [method]: () => { answers.push(deferred()); return answers.at(-1).promise } })
+    installApi({ open: () => state(1, 'blattA', 'zweites', 'drittes'), doc_state: () => state(3, 'drittes'), [method]: () => { answers.push(deferred()); return answers.at(-1).promise }, ...more })
     render(<App />)
     await screen.findByText(/blattA/, {}, SLOW)
     return answers
@@ -254,6 +260,44 @@ describe('App — an answer that comes after a newer one', () => {
     await waitFor(() => expect(answers).toHaveLength(3), SLOW)
     await act(async () => { answers[2].resolve(state(4, 'blattA', 'neuer')) })
     expect(rows()).toEqual(['blattA', 'neuer'])
+  })
+
+  it('takes a change the core made in the reopened document before its answer arrived (audit round 84)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const reopened = deferred()
+    const answers = await start('undo', { open_file: () => reopened.promise })
+    fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(answers).toHaveLength(1), SLOW)
+    await act(async () => { reopened.resolve(state(2, 'frisch')) })
+    expect(rows()).toEqual(['frisch'])
+    await act(async () => { answers[0].resolve(state(3, 'frisch', 'neu')) })
+    expect(rows()).toEqual(['frisch', 'neu'])
+  })
+
+  it.each([
+    ['the export question', () => fireEvent.click(screen.getByRole('button', { name: 'Export PDF' })), 'dialog'],
+    ['the context menu', () => fireEvent.contextMenu(screen.getByText('zweites').closest('.row')), 'menu'],
+  ])('%s about the document before goes when another one opens (audit round 84)', async (_what, ask, role) => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const reopened = deferred()
+    await start('undo', { open_file: () => reopened.promise })
+    fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
+    ask()
+    await screen.findByRole(role)
+    await act(async () => { reopened.resolve(state(2, 'frisch')) })
+    expect(rows()).toEqual(['frisch'])
+    expect(screen.queryByRole(role)).toBeNull()
+  })
+
+  it('a change from outside is shown while an entry is carried', async () => {
+    await start('undo')
+    fireEvent.click(screen.getByText('zweites'))
+    fireEvent.keyDown(window, { key: 'Insert' })
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    expect(rows()).toEqual(['zweites', 'blattA', 'drittes'])
+    await act(async () => { window.__belegRefresh() })
+    expect(rows()).toEqual(['drittes'])
   })
 
   it('does not choose by an old tree after a deletion', async () => {

@@ -94,12 +94,14 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     modal.setAttribute('aria-modal', 'true')  // hyphenated ARIA attr isn't set via Object.assign
     backdrop.append(modal)
 
+    const prev = document.activeElement
     let closed = false
     const close = (result) => {
       if (closed) return            // idempotent: a stray Esc after close must not double-remove
       closed = true
       document.removeEventListener('keydown', onKey)
       if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop)
+      prev?.focus?.()
       resolve(result)
     }
     const onKey = (e) => { if (e.key === 'Escape') close(null) }

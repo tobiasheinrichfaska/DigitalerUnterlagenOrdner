@@ -181,10 +181,11 @@ test.describe('redaction bars', () => {
     const third = page.getByTestId('redact-overlay').nth(2)
     await expect(third).toBeInViewport()
     await drag(page, third, [0.2, 0.2], [0.8, 0.3])
+    await expect(page.locator('.page-info')).toHaveText(/3 \/ 3/)
+    await page.getByRole('button', { name: 'Balken hinzufügen' }).click() // goes to the page shown, too
     await page.getByRole('button', { name: 'Als Kopie schwärzen' }).click()
     const [call] = await redactCalls(page)
-    expect(call.args[2]).toHaveLength(1)
-    expect(call.args[2][0][0]).toBe(2)
+    expect(call.args[2].map((region) => region[0])).toEqual([2, 2])
     expect(call.args[2][0][2]).toBeCloseTo(0.2, 1)
   })
 

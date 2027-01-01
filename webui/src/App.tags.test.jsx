@@ -86,6 +86,16 @@ describe('App tags — group by tag', () => {
 })
 
 describe('App tags — structural edit-lock while a view is active', () => {
+  it('Delete removes nothing: a shown folder may hold entries the view hides (audit round 84)', async () => {
+    const { container, calls } = await renderApp()
+    fireEvent.change(searchInput(container), { target: { value: 'Steuer' } })
+    fireEvent.click(screen.getByText(/Telekom/))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(calls.filter((c) => (c.method ?? c) === 'dispatch')).toHaveLength(0)
+  })
+
+
   it('disables Import while filtering, re-enables on reset', async () => {
     const { container } = await renderApp()
     const importBtn = screen.getByRole('button', { name: /Importieren/ })

@@ -205,6 +205,7 @@ export default function App() {
     docEpoch.current += 1
     fileDlgTok.current += 1
     setGrab(null)
+    setMenu(null); setExportAsk(null); setSaveAsk(null); setOverwriteAsk(null); setDatevFileDialog(null) // all about the document before
     setSelected(null); setSelectedIds([]); setPages(null); setPreviewFor(null); setDirty(!!resp.dirty)
     setAnchorId(null) // a range starts at a row clicked in THIS document
     setTagSearch(''); setGroupBy(false) // a search for the previous file's tags could hide everything
@@ -394,11 +395,12 @@ export default function App() {
   }, [session, afterChange])
 
   // A change on its way counts as unsaved (opening another file or closing the window asks); an answer that
-  // arrives after another document was opened belongs to nobody any more.
+  // arrives after another document was opened belongs to nobody any more, unless the core made the change in THAT
+  // document: it had opened it, only its answer was still on its way.
   const change = useCallback((call, answered = afterChange) => {
     const epoch = docEpoch.current
     setChanging((n) => n + 1)
-    return run(call.then((resp) => (epoch === docEpoch.current ? resp : null)))
+    return run(call.then((resp) => (epoch === docEpoch.current || resp?.rev > shown.current?.rev ? resp : null)))
       .then((resp) => { if (resp) answered(resp) })
       .finally(() => setChanging((n) => n - 1))
   }, [afterChange, run])

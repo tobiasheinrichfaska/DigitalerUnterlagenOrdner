@@ -104,5 +104,6 @@ describe('PreviewPane — legacy image list', () => {
   it('shows the empty-preview note for a folder / empty node', () => {
     renderPane({ selected: leaf, windowed: false, pages: [], busy: 0 })
     expect(screen.getByText('Keine Vorschau (Ordner oder leer)')).toBeInTheDocument()
+    expect(document.querySelector('.zoom-bar')).toBeNull()
   })
 })

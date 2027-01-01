@@ -59,5 +59,8 @@ describe('App — Ctrl+wheel preview zoom (regression)', () => {
     // A wheel WITHOUT Ctrl must not change the zoom (handler returns early).
     fireEvent.wheel(pane, { deltaY: -100 })
     expect(screen.getByText('115%')).toBeInTheDocument()
+
+    for (let i = 0; i < 12; i++) fireEvent.wheel(pane, { deltaY: 100, ctrlKey: true })
+    expect(await screen.findByText('25%')).toBeInTheDocument() // never to nothing, or mirrored
   })
 })

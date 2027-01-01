@@ -17,19 +17,18 @@ import pikepdf
 from pikepdf import Array, Dictionary, Name, Stream
 
 from formats.redact_budget import fits
+from formats.redact_content import spelled
 from infra.log_config import logger
 
 _MAX_CONTENT = 32 * 1024 * 1024  # unpacked; reading more than that costs more than it saves
 _MAX_STEPS = 50_000  # per page: lists that name each other in circles
 _NAME = re.compile(rb"/([^\x00\t\n\x0c\r \[\]()<>{}/%]+)")
-_ESCAPED = re.compile(rb"#([0-9A-Fa-f]{2})")
 _CATEGORIES = ("/Font", "/XObject", "/Pattern", "/ExtGState")
 
 
 def _names(content: bytes) -> set:
     """Every name in ``content``, also in texts and comments, spelled as pikepdf spells the keys of a list."""
-    return {"/" + _ESCAPED.sub(lambda code: bytes([int(code[1], 16)]), name).decode("utf-8", "surrogateescape")
-            for name in set(_NAME.findall(content))}
+    return {spelled(name) for name in set(_NAME.findall(content))}
 
 
 class _List:

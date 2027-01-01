@@ -222,12 +222,15 @@ def test_split_toc_cross_refs_use_target_parts_offset(tmp_path):
     counts = [toc_pages(p) for p in paths]
     assert len(set(counts)) > 1, counts  # precondition: unequal TOCs, else the test proves nothing
 
-    printed = _toc_text(paths[0])
     import re
-    m = re.search(r"D030\s*\n?→ out_Teil_3\.pdf, S\. (\d+)", printed)
-    assert m, printed[:2000]
-    # D030 is part 3's first doc → its real 1-based page is part 3's TOC count + 1
-    assert int(m.group(1)) == counts[2] + 1
+    # every reference to the first document of another part: page = that part's TOC count + 1.
+    # All of them: parts 1 and 3 have equally long TOCs, a wrong offset shows at part 2 only (audit round 86)
+    for at in range(3):
+        printed = _toc_text(paths[at])
+        for to in {0, 1, 2} - {at}:
+            m = re.search(rf"D{15 * to:03d}\s*\n?→ out_Teil_{to + 1}\.pdf, S\. (\d+)", printed)
+            assert m, printed[:2000]
+            assert int(m.group(1)) == counts[to] + 1
 
 
 def test_split_toc_leading_cross_refs_have_a_header(tmp_path):

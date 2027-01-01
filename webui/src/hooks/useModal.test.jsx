@@ -1,6 +1,7 @@
 // Tests for useModal: focus-on-open, Tab trap, Esc-closes, focus-restore.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { createRoot } from 'react-dom/client'
 import { useModal } from './useModal'
 
 // Minimal dialog fixture that uses the hook
@@ -168,5 +169,32 @@ describe('useModal — two dialogs at once', () => {
     expect(document.activeElement.textContent).toBe('oben')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(closed).toEqual(['oben'])
+  })
+})
+
+const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) { /* wait */ } }
+
+describe('useModal — on a busy computer (audit round 86)', () => {
+  it('the dialog hears Escape as soon as it is on the screen', async () => {
+    const Slow = ({ onClose }) => {
+      busy(20)  // React then lets other work in before it runs effects
+      return <TestDialog onClose={onClose} />
+    }
+    const onClose = vi.fn()
+    const box = document.body.appendChild(document.createElement('div'))
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false
+    const root = createRoot(box)
+    try {
+      const shown = new Promise((resolve) => {
+        new MutationObserver((_, me) => { me.disconnect(); fireEvent.keyDown(window, { key: 'Escape' }); resolve() }).observe(box, { childList: true })
+      })
+      root.render(<Slow onClose={onClose} />)
+      await shown
+      expect(onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      root.unmount()
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      box.remove()
+    }
   })
 })

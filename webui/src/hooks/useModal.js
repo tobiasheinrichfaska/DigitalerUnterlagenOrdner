@@ -12,7 +12,7 @@
 // Usage:
 //   const dialogRef = useModal({ onClose })
 //   return <div ref={dialogRef} role="dialog" aria-modal="true"> … </div>
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 const FOCUSABLE = [
   'a[href]', 'button:not([disabled])', 'textarea:not([disabled])',
@@ -49,9 +49,11 @@ export function useModal({ onClose, restoreFocus }) {
   // stealing focus back to the first control (F2, audit r1).
   const closeRef = useRef(onClose)
   const restoreRef = useRef(restoreFocus)
-  useEffect(() => { closeRef.current = onClose; restoreRef.current = restoreFocus })
+  useLayoutEffect(() => { closeRef.current = onClose; restoreRef.current = restoreFocus })
 
-  useEffect(() => {
+  // Before the dialog is painted: after a plain effect a busy computer showed it while it did not
+  // hear a key yet, and a quick Escape was lost (audit round 86).
+  useLayoutEffect(() => {
     // Remember who had focus before the dialog opened so we can restore it on unmount.
     previousFocus.current = document.activeElement
 
@@ -87,6 +89,12 @@ export function useModal({ onClose, restoreFocus }) {
     return () => {
       window.removeEventListener('keydown', onKey)
       openDialogs.splice(openDialogs.indexOf(el), 1)
+    }
+  }, [])
+
+  // Once the dialog is gone and the button that opened it may be usable again.
+  useEffect(() => {
+    return () => {
       // Restore focus to whoever had it before the dialog opened.
       const prev = previousFocus.current
       const usable = prev && prev !== document.body && typeof prev.focus === 'function' && prev.isConnected && !prev.disabled

@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from core.commands import apply, command_from_dict, command_to_dict, CommandError, Redact
+from core.commands import apply, command_from_dict, command_to_dict, CommandError, Redact, SetNoGain
 from core.model import Document, Node
 from core.redaction import affected_pages, MAX_REGIONS, normalize_regions, redaction_warnings, RedactionError, Region
 from core.session import DocumentSession
@@ -81,13 +81,14 @@ def test_redact_wire_roundtrip_regions_tuple_list():
 
 def test_reducer_copy_mode_inserts_sibling_and_keeps_original():
     eng = FakeRedactEngine()
-    d0 = doc()
+    d0 = doc(tags=("Miete",), status="erfasst", vz_start=2024, vz_end=2025)
     d1 = apply(d0, Redact("a", regions=((0, 0.1, 0.1, 0.5, 0.5),)), eng)
     kids = d1.root.children
     assert [k.id for k in kids][0] == "a" and len(kids) == 2
     assert kids[0].original_data == OLD                      # original untouched
     assert kids[1].original_data.startswith(b"REDACTED:") and kids[1].id != "a"
     assert "geschwärzt" in kids[1].name and kids[1].pdf_length == 3
+    assert (kids[1].tags, kids[1].status, kids[1].vz_start, kids[1].vz_end) == (("Miete",), "erfasst", 2024, 2025)
     assert eng.calls[0][1] == (Region(0, 0.1, 0.1, 0.5, 0.5),)
 
 
@@ -159,6 +160,8 @@ def test_apply_irreversible_leaves_no_old_bytes_reachable():
     s = DocumentSession(doc(), engine=eng)
     s.dispatch(__import__("core.commands", fromlist=["Rename"]).Rename("a", "b"))  # history that holds OLD
     assert s.can_undo()
+    s.apply_silent(SetNoGain("a"))  # remembers the document before it as well (audit round 86)
+    assert s._silent_next
     s.apply_irreversible(Redact("a", regions=((0, 0, 0, 1, 1),), in_place=True))
     assert not s.can_undo() and not s.can_redo() and s.log == []
     assert s.dirty

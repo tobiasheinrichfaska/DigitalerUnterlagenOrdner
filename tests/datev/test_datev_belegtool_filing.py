@@ -72,6 +72,15 @@ def _assert_full_belegtool(core, sid, tmp_path, data):
     assert reopened["children"][0]["name"] == "neu benannt"  # the unsaved change is in it
 
 
+def test_a_working_document_without_pages_is_not_filed(tmp_path):  # audit round 86
+    path = tmp_path / "leer.belegtool"
+    save_belegtool(Document(Node(name="root", is_folder=True, children=(Node(name="Leer", is_folder=True),))), str(path))
+    svc = FakeService(prov=None)
+    core = _core_with_service(svc)
+    res = core.datev_file(core.open(path=str(path))["session"], client_guid="c", description="Ablage")
+    assert not res["ok"] and res["error"] and not svc.filed
+
+
 @pytest.mark.parametrize("filename", ["Mappe.belegtool", "Mappe.pdf"])
 def test_datev_file_hands_over_the_full_belegtool_file(tmp_path, filename):
     svc = FakeService(prov=None)

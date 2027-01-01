@@ -762,6 +762,51 @@ def test_datev_status_does_not_block_on_a_slow_connect(monkeypatch):
     assert core.datev_status()["connected"] is True   # background connect eventually lands
 
 
+def test_only_one_connect_runs_at_a_time(monkeypatch):
+    """Audit round 86: the page asks for the state again and again while a slow connect runs."""
+    import threading
+    from datev import inapp
+    started, go = [], threading.Event()
+
+    def slow(cls, *a, **k):
+        started.append(1)
+        go.wait(10)
+        return FakeService()
+
+    monkeypatch.setattr(inapp.DatevService, "connect", classmethod(slow))
+    core = CoreApi()
+    core._datev_mode = True
+    try:
+        for _ in range(5):
+            assert core.datev_status()["connecting"] is True
+    finally:
+        go.set()
+    _wait_connect(core)
+    assert len(started) == 1 and core.datev_status()["connected"] is True
+
+
+def test_write_back_uses_the_file_number_of_the_server(tmp_path):
+    """Audit round 86: the number in a checkout path can be a working copy's („document_file not found“)."""
+    checkout = tmp_path / GUID / "101.pdf"
+    checkout.parent.mkdir(parents=True)
+    checkout.write_bytes(_pdf(1))
+    core = CoreApi()
+    core._datev_mode, core._datev_connecting = True, True  # opened before the connection stands
+    sid = core.open(path=str(checkout))["session"]
+    assert core._datev_provenance(sid)["file_id"] == 101
+    used = []
+
+    class Service(FakeService):
+        def writeback(self, prov, *a, **k):
+            used.append(prov["file_id"])
+            return {"ok": False, "verdict": "locked"}
+
+    core._datev_connecting = False
+    core._datev_service = Service(prov={"doc_guid": GUID, "file_id": 999, "structure_item_id": 5})
+    core.datev_save_back(sid, confirmed=True)
+    assert used == [999]
+
+
 def test_open_normal_pdf_does_not_block_on_a_slow_connect(monkeypatch, tmp_path):
     # REGRESSION (v3.10.0 "start with pdf is slow"): a normal .pdf is NOT a DATEV checkout, so
     # opening it must never wait on (or even trigger) the connect — the checkout-path test gates

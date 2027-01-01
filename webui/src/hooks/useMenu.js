@@ -4,7 +4,7 @@
 //   • tagMenuItems       — mark every <button> inside the menu as role="menuitem".
 //   • useMenuDismiss     — close on Escape and on an outside mousedown while open.
 // Enter/Space activate the focused <button> natively, so they need no handling here.
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 
 export function rovingFocusKeydown(container, e) {
   const btns = Array.from(container?.querySelectorAll('button') ?? [])
@@ -22,7 +22,7 @@ export function tagMenuItems(container) {
 
 // Close the menu on Escape or on a mousedown outside `ref` — but only while `open`.
 export function useMenuDismiss(ref, open, onClose) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return undefined
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) onClose() }

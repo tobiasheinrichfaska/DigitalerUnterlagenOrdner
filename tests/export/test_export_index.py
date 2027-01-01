@@ -437,3 +437,25 @@ def test_toc_export_text_links_and_bookmarks(tmp_path):
         assert "INHALT-A" in d[2].get_text() and "INHALT-B" in d[3].get_text()
     assert _link_targets(data, 0) == [2, 3]  # folder rows are not linked
     assert _link_targets(data, 1) == [2]
+
+
+def test_page_numbers_and_links_after_a_long_toc_and_tag_index(tmp_path):
+    """Audit round 86: both lists run over several pages, and everything after them has to count all of these."""
+    docs = [_leaf(f"D{i:03d}", tags=[f"T{i:03d}"]) for i in range(60)]
+    out = tmp_path / "x.pdf"
+    export_pdf(docs, str(out))
+    with fitz.open(str(out)) as pdf:
+        texts = [page.get_text() for page in pdf]
+        front = next(i for i, text in enumerate(texts) if text.startswith("p0"))
+        index = next(i for i, text in enumerate(texts) if text.startswith("Stichwortverzeichnis"))
+        assert index > 1 and front - index > 1 and len(texts) == front + 60  # precondition: several pages each
+        for first, end in ((0, index), (index, front)):
+            listed = []
+            for page in range(first, end):
+                words = pdf[page].get_text("words")
+                for link in pdf[page].get_links():
+                    x, y = link["from"].x0 + 1, (link["from"].y0 + link["from"].y1) / 2
+                    row = [w[4] for w in sorted(words) if w[1] < y < w[3]]
+                    listed.append((row[0], int(row[-1]), link["page"]))
+            assert listed == [(f"D{i:03d}", front + i + 1, front + i) for i in range(60)]
+        assert [mark[2] for mark in pdf.get_toc()] == [front + i + 1 for i in range(60)]

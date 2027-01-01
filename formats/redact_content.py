@@ -22,7 +22,7 @@ _OPERAND_CAT = {b"Do": ("/XObject", -1), b"Tf": ("/Font", -2), b"gs": ("/ExtGSta
 _NUM = re.compile(rb"^[+-]?(\d+\.?\d*|\.\d+)$")
 _WS_RUN = re.compile(rb"[\x00\t\n\x0c\r ]+")
 _HEXCH = re.compile(rb"^[0-9A-Fa-f\x00\t\n\x0c\r ]*$")
-_HEXESC = re.compile(rb"#([0-9A-Fa-f]{2})")
+_HEXESC = re.compile(rb"#([0-9A-Fa-f]{2})?")
 _NAME_RE = re.compile(rb"/([^\x00\t\n\x0c\r \[\]()<>{}/%]+)")
 _DEVICE_CS = {"/G", "/RGB", "/CMYK", "/I", "/DeviceGray", "/DeviceRGB", "/DeviceCMYK", "/Indexed", "/Pattern"}
 _IMG_CS_KEYS = {"/CS", "/ColorSpace"}
@@ -34,9 +34,16 @@ class Unparseable(Exception):
     """The content stream is not parsed completely: nothing may be concluded from it."""
 
 
+def spelled(raw: bytes) -> str:
+    """The name ``raw`` (without its slash) as pikepdf spells it: bytes that are no UTF-8 as surrogates, a "#"
+    that starts no code as a zero (audit round 86)."""
+    raw = _HEXESC.sub(lambda h: bytes([int(h.group(1), 16)]) if h.group(1) else b"\0", raw)
+    return "/" + raw.decode("utf-8", "surrogateescape")
+
+
 def _spellings(raw: bytes):
-    raw = _HEXESC.sub(lambda h: bytes([int(h.group(1), 16)]), raw)
-    return {"/" + raw.decode("utf-8", "replace"), "/" + raw.decode("latin-1")}
+    name = spelled(raw)
+    return {name, name.encode("utf-8", "surrogateescape").decode("latin-1")}
 
 
 def all_names(data: bytes) -> set:

@@ -361,7 +361,7 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 **Nothing is lost silently on import (audit 2, 2026-12-13;** guards `tests/importer/test_containers.py`, `test_text_and_charset.py`):
 - *HTML charset:* non-ASCII bytes that are valid UTF-8 win over `<meta charset>` (the package hands the mail body over
   re-encoded as UTF-8, old `<meta>` included).
-- *HTML that cannot be laid out* (e.g. a spacer column, a huge font) is imported as **plain text** with a **warning**
+- *HTML that cannot be laid out* (e.g. a huge font) is imported as **plain text** with a **warning**
   naming the reason; without any text it is refused (file) or a „nicht importierbar“ entry (mail/archive) plus warning.
   Members report through `universal_importer/archives.collect_warnings` → `PDFStorage.content_warnings`.
 - *`.belegtool` inside an archive or mail* keeps folders, names, status and tags
@@ -373,7 +373,9 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 - *HTML layout* (audit rounds 37/38, `tests/importer/test_html_layout.py`): lines that cannot be broken (`<pre>`, `nowrap`,
   long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
   being shrunk (`converters._Table` cuts only a row that fits no page and leaves the other rows' alignment alone); a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
-  Three names inside the pinned xhtml2pdf are replaced for this (`converters._table_cell`, `_Table`, `_inline_picture`). A row
+  Names inside the pinned xhtml2pdf are replaced for this (the list stands below `converters._draw_background`; audit 75 added
+  the last part of a page that is to stay with the next one, which was laid out for ever, percent heights, `<hr width="600px">`,
+  columns no wider than their padding and small ground pictures, now repeated as a bigger tile). A row
   held by a `rowspan` is still shrunk. `_text_state` checks every result (beyond the right/lower edge, shrunk below
   4 pt, more than half of the letters missing, printed over other text); if flowing cells caused it, the shrunk layout
   is taken (`_better_layout`), otherwise there is a warning. Signs of the two symbol fonts (≤, Ω, →, ✓) are drawn as

@@ -30,16 +30,19 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pi_heif import register_heif_opener
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
-from reportlab.platypus.flowables import CondPageBreak, PageBreak
+from reportlab.lib.utils import ImageReader
+from reportlab.platypus.doctemplate import BaseDocTemplate
+from reportlab.platypus.flowables import CondPageBreak, HRFlowable, KeepTogether, PageBreak
 from reportlab.platypus.paraparser import ABag
 from xhtml2pdf import pisa
 from xhtml2pdf import parser as pisa_parser
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
+from xhtml2pdf import util as pisa_util
 from xhtml2pdf.builders.flex import table_column_widths
 from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
-from xhtml2pdf.xhtml2pdf_reportlab import PmlFlowingCell, PmlKeepInFrame, PmlTable
+from xhtml2pdf.xhtml2pdf_reportlab import PmlBaseDoc, PmlFlowingCell, PmlKeepInFrame, PmlTable
 
 from infra.latin_text import NOT_CP1252, to_cp1252
 from infra.limits import BOMB_CAP_BYTES, unsupported_zip_member
@@ -640,8 +643,10 @@ _cells = threading.local()
 
 
 def _cell_content(content) -> list:
-    """Without page breaks: one inside a cell made xhtml2pdf drop the whole cell."""
-    return [item for item in content if not isinstance(item, (PageBreak, CondPageBreak))]
+    """Without page breaks (one inside a cell made xhtml2pdf drop the whole cell) and without what is to be
+    kept together: a cell with such a part could not be cut, and the page was refused."""
+    return [part for item in content if not isinstance(item, (PageBreak, CondPageBreak))
+            for part in (_cell_content(item._content) if isinstance(item, KeepTogether) else [item])]
 
 
 class _TallCell(PmlFlowingCell):
@@ -656,30 +661,47 @@ class _Table(PmlTable):
     """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are.
 
     A column of a few percent means "as narrow as its content" and gets the room of its longest word;
-    taken literally it held one letter a line."""
+    taken literally it held one letter a line. One no wider than its padding, for which the whole page
+    was refused, gets the same."""
 
     def _wrapInside(self, availWidth, availHeight):  # noqa: N802,N803
-        self._widen_narrow_columns(availWidth)
-        return super()._wrapInside(availWidth, availHeight)
+        return super()._wrapInside(self._widen_narrow_columns(availWidth), availHeight)
 
-    def _widen_narrow_columns(self, available) -> None:
+    def _widen_narrow_columns(self, available) -> float:
+        """The room the table then needs: more than `available` if the padding alone is wider."""
         widths = self._colWidths  # changed in place, as xhtml2pdf does
         narrow = [i for i, w in enumerate(widths) if isinstance(w, str) and float(w[:-1]) <= _NARROW_PERCENT]
-        if not narrow:
-            return
         total = self._normWidth(getattr(self, "totalWidth", None), available)
-        needed = table_column_widths(self, self.canv, widths, spans=True)[0]
-        points = [None if w is None else self._normWidth(w, total) for w in widths]
-        wide = [i for i in narrow if points[i] < needed[i] < total / 2]
-        for i in wide:
-            points[i] = needed[i] + 1  # rounding
-        rest = sum(w for i, w in enumerate(points) if w is not None and i not in wide)
-        room = total - sum(points[i] for i in wide)
-        if not wide:
-            return
-        if rest > room > 0:  # the others give way
-            points = [w if w is None or i in wide else w * room / rest for i, w in enumerate(points)]
-        widths[:] = points
+        declared = [None if w is None else self._normWidth(w, total) for w in widths]
+        padding = [max((style.leftPadding + style.rightPadding for value, style in zip(values, styles)
+                        if value and not isinstance(value, str)), default=-1)
+                   for values, styles in zip(zip(*self._cellvalues), zip(*self._cellStyles))]
+
+        def crushed(points) -> set:
+            unset = points.count(None)
+            share = max(total / 100, (total - sum(w for w in points if w is not None)) / unset) if unset else 0
+            return {i for i, w in enumerate(points) if (share if w is None else w) <= padding[i] + 0.01}
+
+        wide = crushed(declared)
+        if not narrow and not wide:
+            return available
+        needed = table_column_widths(self, self.canv, [w if isinstance(w, str) else None for w in widths], spans=True)[0]
+        wide.update(i for i in narrow if declared[i] < needed[i] < total / 2)
+        while wide:
+            points = [needed[i] + 1 if i in wide else w for i, w in enumerate(declared)]  # 1: rounding
+            rest = sum(w for i, w in enumerate(points) if w is not None and i not in wide)
+            room = total - sum(points[i] for i in wide)
+            if rest > room > 0:  # the others give way
+                points = [w if w is None or i in wide else w * room / rest for i, w in enumerate(points)]
+            if crushed(points) <= wide:
+                widths[:] = points
+                taken = sum(total / 100 if w is None else w for w in points)
+                if taken <= total + 0.01:
+                    break
+                self.totalWidth = taken
+                return max(available, taken)
+            wide |= crushed(points)
+        return available
 
     def _flowsAt(self, availHeight) -> bool:  # noqa: N802,N803 - xhtml2pdf's names
         if not super()._flowsAt(availHeight):
@@ -751,10 +773,71 @@ class _PictureTag(pisa_tags.pisaTagIMG):
         super().start(c)
 
 
+class _Rule(HRFlowable):
+    """The line of an <hr>, whose width may be written as in a style ("600px", "auto")."""
+
+    def __init__(self, width="100%", **look):
+        width = str(width).strip()
+        if not re.fullmatch(r"\d*\.?\d+%?", width):
+            width = pisa_util.getSize(width) or "100%"
+        super().__init__(width=width, **look)
+
+    def minWidth(self):  # noqa: N802 - reportlab's name; its own answer is the text "100%"
+        return 0
+
+
+def _row_height(value=None):
+    """A share of a height nobody named is no height: as a text it made reportlab refuse the page."""
+    return None if str(value).strip().endswith("%") else _xhtml2pdf_height(value)
+
+
+def _keep_with_next(doc, flowables):
+    """What nothing follows cannot be kept with the next: taller than a page, it was moved on for ever."""
+    flowables[-1].keepWithNext = 0
+    BaseDocTemplate.handle_keepWithNext(doc, flowables)
+
+
+# A picture smaller than this is repeated as a bigger one: a dot took hundreds of thousands of steps.
+_TILE_PX = 256
+
+
+def _background_reader(source):
+    return None if str(getattr(source, "uri", "")) == _BLOCKED_PLACEHOLDER else _xhtml2pdf_background_reader(source)
+
+
+def _draw_background(canvas, reader, *box, natural, repeat="repeat", **place):
+    kind = str(repeat).strip().lower()
+    size = reader.getSize()
+    times = [max(1, -(-_TILE_PX // max(1, side))) if kind in ("repeat", f"repeat-{axis}") else 1
+             for side, axis in zip(size, "xy")]
+    if times != [1, 1]:
+        if not hasattr(reader, "_beleg_tiles"):
+            reader._beleg_tiles = {}
+        if kind not in reader._beleg_tiles:
+            tile = reader._image.convert("RGBA")
+            sheet = Image.new("RGBA", (size[0] * times[0], size[1] * times[1]))
+            for left in range(0, sheet.width, size[0]):
+                for top in range(0, sheet.height, size[1]):
+                    sheet.paste(tile, (left, top))
+            reader._beleg_tiles[kind] = ImageReader(sheet)
+        reader = reader._beleg_tiles[kind]
+        natural = tuple(side * count for side, count in zip(natural, times))
+    _xhtml2pdf_draw_background(canvas, reader, *box, natural=natural, repeat=repeat, **place)
+
+
+_xhtml2pdf_height = pisa_tables._height
+_xhtml2pdf_background_reader = pisa_util.getBackgroundImageReader
+_xhtml2pdf_draw_background = pisa_util.drawBackgroundImage
+
 pisa_tags.ABag = _inline_picture
+pisa_tags.HRFlowable = _Rule
 pisa_parser.pisaTagIMG = _PictureTag
 pisa_tables.PmlKeepInFrame = _table_cell
 pisa_tables.PmlTable = _Table
+pisa_tables._height = _row_height
+pisa_util.getBackgroundImageReader = _background_reader
+pisa_util.drawBackgroundImage = _draw_background
+PmlBaseDoc.handle_keepWithNext = _keep_with_next
 
 
 def _overprinted(boxes) -> bool:

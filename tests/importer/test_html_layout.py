@@ -527,6 +527,7 @@ def test_a_gradient_from_dark_to_light_leaves_its_text_readable():
     # hidden by the page itself
     ('<p style="color:#fff">Vorschautext</p><p>Betrag 4711</p>', False),
     ('<div style="background:url(http://x.invalid/a.jpg)"><p style="color:#fff;font-size:1px">Vorschau</p>Betrag</div>', False),
+    ('<div style="background:url(http://x.invalid/a.jpg)"><p style="color:#fff;font-size:6px">Vorschau</p>Betrag</div>', False),
 ])
 def test_text_whose_ground_could_not_be_drawn_is_announced(html, announced):
     assert ("nicht lesbar" in (html_to_pdf(html).warning or "")) == announced
@@ -544,3 +545,76 @@ def test_old_body_colours_come_before_every_sheet_and_after_the_doctype(before):
     rest = "<style>p{color:red}</style>" + ("</head>" if "<head" in before else "")
     written = printed_styles(f"{before}{rest}<body bgcolor=003366 text='white'>x")
     assert written == f"{before}<style>body{{background-color:#003366;color:white}}</style>{rest}<body bgcolor=003366 text='white'>x"
+
+
+# --- audit round 75: parts of a page for which the whole page was refused, or that never came to an end
+_BILL = '<h1>Rechnung</h1><table border="1" width="100%"><tr><td>Beratung</td><td>119,00</td></tr></table>'
+
+
+@pytest.mark.parametrize("last", [
+    '<table style="page-break-after:avoid">' + "<tr><td>Beratung</td><td>119,00</td></tr>" * 80 + "<tr><td>Ende</td></tr></table>",
+    '<div style="break-after:avoid">' + "Beratung<br>" * 90 + "Ende</div>",
+])
+def test_a_long_end_that_is_to_stay_with_the_next_part_comes_to_an_end(last, monkeypatch):
+    def stop(doc, *_a, **_k):
+        if doc.page > 20:
+            raise AssertionError("no end")
+        return page_begin(doc, *_a, **_k)
+    page_begin = C.PmlBaseDoc.handle_frameBegin
+    monkeypatch.setattr(C.PmlBaseDoc, "handle_frameBegin", stop)
+    result = html_to_pdf(last)
+    pages = pdfium_page_texts(result.data.getvalue())
+    assert result.warning is None and len(pages) in (2, 3) and "Ende" in pages[-1]
+
+
+@pytest.mark.parametrize("part", [
+    '<table><tr><td height="100%">Posten</td></tr></table>',
+    "<style>#bodyCell{height:100%}</style><table><tr><td id=bodyCell>Posten</td></tr></table>",
+    '<table><tr><td><div style="page-break-inside:avoid">Posten</div></td></tr></table>',
+    "<style>@media print{p{page-break-inside:avoid}}</style><table><tr><td><p>Posten</p></td></tr></table>",
+    '<table width="600"><tr><td width="20" style="padding:0 20px">&nbsp;</td><td>Posten</td></tr></table>',
+    '<table><tr><td width="0"></td><td>Posten</td></tr></table>',
+    '<table cellpadding="5"><tr><td width="1">&nbsp;</td><td>Posten</td></tr></table>',
+    '<table width="20" cellpadding="20"><tr><td>Posten</td></tr></table>',
+    '<table width="600" cellpadding="20"><tr><th width="5%">Nr</th><th>Posten</th></tr></table>',
+    '<hr width="600px">Posten', '<hr width="auto">Posten', '<div style="display:flex"><hr></div>Posten',
+    '<div style="position:absolute">Posten<hr></div>',
+])
+def test_a_part_the_library_cannot_lay_out_does_not_cost_the_layout(part):
+    result = html_to_pdf(_BILL + part)
+    assert result.warning is None
+    text = pdfium_page_texts(result.data.getvalue())[0]
+    assert "119,00" in text and "Posten" in text
+
+
+def test_a_rule_is_as_long_as_written():
+    lengths = []
+    for width in ("300px", "50%"):
+        _r, _t, image, _n = _page(f'<hr width="{width}" size="3" color="#000000">')
+        box = ImageOps.invert(image.convert("L")).point(lambda v: 255 * (v > 100)).getbbox()
+        lengths.append((box[2] - box[0]) / image.width * 595)
+    assert lengths == pytest.approx([225, 269], abs=5)
+
+
+def test_a_ground_of_dots_is_drawn_in_few_steps(monkeypatch):
+    drawn = []
+    draw = C.canvas.Canvas.drawImage
+    monkeypatch.setattr(C.canvas.Canvas, "drawImage", lambda *a, **k: (drawn.append(a[1]), draw(*a, **k))[1])
+    dot = base64.b64encode(_png(1, 1, (0, 51, 102))).decode()
+    text = '<p style="color:#fff">Betrag 4711</p>' * 20
+    _r, _t, image, _n = _page(f'<div style="background-image:url(data:image/png;base64,{dot})">{text}</div>')
+    assert len(drawn) < 200
+    assert _share(image, lambda r, g, b: b > r + 60) > 0.1  # the ground is there
+    drawn.clear()
+    html_to_pdf(f'<div style="background-image:url(https://x.invalid/bg.png)">{text}</div>')
+    assert not drawn  # a picture that is not loaded
+
+
+@pytest.mark.parametrize("repeat, wide, high", [("repeat-x", True, False), ("repeat-y", False, True), ("no-repeat", False, False)])
+def test_a_small_ground_picture_is_repeated_only_as_written(repeat, wide, high):
+    dot = base64.b64encode(_png(8, 8, (0, 51, 102))).decode()
+    _r, _t, image, _n = _page(f'<p style="background:url(data:image/png;base64,{dot}) {repeat}">{"Betrag<br>" * 12}</p>')
+    mask = Image.frombytes("L", image.size, bytes(255 * (b > r + 60) for r, g, b in image.convert("RGB").getdata()))
+    left, top, right, bottom = mask.getbbox()
+    points = 595 / image.width
+    assert ((right - left) * points > 100, (bottom - top) * points > 100) == (wide, high)

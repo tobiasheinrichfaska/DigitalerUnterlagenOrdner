@@ -117,3 +117,9 @@ def test_an_answer_is_never_dropped_because_of_a_style_sheet(sheet, attributes):
     for field in (f'<input {attributes} value="Umzug">', f"<textarea {attributes}>Umzug</textarea>",
                   f"<select {attributes}><option>Umzug</option></select>"):
         assert _shown(f"{sheet}<p>Grund {field}</p>") == "Grund Umzug"
+
+
+def test_a_class_of_another_element_hides_no_field():  # audit round 79: only the opposite was tested
+    shown = _shown('<style>.weg{display:none}</style><p><input type="checkbox"> Ja</p>'
+                   '<p><input type="checkbox" class="weg"> Nein</p>')
+    assert "[ ] Ja" in shown and "[ ] Nein" not in shown and "Nein" in shown

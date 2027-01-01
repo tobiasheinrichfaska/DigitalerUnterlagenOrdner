@@ -126,13 +126,14 @@ def test_split_and_merge_of_a_long_linked_document():
     assert _link_targets(merged)[0] == [1]
 
 
-def test_a_page_selection_leaves_out_links_to_other_pages():
+@pytest.mark.parametrize("how", ["dest", "action"])
+def test_a_page_selection_leaves_out_links_to_other_pages(how):
     from pypdf import PdfReader, PdfWriter
     writer = PdfWriter()
-    copy_pages(writer, PdfReader(io.BytesIO(_chained(6))), [0, 1, 4])
+    copy_pages(writer, PdfReader(io.BytesIO(_chained(6, how))), [0, 1, 4])
     buf = io.BytesIO()
     writer.write(buf)
-    assert pdfium_page_texts(buf.getvalue()) == [pdfium_page_texts(_chained(6))[i] for i in (0, 1, 4)]
+    assert pdfium_page_texts(buf.getvalue()) == [pdfium_page_texts(_chained(6, how))[i] for i in (0, 1, 4)]
     assert _link_targets(buf.getvalue()) == {0: [1]}
     with pikepdf.open(io.BytesIO(buf.getvalue())) as pdf:
         assert sum(1 for o in pdf.objects if isinstance(o, Dictionary) and o.get("/Type") == Name.Page) == 3

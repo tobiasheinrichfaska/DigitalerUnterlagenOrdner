@@ -1950,6 +1950,19 @@ class CoreApi:
             data, _ = embed_variants_bytes(data, document, self._engine)
         file_lock.write_through_lock(lock, path, data)
 
+    def _write_pdf(self, session, path, data: bytes) -> None:
+        """A plain PDF: through our own lock if it holds ``path`` (it denies any other write, also ours),
+        else temp file + replace with the .bak-guarded fallback (IO-5)."""
+        from formats.pdf_storage import write_file_atomic
+        from infra import file_lock
+        with self._lock:
+            lock = self._locks.get(session)
+        if lock is not None and self._same_path(path, getattr(lock, "path", None)):
+            file_lock.write_through_lock(lock, path, data)
+        else:
+            write_file_atomic(path, data)
+            file_lock.forget_interrupted_save(path)
+
     def _relock_after_save_as(self, session, new_path) -> None:
         """After a normal (unlocked) save to a NEW path while file-lock is on: release the
         old lock and lock the just-written file so the session keeps its single-writer hold."""
@@ -2633,7 +2646,6 @@ class CoreApi:
     def save_pdf_as(self, session: str, data_b64: str, path: str) -> dict:
         """„Speichern unter“ of the PDF-Tool: write the edited PDF to ``path`` and bind the
         session to it. The previously opened file stays as it is."""
-        from formats.pdf_storage import write_file_atomic
         if not isinstance(path, str) or not path.lower().endswith(".pdf"):
             return {"ok": False, "error": "Bitte einen Dateinamen mit der Endung .pdf wählen."}
         data, err = self._decode_pdf_b64(data_b64)
@@ -2655,7 +2667,7 @@ class CoreApi:
             if failed:
                 return {"ok": False, "error": failed}
             try:
-                write_file_atomic(path, data)
+                self._write_pdf(session, path, data)
             except OSError as e:
                 return {"ok": False, "error": _write_error(path, e)}
         if not self._same_path(path, bound):
@@ -2664,7 +2676,7 @@ class CoreApi:
             with self._lock:
                 self._datev_baseline.pop(session, None)
                 self._datev_created_unlinked.pop(session, None)
-            self._release_lock(session)
+            self._relock_after_save_as(session, path)
         with self._lock:
             s = self._sessions.get(session)
             if s is not None:
@@ -3093,8 +3105,7 @@ class CoreApi:
         if failed:  # a normal opened PDF is never replaced unconfirmed or without its backup
             return {"local_saved": None, "local_error": failed, "local_kind": "pdf"}
         try:
-            from formats.pdf_storage import write_file_atomic
-            write_file_atomic(local_path, edited or b"")  # IO-5: temp + replace, .bak-guarded fallback
+            self._write_pdf(session, local_path, edited or b"")
             self._datev_mark_saved(session, doc_session, snapshot)  # not if the tree was lost
             return {"local_saved": local_path, "local_error": None, "local_kind": "pdf"}
         except PermissionError as e:

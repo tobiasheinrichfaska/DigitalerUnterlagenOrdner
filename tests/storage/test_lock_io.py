@@ -362,3 +362,15 @@ def test_acquire_lock_takes_lock_before_restoring_and_restores_through_it(tmp_pa
     assert file_lock.acquire_lock(str(p)) is held
     assert order == ["lock", "restore"]
     assert p.read_bytes() == GOOD
+
+
+def test_a_lone_marker_of_ours_does_not_hide_the_copy_of_an_older_version(tmp_path):
+    """Audit round 79: an older version broke off while saving; its good copy was deleted unused."""
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(TRUNC)
+    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
+    file_lock.restore_from_bak(str(p))
+    assert p.read_bytes() == GOOD
+    assert _names(tmp_path) == ["doc.belegtool"]

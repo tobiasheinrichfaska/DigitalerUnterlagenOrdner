@@ -324,3 +324,12 @@ def test_api_warns_with_the_page_number(tmp_path):
     res = api.find_redaction_matches(sid, tree["children"][0]["id"])
     warning = next(w for w in res["warnings"] if w["code"] == "unreadable_text")
     assert warning["details"] == ["1"] and warning["text"] == CoreApi._UNMAPPED_WARNING
+
+
+def test_a_plain_note_without_a_look_of_its_own_does_not_stop_the_search():  # audit round 79: untested
+    with pikepdf.open(io.BytesIO(make_text_pdf([[("Seite eins", 50, 700, 12)]]))) as pdf:
+        pdf.pages[0].Annots = Array([pdf.make_indirect(Dictionary(
+            Type=Name.Annot, Subtype=Name.Text, Rect=[50, 600, 350, 620], Contents=String(IBAN)))])
+        out = io.BytesIO()
+        pdf.save(out)
+    assert [m["text"] for m in find_matches(out.getvalue())["matches"]] == [IBAN]

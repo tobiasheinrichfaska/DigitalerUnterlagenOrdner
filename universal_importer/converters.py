@@ -214,23 +214,49 @@ def _exceeds_byte_cap(data: Union[str, bytes]) -> bool:
 _META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.I)
 
 
+codecs.register_error("beleg.cp1252", lambda e: (e.object[e.start:e.end].decode("cp1252", "replace"), e.end))
+
+
+def _damaged_utf8(data: bytes) -> Optional[str]:
+    """UTF-8 with a few bytes that are none (cut off, a line of another program pasted in): only these are
+    read as cp1252. None if most of the non-ASCII characters are damaged: then it never was UTF-8."""
+    text = data.decode("utf-8", "replace")
+    bad = text.count("\ufffd")
+    if len(text) - len(text.encode("ascii", "ignore")) <= 2 * bad:
+        return None
+    return data.decode("utf-8", "beleg.cp1252")
+
+
+def _utf16_without_bom(data: bytes) -> Optional[str]:
+    """The codec if at least every second character has a zero as its upper byte, as no 8-bit text does."""
+    for codec, upper in (("utf-16-le", data[1::2]), ("utf-16-be", data[::2])):
+        if upper.count(0) * 2 > len(upper):
+            return codec
+    return None
+
+
 def _decode_text(data: bytes, html: bool = False) -> str:
     """BOM (UTF-8/UTF-16) -> that; HTML: non-ASCII bytes that are valid UTF-8, else the
     declared <meta charset> (a mail body arrives re-encoded as UTF-8 with its old <meta>,
-    and legacy 8-bit text is practically never valid UTF-8); else strict UTF-8;
-    else cp1252 (typical German Windows .txt). Cyrillic/CJK stay unsupported
+    and legacy 8-bit text is practically never valid UTF-8); else UTF-8, also with single
+    damaged bytes; else cp1252 (typical German Windows .txt). Cyrillic/CJK stay unsupported
     (Helvetica/WinAnsi only)."""
     data = bytes(data)
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig", errors="replace")
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
+    utf16 = _utf16_without_bom(data) if b"\0" in data else None
+    if utf16:
+        return data.decode(utf16, errors="replace")
     if html:
         if not data.isascii():
             try:
                 return data.decode("utf-8")
             except UnicodeDecodeError:
-                pass
+                damaged = _damaged_utf8(data)
+                if damaged is not None:
+                    return damaged
         m = _META_CHARSET.search(data[:4096])
         if m:
             try:
@@ -246,7 +272,7 @@ def _decode_text(data: bytes, html: bool = False) -> str:
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")
+        return _damaged_utf8(data) or data.decode("cp1252", errors="replace")
 
 
 def _decode_html(b: bytes) -> str:

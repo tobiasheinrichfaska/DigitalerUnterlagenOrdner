@@ -360,7 +360,10 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 
 **Nothing is lost silently on import (audit 2, 2026-12-13;** guards `tests/importer/test_containers.py`, `test_text_and_charset.py`):
 - *HTML charset:* non-ASCII bytes that are valid UTF-8 win over `<meta charset>` (the package hands the mail body over
-  re-encoded as UTF-8, old `<meta>` included).
+  re-encoded as UTF-8, old `<meta>` included). Text and HTML (audit 79): single damaged bytes of a UTF-8 file are read as
+  cp1252 and the rest stays UTF-8; UTF-16 is recognised without its mark too.
+- *File names of the save dialogs* (audit 79): Windows adds the ending only to a name without a dot, so
+  `HostApi._with_ending` adds it („Belege 31.12.2026“) and asks if that hits an existing file.
 - *HTML that cannot be laid out* (e.g. a huge font) is imported as **plain text** with a **warning**
   naming the reason; without any text it is refused (file) or a „nicht importierbar“ entry (mail/archive) plus warning.
   Members report through `universal_importer/archives.collect_warnings` → `PDFStorage.content_warnings`.

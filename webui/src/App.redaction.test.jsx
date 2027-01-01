@@ -1142,6 +1142,17 @@ describe('audit round 29: a file is never written unredacted without a word whil
     confirm.mockRestore()
   })
 
+  it('exporting the folder that holds the entry asks as well', async () => {
+    const tree = { ...TREE, children: [{ id: 'F', name: 'Mappe', is_folder: true, collapsed: false, children: TREE.children }] }
+    const { confirm } = await withBar(false, { open: () => ({ ok: true, session: 's', tree, can_undo: false, can_redo: false }) })
+    fireEvent.contextMenu(screen.getByText(/Mappe/))
+    fireEvent.click(await screen.findByText('Als PDF exportieren'))
+    expect(confirm.mock.calls.map((c) => c[0]).filter((text) => question.test(text))).toHaveLength(1)
+    await tick()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    confirm.mockRestore()
+  })
+
   it('goes on after „OK“, and exporting only another entry needs no question', async () => {
     const { calls, confirm } = await withBar(true)
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })

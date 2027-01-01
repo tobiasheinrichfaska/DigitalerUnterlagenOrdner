@@ -50,7 +50,8 @@ export function TagEditor({ node, nodes = null, docTags = [], dispatch }) {
   }
   const remove = (tg) => send(tg, false)
   const toggleFav = (tg) => {
-    const next = favs.includes(tg) ? favs.filter((x) => x !== tg) : [...favs, tg]
+    const stored = loadFavs().filter((x) => x !== tg) // another window may have changed the list
+    const next = favs.includes(tg) ? stored : [...stored, tg]
     setFavs(next); saveFavs(next)
   }
 

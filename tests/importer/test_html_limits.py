@@ -189,11 +189,39 @@ def test_small_data_uri_passes():
     assert converters.block_remote_link(uri, "") == uri
 
 
+def _shown(uri):
+    import base64
+    return Image.open(io.BytesIO(base64.b64decode(converters.block_remote_link(uri, "").split(",", 1)[1])))
+
+
+def test_a_16_bit_picture_in_a_page_is_shown():
+    """Audit round 82: reportlab left it white."""
+    shown = _shown("data:image/png;base64," + _png_b64((10, 10), "I;16", 40000))
+    assert shown.mode == "L" and shown.getpixel((0, 0)) == 156
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_a_photo_in_a_page_stands_as_the_camera_says(fmt):
+    """Audit round 82: it lay on its side."""
+    import base64
+    img, exif, buf = Image.new("RGB", (40, 20), "white"), Image.Exif(), io.BytesIO()
+    img.paste("black", (0, 0, 10, 20))  # left as stored = top once turned
+    exif[274] = 6
+    img.save(buf, fmt, exif=exif)
+    shown = _shown("data:image/x;base64," + base64.b64encode(buf.getvalue()).decode()).convert("L")
+    assert shown.size == (20, 40) and shown.getpixel((10, 3)) < 40 and shown.getpixel((10, 30)) > 215
+
+
+@pytest.mark.parametrize("uri", ["http://127.0.0.1:9/x;base64,AAAA", "file:///c:/x;base64,AAAA", "//srv/x;base64,AAAA"])
+def test_an_address_that_only_looks_like_inline_data_is_blocked(uri):
+    assert converters.block_remote_link(uri, "") == converters._BLOCKED_PLACEHOLDER
+
+
 # ---- R3N-4 / R3N-5 (audit r4) -------------------------------------------------
-def _png_b64(size, mode="1"):
+def _png_b64(size, mode="1", colour=0):
     import base64
     buf = io.BytesIO()
-    Image.new(mode, size).save(buf, format="PNG")
+    Image.new(mode, size, colour).save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode()
 
 

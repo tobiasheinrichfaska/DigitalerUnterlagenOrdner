@@ -85,6 +85,7 @@ def _clear_pixels_16(img: Image.Image) -> Optional[Image.Image]:
 def _to_rgb(img: Image.Image) -> Image.Image:
     """Apply EXIF orientation and flatten transparency onto WHITE (a plain
     convert("RGB") shows the colour stored under alpha=0, often black)."""
+    negative = img.format == "TIFF" and img.mode == "I;16" and img.tag_v2.get(262) == 0  # zero is white
     img = ImageOps.exif_transpose(img)
     if img.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
         # R3N-5 / Y-3: 16-bit grey (scanner PNG/TIFF) must be SCALED to 8 bit; convert("RGB")
@@ -96,6 +97,8 @@ def _to_rgb(img: Image.Image) -> Image.Image:
         elif img.mode != "I" or img.getextrema()[1] > 255:
             img = img.point(lambda v: v * (1 / 256), "L")
         img = img.convert("RGB")
+        if negative:
+            img = ImageOps.invert(img)
         if clear:
             img.paste((255, 255, 255), mask=clear)
         return img
@@ -147,10 +150,16 @@ def _image_to_a4_pdf(path: str) -> io.BytesIO:
     and centred, never distorted/cropped. Lossless sources stay Flate;
     a JPEG keeps its original DCT bytes and is turned on the page as its EXIF tag says:
     unpacked, one phone photo takes 15 times the room."""
+    # never by its name: Pillow maps such a file, for a turned TIFF with width and height already exchanged
+    with open(path, "rb") as file:
+        return _a4_page(path, file)
+
+
+def _a4_page(path: str, file) -> io.BytesIO:
     import zlib
 
     try:
-        src = Image.open(path)  # lazy: reads the header only
+        src = Image.open(file)  # lazy: reads the header only
     except Image.DecompressionBombError:
         raise ValueError("Bild zu groß (Pixel)")
     except UnidentifiedImageError:
@@ -542,6 +551,18 @@ _BLOCKED_PLACEHOLDER = (
 )
 
 
+def _picture_to_show(picture: Image.Image) -> Optional[str]:
+    """The picture as a browser shows it, if reportlab would draw it white (16 bit) or lying on its side."""
+    deep = picture.mode.startswith("I")
+    if not deep and picture.getexif().get(0x0112, 1) not in _TURNED:
+        return None
+    kind = "JPEG" if picture.format in ("JPEG", "MPO") else "PNG"
+    out = io.BytesIO()
+    shown = _to_rgb(picture)
+    (shown.convert("L") if deep else shown).save(out, kind, quality=95)
+    return f"data:image/{kind.lower()};base64,{base64.b64encode(out.getvalue()).decode()}"
+
+
 def block_remote_link(uri: str, rel: str):
     """link_callback für xhtml2pdf: erlaubt NUR selbst-enthaltene Inline-
     Ressourcen (``data:`` / ``cid:``); alles andere wird durch einen inerten
@@ -566,6 +587,7 @@ def block_remote_link(uri: str, rel: str):
             with Image.open(io.BytesIO(raw)) as im:
                 if im.size[0] * im.size[1] > MAX_IMAGE_PIXELS:
                     return _BLOCKED_PLACEHOLDER
+                return _picture_to_show(im) or uri
         except Image.DecompressionBombError:
             return _BLOCKED_PLACEHOLDER
         except Exception:
@@ -613,7 +635,7 @@ class _PlainText(HTMLParser):
 class _ShownText(_PlainText):
     """... without what a mail hides (preview text, a second copy for phones) or no page shows."""
 
-    _HIDDEN = re.compile(r"display\s*:\s*none", re.I)
+    _HIDDEN = re.compile(r"display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)", re.I)
     _HIDDEN_CLASS = re.compile(r"\.([\w-]+)\s*\{[^{}]*display\s*:\s*none", re.I)
     _SKIP = _PlainText._SKIP | {"select", "noscript", "template"}
 

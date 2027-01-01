@@ -29,6 +29,18 @@ describe('App — PDF export', () => {
     expect(callsOf(calls, 'export_dialog')[0].args[1]).toEqual(['B'])
   })
 
+  it('the button exports what is chosen, and without a choice the whole document', async () => {
+    const calls = await open({ export_dialog: () => ({ ok: true, count: 1 }) })
+    for (const [n, ids] of [[1, null], [2, ['D']]]) {
+      if (ids) fireEvent.click(screen.getByText(/Brief/))
+      fireEvent.click(screen.getByRole('button', { name: /^Export/ }))
+      fireEvent.click(await screen.findByText('Exportieren'))
+      await waitFor(() => expect(callsOf(calls, 'export_dialog')).toHaveLength(n))
+      expect(callsOf(calls, 'export_dialog')[n - 1].args[1]).toEqual(ids)
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeEnabled())
+    }
+  })
+
   it('what was left out of the file is said with the success', async () => {
     await open({ export_dialog: () => ({ ok: true, count: 2, warning: 'Ohne Seiten übersprungen: Brief' }) })
     fireEvent.click(screen.getByRole('button', { name: /^Export/ }))

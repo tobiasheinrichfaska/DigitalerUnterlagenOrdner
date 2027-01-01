@@ -118,6 +118,7 @@ test('a note in the middle of the page never covers the dialog', async ({ page }
   await installBridge(page)
   await page.goto('/pdf-tool.html')
   await page.locator('#btn-text').click({ timeout: 20000 })
+  await expect(page.locator('.annotationEditorLayer.freetextEditing')).toBeVisible() // a click before that makes no note
   const view = page.viewportSize()
   await page.mouse.click(view.width / 2 - 150, view.height / 2 + 10)
   await page.keyboard.type('Eine lange Notiz quer über die Mitte\nmit einer zweiten Zeile\nund einer dritten')
@@ -140,7 +141,7 @@ for (const [answer, calls] of [['Überschreiben', 2], ['Abbrechen', 1]]) {
     await installBridge(page)
     await page.goto('/pdf-tool.html')
     await page.locator('#btn-text').click({ timeout: 20000 })
-    const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+    const layer = await page.locator('.annotationEditorLayer.freetextEditing').first().boundingBox()
     await page.mouse.click(layer.x + 200, layer.y + 200)
     await page.keyboard.type('ac')
     await page.keyboard.press('ArrowLeft')
@@ -153,6 +154,27 @@ for (const [answer, calls] of [['Überschreiben', 2], ['Abbrechen', 1]]) {
     expect(await page.evaluate(() => window.__calls.length)).toBe(calls)
   })
 }
+
+// Audit round 82: PDF.js took the focus back into the note, behind the open dialog.
+test('after Ctrl+S in a note the keys work in the dialog, not behind it', async ({ page }) => {
+  await installBridge(page)
+  await page.goto('/pdf-tool.html')
+  await page.locator('#btn-text').click({ timeout: 20000 })
+  const layer = await page.locator('.annotationEditorLayer.freetextEditing').first().boundingBox()
+  await page.mouse.click(layer.x + 200, layer.y + 200)
+  await page.keyboard.type('abc')
+  await page.keyboard.press('Control+s')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('button', { name: 'Speichern unter…' })).toBeFocused()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Überschreiben' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.freeTextEditor')).toHaveText('abc')
+})
 
 test('no key typed in the dialog reaches the document', async ({ page }) => {
   await editAndSave(page)

@@ -158,6 +158,16 @@ describe('TagEditor — favourites (localStorage)', () => {
   })
 })
 
+it('favourites chosen in another window meanwhile stay (audit round 82)', () => {
+  renderEditor({ tags: ['neu'] })
+  localStorage.setItem(FAV_KEY, JSON.stringify(['Miete', 'Strom']))
+  fireEvent.click(screen.getByTitle('Zu Favoriten'))
+  expect(JSON.parse(localStorage.getItem(FAV_KEY))).toEqual(['Miete', 'Strom', 'neu'])
+  localStorage.setItem(FAV_KEY, JSON.stringify(['Porto', 'neu']))
+  fireEvent.click(screen.getByTitle('Aus Favoriten entfernen'))
+  expect(JSON.parse(localStorage.getItem(FAV_KEY))).toEqual(['Porto'])
+})
+
 describe('TagEditor — multi select (#7: TagMany)', () => {
   // A(Steuer, 2024) + B(Steuer) → Steuer on all; 2024 only on A (partial)
   const nodes = [{ id: 'A', tags: ['Steuer', '2024'] }, { id: 'B', tags: ['Steuer'] }]
@@ -180,6 +190,11 @@ describe('TagEditor — multi select (#7: TagMany)', () => {
     const solid = [...container.querySelectorAll('.te-chip')].filter((c) => !c.classList.contains('te-chip-partial'))
     expect(solid.length).toBe(1)
     expect(solid[0].textContent).toContain('Steuer')
+  })
+
+  it('offers a tag only some of them carry, not one all of them carry', () => {
+    const { container } = render(<TagEditor node={nodes[0]} nodes={nodes} docTags={['Steuer', '2024']} dispatch={vi.fn()} />)
+    expect([...container.querySelectorAll('#te-suggest option')].map((o) => o.value)).toEqual(['2024'])
   })
 
   it('adding a tag dispatches TagMany add over ALL selected ids', () => {

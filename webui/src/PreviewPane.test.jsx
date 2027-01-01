@@ -88,6 +88,8 @@ describe('PreviewPane — page info + zoom bar', () => {
     expect(setZoom).toHaveBeenCalledTimes(3)
     // the reset button sets an absolute value
     expect(setZoom).toHaveBeenLastCalledWith(1)
+    const [[larger], [smaller]] = setZoom.mock.calls
+    expect([larger(1), larger(4), smaller(1), smaller(0.25)]).toEqual([1.25, 4, 0.75, 0.25])
   })
 })
 

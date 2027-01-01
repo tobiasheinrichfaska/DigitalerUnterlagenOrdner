@@ -66,7 +66,7 @@ BelegTool.exe yourfile.belegtool
 
 ### Option B — From source
 
-Requires Python 3.12 or newer and Node.js (CI tests 3.12–3.14; the official build uses 3.13).
+Requires Python 3.12 or newer, Git (three packages are fetched from GitHub) and Node.js (CI tests 3.12–3.14; the official build uses 3.13).
 
 ```bash
 pip install -r requirements.txt

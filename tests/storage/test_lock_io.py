@@ -78,6 +78,16 @@ def test_a_backup_left_by_an_older_version_still_rescues_the_file(tmp_path, own_
     assert _names(tmp_path) == ["doc.belegtool"]
 
 
+def test_our_own_pair_counts_before_one_of_an_older_version(tmp_path):
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(GOOD + b"half")
+    for suffix, content in ((".bak", b"%PDF last year\n%%EOF\n"), (".lock.bak", GOOD)):
+        (tmp_path / f"doc.belegtool{suffix}").write_bytes(content)
+        (tmp_path / f"doc.belegtool{suffix[:-3]}wip").write_bytes(b"wip")
+    file_lock.restore_from_bak(str(p))
+    assert p.read_bytes() == GOOD
+
+
 @pytest.mark.parametrize("name, content", [
     ("Archiv.zip", b"PK\x03\x04 a ZIP archive"),
     ("doc.belegtool", GOOD + bytes(2000)),  # readable, with something behind the end

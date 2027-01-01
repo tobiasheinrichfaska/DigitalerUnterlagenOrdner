@@ -332,6 +332,7 @@ def test_r2_c1_no_gain_only_from_reference_dpi(monkeypatch):
     assert api._engine.evaluated(data)
     baked = api._bake_no_gain(api._sessions[sid].document)
     assert not baked.find("L").compression_no_gain
+    assert _flag(api, sid, "L") is True  # nor may the red dot go (audit round 82)
     api.compress_options(sid, "L", 150)
     assert flag()
 

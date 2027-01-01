@@ -53,6 +53,8 @@ _LEAST_HEIGHT = re.compile(r"(?<![\w-])min-height\s*:\s*(\d{0,9}\.?\d{1,9})\s*([
 _HEIGHT = re.compile(r"(?<![\w-])height\s*:(?!\s*auto\b)", re.I)
 _IN_PLACE = re.compile(r"(?<![\w-])position\s*:\s*relative\b", re.I)
 _INVISIBLE = re.compile(r"(?<![\w-])visibility\s*:\s*(?:hidden|collapse)\b", re.I)
+_VISIBLE_AGAIN = re.compile(r"visibility\s*:\s*visible", re.I)
+_CELL = re.compile(r"<t[dh]\b", re.I)
 
 
 def _pixels(text: str):
@@ -237,12 +239,22 @@ def _without_sizes(css: str) -> str:
     return _BACKGROUND.sub(lambda m: _SIZE_PART.sub(lambda part: part[1] or "", m[0]), css)
 
 
+def _without_invisible(match) -> str:
+    """Leaves out what a tag hides by ``visibility``; a cell stays, empty: the amounts behind it would change column."""
+    tag = match[0]
+    if not any(_INVISIBLE.search(style[2]) for style in _STYLE_VALUE.finditer(tag)):
+        return tag
+    if _CELL.match(tag):
+        return tag + '<div style="display:none">'  # ends with the cell
+    return _STYLE_VALUE.sub(lambda m: m[1] + _INVISIBLE.sub("display:none", m[2]), tag)
+
+
 def _printed_tag(match) -> str:
     tag = match[0]
     if "(" in tag or "/" in tag[1:-2]:
         tag = _without_sizes(_plain_surfaces(_old_colours(tag)))
-    if ":" in tag:  # a sheet may show again what it hides, so only what the tag itself hides goes
-        tag = _STYLE_VALUE.sub(lambda m: m[1] + _INVISIBLE.sub("display:none", _old_lengths(m[2])), tag)
+    if ":" in tag:
+        tag = _STYLE_VALUE.sub(lambda m: m[1] + _old_lengths(m[2]), tag)
     # xhtml2pdf drops what is marked so in a tag; it stands above every sheet anyway
     return _STYLE_VALUE.sub(lambda m: m[1] + _IMPORTANT.sub("", m[2]), tag) if "!" in tag else tag
 
@@ -264,4 +276,6 @@ def printed_styles(html: str) -> str:
     def sheet(match) -> str:
         return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_old_lengths(_without_other_media(match[1]))))))
     html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
-    return _body_colours(_TAG.sub(_printed_tag, html))
+    html = _body_colours(_TAG.sub(_printed_tag, html))
+    # only what a tag hides, and only if nothing is shown again: a lost value would be worse than one too many
+    return html if not _INVISIBLE.search(html) or _VISIBLE_AGAIN.search(html) else _TAG.sub(_without_invisible, html)

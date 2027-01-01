@@ -3852,19 +3852,13 @@ class CoreApi:
         eng = self._engine
         if bool(getattr(eng, "variants_for", lambda b: {})(node.original_data)):
             return True  # smaller version available, not applied
-        return not getattr(eng, "evaluated", lambda b: False)(node.original_data)
+        return not self._evaluated_at_ref(node.original_data)
 
     def _evaluated_at_ref(self, data) -> bool:
-        """R2-C1: the engine evaluated this source at the reference DPI or lower (an
-        evaluation at 300 alone must not bake a 'no gain' verdict). Engines without a
-        variant memo (fakes) are taken at their word."""
-        eng = self._engine
-        if not (hasattr(eng, "_mcache") and hasattr(eng, "_digest")):
-            return True
-        digest = eng._digest(data)
-        with eng._mcache_lock:
-            keys = list(eng._mcache) + list(eng._persisted)
-        return any(d == digest and dpi <= DEFAULT_COMPRESSION_DPI for d, dpi in keys)
+        """R2-C1: the engine evaluated this source at the reference DPI or lower: an evaluation at 300
+        alone says nothing about 150, neither for the saved verdict nor for the red dot."""
+        evaluated = getattr(self._engine, "evaluated", None)
+        return evaluated is not None and evaluated(data, DEFAULT_COMPRESSION_DPI)
 
     def _bake_no_gain(self, document):
         """Persist the auto-confirmed 'nothing smaller found' decision: any leaf the
@@ -3879,7 +3873,6 @@ class CoreApi:
                     and self._evaluated_at_ref(n.original_data)  # R2-C1
                     and not n.is_compressed and not n.no_compression
                     and not n.compression_no_gain
-                    and eng.evaluated(n.original_data)
                     and not eng.variants_for(n.original_data)):
                 document = document.update_node(n.id, compression_no_gain=True)
         return document

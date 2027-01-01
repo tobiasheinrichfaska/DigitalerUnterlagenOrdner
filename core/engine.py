@@ -413,15 +413,15 @@ class RealEngine:
                     out.setdefault(dpi, {}).update(result)
         return out
 
-    def evaluated(self, pdf_bytes: bytes) -> bool:
+    def evaluated(self, pdf_bytes: bytes, max_dpi: float = float("inf")) -> bool:
         """True if this source has been run through compress_all_methods at least once
-        (any DPI) — hot or persisted. Distinguishes 'not yet checked' from 'checked,
+        (at ``max_dpi`` or lower) — hot or persisted. Distinguishes 'not yet checked' from 'checked,
         nothing smaller found' (both yield empty variants_for), which the UI needs for
         the 'compression undecided' marker."""
         digest = self._digest(pdf_bytes)
         with self._mcache_lock:
-            return (any(d == digest for (d, _dpi) in self._mcache)
-                    or bool(self._pidx.get(digest)))
+            return (any(d == digest and dpi <= max_dpi for (d, dpi) in self._mcache)
+                    or any(dpi <= max_dpi for dpi in self._pidx.get(digest, ())))
 
     def seed_variants(self, pdf_bytes: bytes, variants: dict) -> None:
         """Load persisted variants (``{dpi: {method: bytes}}``) so re-selecting the

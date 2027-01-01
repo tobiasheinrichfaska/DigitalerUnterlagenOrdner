@@ -195,7 +195,7 @@ describe('App import — several dropped files: no refusal is lost (audit round 
     const calls = await renderApp({ import_bytes: (_s, name) => answers[name]() })
     fireEvent.drop(window, { dataTransfer: { files: names.map((n) => new File(['a'], n)), types: ['Files'] } })
     await waitFor(() => expect(callsOf(calls, 'import_bytes')).toHaveLength(names.length))
-    await waitFor(() => expect(screen.queryAllByText(/⏳/)).toHaveLength(0))
+    await waitFor(() => expect(document.querySelectorAll('.row.pending')).toHaveLength(0))
     return { error: () => document.querySelector('p.error').textContent, notice: () => document.querySelector('p.notice').textContent, calls }
   }
 
@@ -224,6 +224,25 @@ describe('App import — several dropped files: no refusal is lost (audit round 
     expect(order).toEqual(['import_bytes', 'import_bytes', 'repair_file'])
     await waitFor(() => expect(notice()).toContain('Die reparierte Kopie wurde in einem neuen Fenster geöffnet.'))
   })
+})
+
+it('two drops at once: the repair of each refused file is offered once', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const waiting = []
+  const calls = await renderApp({ import_bytes: (_s, name) => new Promise((done) => {
+    waiting.push(() => done({ ok: false, error: `${name}: Datei ist unvollständig (PDF-Ende fehlt)`, repair: [{ token: name, name }] })) }) })
+  for (const name of ['a.pdf', 'b.pdf']) {
+    fireEvent.drop(window, { dataTransfer: { files: [new File(['a'], name)], types: ['Files'] } })
+    await new Promise((r) => { setTimeout(r, 5) })
+  }
+  await waitFor(() => expect(callsOf(calls, 'import_bytes')).toHaveLength(2))
+  waiting[0]()
+  await waitFor(() => expect(document.querySelectorAll('.row.pending')).toHaveLength(1))
+  waiting[1]()
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2))
+  await new Promise((r) => { setTimeout(r, 50) })
+  expect(confirm.mock.calls.map((c) => c[0].match(/[ab]\.pdf/)[0])).toEqual(['a.pdf', 'b.pdf'])
+  confirm.mockRestore()
 })
 
 describe('App save — an old failure does not stand next to „Gespeichert“ (audit round 26)', () => {

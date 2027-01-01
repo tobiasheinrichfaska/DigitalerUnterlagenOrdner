@@ -801,6 +801,27 @@ def test_what_the_page_hides_is_not_printed(html):
     assert visible_text(result.data.getvalue()) == "Offen" and result.warning is None
 
 
+@pytest.mark.parametrize("cell", ["td", "th"])
+def test_a_hidden_cell_keeps_its_place(cell):
+    """Audit round 82: the amounts behind it moved one column to the left."""
+    row = f'<tr><td>1</td><{cell} style="color:red;visibility:hidden">Weg</{cell}><td>Hundert</td></tr>'
+    for html in (row, row.replace(f"</{cell}>", "")):  # the end of a cell may be left out
+        found = _words(f"<table width=100%><tr><td>Pos</td><td>Rabatt</td><td>Netto</td></tr>{html * 20}</table><p>Ende</p>")
+        assert "Weg" not in found and "Ende" in found and found["Hundert"] == pytest.approx(found["Netto"], abs=1)
+        long = html.replace("Weg", "Weg " * 60)
+        assert html_to_pdf(f"<table>{long * 3}</table>").warning is None  # what is hidden is not missed
+    shown = C._html_plain_text(C.printed_styles(f"<table>{row}</table><p>Ende</p>"), C._ShownText)
+    assert shown.split() == ["1", "Hundert", "Ende"]  # what follows the cell still counts
+
+
+@pytest.mark.parametrize("html", [
+    '<div style="visibility:hidden">Weg<p style="visibility:visible">Sichtbar</p></div>',
+    '<p style="visibility:hidden;visibility:visible">Sichtbar</p>',
+    "<style>.an{visibility: visible}</style><div style='visibility:hidden'><p class=an>Sichtbar</p></div>"])
+def test_what_is_made_visible_again_is_never_lost(html):
+    assert "Sichtbar" in visible_text(C.html_to_pdf(html).data.getvalue())
+
+
 @pytest.mark.parametrize("colour", ["oklch(30% 0.1 250)", "hwb(210 0% 60%)", "color-mix(in srgb, #036, #000)", "lab(20% 0 -30)"])
 def test_white_text_on_a_ground_in_an_unknown_colour_is_announced(colour):
     html = f'<div style="background:{colour};padding:9px"><p style="color:#fff">Betrag 4711</p></div>'

@@ -1,7 +1,6 @@
 // Component tests for the per-node tag editor: add (Enter/comma/blur/quick-fav),
 // remove (× and Backspace-on-empty), de-duplication, and the localStorage-backed
-// favourites set. Every mutation goes out as a single SetTags dispatch that
-// replaces the whole tag set. German source strings (no provider).
+// favourites set. Every mutation names the ONE tag it adds or removes (TagMany). German source strings (no provider).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import { TagEditor } from './TagEditor'
@@ -18,7 +17,7 @@ const renderEditor = ({ tags = [], docTags = [] } = {}) => {
   return { dispatch }
 }
 
-const lastTags = (dispatch) => dispatch.mock.calls.at(-1)[0].tags
+const sent = (dispatch) => dispatch.mock.calls.map(([{ type, node_ids, tag, add }]) => `${type} ${node_ids} ${add ? '+' : '-'}${tag}`)
 
 describe('TagEditor — rapid adds (AP-3)', () => {
   it('two quick adds before the node prop refreshes accumulate', () => {
@@ -28,17 +27,34 @@ describe('TagEditor — rapid adds (AP-3)', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     fireEvent.change(input, { target: { value: 'b' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(lastTags(dispatch)).toEqual(['a', 'b'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +a', 'TagMany N1 +b'])
+  })
+})
+
+describe('TagEditor — several tags while the program is slow (audit round 75)', () => {
+  it('the first answer does not make the later ones forgotten', async () => {
+    const answers = []
+    const dispatch = vi.fn(() => new Promise((done) => { answers.push(done) }))
+    const editor = (tags) => <TagEditor node={{ id: 'N1', tags }} dispatch={dispatch} />
+    const { rerender } = render(editor([]))
+    const input = screen.getByPlaceholderText('+ Tag')
+    const type = (value) => { fireEvent.change(input, { target: { value } }); fireEvent.keyDown(input, { key: 'Enter' }) }
+    type('a'); type('b')
+    rerender(editor(['a'])); answers[0](); await Promise.resolve()
+    type('c'); type('b')
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(sent(dispatch)).toEqual(['+a', '+b', '+c', '-c', '-b'].map((edit) => `TagMany N1 ${edit}`))
   })
 })
 
 describe('TagEditor — adding', () => {
-  it('Enter adds the typed tag via a SetTags dispatch', () => {
+  it('Enter adds the typed tag', () => {
     const { dispatch } = renderEditor({ tags: ['a'] })
     const input = screen.getByPlaceholderText('+ Tag')
     fireEvent.change(input, { target: { value: 'steuer' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(dispatch).toHaveBeenCalledWith({ type: 'SetTags', node_id: 'N1', tags: ['a', 'steuer'] })
+    expect(sent(dispatch)).toEqual(['TagMany N1 +steuer'])
   })
 
   it('comma also commits the tag', () => {
@@ -46,7 +62,7 @@ describe('TagEditor — adding', () => {
     const input = screen.getByPlaceholderText('+ Tag')
     fireEvent.change(input, { target: { value: 'beleg' } })
     fireEvent.keyDown(input, { key: ',' })
-    expect(lastTags(dispatch)).toEqual(['beleg'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +beleg'])
   })
 
   it('blur with pending text commits it', () => {
@@ -54,7 +70,7 @@ describe('TagEditor — adding', () => {
     const input = screen.getByPlaceholderText('+ Tag')
     fireEvent.change(input, { target: { value: 'rest' } })
     fireEvent.blur(input)
-    expect(lastTags(dispatch)).toEqual(['rest'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +rest'])
   })
 
   it('does not add a duplicate tag', () => {
@@ -70,7 +86,7 @@ describe('TagEditor — adding', () => {
     const input = screen.getByPlaceholderText('+ Tag')
     fireEvent.change(input, { target: { value: '  spaced  ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(lastTags(dispatch)).toEqual(['spaced'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +spaced'])
   })
 })
 
@@ -79,14 +95,14 @@ describe('TagEditor — removing', () => {
     const { dispatch } = renderEditor({ tags: ['a', 'b'] })
     // the remove button title is "Tag entfernen"; first one removes 'a'
     fireEvent.click(screen.getAllByTitle('Tag entfernen')[0])
-    expect(lastTags(dispatch)).toEqual(['b'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 -a'])
   })
 
   it('Backspace on an empty input removes the last tag', () => {
     const { dispatch } = renderEditor({ tags: ['a', 'b'] })
     const input = screen.getByPlaceholderText('+ Tag')
     fireEvent.keyDown(input, { key: 'Backspace' })
-    expect(lastTags(dispatch)).toEqual(['a'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 -b'])
   })
 })
 
@@ -105,7 +121,7 @@ describe('TagEditor — favourites (localStorage)', () => {
     const { dispatch } = renderEditor({ tags: [] })
     const chip = screen.getByText('+ wichtig')
     fireEvent.click(chip)
-    expect(lastTags(dispatch)).toEqual(['wichtig'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +wichtig'])
   })
 
   it('starring a tag persists it to localStorage favourites', () => {
@@ -191,7 +207,7 @@ describe('TagEditor — a button pressed while a tag is typed (audit 43)', () =>
     fireEvent.click(screen.getByRole('button', { name: '+ fav' }))
     expect(input).toHaveValue('neu')
     fireEvent.blur(input)
-    expect(lastTags(dispatch)).toEqual(['fav', 'neu'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +fav', 'TagMany N1 +neu'])
   })
 })
 
@@ -202,6 +218,6 @@ describe('TagEditor — Backspace before the answer (audit 63)', () => {
     fireEvent.change(input, { target: { value: 'Zinz' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     fireEvent.keyDown(input, { key: 'Backspace' })
-    expect(lastTags(dispatch)).toEqual(['Bank'])
+    expect(sent(dispatch)).toEqual(['TagMany N1 +Zinz', 'TagMany N1 -Zinz'])
   })
 })

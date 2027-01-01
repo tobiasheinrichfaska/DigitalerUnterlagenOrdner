@@ -103,6 +103,18 @@ describe('entering and leaving the mode', () => {
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })
 
+  it('closing the folder of the entry keeps the mode and the bars (audit round 75)', async () => {
+    const tree = (collapsed) => ({ ...TREE, children: [{ id: 'F', name: 'Ordner', is_folder: true, collapsed, children: TREE.children }] })
+    const answer = (collapsed) => ({ ok: true, session: 's', tree: tree(collapsed), can_undo: true, can_redo: false })
+    const calls = await startMode({ open: () => answer(false), dispatch: () => answer(true) })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(document.querySelector('.tw-chevron'))
+    await waitFor(() => expect(screen.queryByText(/beta/)).toBeNull())
+    expect(summary()).toContain('1 Balken')
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(callsOf(calls, 'dispatch')).toHaveLength(1) // only the folder was closed
+  })
+
   it('selecting another entry ends the mode and drops the bars (after the user agreed)', async () => {
     await startMode()
     draw(overlay(0), [40, 80], [200, 160])

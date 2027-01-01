@@ -408,7 +408,7 @@ Chevron in the tree, ←/→ keys, and context-menu **Aufklappen/Zuklappen** + *
 auf-/zuklappen**. Cuts scrolling on large trees.
 
 ### Tags & tag views (v3.8.0)
-Per-node free-form labels (**persisted** `Node.tags`, set via the `SetTags` command;
+Per-node free-form labels (**persisted** `Node.tags`, set via `SetTags`; the editor sends `TagMany`, one tag per edit;
 round-trips in `.belegtool`). Tagging is **off by default** (toolbar 🏷️ toggle) and
 **auto-enables** when a loaded file already has tags. Editor + favourites (localStorage)
 in [`TagEditor.jsx`](webui/src/TagEditor.jsx); row chips in the tree. All view logic is

@@ -12,13 +12,40 @@ every page they may lead to already has its copy.
 to the page itself (the copy has no table of names and other page numbers), and a page tree pypdf reads differently is written anew.
 :func:`resolve_links` does the first part for the callers that copy with pikepdf.
 """
+import codecs
 import io
+import re
 
 import pikepdf
 from pypdf import PdfReader
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
 
 from infra.log_config import logger
+
+# pypdf reads a name that is no UTF-8 as Chinese or Latin-1 and writes it back as UTF-8, and a "#1" as
+# a control character: the contents of the page then name a picture, font or layer its list no longer
+# knows, and it is gone (a layer switched off appears). Here a name keeps its bytes; a "#" that starts
+# no code is held as a zero and written as it was, as qpdf does (audit round 86).
+_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})?")
+_KEEP_BYTES = "pdf-name"
+
+
+def _name_codec(name):
+    if name.replace("_", "-") != _KEEP_BYTES:
+        return None
+    return codecs.CodecInfo(lambda text, _="": text.encode("utf-8", "surrogateescape"),
+                            lambda data, _="": (bytes(data).decode("utf-8", "surrogateescape"), len(data)), name=_KEEP_BYTES)
+
+
+def _written(name) -> bytes:
+    return b"/" + b"".join(bytes([c]) if 33 <= c <= 126 and c not in b"#()<>[]{}/%" else b"#%02X" % c if c else b"#"
+                           for c in name[1:].encode("utf-8", "surrogateescape"))
+
+
+codecs.register(_name_codec)
+NameObject.CHARSETS = (_KEEP_BYTES,)
+NameObject.unnumber = staticmethod(lambda raw: _ESCAPE.sub(lambda code: bytes([int(code[1], 16)]) if code[1] else b"\0", raw))
+NameObject.renumber = _written
 
 # Left out at the first level of the page: its annotations (added below), article threads and
 # the page's open/close actions, which may lead to other pages as well.
@@ -54,14 +81,14 @@ def _destination_table(pdf) -> dict:
     old = pdf.Root.get("/Dests")
     if isinstance(old, pikepdf.Dictionary):
         for key in old.keys():
-            add(key[1:].encode(), old[key])
+            add(key[1:].encode("utf-8", "surrogateescape"), old[key])
     return table
 
 
 def _named(dest):
     if isinstance(dest, pikepdf.String):
         return bytes(dest)
-    return str(dest)[1:].encode() if isinstance(dest, pikepdf.Name) else None
+    return str(dest)[1:].encode("utf-8", "surrogateescape") if isinstance(dest, pikepdf.Name) else None
 
 
 def resolve_links(pdf) -> bool:
@@ -378,9 +405,11 @@ def settle_strays(pdf) -> None:
     """Every page names the parent listing it and keeps the size and rotation the preview showed
     (audit round 85). Open as for :func:`strays`."""
     for page, lister, found in list(_stray_pages(pdf)):
+        # what pdfium takes where it finds nothing; left out, the page would inherit from the list again
+        box = found["/MediaBox"] or pikepdf.Array([0, 0, 612, 792])
+        neutral = {"/MediaBox": box, "/CropBox": box, "/Rotate": 0}
         for key, value in found.items():
-            if value is not None:
-                page[key] = value
+            page[key] = neutral[key] if value is None else value
         if lister is not None:
             page["/Parent"] = lister
 

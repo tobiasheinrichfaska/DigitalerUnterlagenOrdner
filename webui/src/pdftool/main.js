@@ -618,6 +618,14 @@ function loadDocument(args) {
   return Promise.race([task.promise, cancelled])
 }
 
+/** The note layer of PDF.js ignores the unit of a page (/UserUnit, large plans): a note landed beside the
+ *  place clicked, also in the saved file (audit round 85). Without the unit all layers agree; the page
+ *  only starts out smaller, the zoom does the rest. */
+function showInPageUnits(pdfDocument) {
+  const getPage = pdfDocument.getPage.bind(pdfDocument)
+  pdfDocument.getPage = async (number) => Object.defineProperty(await getPage(number), 'userUnit', { value: 1, configurable: true })
+}
+
 resolveDocumentArgs()
   .then(loadDocument)
   .then((pdfDocument) => {
@@ -625,6 +633,7 @@ resolveDocumentArgs()
     pdfDocument.annotationStorage.onSetModified = onStorageModified
     // onResetModified is deliberately ignored (R11-3): PDF.js resets BEFORE the bridge write.
     baseline = ''  // empty storage until the first layer render re-baselines
+    showInPageUnits(pdfDocument)
     linkService.setDocument(pdfDocument, null)
     pdfViewer.setDocument(pdfDocument)
     window.__viewerDocReady = true

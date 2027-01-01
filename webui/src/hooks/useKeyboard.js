@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { findNode, findParent } from '../lib/tree'
 import { visibleOrder, navStepEntry, moveTarget, applyMove, locate, moveManyDrop } from '../lib/treeNav'
 
@@ -28,7 +28,7 @@ export function useKeyboard({
   const dropNow = useRef(null)
   const calls = useRef(0)
   // a clicked row is the one the arrows go on from (grouped by tag an entry has several)
-  useEffect(() => {
+  useLayoutEffect(() => { // the keys always act on what is on the screen
     const onDown = (e) => {
       const row = e.target?.closest?.('[data-path]')
       if (row && e.button === 0) navRow.current = { id: row.dataset.node, key: row.dataset.path }

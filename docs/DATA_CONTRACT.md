@@ -25,7 +25,7 @@ Each node serialises to this object (see `pdf_node.py::to_dict`):
 | `is_compressed` | bool | a smaller compressed version is the current data |
 | `dpi_original` | int \| null | DPI the original was captured at, if known |
 | `dpi_current` | int \| null | DPI of the current (compressed) data; null if uncompressed / conflict |
-| `no_compression` | bool | node must not be (re-)compressed (e.g. split parts) |
+| `no_compression` | bool | node must not be (re-)compressed (e.g. after merging entries with different DPI) |
 | `compression_method` | string \| null | method that produced `current_data` (`"jpg"`, `"jpg_color"`, `"png"`, `"pikepdf"`); null if uncompressed / merge conflict |
 | `compression_no_gain` | bool | evaluated, nothing smaller found → the "undecided" dot stays resolved across moves/reopen (set silently, no undo/dirty) |
 | `collapsed` | bool | folder collapsed in the tree view (persisted) |

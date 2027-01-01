@@ -204,6 +204,21 @@ describe('PreviewControls — rotate button order (v3.10.0 #4)', () => {
 })
 
 describe('PreviewControls — loadOptions .catch guard', () => {
+  it('each rotate button turns its own way', () => {
+    const { dispatch } = setup(makeNode())
+    for (const [name, direction] of [['links drehen', 'left'], ['rechts drehen', 'right']]) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      expect(dispatch).toHaveBeenLastCalledWith({ type: 'Rotate', node_id: 'n1', direction })
+    }
+  })
+
+  it('choosing „unkomprimierte Fassung“ for an applied entry takes the compression back', async () => {
+    const { dispatch } = setup(makeNode({ is_compressed: true, compression_method: 'jpg', compression_undecided: false }))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'original' } })
+    fireEvent.click(screen.getByRole('button', { name: /Lesbarkeit geprüft/ }))
+    expect(dispatch).toHaveBeenCalledWith({ type: 'Reset', node_id: 'n1' })
+  })
+
   it('clears loading state when compress_options rejects', async () => {
     window.pywebview = {
       api: new Proxy({}, {

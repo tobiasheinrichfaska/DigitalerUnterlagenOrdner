@@ -67,7 +67,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
 
   // Escape closes the menu (mirrors the backdrop click; makes the CLAUDE.md
   // "closes on Esc" claim true — F3).
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!menu) return undefined
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)

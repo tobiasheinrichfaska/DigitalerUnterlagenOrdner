@@ -6,8 +6,8 @@ import { test, expect } from '@playwright/test'
 // The PDF-Tool follows the browser/stored UI language; these assertions use the German source text.
 test.use({ locale: 'de-DE' })
 
-function installBridge(page, { connected, datevMode, serviceConnected = true, kind = 'pdf' }) {
-  return page.addInitScript(({ connected, datevMode, serviceConnected, kind }) => {
+function installBridge(page, { connected, datevMode, serviceConnected = true, kind = 'pdf', checkedOut = false }) {
+  return page.addInitScript(({ connected, datevMode, serviceConnected, kind, checkedOut }) => {
     const calls = []
     window.__calls = calls
     const toB64 = (bytes) => {
@@ -22,7 +22,7 @@ function installBridge(page, { connected, datevMode, serviceConnected = true, ki
       : { ok: true, dev: false, default_dpi: 150, startup_kind: 'pdf', startup_path: 'C:/x.pdf' }
     const api = {
       config: () => cfg,
-      open: () => ({ ok: true, session: 's1', datev: { connected, source_name: '9085411.pdf' } }),
+      open: () => ({ ok: true, session: 's1', datev: { connected, checked_out_at_open: checkedOut, source_name: '9085411.pdf' } }),
       get_pdf_bytes: async () => {
         const buf = await (await fetch('/spike-form.pdf')).arrayBuffer()
         return { ok: true, name: 'Rechnung 7.PDF', data_b64: toB64(new Uint8Array(buf)) }
@@ -39,7 +39,7 @@ function installBridge(page, { connected, datevMode, serviceConnected = true, ki
       datev_file: (s, c, num, ...rest) => { calls.push(['datev_file', s, c, num, ...rest]); return window.__fileResult || { ok: true, provenance: { doc_guid: 'g', file_id: 1 }, local_saved: 'C:/x/9085411.pdf' } },
     }
     window.pywebview = { api }
-  }, { connected, datevMode, serviceConnected, kind })
+  }, { connected, datevMode, serviceConnected, kind, checkedOut })
 }
 
 test.describe('PDF-Tool DATEV', () => {
@@ -189,6 +189,13 @@ test.describe('PDF-Tool DATEV', () => {
     await installBridge(page, { connected: true, datevMode: true })
     await page.goto('/pdf-tool.html')
     await expect(page.locator('#datev-link')).toHaveText(/Mit DATEV verknüpft/, { timeout: 20000 })
+  })
+
+  test('a checked-out document has no write-back button and says how it gets to DATEV (audit round 85)', async ({ page }) => {
+    await installBridge(page, { connected: true, datevMode: true, checkedOut: true })
+    await page.goto('/pdf-tool.html')
+    await expect(page.locator('#datev-link')).toHaveText(/verknüpft.*ausgecheckt \(💾 Speichern → in DATEV einchecken\)/, { timeout: 20000 })
+    await expect(page.locator('#btn-datev')).toBeHidden()
   })
 
   test('an error verdict shows the raw cause prefixed DATEV and still saves locally', async ({ page }) => {

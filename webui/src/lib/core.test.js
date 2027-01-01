@@ -47,6 +47,15 @@ describe('core.js → window.pywebview.api mapping', () => {
     expect(api.calls.find((c) => c.method === 'export_dialog').args).toEqual(['s1', ['a', 'b'], null])
   })
 
+  it('hands every choice of the DATEV dialog over, each in its place (audit round 85)', async () => {
+    window.pywebview = { api: fakeApi() }
+    const opts = { clientGuid: 'g', mandantNumber: '10001', description: 'Name', domainId: 3, folderId: 4, registerId: 5,
+      documentDate: '2026-01-02', fiscalYear: 2026, fiscalMonth: 1 }
+    expect((await core.datevFile('s1', opts)).args).toEqual(['s1', 'g', '10001', 'Name', 3, 4, 5, '2026-01-02', 2026, 1])
+    expect((await core.datevExport('s1', ['a'], { toc: true }, opts)).args)
+      .toEqual(['s1', ['a'], { toc: true }, 'g', '10001', 'Name', 3, 4, 5])
+  })
+
   it('resolves with the host method return value', async () => {
     window.pywebview = { api: fakeApi() }
     const r = await core.dispatch('s1', { type: 'AddFolder' })

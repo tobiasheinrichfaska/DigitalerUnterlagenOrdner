@@ -327,7 +327,9 @@ def test_the_preview_of_a_damaged_pdf_shows_what_will_be_saved():
 
 
 @pytest.mark.parametrize("key, first, second", [
-    ("/MediaBox", [0, 0, 200, 300], [0, 0, 300, 200]), ("/CropBox", None, [0, 0, 90, 50]), ("/Rotate", None, 90)])
+    ("/MediaBox", [0, 0, 200, 300], [0, 0, 300, 200]), ("/CropBox", None, [0, 0, 90, 50]), ("/Rotate", None, 90),
+    # the other way round nothing may be inherited from the list either (audit round 86)
+    ("/MediaBox", [0, 0, 200, 300], None), ("/CropBox", [0, 0, 90, 50], None), ("/Rotate", 90, None)])
 def test_a_page_with_another_parent_keeps_its_look(key, first, second):
     """Audit rounds 84, 85: pdfium takes the size from the parent the page names, the page copy from the one listing it."""
     from infra.tools import prepare_import
@@ -337,6 +339,8 @@ def test_a_page_with_another_parent_keeps_its_look(key, first, second):
     for branch, value in zip(branches, (first, second)):
         if value is not None:
             branch[key] = value
+        elif key in branch:
+            del branch[key]
         branch.Kids = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
             Type=pikepdf.Name.Page, Parent=branch, Contents=pdf.make_stream(b"0 0 100 50 re f")))])
     pdf.Root.Pages.Kids, pdf.Root.Pages.Count = pikepdf.Array(branches), 2

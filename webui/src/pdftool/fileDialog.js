@@ -19,7 +19,7 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
 
     const search = el('input', { type: 'search', placeholder: toolT('Suchen (Nummer oder Name)…'),
       ariaLabel: toolT('Mandant suchen') })
-    const clientSel = el('select', { size: 6, ariaLabel: toolT('Mandant'), style: 'width:100%' })
+    const clientSel = el('select', { size: 6, ariaLabel: toolT('Mandant'), style: 'width:100%;flex-shrink:0' })
     const descInp = el('input', { type: 'text', value: defaultName,
       placeholder: toolT('Name des Dokuments in DATEV'), ariaLabel: toolT('Bezeichnung') })
     const folderSel = el('select', { ariaLabel: toolT('Ordner') })
@@ -81,7 +81,7 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     const backdrop = el('div', { className: 'pdftool-modal-backdrop',
       style: 'position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50' })
     const modal = el('div', { role: 'dialog',
-      style: 'background:#fff;border-radius:10px;padding:18px;width:460px;max-width:92vw;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px' },
+      style: 'background:#fff;border-radius:10px;padding:18px;width:460px;max-width:92vw;max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px' },
       [
         el('h2', { textContent: toolT('Nach DATEV ablegen'), style: 'margin:0 0 4px;font-size:18px' }),
         field(toolT('Mandant'), search), clientSel,

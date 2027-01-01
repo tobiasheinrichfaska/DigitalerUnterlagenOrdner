@@ -133,6 +133,21 @@ describe('App tags — folders of a view cannot be folded', () => {
   })
 })
 
+describe('App tags — a view in a window of its own (audit round 80)', () => {
+  const openIt = () => fireEvent.click(screen.getByText('In neuem Fenster öffnen'))
+  it('is named after the tag and holds the shown entries; without a hit nothing is opened', async () => {
+    const { container, calls } = await renderApp({ open_view_in_new_window: () => ({ ok: true, count: 1 }) })
+    const opened = () => calls.filter((c) => c.method === 'open_view_in_new_window').map((c) => c.args)
+    fireEvent.change(searchInput(container), { target: { value: 'gibtesnicht' } })
+    openIt()
+    expect(opened()).toEqual([])
+    fireEvent.change(searchInput(container), { target: { value: 'Steuer' } })
+    openIt()
+    expect(await screen.findByText(/Ansicht in neuem Fenster geöffnet \(1\)/)).toBeInTheDocument()
+    expect(opened()).toEqual([['s', ['A'], 'Steuer - Dok']])
+  })
+})
+
 describe('App tags — language change does not blank the tree (regression)', () => {
   it('keeps the filtered tree visible after switching language', async () => {
     const { container } = await renderApp()

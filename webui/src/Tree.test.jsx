@@ -16,11 +16,12 @@ function renderTree(props = {}) {
     onSelect: vi.fn(), onContext: vi.fn(), onToggleCollapse: vi.fn(),
     onMove: vi.fn(), onMoveMany: vi.fn(), onDropFiles: vi.fn(), onRename: vi.fn(),
   }
-  const result = render(
+  const tree = (more) => (
     <Tree node={baseTree} selectedIds={[]} primaryId={null} grabbedId={null} forceExpand={false}
-      levelsFor={() => []} pending={[]} {...spies} {...props} />,
+      levelsFor={() => []} pending={[]} {...spies} {...props} {...more} />
   )
-  return { ...result, ...spies }
+  const result = render(tree())
+  return { ...result, ...spies, update: (more) => result.rerender(tree(more)) }
 }
 
 const collapsedTree = {
@@ -101,6 +102,20 @@ describe('Tree', () => {
     fireEvent.click(screen.getByText(/doc2/))
     act(screen.getByText(/doc2/))
     await new Promise((done) => setTimeout(done, 450))
+    expect(document.querySelector('.rename-input')).toBeNull()
+  })
+
+  it('a double click and an entry left with the arrow keys do not start a rename (audit round 80)', async () => {
+    const late = () => new Promise((done) => setTimeout(done, 450))
+    const { update } = renderTree({ primaryId: 'L2' })
+    fireEvent.click(screen.getByText(/doc2/))
+    fireEvent.click(screen.getByText(/doc2/))
+    fireEvent.doubleClick(screen.getByText(/doc2/))
+    await late()
+    expect(document.querySelector('.rename-input')).toBeNull()
+    fireEvent.click(screen.getByText(/doc2/))
+    update({ primaryId: 'L1' })
+    await late()
     expect(document.querySelector('.rename-input')).toBeNull()
   })
 

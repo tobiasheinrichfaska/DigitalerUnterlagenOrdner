@@ -69,6 +69,19 @@ def test_s6_log_config_import_robust(tmp_path):
     assert r.stdout.strip() == "99"
 
 
+def test_the_diagnosis_log_starts_anew_only_when_it_is_big(tmp_path, monkeypatch):
+    """Audit round 80."""
+    from infra import log_config
+    log = tmp_path / "diag.log"
+    monkeypatch.setattr(log_config, "_diag_targets", lambda: [str(log)])
+    for text in ("eins", "zwei"):
+        log_config.diag(text)
+    assert [line.split("] ")[1] for line in log.read_text("utf-8").splitlines()] == ["eins", "zwei"]
+    log.write_bytes(b"x" * 1_000_001)
+    log_config.diag("drei")
+    assert log.read_text("utf-8").endswith("] drei\n") and log.stat().st_size < 100
+
+
 # --- security audit R20
 # S-6 ------------------------------------------------------------------------
 def test_s6_diag_logs_basename_not_full_path(tmp_path, monkeypatch):

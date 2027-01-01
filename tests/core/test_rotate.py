@@ -102,3 +102,14 @@ def test_r13_1_rotate_inherited_rotate_unchanged():
     out = RealEngine().rotate(b.getvalue(), 90)
     with pikepdf.open(io.BytesIO(out)) as q:
         assert int(q.pages[0].obj["/Rotate"]) == 180
+
+
+def test_rotate_leaves_names_without_javascript_alone():
+    """Audit round 80."""
+    p = pikepdf.new()
+    p.add_blank_page()
+    p.Root.Names = pikepdf.Dictionary(Dests=pikepdf.Dictionary(Names=pikepdf.Array()))
+    b = io.BytesIO()
+    p.save(b)
+    out = pikepdf.open(io.BytesIO(RealEngine().rotate(b.getvalue(), 90)))
+    assert "/Dests" in out.Root.Names and int(out.pages[0].Rotate) == 90

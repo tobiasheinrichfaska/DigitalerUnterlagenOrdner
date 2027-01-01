@@ -6,8 +6,9 @@ import { installBridge } from './bridge.js'
 test.use({ locale: 'de-DE' })
 
 const CLIENTS = ['Adler', 'Baum', 'Clas', 'Zorn'].map((name, i) => ({ guid: `g-${name}`, number: `${i + 1}`, name }))
+const MANY = Array.from({ length: 400 }, (_, i) => ({ guid: `g-${i}`, number: `${10000 + i}`, name: `Firma ${i}` }))
 
-async function openOrganizer(page) {
+async function openOrganizer(page, clients = CLIENTS) {
   await installBridge(page)
   await page.addInitScript((clients) => {
     const api = window.pywebview.api
@@ -16,13 +17,13 @@ async function openOrganizer(page) {
       datev_clients: () => ({ ok: true, clients }), datev_placements: () => ({ ok: true, folders: [] }),
     }
     window.pywebview.api = new Proxy({}, { get: (_t, p) => (typeof p === 'string' && extra[p] ? async (...a) => extra[p](...a) : api[p]) })
-  }, CLIENTS)
+  }, clients)
   await page.goto('/')
   await page.getByRole('button', { name: /DATEV ablegen/ }).click()
   return page.locator('.datev-file-dialog')
 }
 
-async function openPdfTool(page) {
+async function openPdfTool(page, clients = CLIENTS) {
   await page.addInitScript((clients) => {
     window.pywebview = { api: {
       config: () => ({ ok: true, dev: false, default_dpi: 150, startup_kind: 'pdf', startup_path: 'C:/x.pdf' }),
@@ -36,7 +37,7 @@ async function openPdfTool(page) {
       datev_status: () => ({ ok: true, datev_mode: true, connected: true }),
       datev_clients: () => ({ ok: true, clients }), datev_placements: () => ({ ok: true, folders: [] }),
     } }
-  }, CLIENTS)
+  }, clients)
   await page.goto('/pdf-tool.html')
   await page.locator('#btn-datev').click()
   return page.locator('.pdftool-modal-backdrop [role=dialog]')
@@ -67,6 +68,34 @@ for (const [name, open] of [['organizer', openOrganizer], ['PDF tool', openPdfTo
         const marked = await list.evaluate((e) => e.selectedIndex >= 0)
         expect(await file.isEnabled(), `search „${text}“`).toBe(marked)
       }
+    })
+
+    test('a client that stays chosen is scrolled into the refilled list (audit round 80)', async ({ page }) => {
+      const dialog = await open(page, MANY)
+      const list = dialog.getByRole('listbox', { name: 'Mandant' })
+      const shown = () => list.evaluate((e) => {
+        const box = e.getBoundingClientRect()
+        const row = e.options[e.selectedIndex].getBoundingClientRect()
+        return row.top >= box.top && row.bottom <= box.bottom
+      })
+      await dialog.getByRole('searchbox').fill('Firma 250')
+      await dialog.getByRole('searchbox').fill('')
+      await expect(list).toHaveValue('g-250')
+      expect(await shown()).toBe(true)
+      await list.evaluate((e) => { e.scrollTop = 0 }) // looking around in the list: typing elsewhere leaves it there
+      await dialog.getByRole('textbox', { name: 'Bezeichnung' }).fill('Beleg')
+      expect(await list.evaluate((e) => e.scrollTop)).toBe(0)
+    })
+
+    test('the buttons are reachable in a low window (audit round 80)', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 300 })
+      const dialog = await open(page)
+      const cancel = dialog.getByRole('button', { name: 'Abbrechen' })
+      expect((await dialog.getByRole('listbox', { name: 'Mandant' }).boundingBox()).height).toBeGreaterThan(80)
+      await cancel.scrollIntoViewIfNeeded()
+      await expect(cancel).toBeInViewport({ ratio: 0.9 })
+      await cancel.click()
+      await expect(dialog).toHaveCount(0)
     })
 
     test('a date that is incomplete or impossible is refused, not left out (audit round 79)', async ({ page }) => {

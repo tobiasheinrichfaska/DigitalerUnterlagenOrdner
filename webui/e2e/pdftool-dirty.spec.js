@@ -67,6 +67,32 @@ test.describe('PDF-Tool dirty tracking + save', () => {
     expect(await names(page, 'set_dirty')).toEqual([true, false])
   })
 
+  test('Ctrl+S saves what is being typed, in a form field and in a note (audit round 80)', async ({ page }) => {
+    await installBridge(page)
+    await page.goto('/pdf-tool.html')
+    const field = page.locator('.annotationLayer input').first()
+    await field.click({ timeout: 20000 })
+    await page.keyboard.type('Feldwert')
+    await page.keyboard.press('Control+s')
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/, { timeout: 20000 })
+    await expect(field).toBeFocused() // goes on typing where the caret was
+    await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(false)
+    await page.locator('#btn-text').click()
+    const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+    await page.mouse.click(layer.x + 200, layer.y + 300)
+    await page.keyboard.type('Notiztext')
+    await page.keyboard.press('Control+s')
+    await expect.poll(() => names(page, 'save_node_back')).toEqual(['pt1', 'pt1'])
+    await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(false)
+    const saved = Buffer.from(await page.evaluate(() => window.__lastSaved), 'base64').toString('latin1')
+    expect(saved).toContain('Feldwert')
+    expect(saved).toContain('Notiztext')
+    await page.keyboard.type(' weiter!') // the note is still being written, no key deletes it
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('.freeTextEditor', { hasText: 'Notiztext' })).toHaveText('Notiztext weiter')
+    await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(true)
+  })
+
   test('a Save without edits never reaches save_node_back', async ({ page }) => {
     await installBridge(page)
     await page.goto('/pdf-tool.html')

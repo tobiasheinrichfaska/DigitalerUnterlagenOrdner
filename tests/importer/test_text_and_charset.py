@@ -356,6 +356,16 @@ def test_utf16_without_a_mark_at_its_start_is_recognised(codec, html):
     assert converters._decode_text(_LETTER.encode(codec), html=html) == _LETTER
 
 
+@pytest.mark.parametrize("pad", ["{}" + "\0" * 200, "\0" * 200 + "{}", "{}" + "\0" * 201, "\0" * 7 + "{}" + "\0" * 90 + "{}" + "\0" * 60])
+@pytest.mark.parametrize("html", [False, True])
+def test_text_padded_with_zeros_stays_readable(pad, html):
+    """Audit round 80: a file a crash had padded (or one with fixed fields) was read as UTF-16, all of it became „?“."""
+    text = "Kontoauszug 12.03.2026\nSaldo 1.234,56 EUR"
+    raw = pad.replace("{}", text).encode("ascii")
+    assert converters._decode_text(raw, html=html).replace("\0", "") == pad.replace("{}", text).replace("\0", "")
+    assert converters._decode_text(text.encode("utf-16-le") + b"\0" * 200, html=html).rstrip("\0") == text
+
+
 def test_a_character_that_cannot_be_read_is_announced():
     """Text of an old DOS program: „M?ller“ without a word about it."""
     assert converters.txt_to_pdf("Müller".encode("cp850")).warning == C._LOST_CHARS_NOTE

@@ -84,6 +84,14 @@ test.describe('PDF-Tool DATEV', () => {
     expect(view.y + view.height).toBeCloseTo(480, 0)
   })
 
+  test('names who has the document checked out (audit round 80)', async ({ page }) => {
+    await installBridge(page, { connected: true, datevMode: true })
+    await page.addInitScript(() => { window.pywebview.api.save_to_datev = () => ({ ok: false, verdict: 'locked', checkout_by: 'Kollege' }) })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    await expect(page.locator('#pdf-status')).toHaveText(/ausgecheckt.*\(Kollege\)/, { timeout: 20000 })
+  })
+
   test('a double click writes back only once', async ({ page }) => {
     await installBridge(page, { connected: true, datevMode: true })
     await page.goto('/pdf-tool.html')

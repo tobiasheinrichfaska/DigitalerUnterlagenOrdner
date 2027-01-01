@@ -247,13 +247,17 @@ describe('App — DATEV mode', () => {
   })
 
   it('a document without a file of its own: filing and writing back are a success, said with what is left to do (audit round 79)', async () => {
+    const refused = [true]
     const unbound = { ok: true, provenance: CONNECTED_TREE.datev, local_saved: null, local_kind: null, local_unbound: true,
       local_error: 'Kein lokaler Speicherort gebunden.', dirty: true }
     await renderApp({
       open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false, dirty: true }),
-      datev_file: () => unbound, save_to_datev: () => ({ ...unbound, verdict: 'ok' }),
+      datev_file: () => (refused.pop() ? { ok: false, error: 'Server weg' } : unbound), save_to_datev: () => ({ ...unbound, verdict: 'ok' }),
     })
     const shown = (kind) => document.querySelector(`p.${kind}`).textContent
+    fireEvent.click(screen.getByText('Nach DATEV ablegen')) // refused once: the old failure goes with the success
+    fireEvent.click(await screen.findByText('Ablegen'))
+    await waitFor(() => expect(shown('error')).toMatch(/Server weg/))
     await fileViaDialog()
     await waitFor(() => expect(shown('notice')).toBe('✓ In DATEV abgelegt — lokal noch nicht gespeichert'))
     expect(shown('error')).toBe('')

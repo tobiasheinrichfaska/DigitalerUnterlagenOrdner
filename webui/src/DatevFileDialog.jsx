@@ -43,6 +43,10 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
   useLayoutEffect(() => {
     if (!effectiveClientGuid && clientList.current) clientList.current.selectedIndex = -1
   })
+  // A refilled list stands at its top: setting the choice once more scrolls it into view, as it is filed to.
+  useLayoutEffect(() => {
+    if (effectiveClientGuid && clientList.current) clientList.current.value = effectiveClientGuid
+  }, [filtered, effectiveClientGuid])
   const registers = useMemo(() => registersFor(placements, folderId), [placements, folderId])
   const years = useMemo(() => yearChoices(currentYear), [currentYear])
   const state = { clientGuid: effectiveClientGuid, description, folderId, registerId, documentDate, dateBad, fiscalYear, fiscalMonth }

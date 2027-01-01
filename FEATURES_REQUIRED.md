@@ -191,7 +191,7 @@ package is never imported and none of this is reachable.
 ## 13. File lock — single writer (v3.9.0, off by default)
 - Enabled only with the environment variable `BELEG_FILE_LOCK=1`. Opening a `.belegtool` takes an
   exclusive lock for the window's lifetime; a second user gets an „in use" message instead.
-- Locked saves go through the lock handle with a `.bak` and a `.wip` marker; an interrupted save is
-  restored from `.bak` on the next open.
+- Locked saves go through the lock handle with a `.lock.bak` and a `.wip` marker; an interrupted save is
+  restored from it on the next open.
 - Acceptance: a second open of the same file reports „in use"; save-as re-locks the new file; closing
   the window releases the lock. Not yet: a graphical toggle, autosave/recover, read-only fallback.

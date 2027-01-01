@@ -3,6 +3,8 @@
 """Saving, "Speichern unter" and reopening while the single-writer lock is on (no real lock needed): the same file in another
 spelling, leftovers of an interrupted save, taking and releasing locks."""
 import os
+
+import pytest
 import types
 
 from core.api import CoreApi
@@ -56,12 +58,14 @@ def _names(doc):
 
 
 # ---- I-2
-def test_save_as_over_stale_bak_wip_keeps_the_new_content(tmp_path):
+@pytest.mark.parametrize("bak, wip", [(".lock.bak", True), (".bak", True), (".bak", False)])
+def test_save_as_over_stale_bak_wip_keeps_the_new_content(tmp_path, bak, wip):
     target = str(tmp_path / "t.belegtool")
     save_belegtool(_doc("OLD"), target)
     stale = open(target, "rb").read()
-    open(target + ".bak", "wb").write(stale)
-    open(target + ".wip", "wb").write(b"wip")
+    open(target + bak, "wb").write(stale)
+    if wip:
+        open(target + ".wip", "wb").write(b"wip")
     api = CoreApi()
     api._file_lock_enabled = True
     sid = api.open()["session"]
@@ -69,7 +73,8 @@ def test_save_as_over_stale_bak_wip_keeps_the_new_content(tmp_path):
     api._sessions[sid] = DocumentSession(_doc("NEW"))
     assert api.save(sid, target)["ok"]
     assert _names(load_belegtool(target)) == ["NEW"]
-    assert not os.path.exists(target + ".bak") and not os.path.exists(target + ".wip")
+    assert not os.path.exists(target + ".wip")
+    assert os.path.exists(target + bak) is not wip  # without the marker it is the user's own (audit round 76)
 
 
 # --- audit R7
@@ -212,7 +217,7 @@ def test_sv5_failed_restore_keeps_bak_and_wip(tmp_path, monkeypatch):
     import shutil
     target = tmp_path / "a.belegtool"
     target.write_bytes(b"half")
-    (tmp_path / "a.belegtool.bak").write_bytes(b"%PDF good %%EOF")
+    (tmp_path / "a.belegtool.lock.bak").write_bytes(b"%PDF good %%EOF")
     (tmp_path / "a.belegtool.wip").write_bytes(b"")
 
     def boom(*a, **k):
@@ -222,5 +227,5 @@ def test_sv5_failed_restore_keeps_bak_and_wip(tmp_path, monkeypatch):
         file_lock.restore_from_bak(str(target))
     except Exception:
         pass
-    assert (tmp_path / "a.belegtool.bak").exists()
+    assert (tmp_path / "a.belegtool.lock.bak").exists()
     assert (tmp_path / "a.belegtool.wip").exists()

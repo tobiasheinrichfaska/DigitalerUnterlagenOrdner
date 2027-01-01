@@ -224,6 +224,28 @@ def test_stand_in_keeps_the_state_its_usage_gives_it():  # audit round 75: a hid
     assert not any(leaks(out, [S]).values())
 
 
+@pytest.mark.parametrize("indirect", [False, True])
+def test_stand_in_takes_only_known_names_from_the_burned_layer(indirect):  # audit round 76
+    data, S = _layer_doc()
+    with pikepdf.open(io.BytesIO(data)) as p:
+        def value(x):
+            return p.make_indirect(x) if indirect else x
+        group = p.Root.OCProperties.OCGs[1]
+        group.Usage = Dictionary(View=Dictionary(ViewState=value(String(S))), Print=Dictionary(PrintState=value(Name("/" + S))),
+                                 Export=Dictionary(ExportState=value(Name.OFF)))
+        group.Intent = value(Name.Design)
+        data = save_pdf(p)
+        group.Intent = value(Name("/" + S))
+        other = save_pdf(p)
+    for source, intent in ((data, Name.Design), (other, None)):
+        out = redact_pdf(source, TOP)
+        assert not any(leaks(out, [S]).values())
+        with pikepdf.open(io.BytesIO(out)) as p:
+            stand_in = p.pages[1].obj.Resources.Properties.MC0.OCGs[1]
+            assert dict(stand_in.Usage) == {"/Export": Dictionary(ExportState=Name.OFF)}
+            assert stand_in.get("/Intent") == intent
+
+
 def test_prove_refuses_a_copied_ocg_that_only_a_burned_page_uses_directly(monkeypatch):
     """The walker is switched back to the identity clone of every listed OCG: ``prove`` must still refuse."""
     data, _ = _layer_doc()

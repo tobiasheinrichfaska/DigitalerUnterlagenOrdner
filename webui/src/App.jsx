@@ -124,6 +124,19 @@ export default function App() {
     if ((startedAt.current.get(resp) ?? failures.current) === failures.current) setError(null)
   }, [setError])
 
+  // Every call runs in a thread of its own, so its answer can arrive after a newer one (`rev` counts
+  // the states the core has sent). A late answer keeps what it says, but the newer document stays.
+  const shown = useRef(null)
+  const liveRef = useRef({ state: null, dirty: false, busy: 0, selected: null, selectedIds: [], viewActive: false })
+  const newest = useCallback((resp) => {
+    if (!resp?.tree) return resp
+    if (!(resp.rev < shown.current?.rev)) { shown.current = resp; return resp }
+    const live = liveRef.current // what the page itself has noted since (dot, DATEV link, saved)
+    const { rev, tree, can_undo, can_redo, dirty } = live.state?.rev === shown.current.rev
+      ? { ...live.state, dirty: live.dirty } : shown.current
+    return { ...resp, rev, tree, can_undo, can_redo, dirty }
+  }, [])
+
   // stable identity (only stable state setters inside) so callbacks that depend
   // on it don't get re-created every render.
   const apply = useCallback((resp) => {
@@ -182,7 +195,8 @@ export default function App() {
   }
 
   // a (re)opened document replaces what the window shows
-  const adoptOpened = (resp) => {
+  const adoptOpened = (answer) => {
+    const resp = newest(answer)
     apply(resp)
     if (!resp?.ok) return
     setError(null) // whatever it was, it belongs to the document before
@@ -320,9 +334,9 @@ export default function App() {
 
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
-  const liveRef = useRef({ state: null, dirty: false, busy: 0, selected: null, selectedIds: [], viewActive: false })
   const afterChange = useCallback(
-    (resp, { sync = false } = {}) => {
+    (answer, { sync = false } = {}) => {
+      const resp = newest(answer)
       if (sync) { // nobody acted in this window: what the user has not read yet stays
         if (!resp?.ok) return
         setState(resp)
@@ -346,7 +360,7 @@ export default function App() {
         setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
       }
     },
-    [apply, setSelected, setSelectedIds, setAnchorId],
+    [apply, newest, setSelected, setSelectedIds, setAnchorId],
   )
 
   // W-1: another window (the PDF-Tool's save_node_back) can change THIS session behind our
@@ -729,7 +743,8 @@ export default function App() {
     const draftId = redactDraftRef.current
     if (draftId && gone(draftId) && !confirmDiscard()) return
     const keepId = draftId && !gone(draftId) ? draftId : null
-    change(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete }), (resp) => {
+    change(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete }), (answer) => {
+      const resp = newest(answer)
       apply(resp)
       if (resp?.ok) {
         if (String(liveRef.current.selectedIds) !== String(selectedIds)) { afterChange(resp); return } // chosen meanwhile: stays chosen
@@ -741,7 +756,7 @@ export default function App() {
         setAnchorId(focusId)
       }
     })
-  }, [selectedIds, selected, state, session, change, apply, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting, afterChange])
+  }, [selectedIds, selected, state, session, change, apply, newest, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting, afterChange])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in
@@ -956,7 +971,8 @@ export default function App() {
     } else if (resp?.ok) {
       setDirty(resp.dirty ?? false); setNotice(t('Gespeichert')) // true: edited during the write
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
-      if (resp.tree) setState((prev) => (prev ? { ...prev, tree: resp.tree, ...(resp.name ? { name: resp.name } : {}) } : prev))
+      const { tree, rev } = newest(resp)
+      if (tree) setState((prev) => (prev ? { ...prev, tree, rev, ...(resp.name ? { name: resp.name } : {}) } : prev))
       if (mode === 'as') {
         // Save As to another path drops the DATEV link in the backend (the save response carries
         // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).

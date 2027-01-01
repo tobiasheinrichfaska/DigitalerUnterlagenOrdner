@@ -16,6 +16,7 @@ import dataclasses
 import errno
 import functools
 import hashlib
+import itertools
 import os
 import re
 import shutil
@@ -338,6 +339,7 @@ class CoreApi:
         self._live_sizes = {}  # session -> (root node object, leaf-source bytes); skip re-walk when unchanged
         self._paths = {}  # session -> on-disk path (so Speichern saves in place, not Save-As)
         self._lock = threading.Lock()
+        self._revs = itertools.count(1)  # numbers the document states sent to the pages
         # Per-session mutation locks (audit v2 A-4): the slow engine work of a command
         # (split/compress/merge) runs under ITS session's lock only, never under the
         # global self._lock. Lock order: _slock(session) → self._lock (never invert).
@@ -1339,7 +1341,7 @@ class CoreApi:
             folder, base = os.path.dirname(path) or ".", os.path.basename(path)
             try:
                 backups += sorted(n for n in os.listdir(folder)
-                                  if n == base + ".bak" or (n.startswith(base + ".original") and n.endswith(".bak")))
+                                  if n in (base + ".bak", base + ".lock.bak") or (n.startswith(base + ".original") and n.endswith(".bak")))
             except OSError:
                 pass
         own_paths = set(paths)
@@ -1875,11 +1877,8 @@ class CoreApi:
                     # R6-I-2: the target was just written completely (atomic) — a stale
                     # .bak/.wip pair of its PREVIOUS life is obsolete and would make a later
                     # restore_from_bak overwrite this save with the old bytes.
-                    for suffix in (".bak", ".wip"):
-                        try:
-                            os.remove(path + suffix)
-                        except OSError:
-                            pass
+                    from infra.file_lock import forget_interrupted_save
+                    forget_interrupted_save(path)
                 if not self._replaced(session, snap_session):  # never re-lock for another document
                     self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
         except Exception as e:
@@ -3883,6 +3882,7 @@ class CoreApi:
         return {
             "ok": True,
             "session": sid,
+            "rev": next(self._revs),  # answers can overtake each other; the page keeps the newest
             "tree": tree,
             "can_undo": s.can_undo(),
             "can_redo": s.can_redo(),

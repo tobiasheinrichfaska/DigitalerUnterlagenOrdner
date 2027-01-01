@@ -75,6 +75,21 @@ test('the place under the pointer stays there while zooming with the wheel', asy
   await expect.poll(async () => Math.abs(await place() - before)).toBeLessThan(0.015)
 })
 
+test('PgDn on the last page goes on to its end, not back to its top (audit round 76)', async ({ page }) => {
+  const input = page.locator('#page-input')
+  const total = Number((await page.locator('#page-total').textContent()).replace(/\D/g, ''))
+  await page.click('#btn-zoom-in'); await page.click('#btn-zoom-in'); await page.click('#btn-zoom-in')
+  await input.fill(String(total)); await input.press('Enter')
+  await expect(input).toHaveValue(String(total))
+  const box = page.locator('#viewerContainer')
+  await box.click({ position: { x: 5, y: 5 } })
+  const rest = () => box.evaluate((n) => n.scrollHeight - n.clientHeight - n.scrollTop)
+  expect(await rest()).toBeGreaterThan(100)
+  for (let i = 0; i < 6; i++) await page.keyboard.press('PageDown')
+  await expect.poll(rest).toBeLessThan(2)
+  await expect(input).toHaveValue(String(total))
+})
+
 test('PgDn/PgUp and the jump box navigate pages; zooming never marks the document dirty', async ({ page }) => {
   const input = page.locator('#page-input')
   await expect(input).toHaveValue('1')

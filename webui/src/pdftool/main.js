@@ -161,7 +161,11 @@ document.addEventListener('keydown', (e) => {
   const t = e.target
   if (inEditTarget(e) || (t && t.closest && t.closest('input, textarea, select, [contenteditable]'))) return
   const p = pageForKey(e.key, pdfViewer.currentPageNumber, pdfViewer.pagesCount)
-  if (p) { e.preventDefault(); gotoPage(p) }
+  if (!p) return
+  e.preventDefault()
+  // no page below: on to its end, never back to its top
+  if (e.key === 'PageDown' && p === pdfViewer.currentPageNumber) container.scrollBy(0, container.clientHeight * 0.9)
+  else gotoPage(p)
 })
 
 // Toggle the FreeText (typewriter) tool. NONE = selection/idle, FREETEXT = place text.

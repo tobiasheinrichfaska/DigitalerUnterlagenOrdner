@@ -228,3 +228,43 @@ describe('a failure that comes while something else is running (audit round 73)'
     expect(document.querySelector('p.error').textContent).toMatch(/Platte voll/)
   })
 })
+
+// audit round 76: every call runs in a thread of its own, so an answer can overtake the one before it
+describe('App — an answer that comes after a newer one', () => {
+  const state = (rev, ...names) => doc({ ...treeA, datev: null, children: names.map((n) => leaf(n, n)) }, { rev, dirty: true, can_undo: true })
+  const rows = () => [...document.querySelectorAll('.tree-pane .row .name')].map((e) => e.textContent.replace('📄 ', ''))
+  const start = async (method) => {
+    const answers = []
+    installApi({ open: () => state(1, 'blattA', 'zweites', 'drittes'), doc_state: () => state(3, 'drittes'), [method]: () => { answers.push(deferred()); return answers.at(-1).promise } })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    return answers
+  }
+
+  it('keeps the newer document on screen', async () => {
+    const answers = await start('undo')
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(answers).toHaveLength(2), SLOW)
+    await act(async () => { answers[1].resolve(state(3, 'blattA', 'neu')) })
+    expect(rows()).toEqual(['blattA', 'neu'])
+    await act(async () => { answers[0].resolve(state(2, 'blattA', 'alt')) })
+    expect(rows()).toEqual(['blattA', 'neu'])
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(answers).toHaveLength(3), SLOW)
+    await act(async () => { answers[2].resolve(state(4, 'blattA', 'neuer')) })
+    expect(rows()).toEqual(['blattA', 'neuer'])
+  })
+
+  it('does not choose by an old tree after a deletion', async () => {
+    const answers = await start('dispatch')
+    fireEvent.click(screen.getByText('blattA'))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    await waitFor(() => expect(answers).toHaveLength(1), SLOW)
+    await act(async () => { window.__belegRefresh() })
+    expect(rows()).toEqual(['drittes'])
+    await act(async () => { answers[0].resolve(state(2, 'zweites', 'drittes')) })
+    expect(rows()).toEqual(['drittes'])
+    expect(screen.getByText('drittes').closest('[aria-selected]')).toHaveAttribute('aria-selected', 'true')
+  })
+})

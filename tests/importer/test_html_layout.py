@@ -618,3 +618,92 @@ def test_a_small_ground_picture_is_repeated_only_as_written(repeat, wide, high):
     left, top, right, bottom = mask.getbbox()
     points = 595 / image.width
     assert ((right - left) * points > 100, (bottom - top) * points > 100) == (wide, high)
+
+
+# --- audit round 76: a height in a table is the least one, as in a browser
+_NOTE = "Die Zahlung ist ohne Abzug sofort fällig. " * 12 + "Notizende"
+
+
+@pytest.mark.parametrize("first", [
+    f'<td height="20">Eins</td><td>{_NOTE}</td>',
+    f'<td style="height:14.2pt">{_NOTE}</td><td style="height:14.2pt">Eins</td>',
+    f'<td height="20">Eins</td><td><table><tr><td width="150">{_NOTE}</td></tr></table></td>',
+    f'<td height="20">{_NOTE}</td><td rowspan="2">Eins</td>',
+    f'<td height="20" colspan="2">Eins {_NOTE}</td>',
+])
+def test_a_named_row_height_never_lets_text_run_over_the_next_row(first):
+    data = html_to_pdf(f'<table border="1" width="400"><tr>{first}</tr><tr><td height="20">Folgezeile</td></tr></table>'
+                       "<p>Danach</p>").data.getvalue()
+    heights = [_position(data, word)[1] for word in ("Notizende", "Folgezeile", "Danach")]
+    assert heights[0] - 9 > heights[1] > heights[2] + 9
+
+
+def test_a_picture_higher_than_its_row_covers_nothing():
+    html = (f'<table width="400"><tr><td height="30"><img src="{_picture()}" width="200" height="120"></td></tr>'
+            "<tr><td>Rechnung 4711</td></tr></table>")
+    _r, _t, image, _n = _page(html)
+    mask = Image.frombytes("L", image.size, bytes(255 * (b > r + 60) for r, g, b in image.getdata()))
+    bottom = mask.getbbox()[3] * 842 / image.height
+    assert 842 - _position(html_to_pdf(html).data.getvalue(), "Rechnung 4711")[1] > bottom
+
+
+def test_a_named_row_height_is_still_kept():
+    def gap(row):
+        data = html_to_pdf(f"<table><tr><td>Oben</td></tr>{row}<tr><td>Unten</td></tr></table>").data.getvalue()
+        return _position(data, "Oben")[1] - _position(data, "Unten")[1]
+    none = gap("")
+    assert gap('<tr><td style="height:80px">Mitte</td></tr>') == pytest.approx(none + 60, abs=1)
+    for blank in ("&nbsp;", "", "&#8203;", "<p>&nbsp;</p>"):  # a spacer, often lower than a line of text
+        assert gap(f'<tr><td height="4" style="height:4px">{blank}</td></tr>') == pytest.approx(none + 3, abs=1)
+
+
+def test_named_row_heights_hold_over_pages():
+    rows = "".join(f'<tr><td height="20">Nr {i}</td><td>{"Text " * 60}Schluss {i}</td></tr>' for i in range(100, 140))
+    data = html_to_pdf(f"<table width='400'>{rows}<tr><td height='60'>{'Lang ' * 9000}Ende 999</td><td>x</td></tr></table>").data.getvalue()
+    places = [_position(data, f"Schluss {i}") for i in range(100, 140)] + [_position(data, "Ende 999")]
+    assert places == sorted(places, key=lambda place: (place[0], -place[1]))
+    assert len({place[0] for place in places}) > 3
+    assert C.html_to_pdf(f"<table width='400'>{rows}</table>").warning is None
+
+
+def test_a_long_strip_as_ground_is_not_multiplied_without_a_limit(monkeypatch):
+    sizes = []
+    reader = C.ImageReader
+    monkeypatch.setattr(C, "ImageReader", lambda image: (sizes.append(image.size), reader(image))[1])
+    for size in ((8, 8), (1, 200_000)):
+        dot = base64.b64encode(_png(*size, (0, 51, 102))).decode()
+        html_to_pdf(f'<p style="background:url(data:image/png;base64,{dot})">Betrag 4711</p>')
+    assert sizes == [(256, 256)]
+
+
+def test_a_small_ground_picture_keeps_its_see_through_parts():
+    out = io.BytesIO()
+    Image.new("LA", (8, 8), (0, 0)).save(out, "PNG")
+    dot = base64.b64encode(out.getvalue()).decode()
+    _r, _t, image, _n = _page(f'<p style="background:url(data:image/png;base64,{dot})">{"Betrag<br>" * 12}</p>')
+    assert _share(image, lambda r, g, b: r < 100) < 0.05
+
+
+def test_a_page_that_ends_before_a_row_of_no_height_keeps_the_layout():
+    """The row was measured anew and no longer fitted its page: nothing but the text was left."""
+    nested = f'<table width="500"><tr><td>{"Text " * 1000}</td><td>x</td></tr></table>'
+    for filling in range(62, 72):
+        rows = "<tr><td>Zeile</td></tr>" * filling
+        result = html_to_pdf(f'<table width="100%">{rows}<tr><td height="0">&nbsp;</td></tr><tr><td height="60">{nested}</td></tr></table>')
+        assert result.warning is None, filling
+
+
+@pytest.mark.parametrize("first", ["", "<tr><td>a</td><td rowspan='2'>b</td></tr><tr><td>c</td></tr>"])
+def test_rows_on_later_pages_keep_their_height(first):
+    rows = "".join(f'<tr><td style="height:40px">Nr {i}</td></tr>' for i in range(100, 160))
+    data = html_to_pdf(f"<table>{first}{rows}</table>").data.getvalue()
+    places = [_position(data, f"Nr {i}") for i in range(100, 160)]
+    gaps = [a[1] - b[1] for a, b in zip(places, places[1:]) if a[0] == b[0]]
+    assert places[-1][0] == 2 and gaps == pytest.approx([30] * len(gaps), abs=0.5)
+
+
+def test_columns_that_give_way_to_a_narrow_one_are_not_crushed_themselves():
+    cells = "".join(f'<td width="{width}">{word}</td>' for width, word in (("1%", "Position"), *[("33%", "Artikel")] * 3))
+    result = html_to_pdf(f'<table width="500" cellpadding="65"><tr>{cells}</tr></table>')
+    assert result.warning is None
+    assert pdfium_page_texts(result.data.getvalue())[0].split() == ["Position", "Artikel", "Artikel", "Artikel"]

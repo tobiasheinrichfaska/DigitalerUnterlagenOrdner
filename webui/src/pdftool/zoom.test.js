@@ -79,6 +79,7 @@ describe('page navigation', () => {
   })
   it('PgUp/PgDn move one page and stop at the ends', () => {
     expect(pageForKey('PageDown', 2, 5)).toBe(3)
+    expect(pageForKey('PageUp', 4, 5)).toBe(3)
     expect(pageForKey('PageUp', 2, 5)).toBe(1)
     expect(pageForKey('PageUp', 1, 5)).toBe(1)
     expect(pageForKey('PageDown', 5, 5)).toBe(5)

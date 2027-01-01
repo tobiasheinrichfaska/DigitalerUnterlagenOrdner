@@ -229,7 +229,7 @@ def test_a_look_that_is_not_a_provable_symbol_is_dropped(variant):
     r = pikepdf.open(io.BytesIO(out))
     for a in r.pages[1].Annots:
         assert "/AP" not in a and "/MK" not in a and "/AS" not in a, variant
-    assert r.Root.AcroForm.get("/NeedAppearances") == True  # noqa: E712
+    assert "/NeedAppearances" not in r.Root.AcroForm
 
 
 def test_pure_path_look_is_kept():

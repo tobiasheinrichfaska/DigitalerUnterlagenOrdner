@@ -3,6 +3,8 @@
 """Persisted app-settings store — pure, path-injected (no real %APPDATA%)."""
 import json
 
+import pytest
+
 from infra.settings import (
     DEFAULTS,
     load_settings,
@@ -122,6 +124,13 @@ def test_s3_invalid_utf8_settings_load_defaults(tmp_path):
     p = tmp_path / "s.json"
     p.write_bytes(b"\xff\xfe\x00b")
     assert load_settings(str(p)) == DEFAULTS
+
+
+@pytest.mark.parametrize("address, kept", [("http://h:58452", None), ("file:///c:/x", None), (" HTTPS://h ", "HTTPS://h")])
+def test_only_an_encrypted_datev_address_counts(tmp_path, address, kept):
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"dms_base_url": address}))
+    assert load_settings(str(p))["dms_base_url"] == kept
 
 
 def test_s4_settings_types_validated(tmp_path):

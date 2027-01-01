@@ -39,7 +39,8 @@
       html[data-text-dir="rtl"] #page-total { unicode-bidi: isolate; direction: ltr; }
       /* PDF.js PDFViewer requires an absolutely-positioned, scrollable container. */
       #viewerArea { position: relative; flex: 1 1 auto; min-height: 0; }
-      #viewerContainer { position: absolute; inset: 0; overflow: auto; background: #525659; }
+      /* isolation: PDF.js lifts a chosen note to z-index 100000, which must not lie over our dialogs */
+      #viewerContainer { position: absolute; inset: 0; overflow: auto; background: #525659; isolation: isolate; }
     </style>
   </head>
   <body>

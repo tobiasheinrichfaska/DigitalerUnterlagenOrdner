@@ -344,6 +344,16 @@ def test_tag_index_page_uses_a_dotted_leader_ending_6pt_before_the_page_number()
     assert float(leader.group(1)) > 72
 
 
+def test_a_long_tag_index_goes_on_over_pages():
+    from formats.toc_export import _build_index_items, _render_index_pdf
+    doc = _sheet("Doc", 1)
+    doc.tags = [f"Tag{i:03d}" for i in range(90)]
+    data, _recs = _render_index_pdf(_build_index_items([doc]), toc_offset=1)
+    pages = [page.extract_text() for page in PdfReader(io.BytesIO(data)).pages]
+    assert len(pages) > 1
+    assert [t for t in doc.tags if not any(t in page for page in pages)] == []
+
+
 # --- audit m3 (Y-4, Y-6), Z-1, L-1
 def _blank_bytes(n=1):
     p = pikepdf.Pdf.new()

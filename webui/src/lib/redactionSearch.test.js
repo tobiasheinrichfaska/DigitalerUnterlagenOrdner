@@ -52,6 +52,8 @@ describe('reducer', () => {
       const s = run([{ type: 'searchStart', run: 1 }, between, late])
       expect(s.draft.regions).toHaveLength(0)
       expect(s.search.hits).toHaveLength(0)
+      const failed = { type: 'searchFailed', run: 1, message: 'Zeitlimit' } // audit round 76
+      expect(run([{ type: 'searchStart', run: 1 }, between, failed]).search.status).not.toBe('error')
     }
     expect(run([{ type: 'searchStart', run: 1 }, { type: 'geometry' }]).search.status).toBe('stale')
     expect(run([{ type: 'geometry' }]).search.status).toBe('idle')

@@ -46,19 +46,44 @@ def test_restore_noop_without_bak(tmp_path):
 def test_restore_replaces_truncated_file_from_bak(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)
-    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
     file_lock.restore_from_bak(str(p))
     assert p.read_bytes() == GOOD                     # restored
-    assert not (tmp_path / "doc.belegtool.bak").exists()  # .bak consumed
+    assert not (tmp_path / "doc.belegtool.lock.bak").exists()  # .bak consumed
 
 
 def test_restore_keeps_complete_file_but_drops_bak(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(GOOD)  # complete (header + trailer)
-    (tmp_path / "doc.belegtool.bak").write_bytes(b"%PDF stale\n%%EOF\n")
+    (tmp_path / "doc.belegtool.lock.bak").write_bytes(b"%PDF stale\n%%EOF\n")
     file_lock.restore_from_bak(str(p))
     assert p.read_bytes() == GOOD                     # the good file is kept
-    assert not (tmp_path / "doc.belegtool.bak").exists()  # stale .bak removed
+    assert not (tmp_path / "doc.belegtool.lock.bak").exists()  # stale .bak removed
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_a_backup_left_by_an_older_version_still_rescues_the_file(tmp_path, interrupted):
+    p, old = tmp_path / "doc.belegtool", tmp_path / "doc.belegtool.bak"
+    p.write_bytes(GOOD + b"half" if interrupted else TRUNC)
+    old.write_bytes(GOOD)
+    if interrupted:
+        (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    file_lock.restore_from_bak(str(p))
+    assert p.read_bytes() == GOOD
+    assert old.exists() is not interrupted  # without the marker it may be the user's own
+
+
+def test_the_users_own_backup_survives_opening_and_saving(tmp_path):  # audit round 76
+    p, own = tmp_path / "doc.belegtool", tmp_path / "doc.belegtool.bak"
+    p.write_bytes(GOOD)
+    own.write_bytes(b"my own copy")
+    file_lock.restore_from_bak(str(p))
+    file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"NEW CONTENT")
+    with pytest.raises(OSError):
+        file_lock.write_through_lock(_FailingLock(str(p)), str(p), b"NEW " * 100)
+    file_lock.restore_from_bak(str(p))
+    assert p.read_bytes() == b"NEW CONTENT"
+    assert own.read_bytes() == b"my own copy"
 
 
 # -------------------------------------------------------------- write_through_lock
@@ -67,7 +92,7 @@ def test_write_overwrites_and_removes_bak(tmp_path):
     p.write_bytes(b"OLD CONTENT")
     file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"NEW CONTENT")
     assert p.read_bytes() == b"NEW CONTENT"
-    assert not (tmp_path / "doc.belegtool.bak").exists()  # removed after a clean flush
+    assert not (tmp_path / "doc.belegtool.lock.bak").exists()  # removed after a clean flush
 
 
 def test_write_aborts_when_prev_unreadable_and_file_nonempty(tmp_path):
@@ -100,7 +125,7 @@ def test_failed_locked_save_keeps_bak_and_wip(tmp_path):
     p.write_bytes(GOOD)
     with pytest.raises(OSError):
         file_lock.write_through_lock(_FailingLock(str(p)), str(p), b"NEW " * 100)
-    assert (tmp_path / "doc.belegtool.bak").read_bytes() == GOOD  # safety copy kept
+    assert (tmp_path / "doc.belegtool.lock.bak").read_bytes() == GOOD  # safety copy kept
     assert (tmp_path / "doc.belegtool.wip").exists()              # marker kept
 
 
@@ -110,11 +135,11 @@ def test_restore_prefers_bak_when_wip_marker_present(tmp_path):
     heuristic alone would keep it. The .wip marker forces the restore."""
     p = tmp_path / "doc.belegtool"
     p.write_bytes(GOOD)  # passes the head/tail check
-    (tmp_path / "doc.belegtool.bak").write_bytes(b"%PDF previous good\n%%EOF\n")
+    (tmp_path / "doc.belegtool.lock.bak").write_bytes(b"%PDF previous good\n%%EOF\n")
     (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
     file_lock.restore_from_bak(str(p))
     assert p.read_bytes() == b"%PDF previous good\n%%EOF\n"       # restored
-    assert not (tmp_path / "doc.belegtool.bak").exists()
+    assert not (tmp_path / "doc.belegtool.lock.bak").exists()
     assert not (tmp_path / "doc.belegtool.wip").exists()
 
 
@@ -124,21 +149,21 @@ def test_retry_save_after_failure_keeps_the_good_bak(tmp_path):
     the good .bak must still be there."""
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)  # current on-disk state after the first failed save
-    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
     (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
     with pytest.raises(OSError):
         file_lock.write_through_lock(_FailingLock(str(p)), str(p), b"NEW " * 100)
-    assert (tmp_path / "doc.belegtool.bak").read_bytes() == GOOD  # untouched
+    assert (tmp_path / "doc.belegtool.lock.bak").read_bytes() == GOOD  # untouched
 
 
 def test_retry_save_success_clears_bak_and_wip(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)
-    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
     (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
     file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"NEW CONTENT")
     assert p.read_bytes() == b"NEW CONTENT"
-    assert not (tmp_path / "doc.belegtool.bak").exists()
+    assert not (tmp_path / "doc.belegtool.lock.bak").exists()
     assert not (tmp_path / "doc.belegtool.wip").exists()
 
 
@@ -156,7 +181,7 @@ class _SneakyRemoveLock(_FakeLock):
     already deleted the .wip marker (and the .bak) mid-save."""
     def overwrite(self, data):
         super().overwrite(data)
-        for suffix in (".wip", ".bak"):
+        for suffix in (".wip", ".lock.bak"):
             try:
                 os.remove(self.path + suffix)
             except OSError:
@@ -202,7 +227,7 @@ def test_real_overwrite_short_write_raises(tmp_path):
 def _stage_interrupted(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)
-    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
     (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
     return p
 
@@ -215,12 +240,12 @@ def test_restore_failure_keeps_bak_and_wip_then_retry_succeeds(tmp_path, monkeyp
         raise PermissionError(32, "sharing violation")
     monkeypatch.setattr(shutil, "copyfile", boom)
     assert file_lock.restore_from_bak(str(p)) is False
-    assert (tmp_path / "doc.belegtool.bak").read_bytes() == GOOD   # safety net survives
+    assert (tmp_path / "doc.belegtool.lock.bak").read_bytes() == GOOD   # safety net survives
     assert (tmp_path / "doc.belegtool.wip").exists()
     monkeypatch.undo()
     assert file_lock.restore_from_bak(str(p)) is True
     assert p.read_bytes() == GOOD
-    assert not (tmp_path / "doc.belegtool.bak").exists()
+    assert not (tmp_path / "doc.belegtool.lock.bak").exists()
     assert not (tmp_path / "doc.belegtool.wip").exists()
 
 

@@ -112,3 +112,24 @@ test('the repaired version of a damaged file can be saved without editing it fir
   // the window's own system dialogs follow the language of the page
   expect(await page.evaluate(() => window.__calls)).toEqual(['set_language en-US', 'save_pdf_as', 'save_pdf_as'])
 })
+
+// Audit round 76: PDF.js lifts the chosen note to z-index 100000, so it lay over the buttons of the dialog.
+test('a note in the middle of the page never covers the dialog', async ({ page }) => {
+  await installBridge(page)
+  await page.goto('/pdf-tool.html')
+  await page.locator('#btn-text').click({ timeout: 20000 })
+  const view = page.viewportSize()
+  await page.mouse.click(view.width / 2 - 150, view.height / 2 + 10)
+  await page.keyboard.type('Eine lange Notiz quer über die Mitte\nmit einer zweiten Zeile\nund einer dritten')
+  await page.locator('#btn-save').click()
+  const dialog = page.getByRole('dialog', { name: 'Originaldatei überschreiben?' })
+  await expect(dialog).toBeVisible()
+  const [d, n] = [await dialog.boundingBox(), await page.locator('.freeTextEditor').boundingBox()]
+  expect(n.x < d.x + d.width && n.x + n.width > d.x && n.y < d.y + d.height && n.y + n.height > d.y).toBe(true)
+  const covered = await dialog.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    for (let x = r.left + 2; x < r.right; x += 7) for (let y = r.top + 2; y < r.bottom; y += 7) if (document.elementFromPoint(x, y).closest('#viewerContainer')) return true
+    return false
+  })
+  expect(covered).toBe(false)
+})

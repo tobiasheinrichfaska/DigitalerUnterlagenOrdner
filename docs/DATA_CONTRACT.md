@@ -99,7 +99,7 @@ the original) and the still-rescuable original is never overwritten; `_import_pa
 
 **Save (unlocked) is atomic** (M-1): `PDFStorage.save` writes a sibling temp file
 and `os.replace`s it over the target (in-place fallback only when the target is
-held open elsewhere). The locked path keeps its `.bak` scheme, now with a `.wip`
+held open elsewhere). The locked path keeps its `.lock.bak` scheme, now with a `.wip`
 in-flight marker so an interrupted locked save is restored reliably on next open.
 
 This "PDF + embedded JSON" design means a `.belegtool` also opens as an ordinary
@@ -116,8 +116,8 @@ The IPC API the React UI calls — each maps to existing, UI-agnostic logic:
 | `open(path)` → tree JSON | `PDFStorage(path)` |
 | `save(path)` / `save()` | `PDFStorage.save` |
 | `import_paths(paths)` / `import_bytes(name, b64)` → tree | `_import_path` (PDFStorage / `UniversalImporter.convert`) + `InsertNodes` |
-| `split` / `merge` / `add_folder` / `rename` / `delete` / `move` | `PDFNode` tree ops |
-| `compress(node, dpi)` / `commit` / `reset` | `PDFNode.compress*` / `compress_pdf_bytes` |
+| `split` / `merge` / `add_folder` / `rename` / `delete` / `move` | `core/commands` (`apply`) + `core/engine` |
+| `compress(node, dpi)` / `commit` / `reset` | `core/commands` + `core/engine` / `compress_pdf_bytes` |
 | `export(nodes, path)` | `toc_export` (ausschließlich; `export_selection` entfernt 2026-11-04) |
 | `render_preview(node|pageRef, dpi)` → **PNG bytes** | `services/render.render_pdf_to_pngs` |
 | `render_compressed(node, dpi, method)` → **PNG bytes** | `engine.compress` + `render_pdf_to_pngs`, **read-only** |
@@ -132,7 +132,7 @@ document. The UI browses methods/DPI through `render_compressed` (read-only — 
 compresses the original bytes and rasterises the result without storing anything),
 so there is no undo entry and the node never becomes pending while browsing. The
 document changes only on a deliberate apply: `Compress` (“❓ Lesbarkeit geprüft”)
-or `Reset` (“Original”). This keeps undo meaningful and the preflight quiet until
+or `Reset` (“unkomprimierte Fassung”). This keeps undo meaningful and the preflight quiet until
 a real compression exists.
 
 **Defaults.** The default compression DPI is a fixed core constant

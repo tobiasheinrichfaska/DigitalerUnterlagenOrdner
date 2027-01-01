@@ -727,3 +727,93 @@ def test_a_row_height_that_fits_no_page_does_not_cost_the_layout(rows, height):
     assert got.warning is None
     text = _page_text(got.data.getvalue())
     assert all(word in text for word in ("Kopf", "Kurzer Text", "Fuss", "Ende"))
+
+
+# --- audit round 81
+_BLOCKS = ("header", "footer", "nav", "main", "article", "section", "aside", "figure", "figcaption", "details",
+           "summary", "hgroup", "search", "dialog")
+
+
+@pytest.mark.parametrize("tag", _BLOCKS)
+def test_a_block_of_newer_pages_keeps_its_line_and_its_ground(tag):
+    """White text of a <header> stood on white paper, and two of them stuck together."""
+    html = f"<style>{tag}{{background:#036;color:#fff;padding:12px}}</style>"
+    html += "".join(f"<{tag}><p>{word}</p></{tag}>" for word in ("Muster", "Betrag"))
+    image, text = _page(html)[2], pdfium_page_texts(C.html_to_pdf(html).data.getvalue())[0]
+    assert text.split() == ["Muster", "Betrag"]
+    assert _share(image, lambda r, g, b: b > r + 60) > 0.03
+
+
+@pytest.mark.parametrize("widths, cell", [
+    (("5%", "65%", "10%", "10%", "10%"), "padding:8px"),
+    (("5%", "65%", "10%", "10%", "10%"), "padding:8px;font-size:14px"),
+    (("40px", None, "60px", "80px", "80px"), "padding:8px"),
+    (("1px", None, "1px", "1px", "1px"), "white-space:nowrap;padding:0"),
+])
+def test_an_amount_is_not_broken_in_a_narrow_column(widths, cell):
+    rows = [("Position", "Bezeichnung", "Menge", "Einzelpreis", "Gesamtpreis"),
+            ("1", "Steuerberatung", "12,5", "1.234,56", "123.456,78")]
+    html = "<table width='100%'>" + "".join("<tr>" + "".join(
+        f"<td style='{cell};{'width:' + width if width else ''}'>{text}</td>" for width, text in zip(widths, row)) + "</tr>"
+        for row in rows) + "</table>"
+    text = pdfium_page_texts(C.html_to_pdf(html).data.getvalue())[0]
+    assert all(word in text for row in rows for word in row), text
+
+
+def test_a_wide_picture_does_not_take_the_room_of_the_other_columns():
+    found = _words(f'<table width="100%"><tr><td width="30%"><img src="{_picture()}" width="600"></td>'
+                   '<td width="30%">Menge</td><td>Preis</td></tr></table>')
+    assert found["Preis"] - found["Menge"] > 120
+
+
+def test_a_least_height_counts_only_where_something_is_placed_by_it():
+    data = C.html_to_pdf("<style>.p{min-height:600px}</style><div class=p>Oben</div><p>Unten</p>").data.getvalue()
+    assert _position(data, "Oben")[1] - _position(data, "Unten")[1] < 80
+
+
+@pytest.mark.parametrize("height, points", [
+    ("min-height:400px", 300), ("height:auto;min-height:400px", 300), ("height:400px;min-height:200px", 300),
+    ("min-height:10cm", 283.5)])
+def test_a_foot_stands_at_the_height_the_page_names(height, points):
+    data = C.html_to_pdf(f'<div style="position:relative;{height}"><p style="position:absolute;top:0">Kopf</p>'
+                         '<p style="position:absolute;bottom:0">Ende</p></div>').data.getvalue()
+    assert _position(data, "Kopf")[1] - _position(data, "Ende")[1] == pytest.approx(points, abs=45)
+
+
+@pytest.mark.parametrize("least", ["1000px", "100vh", "290mm", "60rem"])
+@pytest.mark.parametrize("inline", [False, True])
+def test_a_foot_at_the_end_of_a_page_covers_no_text(least, inline):
+    page, foot = f"position:relative;min-height:{least}", "position:absolute;bottom:0"
+    html = "<style>.p{%s}.f{%s}</style><div class=p>" % (page, foot) if not inline else f'<div style="{page}">'
+    html += "".join(f"<p>Leistung{i}</p>" for i in range(5))
+    html += ("<div class=f>" if not inline else f'<div style="{foot}">') + "Musterbank</div></div>"
+    result = C.html_to_pdf(html)
+    (foot_page, foot_at), (text_page, text_at) = (_position(result.data.getvalue(), word) for word in ("Musterbank", "Leistung4"))
+    assert foot_page == text_page == 0 and 0 < foot_at < text_at - 100 and result.warning is None
+
+
+@pytest.mark.parametrize("html", [
+    "<div hidden><p>Bezahlt</p></div>", "<template><p>Bezahlt</p></template>",
+    '<div style="visibility:hidden"><p>Bezahlt</p></div>',
+])
+def test_what_the_page_hides_is_not_printed(html):
+    result = C.html_to_pdf(html * 30 + "<p>Offen</p>")
+    assert visible_text(result.data.getvalue()) == "Offen" and result.warning is None
+
+
+@pytest.mark.parametrize("colour", ["oklch(30% 0.1 250)", "hwb(210 0% 60%)", "color-mix(in srgb, #036, #000)", "lab(20% 0 -30)"])
+def test_white_text_on_a_ground_in_an_unknown_colour_is_announced(colour):
+    html = f'<div style="background:{colour};padding:9px"><p style="color:#fff">Betrag 4711</p></div>'
+    assert C.html_to_pdf(html).warning == C._UNSEEN_NOTE
+
+
+@pytest.mark.parametrize("size", ["5vw", "5vh", "5vmin", "clamp(20px, 5vw, 40px)"])
+def test_a_letter_size_of_the_window_stays_readable(size):
+    data = C.html_to_pdf(f'<p style="font-size:{size}">SUMME</p>').data.getvalue()
+    assert 5 < min(_capital_heights(data)) < 60
+
+
+def test_a_price_struck_out_in_the_new_notation_is_struck_out():
+    old, new, plain = (_page(f'<p style="font-size:40pt;{style}">lll</p>')[2] for style in
+                       ("text-decoration:line-through", "text-decoration-line:line-through", ""))
+    assert old.tobytes() == new.tobytes() != plain.tobytes()

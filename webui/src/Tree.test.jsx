@@ -203,6 +203,9 @@ describe('Tree', () => {
     expect(onContext).toHaveBeenCalledWith(
       expect.any(Number), expect.any(Number), expect.objectContaining({ id: 'L2' }),
     )
+    primary.getBoundingClientRect = () => ({ left: 30, bottom: 90 })
+    fireEvent.contextMenu(primary, { clientX: 0, clientY: 0 })
+    expect(onContext.mock.lastCall.slice(0, 2)).toEqual([54, 90]) // at the row, not in the corner of the window
   })
   it('X-1: dropping a dragged row onto itself is a no-op (does not bubble to the root drop)', () => {
     const { onMove, onMoveMany } = renderTree()

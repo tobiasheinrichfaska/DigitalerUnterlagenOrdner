@@ -44,6 +44,17 @@ _TOP = [re.compile(rf"<{tag}\b[^<>]*>", re.I) for tag in ("head", "html", "!doct
 _BODY_COLOUR = re.compile(r"""\s(bgcolor|text)\s*=\s*(?:["']\s*)?(#?\w+)""", re.I)
 
 
+# Lengths of the window, in points of an A4 page; a height it can hold
+_OF_WINDOW = {"vw": 5.4, "vh": 7.8, "vmin": 5.4, "vmax": 7.8}
+_PAGE_HEIGHT_PT = 760
+_LETTER_SIZE = re.compile(r"(?<![\w-])(font-size\s*:\s*)(\d{0,9}\.?\d{1,9})(vw|vh|vmin|vmax)\b", re.I)
+_LINE_THROUGH = re.compile(r"(?<![\w-])text-decoration-line(?=\s*:)", re.I)
+_LEAST_HEIGHT = re.compile(r"(?<![\w-])min-height\s*:\s*(\d{0,9}\.?\d{1,9})\s*([a-z]+)", re.I)
+_HEIGHT = re.compile(r"(?<![\w-])height\s*:(?!\s*auto\b)", re.I)
+_IN_PLACE = re.compile(r"(?<![\w-])position\s*:\s*relative\b", re.I)
+_INVISIBLE = re.compile(r"(?<![\w-])visibility\s*:\s*(?:hidden|collapse)\b", re.I)
+
+
 def _pixels(text: str):
     match = _LENGTH.match(text.strip())
     return float(match[1]) * _PX[match[2]] if match else None
@@ -205,6 +216,22 @@ def _plain_surfaces(css: str) -> str:
     return _BLOCK.sub(block, css) if "gradient(" in css.lower() else css
 
 
+def _old_lengths(css: str) -> str:
+    """Notations xhtml2pdf ignores: a letter size of the window (it became tiny), a line through a price, and the
+    least height of a page, without which the foot at its end was printed over the text."""
+    def height(match) -> str:
+        unit = match[2].lower()
+        points = float(match[1]) * (_OF_WINDOW[unit] if unit in _OF_WINDOW else _PX.get(unit, 0) * 0.75)
+        return f"height:{min(points, _PAGE_HEIGHT_PT):g}pt" if points else match[0]
+
+    def block(match) -> str:
+        text = match[0]
+        return _LEAST_HEIGHT.sub(height, text) if _IN_PLACE.search(text) and not _HEIGHT.search(text) else text
+    css = _LETTER_SIZE.sub(lambda m: f"{m[1]}{float(m[2]) * _OF_WINDOW[m[3].lower()]:g}pt", css)
+    css = _LINE_THROUGH.sub("text-decoration", css)
+    return _BLOCK.sub(block, css) if _LEAST_HEIGHT.search(css) else css
+
+
 def _without_sizes(css: str) -> str:
     """``background: #036 url(x) center / cover`` without its size: xhtml2pdf takes that for the colour."""
     return _BACKGROUND.sub(lambda m: _SIZE_PART.sub(lambda part: part[1] or "", m[0]), css)
@@ -214,6 +241,8 @@ def _printed_tag(match) -> str:
     tag = match[0]
     if "(" in tag or "/" in tag[1:-2]:
         tag = _without_sizes(_plain_surfaces(_old_colours(tag)))
+    if ":" in tag:  # a sheet may show again what it hides, so only what the tag itself hides goes
+        tag = _STYLE_VALUE.sub(lambda m: m[1] + _INVISIBLE.sub("display:none", _old_lengths(m[2])), tag)
     # xhtml2pdf drops what is marked so in a tag; it stands above every sheet anyway
     return _STYLE_VALUE.sub(lambda m: m[1] + _IMPORTANT.sub("", m[2]), tag) if "!" in tag else tag
 
@@ -233,6 +262,6 @@ def _body_colours(html: str) -> str:
 def printed_styles(html: str) -> str:
     """``html`` with only those ``@media`` rules that apply, and colours and surfaces xhtml2pdf can draw."""
     def sheet(match) -> str:
-        return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_without_other_media(match[1])))))
+        return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_old_lengths(_without_other_media(match[1]))))))
     html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
     return _body_colours(_TAG.sub(_printed_tag, html))

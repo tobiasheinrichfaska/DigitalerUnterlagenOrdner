@@ -26,7 +26,7 @@ from typing import Optional, Union
 import pikepdf
 import pythoncom
 import win32com.client
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 from pi_heif import register_heif_opener
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -71,6 +71,17 @@ def passthrough(path: str) -> ConvertedPDF:
 MAX_IMAGE_PIXELS = 100_000_000
 
 
+def _clear_pixels_16(img: Image.Image) -> Optional[Image.Image]:
+    """Mask of the pixels a 16-bit grey PNG declares transparent (one grey value), compared in all 16 bits."""
+    value = img.info.get("transparency")
+    if img.mode != "I;16" or not isinstance(value, int):
+        return None
+    raw = img.tobytes()
+    low, high = (Image.frombytes("L", img.size, raw[i::2]).point([255 * (v == byte) for v in range(256)])
+                 for i, byte in enumerate(divmod(value, 256)[::-1]))
+    return ImageChops.darker(low, high)
+
+
 def _to_rgb(img: Image.Image) -> Image.Image:
     """Apply EXIF orientation and flatten transparency onto WHITE (a plain
     convert("RGB") shows the colour stored under alpha=0, often black)."""
@@ -79,11 +90,15 @@ def _to_rgb(img: Image.Image) -> Image.Image:
         # R3N-5 / Y-3: 16-bit grey (scanner PNG/TIFF) must be SCALED to 8 bit; convert("RGB")
         # clips (40000 -> white, 200 -> ~black). 32-bit "I" is scaled the same way when it
         # exceeds 8 bit.
+        clear = _clear_pixels_16(img)
         if img.mode == "I;16B":
             img = img.convert("I").point(lambda v: v * (1 / 256), "L")  # Pillow cannot scale this mode itself
         elif img.mode != "I" or img.getextrema()[1] > 255:
             img = img.point(lambda v: v * (1 / 256), "L")
-        return img.convert("RGB")
+        img = img.convert("RGB")
+        if clear:
+            img.paste((255, 255, 255), mask=clear)
+        return img
     if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in img.info:
         rgba = img.convert("RGBA")
         bg = Image.new("RGB", rgba.size, (255, 255, 255))
@@ -600,7 +615,7 @@ class _ShownText(_PlainText):
 
     _HIDDEN = re.compile(r"display\s*:\s*none", re.I)
     _HIDDEN_CLASS = re.compile(r"\.([\w-]+)\s*\{[^{}]*display\s*:\s*none", re.I)
-    _SKIP = _PlainText._SKIP | {"select", "noscript"}
+    _SKIP = _PlainText._SKIP | {"select", "noscript", "template"}
 
     def __init__(self):
         super().__init__()
@@ -622,7 +637,7 @@ class _ShownText(_PlainText):
                 self._hidden = None
 
     def _hides(self, attrs) -> bool:
-        return bool(self._HIDDEN.search(attrs.get("style") or "")
+        return bool("hidden" in attrs or self._HIDDEN.search(attrs.get("style") or "")
                     or self._classes.intersection((attrs.get("class") or "").split()))
 
     def handle_data(self, data):
@@ -658,9 +673,16 @@ def _text_fallback(html: str, name: str, reason: str, lost: bool) -> ConvertedPD
 
 
 # A line that cannot be broken (<pre>, white-space:nowrap, a long link) ran off the page.
+# xhtml2pdf knows none of the newer blocks: taken as part of a line, they lost their ground (white text on
+# white paper) and stuck together.
 # The last rule matches nothing: xhtml2pdf gives an element the style of a brother that differs only in an
 # attribute no rule names, so one coloured cell had coloured its whole row, or lost its colour.
-_HTML_CSS = DEFAULT_CSS + "\nhtml { overflow-wrap: break-word; }\nnone[bgcolor][type] { color: black; }\n"
+_HTML_CSS = DEFAULT_CSS + """
+html { overflow-wrap: break-word; }
+header, footer, nav, main, article, section, aside, figure, figcaption, details, summary, hgroup, search, dialog { display: block; }
+[hidden], template { display: none; }
+none[bgcolor][type] { color: black; }
+"""
 # A style attribute that would switch this off again (xhtml2pdf knows no !important here).
 _NO_BREAK_RE = re.compile(r"(<[^<>]*?\b(?:overflow|word)-wrap\s*:\s*)normal\b", re.I)
 
@@ -748,22 +770,39 @@ class _Table(PmlTable):
                         if value and not isinstance(value, str)), default=-1)
                    for values, styles in zip(zip(*self._cellvalues), zip(*self._cellStyles))]
 
-        def crushed(points) -> set:
+        def below(points, least) -> set:
             unset = points.count(None)
             share = max(total / 100, (total - sum(w for w in points if w is not None)) / unset) if unset else 0
-            return {i for i, w in enumerate(points) if (share if w is None else w) <= padding[i] + 0.01}
+            return {i for i, w in enumerate(points) if (share if w is None else w) < least[i]}
 
-        wide = crushed(declared)
-        if not narrow and not wide:
-            return available
-        needed = table_column_widths(self, self.canv, [w if isinstance(w, str) else None for w in widths], spans=True)[0]
-        wide.update(i for i in narrow if declared[i] < needed[i] < total / 2)
-        while wide:
+        def crushed(points) -> set:
+            return below(points, [each + 0.02 for each in padding])
+
+        def widened(wide) -> list:
             points = [needed[i] + 1 if i in wide else w for i, w in enumerate(declared)]  # 1: rounding
             rest = sum(w for i, w in enumerate(points) if w is not None and i not in wide)
             room = total - sum(points[i] for i in wide)
             if rest > room > 0:  # the others give way
                 points = [w if w is None or i in wide else w * room / rest for i, w in enumerate(points)]
+            return points
+
+        wide = crushed(declared)
+        if not wide and all(w is None for w in widths):
+            return available
+        needed = table_column_widths(self, self.canv, [w if isinstance(w, str) else None for w in widths], spans=True)[0]
+        # as in a browser, no column is narrower than its longest word, if there is room for all of them
+        words, more = set(), below(declared, needed)
+        while more:
+            words |= more
+            points = widened(words)
+            more = below(points, needed) - words
+        # half the table is no word but a picture or another table
+        if words and sum(w or 0 for w in points) <= total + 0.01 and max(needed[i] for i in words) < total / 2:
+            widths[:] = points
+            return available
+        wide.update(i for i in narrow if declared[i] < needed[i] < total / 2)
+        while wide:
+            points = widened(wide)
             if crushed(points) <= wide:
                 widths[:] = points
                 taken = sum(total / 100 if w is None else w for w in points)
@@ -994,8 +1033,8 @@ def _text_state(data: bytes, shown_html: str) -> int:
     return state
 
 
-# a ground that may not have been drawn: a picture that is not loaded, a gradient of variables
-_GROUND_RE = re.compile(r"gradient\(|background(?:-image)?\s{0,9}:[^;{}\"'<>]{0,200}(?:url|var)\(|\sbackground\s{0,9}=", re.I)
+# a ground that may not have been drawn: a picture that is not loaded, a gradient of variables, a newer colour notation
+_GROUND_RE = re.compile(r"gradient\(|\b(?:ok)?l(?:ab|ch)\(|\bhwb\(|\bcolor(?:-mix)?\(|background(?:-image)?\s{0,9}:[^;{}\"'<>]{0,200}(?:url|var)\(|\sbackground\s{0,9}=", re.I)
 _MAX_GROUND_PAGES = 50
 
 

@@ -171,7 +171,8 @@ document.addEventListener('keydown', (e) => {
 // Toggle the FreeText (typewriter) tool. NONE = selection/idle, FREETEXT = place text.
 let textOn = false
 // PDF.js can take text only from here on; without permission to edit the event never comes
-eventBus.on('annotationeditoruimanager', () => { if (textBtn) textBtn.disabled = false })
+let notes = null  // PDF.js' manager of the text notes
+eventBus.on('annotationeditoruimanager', (e) => { notes = e.uiManager; if (textBtn) textBtn.disabled = false })
 textBtn?.addEventListener('click', () => {
   textOn = !textOn
   textBtn.classList.toggle('on', textOn)
@@ -237,8 +238,7 @@ const bakeToken = () => ({ v: editVersion, h: storageHash() })
 // Mark saved ONLY after the bridge confirmed; an edit made while the save was in flight stays dirty.
 function markSaved(tok) {
   baseline = tok.h
-  if (editVersion !== tok.v || storageHash() !== tok.h) setDirty(true)
-  else setDirty(false)
+  setDirty(stillTyping() || editVersion !== tok.v || storageHash() !== tok.h)
 }
 // R12-5: only REAL edit interactions arm userTouched: events targeting a form widget / an editor-layer
 // element. Navigation keys (PageDown/arrows/Tab on the page) and scrolling never count.
@@ -254,13 +254,13 @@ eventBus.on('annotationlayerrendered', () => { if (pdfDoc && !userTouched) basel
 // deleting or undoing an object already in the storage (saved before, or loaded with the document)
 // raises nothing, so the storage is compared again after anything that can have changed it.
 let typing = false           // text typed into an editor that PDF.js has not committed yet
+const stillTyping = () => (typing = typing && !!container.querySelector('.freeTextEditor [contenteditable="true"]'))
 let recheckTimer = 0
 function recheckDirty() {
   clearTimeout(recheckTimer)
   recheckTimer = 0
   if (!pdfDoc || !userTouched) return
-  typing = typing && !!container.querySelector('.freeTextEditor [contenteditable="true"]')
-  if (typing) setDirty(true)
+  if (stillTyping()) setDirty(true)
   else refreshDirty()
 }
 const scheduleRecheck = () => { if (!recheckTimer) recheckTimer = setTimeout(recheckDirty, 50) }
@@ -283,7 +283,13 @@ function hasBinding() {
 // A cancelled overwrite carries a local_error so the DATEV fallbacks report that nothing was written.
 const NOT_OVERWRITTEN = 'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.'
 async function saveLocalPdf(b64) {
-  const res = await savePdf({ bridge, session: boundSession, b64, ask: openOverwriteDialog })
+  const ask = async (question) => {
+    const writeOn = keepWriting()
+    const answer = await openOverwriteDialog(question)
+    writeOn()
+    return answer
+  }
+  const res = await savePdf({ bridge, session: boundSession, b64, ask })
   return res && res.error === 'cancelled'
     ? { ...res, local_error: NOT_OVERWRITTEN }
     : res
@@ -325,23 +331,37 @@ const saveBack = whileSaving(async () => {
   }
 })
 saveBtn?.addEventListener('click', saveBack)
-// Ctrl+S like in the organizer. The focus leaves a form field first, as with a click: that commits what is being typed.
+// PDF.js ends the writing of a note whenever it is taken over or loses the focus, and leaves it only selected: what is
+// typed next is lost and Backspace deletes the whole note. Remembers the note being written and the place in it (a live
+// range, it follows PDF.js' changes); the answer goes on there.
+function keepWriting() {
+  const note = document.activeElement?.closest?.('.internal')?.closest('.freeTextEditor')
+  const selection = window.getSelection()
+  const place = note && selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null
+  return () => {
+    if (!note?.isConnected) return
+    note.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    if (!place) return
+    selection.removeAllRanges()
+    selection.addRange(place)
+  }
+}
+// Ctrl+S like in the organizer, also with Caps Lock on. Taken before PDF.js sees it: its own Ctrl+S ends the note even
+// when nothing can be saved now, and knows the small letter only. The focus leaves a form field first, as with a click:
+// that commits what is being typed.
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return
   e.preventDefault() // also while nothing can be saved: never the browser's own "save page"
+  e.stopPropagation()
   if (!saveBtn || saveBtn.disabled) return
   const field = e.target.closest?.('input, textarea, select')
-  const note = e.target.closest?.('.internal')?.closest('.freeTextEditor') // being written; PDF.js ends that on Ctrl+S
+  const writeOn = keepWriting()
   if (field) saveBtn.focus()
+  notes?.commitOrRemove()
   saveBtn.click()
-  // Back to where the user types. Left only selected, the next Backspace would delete the whole note.
   field?.focus()
-  if (note?.isConnected) {
-    note.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    window.getSelection().selectAllChildren(document.activeElement)
-    window.getSelection().collapseToEnd()
-  }
-})
+  writeOn()
+}, true)
 
 // --- DATEV (mode only; this surface opens a DATEV checkout .pdf) -------------
 // Bake the current edits into the node first (so the effective bytes DATEV receives reflect

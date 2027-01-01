@@ -392,6 +392,10 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   own colour (a picture as ground, `var()` in a gradient) gets the notice „nicht lesbar“ (`converters._ground_missing`).
   It also turns `<body bgcolor text>` into a rule and `hsl()` into `rgb()`, and drops `!important` in a tag; `converters._HTML_CSS`
   names `[bgcolor][type]` so that brothers do not share one cached style. Accepted: `<li value>` does not count.
+- *Newer pages* (audit 81): `<header>`, `<section>` … are blocks (they lost their ground), what has `hidden` stays hidden, a
+  `min-height` of a `position:relative` box counts (its foot was printed over the text), letter sizes in `vw`/`vh` become points.
+  No column is narrower than its longest word if there is room for all (`_Table._widen_narrow_columns`); a table with a
+  dozen columns of amounts still breaks them. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)

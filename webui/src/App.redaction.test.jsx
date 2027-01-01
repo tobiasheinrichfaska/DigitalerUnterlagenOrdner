@@ -241,6 +241,8 @@ describe('keyboard operation', () => {
     expect(parseFloat(screen.getByTestId('redact-bar').style.width)).toBeCloseTo(w0 + 1)
     fireEvent.keyDown(screen.getByTestId('redact-bar'), { key: 'z', ctrlKey: true })
     expect(parseFloat(screen.getByTestId('redact-bar').style.width)).toBeCloseTo(w0)
+    fireEvent.keyDown(screen.getByTestId('redact-bar'), { key: 'Z', ctrlKey: true, shiftKey: true })
+    expect(parseFloat(screen.getByTestId('redact-bar').style.width)).toBeCloseTo(w0 + 1)
     fireEvent.keyDown(screen.getByTestId('redact-bar'), { key: 'Delete' })
     expect(screen.queryByTestId('redact-bar')).toBeNull()
     expect(callsOf(calls, 'dispatch')).toHaveLength(0) // Delete removed the bar, not the entry
@@ -408,6 +410,7 @@ describe('redacting as a copy', () => {
     draw(overlay(0), [40, 80], [200, 160])
     fireEvent.click(screen.getByRole('button', { name: 'Als Kopie schwärzen' }))
     const res = await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
+    expect(within(res).queryByRole('button', { name: /weglassen/ })).toBeNull() // the original still needs its backup
     expect(callsOf(calls, 'redact')).toHaveLength(1)
     expect(callsOf(calls, 'redact')[0].args.slice(3)).toEqual(['copy', false, null])
     expect(res.textContent).toContain('Das Original ist unverändert')
@@ -781,6 +784,9 @@ describe('audit 2026-12-23: no silent loss of the draft', () => {
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(summary()).toContain('Noch kein Balken gezogen.')
     fireEvent.keyDown(document.body, { key: 'y', ctrlKey: true })
+    expect(summary()).toContain('1 Balken')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'Z', ctrlKey: true, shiftKey: true })
     expect(summary()).toContain('1 Balken')
     await new Promise((r) => { setTimeout(r, 50) })
     expect(callsOf(calls, 'undo')).toHaveLength(0)

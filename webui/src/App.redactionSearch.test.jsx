@@ -157,6 +157,37 @@ describe('result', () => {
     expect(hits()).toHaveLength(0) // the hit texts are gone with the draft
   })
 
+  it('a hit of which one line lost its bar is half ticked; ticking it covers all of it again (audit round 81)', async () => {
+    await startMode()
+    find()
+    await waitFor(() => expect(hits()).toHaveLength(2))
+    fireEvent.keyDown(bars()[2], { key: 'Delete' })
+    expect(boxOf(hits()[1])).not.toBeChecked()
+    expect(boxOf(hits()[1]).indeterminate).toBe(true)
+    fireEvent.click(boxOf(hits()[1]))
+    expect(bars()).toHaveLength(3)
+    expect(boxOf(hits()[1]).indeterminate).toBe(false)
+  })
+
+  it('a search that fails later says that the list is the one from before (audit round 81)', async () => {
+    const answers = [RESULT, { ok: false, error: 'Zeitlimit' }]
+    await startMode({ find_redaction_matches: () => answers.shift() })
+    find()
+    await waitFor(() => expect(hits()).toHaveLength(2))
+    find()
+    expect(await screen.findByText(/Suche fehlgeschlagen:/)).toHaveTextContent('Die Liste unten stammt aus der vorherigen Suche.')
+    expect(hits()).toHaveLength(2)
+  })
+
+  it('more hits than bars are possible is said, also when one more is drawn (audit round 81)', async () => {
+    const many = Array.from({ length: 2001 }, (_, i) => hit(i, 'iban', 'IBAN', `T${i}`, 0, 0.1, { region: { page: 0, x0: 0.1, y0: i / 5000, x1: 0.5, y1: i / 5000 + 0.0001 } }))
+    await startMode({ find_redaction_matches: () => ({ ...RESULT, matches: many }) })
+    find()
+    expect(await screen.findByText(/Mehr als 2000 Balken sind nicht möglich – nicht alle Treffer/, {}, { timeout: 15000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
+    expect(screen.getByTestId('redact-summary')).toHaveTextContent('Mehr als 2000 Balken')
+  }, 30000)
+
   it('"Anzeigen" focuses the bar of the hit', async () => {
     await startMode()
     find()

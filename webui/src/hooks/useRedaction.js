@@ -18,7 +18,8 @@ export function useRedaction({ session, selected, run, afterChange, onCopyDone, 
   const [{ draft, search }, dispatchDraft] = useReducer(redactionReducer, undefined, emptyState)
   const catalog = usePatternCatalog()
   const runRef = useRef(0) // numbers the searches; only the latest one may answer
-  const [selectedBar, setSelectedBar] = useState(null)
+  const [chosenBar, setSelectedBar] = useState(null)
+  const selectedBar = draft.regions.some((r) => r.id === chosenBar) ? chosenBar : null // undone = not there to act on
   const [focusBar, setFocusBar] = useState(null)
   const [rasterizeAll, setRasterizeAll] = useState(false)
   const [ask, setAsk] = useState(null) // { mode, token, warnings } confirmation dialog

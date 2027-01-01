@@ -67,6 +67,15 @@ for (const [width, height] of [[853, 480], [911, 440], [683, 384], [640, 400], [
   })
 }
 
+// Audit round 81: with a high zoom the panel shrank to a strip of 16 px.
+for (const [width, height] of [[853, 480], [683, 384]]) {
+  test(`the panel stays readable in a low window (${width}x${height})`, async ({ page }) => {
+    await startMode(page)
+    await page.setViewportSize({ width, height })
+    expect((await page.getByTestId('redact-panel').boundingBox()).height).toBeGreaterThanOrEqual(140)
+  })
+}
+
 // Audit round 72: the test above scrolls each control to the middle; the Tab key scrolls only as far as needed.
 for (const [width, height] of [[960, 600], [1024, 700], [1280, 720], [1366, 768]]) {
   test(`what the Tab key reaches in the panel is seen (${width}x${height})`, async ({ page }) => {

@@ -50,7 +50,9 @@ def test_overwrite_writes_in_bounded_chunks(monkeypatch):
     assert len(sizes) == 3
 
 
-@pytest.mark.parametrize("code, number", [(112, errno.ENOSPC), (5, errno.EACCES), (33, errno.EACCES), (59, errno.EIO)])
+@pytest.mark.parametrize("code, number", [
+    (39, errno.ENOSPC), (112, errno.ENOSPC), (1295, errno.ENOSPC), (5, errno.EACCES), (19, errno.EACCES),
+    (32, errno.EACCES), (33, errno.EACCES), (59, errno.EIO)])
 def test_a_refusal_of_windows_arrives_as_the_error_every_write_reports(monkeypatch, code, number):
     """Audit round 80: callers catch OSError; the raw one crossed the bridge, after DATEV had the new version already."""
     def refuse(*_a):

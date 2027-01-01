@@ -488,7 +488,7 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
 .redact-bar.selected { outline: 3px solid #1a73e8; outline-offset: 1px; }
 .redact-bar:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
 .redact-bar.ghost { background: rgba(0, 0, 0, 0.55); cursor: crosshair; pointer-events: none; }
-.redact-panel { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; background: #fff7f7; align-self: stretch; flex: 0 1 auto; min-height: 0; max-height: 55%; overflow: auto; }
+.redact-panel { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; background: #fff7f7; align-self: stretch; flex: 0 1 auto; min-height: 150px; max-height: 55%; overflow: auto; }
 .redact-panel h3 { margin: 0 0 4px; font-size: 1rem; }
 .redact-help, .redact-limits { margin: 4px 0; font-size: 0.88em; color: var(--muted); }
 .redact-copy-warning { margin: 4px 0; padding: 4px 8px; font-size: 0.9em; border-left: 4px solid #b4232c; background: #fff0f0; }

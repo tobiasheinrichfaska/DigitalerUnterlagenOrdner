@@ -46,6 +46,22 @@ describe('TagEditor — several tags while the program is slow (audit round 75)'
     fireEvent.keyDown(input, { key: 'Backspace' })
     expect(sent(dispatch)).toEqual(['+a', '+b', '+c', '-c', '-b'].map((edit) => `TagMany N1 ${edit}`))
   })
+
+  it('an edit on its way counts only for its own entry, and a failed one not at all (audit round 76)', async () => {
+    const answers = []
+    const dispatch = vi.fn(() => new Promise((_, fail) => { answers.push(fail) }))
+    const editor = (id) => <TagEditor node={{ id, tags: [] }} dispatch={dispatch} />
+    const { rerender } = render(editor('N1'))
+    const type = (value) => {
+      const input = screen.getByPlaceholderText('+ Tag')
+      fireEvent.change(input, { target: { value } }); fireEvent.keyDown(input, { key: 'Enter' })
+    }
+    type('a')
+    rerender(editor('N2')); type('a')
+    rerender(editor('N1')); answers[0](new Error('weg')); await Promise.resolve(); await Promise.resolve()
+    type('a')
+    expect(sent(dispatch)).toEqual(['TagMany N1 +a', 'TagMany N2 +a', 'TagMany N1 +a'])
+  })
 })
 
 describe('TagEditor — adding', () => {

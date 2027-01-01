@@ -16,6 +16,7 @@ import dataclasses
 import errno
 import functools
 import hashlib
+import itertools
 import os
 import re
 import shutil
@@ -338,6 +339,7 @@ class CoreApi:
         self._live_sizes = {}  # session -> (root node object, leaf-source bytes); skip re-walk when unchanged
         self._paths = {}  # session -> on-disk path (so Speichern saves in place, not Save-As)
         self._lock = threading.Lock()
+        self._revs = itertools.count(1)  # numbers the document states sent to the pages
         # Per-session mutation locks (audit v2 A-4): the slow engine work of a command
         # (split/compress/merge) runs under ITS session's lock only, never under the
         # global self._lock. Lock order: _slock(session) → self._lock (never invert).
@@ -3883,6 +3885,7 @@ class CoreApi:
         return {
             "ok": True,
             "session": sid,
+            "rev": next(self._revs),  # answers can overtake each other; the page keeps the newest
             "tree": tree,
             "can_undo": s.can_undo(),
             "can_redo": s.can_redo(),

@@ -442,6 +442,17 @@ def test_dirty_tracking_cleared_on_save(tmp_path):
     assert api._sessions[sid].dirty is False  # saving clears it
 
 
+def test_every_document_state_sent_has_a_higher_number(tmp_path):
+    # audit round 76: two calls answer in any order; by this number the page keeps the newer one
+    api = CoreApi()
+    sid = api.open()["session"]
+    sent = [api.dispatch(sid, {"type": "AddFolder", "parent_id": api._sessions[sid].document.root.id, "name": n})
+            for n in ("a", "b")]
+    sent += [api.undo(sid), api.redo(sid), api.doc_state(sid), api.open(session=sid)]
+    revs = [resp["rev"] for resp in sent]
+    assert revs == sorted(set(revs)) and len(revs) == 6
+
+
 def test_save_unknown_session(tmp_path):
     assert CoreApi().save("nope", str(tmp_path / "x.belegtool"))["ok"] is False
 
@@ -862,10 +873,14 @@ def test_get_state_matches_dispatch_response_and_is_read_only():
     sid, root_id = opened["session"], opened["tree"]["id"]
     after = api.dispatch(sid, {"type": "AddFolder", "parent_id": root_id,
                                "name": "Neu", "index": None, "new_id": "f1"})
-    state = api.get_state(sid)
+    def asked():
+        return {k: v for k, v in api.get_state(sid).items() if k != "rev"}  # every answer has its own number
+
+    after.pop("rev")
+    state = asked()
     assert state == after
     assert {"ok", "session", "tree", "can_undo", "can_redo", "dirty"} <= set(state)
-    assert api.get_state(sid) == state  # read-only: no undo step, no change
+    assert asked() == state  # read-only: no undo step, no change
 
 
 def test_get_state_unknown_session():

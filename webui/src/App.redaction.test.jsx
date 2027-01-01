@@ -942,6 +942,23 @@ describe('audit 2026-12-23 round 3', () => {
     await screen.findByRole('dialog', { name: 'Geschwärzte Kopie angelegt' })
   })
 
+  it('Esc does not close the question while the redaction it started runs (audit round 76)', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await startMode({ redact: (s, id, regions, mode, all, tok) => (tok
+      ? gate.then(() => ({ ok: true, session: 's', tree: TREE, mode, node_id: id, warnings: [], can_undo: false, can_redo: false }))
+      : { ok: false, code: 'needs_confirmation', confirmation: 'tok1', error: 'x', warnings: [] }) })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    const ask = await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' })).toBeDisabled())
+    fireEvent.keyDown(ask, { key: 'Escape' })
+    expect(ask).toBeInTheDocument()
+    release()
+    await screen.findByRole('dialog', { name: 'Geschwärzt' })
+  })
+
   it('after „Unwiderruflich schwärzen“ the new bytes are no „page shape changed“ under bars', async () => {
     await startMode({
       redact: (s, id, regions, mode, all, tok) => {

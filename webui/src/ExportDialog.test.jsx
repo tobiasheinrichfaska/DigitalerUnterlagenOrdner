@@ -85,6 +85,14 @@ describe('ExportDialog — confirm / cancel', () => {
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ index: true, index_links: true, bookmarks: true }))
   })
 
+  it('never sends a part size below one page (audit round 76)', () => {
+    const { onChoose } = renderDialog()
+    fireEvent.click(screen.getByLabelText('In mehrere Dateien aufteilen'))
+    fireEvent.change(document.querySelector('.exp-num'), { target: { value: '-5' } })
+    fireEvent.click(screen.getByText('Exportieren'))
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ split_pages: 1 }))
+  })
+
   it('keeps split_pages null while splitting is off', () => {
     const { onChoose } = renderDialog()
     fireEvent.click(screen.getByText('Exportieren'))

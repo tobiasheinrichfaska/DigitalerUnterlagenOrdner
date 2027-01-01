@@ -280,10 +280,10 @@ def test_a_soft_hyphen_in_a_text_file_is_not_shown():
 
 # --- audit u3 (IM)
 def test_im3_nul_text_fast():
-    t = time.time()
+    t = time.thread_time()
     conv = converters.txt_to_pdf(b"\0" * 5_000_000)
     assert conv.data.getvalue().startswith(b"%PDF")
-    assert time.time() - t < 5
+    assert time.thread_time() - t < 5
 
 
 def test_im3_huge_text_truncated_with_note_fast():

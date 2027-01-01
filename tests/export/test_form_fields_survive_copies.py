@@ -17,6 +17,7 @@ from core.api import CoreApi
 from core.engine import RealEngine
 from formats import toc_export
 from formats.pdf_forms import concat_pages
+from formats.redact_content import spelled
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
 from infra import tools
@@ -529,7 +530,7 @@ def test_l1_same_name_fields_within_one_node_keep_their_names():
     assert [str(f.T) for f in r.Root.AcroForm.Fields] == ["Name", "Name"]
 
 
-def _embedded_form(pages, look=b"one", default="/Arial 12 Tf 0 g", name="feld", composite=False):
+def _embedded_form(pages, look=b"one", default="/Arial 12 Tf 0 g", name="feld", composite=False, key="/Arial"):
     """A form that brings its letters along, as Acrobat and LibreOffice write it. ``look``: two fonts
     of the same name with other letters."""
     pdf = pikepdf.new()
@@ -555,7 +556,8 @@ def _embedded_form(pages, look=b"one", default="/Arial 12 Tf 0 g", name="feld", 
             fields[i].DA = String(default)
         pdf.pages[i].obj.Annots = Array([fields[i]])
     pdf.Root.AcroForm = Dictionary(Fields=Array(fields), DA=String("/Helv 0 Tf 0 g" if default else "/Arial 0 Tf 0 g"), NeedAppearances=True, DR=Dictionary(Font=Dictionary(
-        Arial=font("Arial"), Unused=font("Unused"), Helv=Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))))
+        Unused=font("Unused"), Helv=Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))))
+    pdf.Root.AcroForm.DR.Font[key] = font("Arial")
     return _bytes(pdf)
 
 
@@ -591,16 +593,19 @@ def test_the_parts_of_a_form_share_its_letters_again_when_saved_together():
 
 @pytest.mark.parametrize("default", ["/Arial 12 Tf 0 g", "/Ar#69al 12 Tf 0 g"])
 @pytest.mark.parametrize("composite", [False, True])
-def test_fonts_of_one_name_with_other_letters_stay_apart(composite, default):
+@pytest.mark.parametrize("key", ["/Arial", "/Gr\u00f6\u00dfe", "/Gr\udcf6\udcdfe"], ids=["ascii", "utf8", "latin1"])
+def test_fonts_of_one_name_with_other_letters_stay_apart(composite, default, key):
     """Also where the new name of one font is the old name of another."""
-    first, second, third = (_embedded_form(1, look, default, name=name, composite=composite)
+    if key != "/Arial":  # audit round 87
+        default = key.encode("utf-8", "surrogateescape") + b" 12 Tf 0 g"
+    first, second, third = (_embedded_form(1, look, default, name=name, composite=composite, key=key)
                             for look, name in ((b"one", "a"), (b"two", "b"), (b"six", "c")))
     both = concat_pages([(first, None), (second, None)])
     with pikepdf.open(io.BytesIO(concat_pages([(third, None), (both, None)]))) as pdf:
         fonts = pdf.Root.AcroForm.DR.Font
         letters = []
         for field in pdf.Root.AcroForm.Fields:
-            font = fonts[str(field.DA).split()[0].replace("#69", "i")]
+            font = fonts[spelled(bytes(field.DA).split()[0][1:])]
             font = font.DescendantFonts[0] if composite else font
             letters.append(font.FontDescriptor.FontFile2.read_bytes()[:3])
     assert letters == [b"six", b"one", b"two"]
@@ -635,10 +640,23 @@ def test_a_number_among_the_fonts_costs_no_form(tmp_path):
         assert "/Arial" in pdf.Root.AcroForm.DR.Font and len(pdf.Root.AcroForm.Fields) == 1
 
 
-def _font_survives(data, tmp_path):
+def _font_survives(data, tmp_path, key="/Arial"):
     api, sid = _api_with(tmp_path, data)
     assert api.save(sid, str(tmp_path / "x.belegtool"))["ok"]
     opened = CoreApi()
     leaf, = opened._sessions[opened.open(path=str(tmp_path / "x.belegtool"))["session"]].document.root.children
-    assert _form_fonts(leaf.original_data)[0] == ["/Arial", "/Helv"]
-    assert _form_fonts(concat_pages([(leaf.original_data, None)]))[0] == ["/Arial", "/Helv"]
+    assert _form_fonts(leaf.original_data)[0] == sorted([key, "/Helv"])
+    assert _form_fonts(concat_pages([(leaf.original_data, None)]))[0] == sorted([key, "/Helv"])
+
+
+ODD = ("/Gr\u00f6\u00dfe", "/Gr\udcf6\udcdfe", "/A B", "/\udc9f")
+
+
+@pytest.mark.parametrize("escaped", [False, True], ids=["bytes", "escaped"])
+@pytest.mark.parametrize("key", ODD, ids=ascii)
+def test_a_font_whose_name_is_no_plain_word_is_found(key, escaped, tmp_path):
+    """Audit round 87: its name was compared as text, where "\u00df" is two other letters or unreadable."""
+    raw = key[1:].encode("utf-8", "surrogateescape")
+    if escaped or b" " in raw:
+        raw = b"".join(b"#%02X" % c for c in raw)
+    _font_survives(_embedded_form(1, default=b"/" + raw + b" 12 Tf 0 g", key=key), tmp_path, key)

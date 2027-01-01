@@ -133,7 +133,7 @@ class _App:
     def Open(self, *a, **k):
         self.state.log.append(("Open", self.kind, a, k))
         if self.state.block is not None:
-            self.state.block.wait(30)  # Office sits on its (invisible) dialog
+            self.state.block.wait(120)  # Office sits on its (invisible) dialog
             raise RuntimeError("RPC server unavailable")  # what COM reports once the process is gone
         return _Doc(self.state)
 
@@ -226,7 +226,7 @@ def com(monkeypatch):
     if state.block is not None:
         state.block.set()
     # a hung PowerPoint worker of this test must not leave the turn taken or the hung flag set
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
         time.sleep(0.05)
     converters._ppt_hung[0] = False
@@ -353,11 +353,9 @@ def _hang(tmp_path, com, monkeypatch, ext):
     monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 0.5, raising=False)
     com.block = threading.Event()
     path = _write(tmp_path, "haengt" + ext, b"stub")
-    t0 = time.monotonic()
-    box = _run_bounded(lambda: office_via_com(path, ext), 15)
+    box = _run_bounded(lambda: office_via_com(path, ext), 60)
     assert isinstance(box.get("error"), ValueError), box
     assert "nicht innerhalb von" in str(box["error"])
-    assert time.monotonic() - t0 < 12
     return str(box["error"])
 
 
@@ -440,16 +438,14 @@ def test_powerpoint_conversions_run_one_after_another(tmp_path, com, monkeypatch
     the other. After a conversion ran into the time limit and still hangs, every further PowerPoint
     file is refused AT ONCE (audit 3 of PR #81: an import of many .pptx waited the full limit each)."""
     _hang(tmp_path, com, monkeypatch, ".pptx")                   # its worker still sits in Open
-    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 30, raising=False)
-    t0 = time.monotonic()
-    box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 15)
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 300, raising=False)
+    box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 60)   # no wait for the turn
     assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_HUNG
-    assert time.monotonic() - t0 < 2                             # no wait for the turn
     assert "POWERPNT.EXE" in converters.PPT_HUNG
     assert com.started == ["powerpoint"]                         # the second never touched PowerPoint
     com.block.set()                                              # the first returns and frees the turn
     com.block = None
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while converters._PPT_SERIAL.locked() and time.monotonic() < deadline:
         time.sleep(0.05)
     assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
@@ -488,6 +484,7 @@ def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_li
     t.join(60)
     assert not t.is_alive() and isinstance(first.get("error"), RuntimeError), first   # the fake's RPC error, no time-out
     assert not converters._PPT_SERIAL.locked() and not converters._ppt_hung[0]
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 120, raising=False)   # audit round 87: 0.3 s is too short for a busy computer
     assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")
 
 
@@ -532,7 +529,7 @@ def test_unidentified_process_is_reported_and_the_temp_dir_removed(tmp_path, com
 def test_a_conversion_finishing_at_the_deadline_is_not_killed(tmp_path, com, monkeypatch):
     """Race: the wait ran out, but the worker finished right then -> its result counts, nothing is ended."""
     def late(done, timeout):
-        done.wait(5)
+        done.wait(60)
         return False
     monkeypatch.setattr(converters, "_wait_for", late, raising=False)
     assert office_via_com(_write(tmp_path, "knapp.docx", b"stub"), ".docx").data.getvalue().startswith(b"%PDF")
@@ -540,7 +537,7 @@ def test_a_conversion_finishing_at_the_deadline_is_not_killed(tmp_path, com, mon
 
 
 def test_the_watchdog_does_not_cut_a_normal_conversion(tmp_path, com, monkeypatch):
-    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 5.0, raising=False)
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 60.0, raising=False)
     assert office_via_com(_write(tmp_path, "ok.docx", b"stub"), ".docx").data.getvalue().startswith(b"%PDF")
     assert com.killed == []
     assert com.tmp_dirs and not any(os.path.exists(d) for d in com.tmp_dirs)

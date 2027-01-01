@@ -11,7 +11,7 @@ import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
 from formats.own_resources import without_foreign_resources
-from formats.pdf_forms import any_form, concat_pages, font_needed, layer_state
+from formats.pdf_forms import any_form, concat_pages, default_look, font_needed, layer_state
 from formats.pdf_node import PDFNode
 from core.model import MAX_NODES, STATUSES
 import os
@@ -216,7 +216,7 @@ def _carry_acroform(writer: PdfWriter, sources) -> None:
                 break
         if base is None:
             return
-        fields, seen, defaults = [], set(), {str(base.get("/DA"))}
+        fields, seen, defaults = [], set(), {default_look(base["/DA"])} if "/DA" in base else set()
         claimed, own, cur = set(), set(), None  # names of earlier nodes / of the current node
         # page -> source node (readers are appended in page order; fallback: all one node)
         bounds, acc = [], 0
@@ -236,7 +236,8 @@ def _carry_acroform(writer: PdfWriter, sources) -> None:
                     continue
                 top = a
                 for _hop in range(64):  # R13-1: bounded against a cyclic /Parent chain
-                    defaults.add(str(top.get_object().get("/DA")))
+                    if "/DA" in top.get_object():
+                        defaults.add(default_look(top.get_object()["/DA"]))
                     if "/Parent" not in top.get_object():
                         break
                     top = top.get_object()["/Parent"]

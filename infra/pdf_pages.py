@@ -37,7 +37,8 @@ def _name_codec(name):
                             lambda data, _="": (bytes(data).decode("utf-8", "surrogateescape"), len(data)), name=_KEEP_BYTES)
 
 
-def _written(name) -> bytes:
+def written_name(name) -> bytes:
+    """``name`` as pikepdf and pypdf give it here, as it stands in a file."""
     return b"/" + b"".join(bytes([c]) if 33 <= c <= 126 and c not in b"#()<>[]{}/%" else b"#%02X" % c if c else b"#"
                            for c in name[1:].encode("utf-8", "surrogateescape"))
 
@@ -45,7 +46,7 @@ def _written(name) -> bytes:
 codecs.register(_name_codec)
 NameObject.CHARSETS = (_KEEP_BYTES,)
 NameObject.unnumber = staticmethod(lambda raw: _ESCAPE.sub(lambda code: bytes([int(code[1], 16)]) if code[1] else b"\0", raw))
-NameObject.renumber = _written
+NameObject.renumber = written_name
 
 # Left out at the first level of the page: its annotations (added below), article threads and
 # the page's open/close actions, which may lead to other pages as well.
@@ -85,10 +86,15 @@ def _destination_table(pdf) -> dict:
     return table
 
 
+def name_bytes(name) -> bytes:
+    """What a pikepdf name consists of, without its slash; ``str()`` refuses one that is no UTF-8 (audit round 87)."""
+    return NameObject.unnumber(name.unparse()[1:])
+
+
 def _named(dest):
     if isinstance(dest, pikepdf.String):
         return bytes(dest)
-    return str(dest)[1:].encode("utf-8", "surrogateescape") if isinstance(dest, pikepdf.Name) else None
+    return name_bytes(dest) if isinstance(dest, pikepdf.Name) else None
 
 
 def resolve_links(pdf) -> bool:

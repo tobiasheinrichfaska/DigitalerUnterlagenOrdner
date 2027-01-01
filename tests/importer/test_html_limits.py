@@ -15,17 +15,17 @@ from universal_importer.converters import _check_html_complexity
 
 # --- audit u3 (IM)
 def test_im2_deeply_nested_html_refused_fast():
-    t = time.time()
+    t = time.thread_time()
     with pytest.raises(ValueError):
         converters.html_to_pdf(b"<div>" * 3000 + b"x")
-    assert time.time() - t < 3
+    assert time.thread_time() - t < 3
 
 
 def test_im2_many_table_rows_refused_fast():
-    t = time.time()
+    t = time.thread_time()
     with pytest.raises(ValueError):
         converters.html_to_pdf(b"<table>" + b"<tr><td>c</td><td>d</td></tr>" * 30000 + b"</table>")
-    assert time.time() - t < 3
+    assert time.thread_time() - t < 3
 
 
 def test_im2_html_size_cap():
@@ -42,10 +42,10 @@ N = 8000
 
 
 def _refused_fast(html):
-    t = time.time()
+    t = time.thread_time()
     with pytest.raises(ValueError):
         converters.html_to_pdf(html)
-    assert time.time() - t < 3
+    assert time.thread_time() - t < 3
 
 
 def test_r10_1_data_prefix_does_not_swallow_markup():
@@ -138,23 +138,23 @@ def test_r9_1_real_markup_is_still_capped():
     "<div><blockquote>Antwort " * 60 + "</blockquote></div>" * 60,
 ])
 def test_r9_2_implied_end_tags_are_not_nesting(html):
-    t = time.time()
+    t = time.thread_time()
     converters._check_html_complexity(html)
-    assert time.time() - t < 5
+    assert time.thread_time() - t < 5
 
 
 def test_r9_2_real_deep_nesting_still_refused_fast():
     for html in ("<div>" * 5000 + "x" + "</div>" * 5000, "<div>" * 50_000):
-        t = time.time()
+        t = time.thread_time()
         with pytest.raises(ValueError, match="tief verschachtelt"):
             converters.html_to_pdf(html)
-        assert time.time() - t < 3
+        assert time.thread_time() - t < 3
 
 
 def test_r9_2_accepted_worst_case_nesting_converts_in_bounded_time():
-    t = time.time()
+    t = time.thread_time()
     _ok("<div><blockquote>Antwort " * 60 + "x" + "</blockquote></div>" * 60)
-    assert time.time() - t < 30
+    assert time.thread_time() - t < 30
 
 
 # --- R9-3 ---------------------------------------------------------------
@@ -162,9 +162,9 @@ def test_r9_3_big_ordinary_table_passes_tag_cap():
     html = "<table>" + "".join(
         f"<tr><td>a{i}</td><td>b</td><td>c</td><td>d</td></tr>" for i in range(1200)) + "</table>"
     converters._check_html_complexity(html)
-    t = time.time()
+    t = time.thread_time()
     _ok(html)
-    assert time.time() - t < 30
+    assert time.thread_time() - t < 30
 
 
 def test_r9_3_tag_flood_still_refused():

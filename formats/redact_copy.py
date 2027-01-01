@@ -46,6 +46,7 @@ from pikepdf import Array, Dictionary, Name, Stream, String
 from core.redaction import RedactionError
 from formats import redact_budget as rb
 from formats import redact_content as rcont
+from infra.pdf_pages import name_bytes
 
 # --- vocabulary (data) ----------------------------------------------------------------------------
 
@@ -547,7 +548,7 @@ def dest_spec(d, kept_pages):
     source's named destinations), else None."""
     named = getattr(kept_pages, "named", None)
     if named and isinstance(d, (pikepdf.String, Name)):
-        d = named.get(str(d)[1:] if isinstance(d, Name) else str(d))
+        d = named.get(name_bytes(d).decode("utf-8", "surrogateescape") if isinstance(d, Name) else str(d))
         if isinstance(d, Dictionary):
             d = d.get("/D")
     if not isinstance(d, Array) or len(d) < 1:

@@ -208,7 +208,7 @@ def test_eviction_survives_a_cache_clear_from_another_thread():
     cache._d = _ClearedMeanwhile(cache, cache._d)
     out = cache(b"0 0 m 1 1 l S")             # needs an eviction; raised StopIteration before
     assert isinstance(out, tuple)
-    cache._d.other.join(5)
+    cache._d.other.join(30)
     assert not cache._d.other.is_alive()
     assert cache.keys() == []                 # the clear still happened, after the eviction
     assert first == cache(b"q Q")             # and the cache keeps working

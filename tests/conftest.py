@@ -8,6 +8,8 @@ import sys
 import tempfile
 import types
 
+import pytest
+
 # R9-T4: die Suite darf das echte Benutzerprofil nicht beschreiben (diag-Log, datev_backups, settings).
 # MUSS auf Modulebene VOR jedem App-Import stehen: infra.log_config berechnet sein Log-Verzeichnis beim
 # Import - eine Funktions-Fixture kaeme zu spaet. Tests, die Pfade brauchen, setzen sie weiter selbst
@@ -33,6 +35,18 @@ tempfile.tempdir = _ISOLATED_TMP
 def pytest_unconfigure():
     logging.shutdown()  # Windows loescht keine offene Protokolldatei
     shutil.rmtree(_ISOLATED_HOME, ignore_errors=True)
+
+
+_SETTINGS = os.path.join(os.environ["APPDATA"], "DigitalerUnterlagenOrdner", "settings.json")
+
+
+@pytest.fixture(autouse=True)
+def _settings_of_a_test_end_with_it():
+    """DATEV mode left on made the CoreApi of a later test connect in the background: under load the answer came
+    after the test had put its own service in, and replaced it (audit 87)."""
+    yield
+    if os.path.exists(_SETTINGS):
+        os.remove(_SETTINGS)
 
 
 # Ohne pywin32 (Linux, Cloud-Sitzung) sind die COM-Module nicht importierbar, universal_importer.converters

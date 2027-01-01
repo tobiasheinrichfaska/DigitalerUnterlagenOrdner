@@ -254,6 +254,10 @@ def _named_links(kind, n=4, size=(595, 842), form=False):
         dests = [Array([p.obj, Name.XYZ, 0, 800, 0]) for p in pdf.pages]
         if kind == "old":  # PDF 1.1: a dictionary in the catalog, names instead of strings
             pdf.Root.Dests = Dictionary({f"/k{i}": d for i, d in enumerate(dests)})
+        elif kind == "latin":  # audit round 87: the same with names that are no UTF-8
+            pdf.Root.Dests = Dictionary()
+            for i, d in enumerate(dests):
+                pdf.Root.Dests[f"/Kap\udce4{i}"] = d
         else:
             names = Array()
             for i, d in enumerate(dests):
@@ -270,7 +274,8 @@ def _named_links(kind, n=4, size=(595, 842), form=False):
             pdf.Root.AcroForm = Dictionary(Fields=Array([field]))
         for i, page in enumerate(pdf.pages):
             name = f"{title}{(i + 1) % n}"
-            name = Name("/" + name) if kind == "old" else pikepdf.String(name.encode())
+            name = (Name("/" + name) if kind == "old" else pikepdf.Object.parse(b"/Kap#E4%d" % ((i + 1) % n))
+                    if kind == "latin" else pikepdf.String(name.encode()))
             link = Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=Array([72, 20, 200, 50]))
             if kind == "goto":
                 link.A = pdf.make_indirect(Dictionary(S=Name.GoTo, D=name))
@@ -285,7 +290,7 @@ def _named_links(kind, n=4, size=(595, 842), form=False):
 
 
 @pytest.mark.parametrize("form", [False, True], ids=["plain", "form"])
-@pytest.mark.parametrize("kind", ["dest", "goto", "old", "bytes", "both", "tree"])
+@pytest.mark.parametrize("kind", ["dest", "goto", "old", "latin", "bytes", "both", "tree"])
 def test_links_by_name_keep_their_target(tmp_path, kind, form):
     """Audit rounds 34 and 35. Two documents may use the same names for their own pages; a form in
     ANY document sends all of them down another copying path."""

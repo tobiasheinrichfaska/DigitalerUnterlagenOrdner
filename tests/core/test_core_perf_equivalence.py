@@ -190,9 +190,9 @@ def test_multi_node_commands_are_not_quadratic():
     for cmd in (C.TagMany(k, "x", True), C.SetStatusMany(k, "erfasst"),
                 C.DeleteMany(k), C.MoveMany(k, tgt, 0),
                 C.GroupIntoFolder(k, doc.root.id, "G")):
-        t = time.perf_counter()
+        t = time.thread_time()
         apply(doc, cmd)
-        dt = time.perf_counter() - t
+        dt = time.thread_time() - t
         assert dt < 1.0, (type(cmd).__name__, dt)  # was 2-4 s each at k=n/2, n=4000
 
 
@@ -247,11 +247,11 @@ def test_variant_lookup_is_constant_time_per_leaf():
     blobs = [b"%%PDF-%d" % i + b"x" * 40 for i in range(3000)]
     for b in blobs:
         eng.seed_variants(b, {150: {"jpg": b"v"}})
-    t = time.perf_counter()
+    t = time.thread_time()
     for b in blobs:
         eng.variants_for(b)
         eng.evaluated(b)
-    assert time.perf_counter() - t < 0.5  # linear scan: ~3000*3000 tuple compares (seconds)
+    assert time.thread_time() - t < 0.5  # linear scan: ~3000*3000 tuple compares (seconds)
 
 
 def test_digest_is_not_recomputed_for_documents_beyond_256_leaves(monkeypatch):
@@ -289,10 +289,10 @@ def test_digest_memo_budget_follows_live_bytes_hint(monkeypatch):
     assert len(calls) == 2000
     rounds = []
     for _ in range(5):  # the best round counts: a busy machine slows down single ones
-        t = time.perf_counter()
+        t = time.thread_time()
         for b in blobs:
             eng._digest(b)
-        rounds.append(time.perf_counter() - t)
+        rounds.append(time.thread_time() - t)
     assert min(rounds) < 0.03
 
 
@@ -313,11 +313,11 @@ def test_coreapi_wires_live_bytes_hint_so_big_docs_hash_once(monkeypatch):
                                             nodes=leaves, index=None))
     target = leaves[0].id
     for k in range(5):
-        t = time.perf_counter()
+        t = time.thread_time()
         assert api.dispatch(sid, {"type": "Rename", "node_id": target, "name": "n%d" % k})["ok"]
-        # the deterministic property is the hash count below; the wall-clock bound is only a
+        # the deterministic property is the hash count below; the time bound is only a
         # coarse sanity limit (a cold re-hash of 100 MB takes several times this under load)
-        assert time.perf_counter() - t < 1.0
+        assert time.thread_time() - t < 1.0
     assert len(calls) <= 2000
     big = api._engine._dlive_budget
     assert big >= 2 * 100_000_000

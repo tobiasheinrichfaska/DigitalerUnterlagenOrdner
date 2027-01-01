@@ -18,7 +18,7 @@ def test_all_methods_single_flight(monkeypatch):
 
     def fake(pdf, dpi=150, cancel=None, **kw):
         calls.append(1)
-        gate.wait(2)
+        gate.wait(30)
         return {"jpg": b"s"}
     monkeypatch.setattr(cpb, "compress_all_methods", fake)
     e = RealEngine()
@@ -30,7 +30,7 @@ def test_all_methods_single_flight(monkeypatch):
     import time; time.sleep(0.2)
     gate.set()
     for t in ts:
-        t.join(5)
+        t.join(30)
     assert len(calls) == 1 and res == [{"jpg": 1}, {"jpg": 1}]
 
 

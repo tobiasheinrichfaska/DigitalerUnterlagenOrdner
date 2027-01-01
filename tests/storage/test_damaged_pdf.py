@@ -335,7 +335,7 @@ def test_a_page_with_another_parent_keeps_its_look(key, first, second):
     from infra.tools import prepare_import
     pdf = pikepdf.new()
     branches = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Pages, Count=1, Parent=pdf.Root.Pages,
-                                                     MediaBox=[0, 0, 200, 300])) for _ in range(2)]
+                                                     MediaBox=[-50, -50, 200, 300])) for _ in range(2)]
     for branch, value in zip(branches, (first, second)):
         if value is not None:
             branch[key] = value

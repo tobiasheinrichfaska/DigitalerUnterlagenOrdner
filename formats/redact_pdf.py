@@ -353,7 +353,7 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
     """Redacted copy of ``pdf_bytes`` (see module docstring). Raises ``RedactionError``."""
     if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
         raise RedactionError("Keine PDF-Daten.")
-    from formats import redact_copy as rc
+    from formats import redact_budget as rb, redact_copy as rc
     _notes.value = {"reduced_pages": []}
     rc.reset_work()
     try:
@@ -368,3 +368,4 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
                              "PDF-Struktur). Es wurde nichts geschwärzt.") from None
     finally:
         rc._tokenised_usage.cache_clear()  # decoded content of kept pages must not stay in RAM
+        rb.reset()

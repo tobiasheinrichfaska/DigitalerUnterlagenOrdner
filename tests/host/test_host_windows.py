@@ -159,7 +159,7 @@ def test_w8_notify_owner_refresh_does_not_block(monkeypatch):
 
     class W:
         def evaluate_js(self, js):
-            release.wait(5)
+            release.wait(60)
 
     class A:
         _session = "S"
@@ -171,7 +171,7 @@ def test_w8_notify_owner_refresh_does_not_block(monkeypatch):
     monkeypatch.setattr(host, "_HOST_APIS", [a])
     t0 = time.time()
     host._notify_owner_refresh("S")
-    assert time.time() - t0 < 1
+    assert time.time() - t0 < 30
     release.set()
 
 

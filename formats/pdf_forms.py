@@ -25,10 +25,10 @@ from pikepdf import Array, Dictionary, Name, String
 
 from formats.own_resources import keep_own_resources
 from infra.log_config import logger
-from infra.pdf_pages import resolve_links
+from infra.pdf_pages import NameObject, resolve_links, written_name
 
 _MAX_DEPTH = 64  # bound against cyclic /Parent and /Kids chains
-_NAME = re.compile(r"/[^\s/\[\]()<>{}%]*")  # a resource name in a /DA
+_NAME = re.compile(rb"/[^\s/\[\]()<>{}%]*")  # a resource name in a /DA
 
 
 def has_form(data) -> bool:
@@ -157,9 +157,18 @@ def _foreign(dst, src, obj):
     return dst.copy_foreign(obj)
 
 
-def _plain(name: str) -> str:
+def default_look(da) -> bytes:
+    """The text of a ``/DA`` of pikepdf or pypdf as it stands in the file (audit round 87: as text, the
+    bytes of a font name with an umlaut were other letters than in the list of the fonts)."""
+    if not isinstance(da, String) and not hasattr(da, "original_bytes"):
+        return b""  # no text at all
+    raw = bytes(da) if isinstance(da, String) else da.original_bytes
+    return str(da).encode("utf-8") if raw.startswith((b"\xfe\xff", b"\xff\xfe")) else raw
+
+
+def _plain(name: bytes) -> str:
     """A name as pikepdf and pypdf give it: ``#69`` in the file is an ``i``."""
-    return re.sub("#([0-9A-Fa-f]{2})", lambda m: chr(int(m[1], 16)), name)
+    return NameObject.unnumber(name).decode("utf-8", "surrogateescape")
 
 
 def _brings_letters(font) -> bool:
@@ -292,11 +301,12 @@ class _Form:
             return
         source_dr = source.get("/DR")
         nodes = [node for top in tops for node in _field_tree(top) if "/DA" in node]
-        texts = [str(node["/DA"]) for node in (source, *nodes) if "/DA" in node]
+        texts = [default_look(node["/DA"]) for node in (source, *nodes) if "/DA" in node]
         renames = self._merge_resources(src, source_dr, texts) if source_dr is not None else {}
 
         def renamed(da):  # each name once: the new name of one font may be the old one of another
-            return String(_NAME.sub(lambda m: renames.get(_plain(m[0]), m[0]), str(da)))
+            return String(_NAME.sub(
+                lambda m: written_name(renames[_plain(m[0])]) if _plain(m[0]) in renames else m[0], default_look(da)))
 
         defaults = {}
         if "/DA" in source:

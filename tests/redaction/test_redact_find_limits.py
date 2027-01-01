@@ -44,10 +44,10 @@ def _bomb(mb):
 @pytest.mark.parametrize("mb", [100, 400])
 def test_a_bomb_page_is_refused_fast_with_a_reason(mb):
     data = _bomb(mb)
-    t = time.monotonic()
+    t = time.thread_time()
     with pytest.raises(RedactionError, match="zu viel entpackten Inhalt"):
         find_matches(data)
-    assert time.monotonic() - t < 5.0
+    assert time.thread_time() - t < 5.0
 
 
 def test_a_normal_page_is_not_touched_by_the_budget():

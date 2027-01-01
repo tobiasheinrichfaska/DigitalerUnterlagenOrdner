@@ -122,6 +122,19 @@ def test_marker_on_a_kept_page_fails_closed(src):
         ENGINE.redact(src, [BOX0], False, [KEEP_TEXT])
 
 
+@pytest.mark.parametrize("spelled", [lambda b: b.hex().upper(), lambda b: b.hex().lower()], ids=["upper", "lower"])
+def test_the_self_check_reads_text_written_as_hex_digits(spelled):
+    import formats.redact_pdf as rp
+    pdf = pikepdf.new()
+    pdf.add_blank_page()
+    pdf.pages[0].Contents = pdf.make_stream(f"BT <{spelled('Müller'.encode('latin-1'))}> Tj ET".encode())
+    out = io.BytesIO()
+    pdf.save(out)
+    rp.verify(out.getvalue(), 1, [], ["Meier"])
+    with pytest.raises(RedactionError):
+        rp.verify(out.getvalue(), 1, [], ["Müller"])
+
+
 def test_marker_found_only_in_a_dropped_place_passes_even_utf16(src):
     # info/outline/xmp/attachment markers are not on a kept page: passes (they are dropped)
     ENGINE.redact(src, [BOX0], False, [M["info16"], M["outline"], M["xmp"], M["attach"]])

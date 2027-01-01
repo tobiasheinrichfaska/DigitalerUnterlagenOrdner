@@ -822,8 +822,18 @@ def test_what_is_made_visible_again_is_never_lost(html):
     assert "Sichtbar" in visible_text(C.html_to_pdf(html).data.getvalue())
 
 
+@pytest.mark.parametrize("beside", [
+    "<p>We improve your visibility, reach and sales. Visibility: good</p>",
+    '<script type="application/ld+json">{"visibility": "public", "a": 1}</script>',
+    "<style>a{transition-property:visibility,opacity}</style>", "<script>const visibility = 1</script>"])
+def test_the_mere_word_does_not_show_what_is_hidden(beside):
+    """Audit round 84."""
+    data = C.html_to_pdf(f"<div style='visibility:hidden'>Vermerk 4711</div><p>Ende</p>{beside}").data.getvalue()
+    assert "Ende" in visible_text(data) and "4711" not in visible_text(data)
+
+
 @pytest.mark.parametrize("script", [
-    "document.body.style.visibility='visible'", 'b.style.visibility = ""', "b.style['visibility']='inherit'",
+    "$(b).css({'visibility': ''})", "document.body.style.visibility='visible'", 'b.style.visibility = ""', "b.style['visibility']='inherit'",
     "$(b).css('visibility','visible')", "$(b).css({visibility:'visible'})", 'b.style.setProperty("visibility", "visible")'])
 def test_what_a_script_makes_visible_is_shown(script):
     """Audit round 83: such a page hides its text until it is complete; the amounts were missing without a word."""

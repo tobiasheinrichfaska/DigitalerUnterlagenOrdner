@@ -264,6 +264,17 @@ def test_streaming_digest_equals_the_digest_of_the_decoded_bytes():
     assert hashlib.sha256(raw).hexdigest() in rc.stream_digests(s)
 
 
+def test_the_digest_of_a_picture_written_line_by_line_is_that_of_its_pixels():
+    """A predictor stores differences; comparing those would miss the same picture stored another way."""
+    import hashlib
+    pdf = pikepdf.Pdf.new()
+    s = Stream(pdf, b"")
+    s.write(zlib.compress(b"".join(b"\x01" + bytes([5]) + bytes(9) for _ in range(4))), filter=Name.FlateDecode,
+            decode_parms=Dictionary(Predictor=11, Columns=10))
+    rb.start()
+    assert rb.decoded_digest(pdf.make_indirect(s)) == hashlib.sha256(bytes([5]) * 40).hexdigest()
+
+
 # --- F2: big inputs ----------------------------------------------------------------------------------
 def test_more_than_20000_pages_are_refused_early(tmp_path):
     pdf = pikepdf.Pdf.new()

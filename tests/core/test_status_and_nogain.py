@@ -302,8 +302,8 @@ def test_a3_stale_no_gain_verdict_is_dropped_when_bytes_changed_mid_evaluation()
             api._sessions[sid].dispatch(SetNodeBytes("L", new_bytes))  # bytes replaced mid-call
             return {}
 
-        def variants_for(self, data):
-            return {}
+        def known_smaller(self, data):
+            return False
     api._engine = Eng()
     api.compress_options(sid, "L", 150)
     node = api._sessions[sid].document.find("L")
@@ -372,6 +372,23 @@ def test_looking_again_at_the_usual_dpi_keeps_a_smaller_version_found_below(monk
     monkeypatch.setattr(api._engine, "compress_methods", lambda data, dpi, cancel=None: {})
     assert api.compress_options(sid, "L", 150)["options"] == []
     assert not leaf().compression_no_gain and _flag(api, sid, "L") is True
+
+
+def test_a_smaller_version_is_remembered_after_many_other_entries(monkeypatch):
+    """Audit round 84: the engine keeps the versions of its last 16 evaluations only."""
+    import formats.compress_pdf_bytes as compress
+    monkeypatch.setattr(compress, "compress_all_methods", lambda data, dpi, **_kw: {"jpg": b"x"} if dpi == 50 else {})
+    api, sid = _api_with_one_leaf()
+    leaf = lambda: api._sessions[sid].document.find("L")
+    assert api.compress_options(sid, "L", 50)["options"]
+    for i in range(20):
+        api._engine.compress_methods(b"%PDF other " + bytes([65 + i]), 150)
+    assert api._engine.variants_for(leaf().original_data) == {}
+    assert api.compress_options(sid, "L", 150)["options"] == []
+    assert not leaf().compression_no_gain and _flag(api, sid, "L") is True
+    assert not api._bake_no_gain(api._sessions[sid].document).find("L").compression_no_gain
+    api._engine.forget(leaf().original_data)
+    assert not api._engine.known_smaller(leaf().original_data)
 
 
 # --- backend round 2026-11-28

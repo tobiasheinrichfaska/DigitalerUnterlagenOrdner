@@ -157,6 +157,19 @@ def test_one_form_invoked_very_often_is_refused():
         find_matches(save_undecoded(pdf))
 
 
+def test_the_number_of_forms_on_a_page_is_limited(monkeypatch):
+    import formats.redact_find as rf
+    pdf = pikepdf.Pdf.new()
+    pg, _ = a4_page(pdf, b"/X1 Do " * 4)
+    pg.Resources.XObject = Dictionary(X1=form_with_keys(pdf, b" "))
+    data = save_undecoded(pdf)
+    monkeypatch.setattr(rf, "MAX_FORMS_PER_PAGE", 4)
+    find_matches(data)
+    monkeypatch.setattr(rf, "MAX_FORMS_PER_PAGE", 3)
+    with pytest.raises(RedactionError, match="Inhalt"):
+        find_matches(data)
+
+
 @pytest.mark.usefixtures("no_page_parse")
 def test_a_form_that_calls_itself_is_refused():
     pdf = pikepdf.Pdf.new()

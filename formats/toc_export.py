@@ -22,6 +22,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.lib.units import cm
 
+from formats.own_resources import without_foreign_resources
 from formats.pdf_forms import Splitter, any_form, concat_pages, has_form
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
@@ -876,7 +877,7 @@ def _page_cutter(data):
         cut.close = splitter.close
         return cut
 
-    reader = open_reader(data)
+    reader = open_reader(without_foreign_resources(data))
 
     def cut(indices):
         nonlocal reader

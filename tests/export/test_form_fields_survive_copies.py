@@ -229,13 +229,16 @@ def test_lone_sheet_passes_through_unchanged():
     assert root.current_pdf_data == data
 
 
-def test_lone_sheet_with_document_action_is_copied():
+@pytest.mark.parametrize("where", ["/OpenAction", "/AA", "/Names"])
+def test_lone_sheet_with_document_action_is_copied(where):
+    script = Dictionary(S=Name.JavaScript, JS=String("app.alert(1)"))
     with pikepdf.open(io.BytesIO(form(False))) as pdf:
-        pdf.Root.OpenAction = Dictionary(S=Name.JavaScript, JS=String("app.alert(1)"))
+        pdf.Root[where] = {"/OpenAction": script, "/AA": Dictionary(WC=script),
+                           "/Names": Dictionary(JavaScript=Dictionary(Names=Array([String("a"), script])))}[where]
         data = _bytes(pdf)
     out = concat_pages([(data, None)], passthrough=True)
     with pikepdf.open(io.BytesIO(out)) as pdf:
-        assert "/OpenAction" not in pdf.Root
+        assert where not in pdf.Root
     assert ink(out) == expected(False)
 
 
@@ -524,3 +527,90 @@ def test_l1_same_name_fields_within_one_node_keep_their_names():
     st.root = root
     r = pikepdf.open(io.BytesIO(st.to_bytes()))
     assert [str(f.T) for f in r.Root.AcroForm.Fields] == ["Name", "Name"]
+
+
+def _embedded_form(pages, look=b"one", default="/Arial 12 Tf 0 g", name="feld", composite=False):
+    """A form that brings its letters along, as Acrobat and LibreOffice write it. ``look``: two fonts
+    of the same name with other letters."""
+    pdf = pikepdf.new()
+    letters = pdf.make_stream(look * 20_000)
+
+    def font(title):
+        if composite:
+            return pdf.make_indirect(Dictionary(
+                Type=Name.Font, Subtype=Name.Type0, BaseFont=Name("/" + title), Encoding=Name("/Identity-H"), DescendantFonts=Array([
+                    Dictionary(Type=Name.Font, Subtype=Name.CIDFontType2, BaseFont=Name("/" + title), FontDescriptor=Dictionary(
+                        Type=Name.FontDescriptor, FontName=Name("/" + title), FontFile2=letters))])))
+        return pdf.make_indirect(Dictionary(
+            Type=Name.Font, Subtype=Name.TrueType, BaseFont=Name("/" + title), FirstChar=32, LastChar=126,
+            Widths=Array([600] * 95), Encoding=Name.WinAnsiEncoding, FontDescriptor=pdf.make_indirect(Dictionary(
+                Type=Name.FontDescriptor, FontName=Name("/" + title), Flags=32, FontFile2=letters))))
+    fields = []
+    for i in range(pages):
+        pdf.add_blank_page(page_size=(400, 400))
+        fields.append(pdf.make_indirect(Dictionary(
+            Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T=String(f"{name}{i}"), V=String(f"Wert{i}"),
+            Rect=Array([50, 200, 350, 240]), F=4)))
+        if default:
+            fields[i].DA = String(default)
+        pdf.pages[i].obj.Annots = Array([fields[i]])
+    pdf.Root.AcroForm = Dictionary(Fields=Array(fields), DA=String("/Helv 0 Tf 0 g" if default else "/Arial 0 Tf 0 g"), NeedAppearances=True, DR=Dictionary(Font=Dictionary(
+        Arial=font("Arial"), Unused=font("Unused"), Helv=Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))))
+    return _bytes(pdf)
+
+
+def _form_fonts(data):
+    """(names in /DR, number of embedded letter files in the whole PDF)."""
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        files = {o.FontFile2.objgen for o in pdf.objects if isinstance(o, Dictionary) and "/FontFile2" in o}
+        return sorted(pdf.Root.AcroForm.DR.Font.keys()), len(files)
+
+
+def test_many_forms_stay_the_same_size_however_often_they_are_saved(tmp_path):
+    """Audit round 84: every entry got the letters of all entries on opening, and kept them all."""
+    api, sid = _api_with(tmp_path, *(_embedded_form(1, name=f"f{i}-") for i in range(8)))
+    sizes = []
+    for turn in range(3):
+        path = tmp_path / f"{turn}.belegtool"
+        assert api.save(sid, str(path))["ok"]
+        sizes.append(len(path.read_bytes()))
+        api = CoreApi()
+        opened = api.open(path=str(path))
+        sid = opened["session"]
+        leaves = api._sessions[sid].document.root.children
+        assert not opened.get("warning") and len(leaves) == 8
+        assert {str(_form_fonts(leaf.original_data)) for leaf in leaves} == {"(['/Arial', '/Helv'], 1)"}
+    assert max(sizes) < 1.1 * sizes[0]
+
+
+def test_the_parts_of_a_form_share_its_letters_again_when_saved_together():
+    parts = RealEngine().split(_embedded_form(6))
+    assert {str(_form_fonts(part)) for part in parts} == {"(['/Arial', '/Helv'], 1)"}
+    assert _form_fonts(concat_pages([(part, None) for part in parts])) == (["/Arial", "/Helv"], 1)
+
+
+@pytest.mark.parametrize("default", ["/Arial 12 Tf 0 g", "/Ar#69al 12 Tf 0 g"])
+@pytest.mark.parametrize("composite", [False, True])
+def test_fonts_of_one_name_with_other_letters_stay_apart(composite, default):
+    """Also where the new name of one font is the old name of another."""
+    first, second, third = (_embedded_form(1, look, default, name=name, composite=composite)
+                            for look, name in ((b"one", "a"), (b"two", "b"), (b"six", "c")))
+    both = concat_pages([(first, None), (second, None)])
+    with pikepdf.open(io.BytesIO(concat_pages([(third, None), (both, None)]))) as pdf:
+        fonts = pdf.Root.AcroForm.DR.Font
+        letters = []
+        for field in pdf.Root.AcroForm.Fields:
+            font = fonts[str(field.DA).split()[0].replace("#69", "i")]
+            font = font.DescendantFonts[0] if composite else font
+            letters.append(font.FontDescriptor.FontFile2.read_bytes()[:3])
+    assert letters == [b"six", b"one", b"two"]
+
+
+@pytest.mark.parametrize("default", ["/Ar#69al 12 Tf 0 g", "0 g /Arial 0 Tf", None])
+def test_a_font_is_found_however_the_field_names_it(default, tmp_path):
+    api, sid = _api_with(tmp_path, _embedded_form(1, default=default))
+    assert api.save(sid, str(tmp_path / "x.belegtool"))["ok"]
+    opened = CoreApi()
+    leaf, = opened._sessions[opened.open(path=str(tmp_path / "x.belegtool"))["session"]].document.root.children
+    assert _form_fonts(leaf.original_data)[0] == ["/Arial", "/Helv"]
+    assert _form_fonts(concat_pages([(leaf.original_data, None)]))[0] == ["/Arial", "/Helv"]

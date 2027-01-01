@@ -10,7 +10,8 @@ import stat
 import datetime
 from typing import Optional, List, Union
 from pypdf import PdfReader, PdfWriter
-from formats.pdf_forms import any_form, concat_pages, layer_state
+from formats.own_resources import without_foreign_resources
+from formats.pdf_forms import any_form, concat_pages, font_needed, layer_state
 from formats.pdf_node import PDFNode
 from core.model import MAX_NODES, STATUSES
 import os
@@ -189,6 +190,17 @@ def _carry_layers(writer: PdfWriter, sources) -> None:
             {NameObject("/OCGs"): every, NameObject("/D"): state}))
 
 
+def _own_fonts(resources, defaults):
+    """The ``/DR`` of a form without the fonts only other entries use."""
+    from pypdf.generic import DictionaryObject, NameObject
+    fonts = resources.get("/Font")
+    fonts = fonts.get_object() if fonts is not None else None
+    if not isinstance(fonts, DictionaryObject):
+        return resources
+    return DictionaryObject({**resources, NameObject("/Font"): DictionaryObject(
+        {name: font for name, font in fonts.items() if font_needed(name, font.get_object(), defaults)})})
+
+
 def _carry_acroform(writer: PdfWriter, sources) -> None:
     """Y-6: pypdf copies pages (widgets survive) but never the catalog /AcroForm.
     Rebuild it from the widgets on the writer's pages; /DR /DA /NeedAppearances come
@@ -204,7 +216,7 @@ def _carry_acroform(writer: PdfWriter, sources) -> None:
                 break
         if base is None:
             return
-        fields, seen = [], set()
+        fields, seen, defaults = [], set(), {str(base.get("/DA"))}
         claimed, own, cur = set(), set(), None  # names of earlier nodes / of the current node
         # page -> source node (readers are appended in page order; fallback: all one node)
         bounds, acc = [], 0
@@ -224,6 +236,7 @@ def _carry_acroform(writer: PdfWriter, sources) -> None:
                     continue
                 top = a
                 for _hop in range(64):  # R13-1: bounded against a cyclic /Parent chain
+                    defaults.add(str(top.get_object().get("/DA")))
                     if "/Parent" not in top.get_object():
                         break
                     top = top.get_object()["/Parent"]
@@ -250,6 +263,8 @@ def _carry_acroform(writer: PdfWriter, sources) -> None:
         for k in ("/DR", "/DA", "/Q", "/NeedAppearances"):
             if k in base:
                 v = base[k]
+                if k == "/DR":
+                    v = _own_fonts(v, defaults)
                 form[NameObject(k)] = v.clone(writer) if hasattr(v, "clone") and not isinstance(v, BooleanObject) else v
         writer._root_object[NameObject("/AcroForm")] = writer._add_object(form)
     except Exception as e:  # never fail a save over form metadata
@@ -871,6 +886,12 @@ class PDFStorage:
 
         self._data = data
         expected = self._structure_pages(structure)
+        if repair_reason is None and total_pages == expected:
+            # parts split by an older version still hold the pictures of the other pages
+            own = without_foreign_resources(data, least=2)
+            if own is not data:
+                lean = PdfReader(io.BytesIO(own))
+                reader = lean if len(lean.pages) == total_pages else reader
         if total_pages < expected:
             # A page that is no page any more is left out by pypdf: without its place every later
             # document would get the pages of its neighbour (audit round 69).

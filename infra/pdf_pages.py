@@ -338,6 +338,36 @@ def missing_pages(pdf) -> int:
     return lost
 
 
+def _seen_from(page, key):
+    """An inherited value as pdfium finds it: up the /Parent entries."""
+    for _ in range(64):
+        if not isinstance(page, pikepdf.Dictionary):
+            return None
+        if key in page:
+            return page[key]
+        page = page.get("/Parent")
+    return None
+
+
+def strays(pdf) -> bool:
+    """Whether a page names another parent than the one listing it and takes another size or rotation
+    from there: the preview shows that, a page copy goes by the list (audit round 84). Open and ask
+    as for :func:`missing_pages`."""
+    keys, seen, todo = ("/MediaBox", "/CropBox", "/Rotate"), set(), [(pdf.Root.get("/Pages"), {})]
+    while todo:
+        node, above = todo.pop()
+        if not isinstance(node, pikepdf.Dictionary) or (node.is_indirect and node.objgen in seen):
+            continue
+        seen.add(node.objgen)
+        values = {**above, **{key: node[key] for key in keys if key in node}}
+        kids = node.get("/Kids")
+        if isinstance(kids, pikepdf.Array):
+            todo.extend((kid, values) for kid in kids)
+        elif any(repr(values.get(key)) != repr(_seen_from(node, key)) for key in keys):
+            return True
+    return False
+
+
 def dropped_pages(warnings) -> int:
     """Pages qpdf dropped from the tree itself. With a broken cross-reference table it does so while
     opening, and ``missing_pages`` then sees a tidy tree; only its warnings still tell."""

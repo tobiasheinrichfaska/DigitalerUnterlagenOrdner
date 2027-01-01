@@ -2355,7 +2355,7 @@ class CoreApi:
             key=lambda o: o["size"],
         )
         if (not options and not token.is_set() and dpi <= DEFAULT_COMPRESSION_DPI
-                and not self._engine.variants_for(data)):  # a smaller one is known at another DPI (audit 83)
+                and not self._engine.known_smaller(data)):  # a smaller one is known at another DPI (audit 83)
             # R2-C1: only an evaluation at the reference DPI (or lower) may decide
             # 'no gain' — an empty list at 300 says nothing about 150.
             # Genuinely evaluated, nothing smaller -> persist the derived 'no gain'
@@ -3848,8 +3848,7 @@ class CoreApi:
             return False
         if node.is_compressed or node.no_compression or node.compression_no_gain:
             return False  # applied, can't-compress, or auto-confirmed no-gain → decided
-        eng = self._engine
-        if bool(getattr(eng, "variants_for", lambda b: {})(node.original_data)):
+        if getattr(self._engine, "known_smaller", lambda b: False)(node.original_data):
             return True  # smaller version available, not applied
         return not self._evaluated_at_ref(node.original_data)
 
@@ -3872,7 +3871,7 @@ class CoreApi:
                     and self._evaluated_at_ref(n.original_data)  # R2-C1
                     and not n.is_compressed and not n.no_compression
                     and not n.compression_no_gain
-                    and not eng.variants_for(n.original_data)):
+                    and not eng.known_smaller(n.original_data)):
                 document = document.update_node(n.id, compression_no_gain=True)
         return document
 

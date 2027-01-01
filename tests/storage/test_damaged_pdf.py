@@ -326,6 +326,26 @@ def test_the_preview_of_a_damaged_pdf_shows_what_will_be_saved():
         assert not fixed.get_warnings()  # both libraries read a sound file from here on
 
 
+def test_a_page_with_another_parent_is_shown_as_it_will_be_saved():
+    """Audit round 84: pdfium takes the size from the parent the page names, the page copy from the one listing it."""
+    from infra.tools import prepare_import
+    pdf = pikepdf.new()
+    branches = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Pages, Count=1, Parent=pdf.Root.Pages, MediaBox=box))
+                for box in ([0, 0, 200, 300], [0, 0, 300, 200])]
+    for branch in branches:
+        branch.Kids = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Page, Parent=branch, Contents=pdf.make_stream(b"0 0 100 50 re f")))])
+    pdf.Root.Pages.Kids, pdf.Root.Pages.Count = pikepdf.Array(branches), 2
+    for crossed in (False, True):
+        if crossed:
+            branches[0].Kids[0].Parent = branches[1]
+        out = io.BytesIO()
+        pdf.save(out)
+        ready = prepare_import(out.getvalue())
+        assert ready.lost_pages == 0 and (ready.data == out.getvalue()) is not crossed
+        assert _pixels(ready.data) == _pixels(RealEngine().merge([ready.data]))
+
+
 def test_a_page_of_fields_only_is_no_emptied_page():
     """Audit round 52: such a page has no content stream, but it shows the same as before."""
     from infra.tools import prepare_import

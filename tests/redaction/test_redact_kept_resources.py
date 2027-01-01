@@ -629,4 +629,26 @@ def test_what_stands_between_two_inline_pictures_stays(packed, ends):
     data = _page_two(picture(60, ends[0]) + b"BT /F1 40 Tf 80 500 Td (Betrag 4711) Tj ET q 200 0 0 200 300 100 cm /FX Do Q\n" + picture(160, ends[1]),
                      lambda pdf, font: Dictionary(Font=Dictionary(F1=font),
                                                   XObject=Dictionary(FX=secret_image(pdf))))
-    assert _looks_alike(data, ENGINE.redact(data, BOX, False, ()))
+    out = ENGINE.redact(data, BOX, False, ())
+    assert _looks_alike(data, out)
+    # audit round 73: it stays text where the end of the picture is beyond doubt, else the page becomes a picture
+    assert ("Betrag 4711" in pdfium_text(out)) == (packed == "a85" or ends[0] == b"\nEI")
+
+
+def test_a_soft_mask_with_resources_of_its_own_takes_none_of_the_page():
+    """Audit round 73: the same name there means another picture, here one that only the burned page shows."""
+    def resources(pdf, font):
+        secret = secret_image(pdf)
+        pdf.pages[0].obj.Resources.XObject = Dictionary(M=secret)
+        group = pdf.make_stream(b"/M Do 1 g 0 0 612 792 re f")
+        group.Type, group.Subtype, group.BBox = Name.XObject, Name.Form, Array([0, 0, 612, 792])
+        inner = pdf.make_stream(b"1 g 0 0 9 9 re f")
+        inner.Type, inner.Subtype, inner.BBox = Name.XObject, Name.Form, Array([0, 0, 9, 9])
+        group.Resources = Dictionary(XObject=Dictionary(M=inner))
+        group.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceGray)
+        return Dictionary(Font=Dictionary(F1=font), XObject=Dictionary(M=secret), ExtGState=Dictionary(
+            GS1=Dictionary(Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=group))))
+    out = ENGINE.redact(_page_two(b"q /GS1 gs BT /F1 40 Tf 80 500 Td (Betrag 4711) Tj ET Q", resources), BOX, False, ())
+    with pikepdf.open(io.BytesIO(out)) as result:
+        assert "/XObject" not in result.pages[1].obj.Resources
+    assert "Betrag 4711" in pdfium_text(out)

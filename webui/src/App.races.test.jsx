@@ -176,4 +176,39 @@ describe('a change on its way (audit round 72)', () => {
     expect(document.querySelector('p.error').textContent).toBe('')
     await waitFor(() => expect(called(calls, 'set_dirty').at(-1).args[0]).toBe(false), SLOW)
   })
+  it('deleting counts as well (audit round 73)', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const answer = deferred()
+    const calls = installApi({ open: () => doc(treeA), dispatch: () => answer.promise })
+    render(<App />)
+    fireEvent.click(await screen.findByText(/blattA/, {}, SLOW))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    await waitFor(() => expect(called(calls, 'set_dirty').at(-1).args[0]).toBe(true), SLOW)
+    fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
+    await screen.findByText(/blattB/, {}, SLOW)
+    expect(asked).toHaveBeenCalledTimes(1)
+    await act(async () => { answer.resolve({ ...doc(treeA), ok: true }) })
+    expect(screen.queryByText(/blattA/)).toBeNull()
+    expect(screen.getByText(/blattB/)).toBeInTheDocument()
+  })
+})
+
+describe('a failure that comes while something else is running (audit round 73)', () => {
+  it('stays until it has been seen: the late answer takes only older ones away', async () => {
+    const answers = [deferred(), deferred()]
+    let sent = 0
+    installApi({ open: () => doc(treeA, { can_undo: true }), undo: () => answers[sent++].promise, save_info: () => ({ ok: true }),
+      save_file: () => ({ ok: false, error: 'Platte voll' }) })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    const shown = () => document.querySelector('p.error').textContent
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(shown()).toMatch(/Platte voll/), SLOW)
+    await act(async () => { answers[0].resolve(doc(treeA, { can_undo: true })) })
+    expect(shown()).toMatch(/Platte voll/)
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await act(async () => { answers[1].resolve(doc(treeA, { can_undo: true })) })
+    expect(shown()).toBe('')
+  })
 })

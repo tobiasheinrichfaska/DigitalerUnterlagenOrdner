@@ -4,6 +4,7 @@ import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { HELP, helpFor } from './content'
 import { translate } from '../i18n'
+import { en as EN } from '../i18n/en'
 
 // labels of the context menu, read from its source: t('…') keys without placeholders
 const menuLabels = () => {
@@ -98,6 +99,14 @@ describe('help content', () => {
     const fr = helpFor('fr').flatMap((s) => s.items).join(' ')
     expect(fr).toContain('"Ganze Datei rastern"') // shortened quotes stay short
     expect(fr).toContain('"<name> (geschwärzt)"')
+    expect(fr).toContain('"DATEV" toggle') // audit round 73: a name is no shortened sentence
+  })
+
+  it('the English help quotes its buttons as they are (audit round 73)', () => {
+    const quotes = HELP.en.flatMap((s) => s.items).join(' ').match(/"[^"]+"/g)
+      .map((q) => q.slice(1, -1).replace(/ …$/, '')).filter((q) => q.length > 8)
+    const shown = Object.values(EN)
+    for (const q of quotes) expect(shown.some((v) => v.includes(q)) || q === '<name> (geschwärzt)', q).toBe(true)
   })
 
   it('has an entry for every authored language', () => {

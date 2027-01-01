@@ -3,8 +3,10 @@
 """File names made from entry names or taken from the page: Windows rules, length caps, invisible characters, no way out of the
 temp folder."""
 import base64
+import io
 import ntpath
 import os
+import tarfile
 
 import pytest
 
@@ -59,6 +61,21 @@ def test_e2_safe_filename_caps_and_strips():
     assert "\x00" not in CoreApi._safe_filename("x\x00y\x01z", "d")
     long_ext = CoreApi._safe_filename("a" * 300 + ".pdf", "d")
     assert long_ext.endswith(".pdf") and len(long_ext) <= 125
+
+
+@pytest.mark.parametrize("letters", [110, 240])
+def test_a_shortened_archive_name_stays_importable(letters):  # audit round 73: „.tar.gz“ became „.gz“
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:gz") as tar:
+        tar.addfile(tarfile.TarInfo("leer.txt"), io.BytesIO())
+        note = tarfile.TarInfo("Notiz.txt")
+        note.size = 4
+        tar.addfile(note, io.BytesIO(b"4711"))
+    api = CoreApi()
+    sid = api.open()["session"]
+    answer = api.import_bytes(sid, "B" * letters + ".tar.gz", base64.b64encode(packed.getvalue()).decode())
+    assert answer["ok"], answer
+    assert CoreApi._safe_filename("x." + "a" * 300, "d") == "x." + "a" * 118
 
 
 def test_e2_import_bytes_long_name_never_raises():

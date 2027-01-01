@@ -31,7 +31,7 @@ describe('datevVerdictKey', () => {
 
 describe('maybe_written verdict', () => {
   it('has its own message', () => {
-    expect(datevVerdictKey('maybe_written')).toBe('DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.')
+    expect(datevVerdictKey('maybe_written')).toBe('DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird.')
   })
 })
 

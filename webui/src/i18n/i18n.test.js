@@ -351,7 +351,7 @@ describe('full-coverage languages', () => {
     'Das Dokument hat keine Seiten zum Teilen.',
     'Sitzung nicht mehr vorhanden — bitte als Datei speichern',
     'Das Dokument hat mehrere Blätter oder eine Struktur — bitte im Organizer öffnen; das PDF-Tool würde nur das erste Blatt speichern.',
-    'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.', // maybe_written
+    'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird.', // maybe_written
     'In DATEV möglicherweise angelegt — NICHT erneut ablegen, bitte zuerst in DATEV prüfen.',
     'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {unlinked} weitere in DATEV angelegt, aber nicht verknüpft, {maybe} möglicherweise angelegt — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.',
     'Nur {done} von {total} Teil(en) nach DATEV abgelegt, {maybe} weitere möglicherweise in DATEV angelegt — NICHT erneut exportieren, bitte zuerst in DATEV prüfen.', // maybe_created

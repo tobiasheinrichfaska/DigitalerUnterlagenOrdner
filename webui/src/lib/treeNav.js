@@ -79,7 +79,7 @@ export function selectionAfterClosing(root, ids, primaryId, closingId) {
   const chosen = ids.length ? ids : primaryId ? [primaryId] : []
   const shown = chosen.filter((id) => !over(id))
   if (shown.length === chosen.length) return null
-  const next = shown.length ? shown : [over(primaryId ?? chosen[0])]
+  const next = shown.length ? shown : [over(chosen.includes(primaryId) ? primaryId : chosen[0])]
   return { ids: next, primaryId: next.includes(primaryId) ? primaryId : next[next.length - 1] }
 }
 

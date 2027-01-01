@@ -209,6 +209,14 @@ def _friendly_import_error(path: str, exc: Exception) -> str:
 # Files whose CONTENT is checked before anything is opened ("" = DATEV checkout names).
 _SNIFFED_EXTENSIONS = (".pdf", ".belegtool", ".zip", ".eml", ".msg", "")
 _TAR_SUFFIXES = (".tar", ".tgz", ".tar.gz")
+
+
+def _split_name(name: str) -> tuple:
+    """``os.path.splitext`` that keeps ``.tar.gz`` together (a name that is shortened must stay importable)."""
+    cut = len(name) - 7 if name.lower().endswith(".tar.gz") else 0
+    return (name[:cut], name[cut:]) if cut > 0 else os.path.splitext(name)
+
+
 _MISMATCH_TEXT = {
     sniff.PDF: "Endung passt nicht zum Inhalt – als PDF importiert",
     sniff.ZIP: "Endung passt nicht zum Inhalt – als ZIP-Archiv importiert",
@@ -2109,12 +2117,14 @@ class CoreApi:
             wanted = set(node_ids)
             nodes = []
 
-            def walk(pn):
+            def walk(pn, above=()):
                 if getattr(pn, "uid", None) in wanted:
+                    # the tags of the folders left out count for what lies in them (index)
+                    pn.tags = list(dict.fromkeys([*pn.tags, *above]))
                     nodes.append(pn)  # whole subtree (export dedupes ancestors)
                     return
                 for c in pn.children:
-                    walk(c)
+                    walk(c, (*above, *pn.tags))
 
             for child in storage.root.children:
                 walk(child)
@@ -2238,10 +2248,10 @@ class CoreApi:
             return default
         # R9-E2/E3: cap the base name, keeping a short extension, so a huge document/file
         # name can't push a temp path past the OS limit.
-        stem, dot, ext = safe.rpartition(".")
-        if (len(safe) > limit and dot and stem and 0 < len(ext) <= 8 and ext.isalnum()
-                and limit > len(ext) + 1):
-            safe = stem[:limit - len(ext) - 1].rstrip(". ") + "." + ext
+        stem, ext = _split_name(safe)
+        if (len(safe) > limit and stem and 1 < len(ext) <= 9 and ext.replace(".", "").isalnum()
+                and limit > len(ext)):
+            safe = stem[:limit - len(ext)].rstrip(". ") + ext
         else:
             safe = safe[:limit].rstrip(". ")
         if not safe or cls._is_reserved_name(safe):
@@ -3749,11 +3759,11 @@ class CoreApi:
         from universal_importer.converters import sanitize_node_name
         # R4-BI-2: keep only the last path component (sanitize_node_name), then neutralise
         # ADS/reserved/illegal names; WP-1: never a leading dot / drive / stream name.
-        leaf = sanitize_node_name(name)
+        leaf = sanitize_node_name(name, max_len=1000)  # shortened below, with its ending
         safe = self._safe_filename(leaf.lstrip(". "), "import.bin")
         safe = self._safe_import_name(safe) if safe != "import.bin" else safe
         if len(safe) > 100:  # keep the temp path under MAX_PATH; keep the extension
-            stem, ext = os.path.splitext(safe)
+            stem, ext = _split_name(safe)
             safe = stem[:100 - len(ext[:20])] + ext[:20]
         tmpdir = tempfile.mkdtemp(prefix="beleg_import_")
         path = os.path.join(tmpdir, safe)

@@ -46,12 +46,13 @@ export function Messages({ error, notice, onCloseError, onCloseNotice }) {
     <div className="message">
       <p className={kind} dir="auto" aria-live="polite">{text}</p>
       {text && <button type="button" title={t('Schließen')} aria-label={t('Schließen')} onClick={closeWith(close)}
-        onMouseDown={(e) => e.preventDefault()} onFocus={(e) => { cameFrom.current = e.relatedTarget }}>✕</button>}
+        onMouseDown={(e) => e.preventDefault()}>✕</button>}
     </div>
   )
   return (
     <div className="messages" ref={slot}>
-      <div className="messages-box" ref={box}>
+      <div className="messages-box" ref={box} // a long text takes the focus as well: where it came from lies outside
+        onFocus={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cameFrom.current = e.relatedTarget }}>
         {line('error', error, onCloseError)}
         {line('notice', notice, onCloseNotice)}
       </div>

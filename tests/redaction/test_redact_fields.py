@@ -489,6 +489,17 @@ def test_a_widget_on_no_page_at_all_takes_no_value_away(burned_kid):
         assert ("/V" in result.Root.AcroForm.Fields[0]) == (burned_kid == "stray")
 
 
+def test_a_burned_widget_below_a_kid_counts_without_naming_its_parent():
+    """Audit round 73: the kid itself lies on no page, its own kid on the burned one."""
+    pdf = _shared_field(widget_pages=(1,))
+    field = pdf.Root.AcroForm.Fields[0]
+    widget = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Rect=Array([72, 600, 172, 620]), F=4))
+    field.Kids.append(pdf.make_indirect(Dictionary(Kids=Array([widget]), Parent=field)))
+    pdf.pages[0].obj.Annots = Array([widget])
+    with pikepdf.open(io.BytesIO(redact_corner(save_pdf(pdf)))) as result:
+        assert "/V" not in result.Root.AcroForm.Fields[0]
+
+
 def test_a_part_of_a_split_form_keeps_the_value_on_the_page_that_stays():
     pdf = _shared_field(widget_pages=(1, 2, 3))
     part = ENGINE.split_chunks(save_pdf(pdf), 2)[0][0]

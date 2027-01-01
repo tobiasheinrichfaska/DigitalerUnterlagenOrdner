@@ -245,6 +245,30 @@ test.describe('header layout', () => {
     expect(await page.evaluate(() => window.__beleg.calls.filter((c) => c.method === 'dispatch'))).toEqual([])
   })
 
+  test('closing a long message that took the focus itself gives it back (audit round 73)', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 480 })
+    await installBridge(page, { more: 5 })
+    await page.goto('/')
+    await page.evaluate(() => {
+      const api = window.pywebview.api
+      window.pywebview.api = new Proxy(api, { get: (o, p) => (p === 'save_file'
+        ? async () => ({ ok: false, error: 'Zeile '.repeat(600) }) : o[p]) })
+    })
+    await page.getByText('beta').click()
+    await page.keyboard.press('Control+s')
+    await expect(page.locator('p.error')).not.toBeEmpty()
+    const at = () => page.evaluate(() => document.activeElement.className || document.activeElement.tagName)
+    const close = page.locator('.messages').getByRole('button', { name: /Schließen|Close/ })
+    let before
+    for (let i = 0; i < 60 && !/error/.test(await at()); i += 1) { before = await at(); await page.keyboard.press('Tab') }
+    expect(await at()).toMatch(/error/) // the scrolling text is a stop of its own
+    await page.keyboard.press('Tab')
+    await expect(close).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('p.error')).toBeEmpty()
+    expect(await at()).toBe(before)
+  })
+
   test('a message can be closed, and two long ones never cover the end of the lists', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 480 })
     await installBridge(page, { more: 40 })

@@ -133,6 +133,25 @@ describe('App — DATEV mode', () => {
       .toBeGreaterThan(0))
   })
 
+  it('a refusal stays readable when the local save fails as well, and after it succeeds (audit round 73)', async () => {
+    let works = false
+    await renderApp({
+      save_to_datev: () => ({ ok: false, verdict: 'maybe_written' }),
+      save_info: () => ({ ok: true }),
+      save_file: () => (works ? { ok: true, dirty: false } : { ok: false, error: 'Platte voll' }),
+    })
+    const shown = () => document.querySelector('p.error').textContent
+    fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
+    await waitFor(() => expect(shown()).toMatch(/möglicherweise erhalten.*Platte voll/))
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true }) // fails once more: said once
+    await waitFor(() => expect(shown().match(/Platte voll/g)).toHaveLength(1))
+    works = true
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(shown()).not.toMatch(/Platte voll/))
+    expect(shown()).toMatch(/möglicherweise erhalten/)
+    expect(shown()).not.toMatch(/Lokal gespeichert/) // nobody knows that yet when it is shown
+  })
+
   it('an ERROR-verdict write-back shows the real cause (not the generic message) and offers local save', async () => {
     // a mid-write network/HTTP failure returns {verdict:"error", error:"…"}; the UI must show
     // the actual cause, not swallow it behind the generic "Write-back failed" key.

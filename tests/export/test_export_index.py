@@ -10,9 +10,10 @@ import pikepdf
 from formats.pdf_node import PDFNode
 from formats.toc_export import _build_index_items, _build_toc_items, empty_leaf_names, export_pdf
 from core.api import CoreApi
-from tests.doc_support import api_with_named_entry, api_with_sheets
+from core.model import Document, Node
+from tests.doc_support import api_with_doc, api_with_named_entry, api_with_sheets
 from formats import toc_export, toc_export as T
-from tests.helpers import create_valid_pdf
+from tests.helpers import create_valid_pdf, pdfium_page_texts
 from tests.pdf_support import counted_leaf, dark_pages, layered_pdf, node_folder, saved_bytes, words_of
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
@@ -68,6 +69,18 @@ def test_index_inherits_folder_tags():
     leaf = _leaf("Doc", [], 1)
     folder = _folder("Ordner", [leaf], tags=["Projekt"])
     assert _index_map(_build_index_items([folder])) == {"Projekt": [("Doc", 1)]}
+
+
+def test_index_of_a_part_keeps_the_tags_of_the_folders_above(tmp_path):  # audit round 73
+    def node(name, *children, tags=(), **data):
+        return Node(id=name, name=name, tags=tuple(tags), children=children, is_folder=bool(children), **data)
+    leaves = [node(name, original_data=_pdf(), pdf_length=1, tags=["Eigen"] if name == "A" else []) for name in "AB"]
+    api, sid = api_with_doc(Document(node("r", node("Bank", node("2025", *leaves, tags=["Jahr"]), tags=["Steuer"]))))
+    path = str(tmp_path / "a.pdf")
+    assert api.export(sid, path, ["A"], {"toc": False, "index": True})["ok"]
+    with open(path, "rb") as file:
+        shown = pdfium_page_texts(file.read())[0]
+    assert all(word in shown for word in ("Eigen", "Jahr", "Steuer")) and "B" not in shown.replace("Bank", "")
 
 
 def test_index_empty_without_tags():

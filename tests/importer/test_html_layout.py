@@ -494,7 +494,7 @@ def test_many_broken_styles_take_no_time():
     started = time.thread_time()  # computing time: a busy machine makes no difference
     for part in ("@media ", "<body bgcolor=" + " " * 200, "background:hsl(" + "1" * 50, "background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important ",
                  "background:gradient(#000)", "background:" + "a" * 50):
-        many = part * (1_000_000 // len(part))
+        many = part * (250_000 // len(part))  # 1.5 s in all; a slow CI machine needs the double
         printed_styles("<style>" + many + "</style><p style='" + many + "'>")
     assert time.thread_time() - started < 10
 

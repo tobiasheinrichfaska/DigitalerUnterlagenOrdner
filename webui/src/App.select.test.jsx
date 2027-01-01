@@ -351,3 +351,37 @@ describe('the chosen entry goes away (audit round 72)', () => {
     await waitFor(() => expect(isSel('delta')).toBe(true))
   })
 })
+
+describe('the chosen entry ends up in a closed folder (audit round 73)', () => {
+  const closed = (...children) => ({ ...folder('F', 'Bank', children), collapsed: true })
+  const answer = { ok: true, session: 's', can_undo: true, can_redo: true,
+    tree: root(closed(bridgeLeaf('B', 'beta'), bridgeLeaf('C', 'gamma')), bridgeLeaf('D', 'delta')) }
+  const start = async () => {
+    const open = root(folder('F', 'Bank', [bridgeLeaf('B', 'beta'), bridgeLeaf('C', 'gamma')]), bridgeLeaf('D', 'delta'))
+    const calls = installBridge(open, { open: () => ({ ...answer, tree: open }), undo: () => answer, dispatch: () => answer })
+    render(<App />)
+    fireEvent.click(await screen.findByText(/beta/))
+    return calls
+  }
+
+  it('the folder takes its place: Delete asks about the folder, never removes what is not shown', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const calls = await start()
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByText(/beta/)).toBeNull())
+    expect(isSel('Bank')).toBe(true)
+    expect(primaryText()).toMatch(/Bank/)
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(dispatched(calls)).toEqual([])
+  })
+
+  it('of several chosen ones those still shown stay', async () => {
+    await start()
+    fireEvent.click(screen.getByText(/delta/), { ctrlKey: true })
+    fireEvent.click(screen.getByText(/gamma/), { ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByText(/beta/)).toBeNull())
+    expect([selCount(), isSel('delta'), primaryText()]).toEqual([1, true, expect.stringMatching(/delta/)])
+  })
+})

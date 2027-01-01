@@ -22,11 +22,17 @@ _PX = {None: 1, "px": 1, "em": 16, "rem": 16, "pt": 96 / 72, "in": 96, "cm": 96 
 _COLOUR = re.compile(r"\b(rgb|hsl)a?\(\s*([\w.%+-]+)\s+([\w.%+-]+)\s+([\w.%+-]+)\s*(?:/\s*([\d.]+)(%?)\s*)?\)", re.I)
 _TAG = re.compile(r"<[a-z][^<>]*>", re.I)
 _BACKGROUND = re.compile(r"(?<![\w-])background(?:-image)?\s*:([^;{}\"']*)", re.I)
-_GRADIENT = re.compile(r"gradient\((.*)", re.I | re.S)
+_GRADIENT = re.compile(r"(?<![\w-])[\w-]*gradient\(((?:[^()]|\([^()]*\))*)\)", re.I)
+_BLOCK = re.compile(r"[^{}]+")
+# the background is cut to the letters or repeated in a small size: no surface
+_PARTLY = re.compile(r"background-clip\s*:\s*text|background-size\s*:(?!\s*(?:cover|auto|100%(?:\s+100%)?\s*(?:[;!\"'}]|$)))"
+                     r"|\)[^;{}()]*/\s*(?!cover|auto|100%(?:\s+100%)?\s*(?:[;,!\"'}]|$))[\d.]", re.I)
+_COLOUR_NAMES = {*ImageColor.colormap, "transparent"}
 _ANY_COLOUR = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^()]*\)|(?<![\w-])[a-z]+(?![\w(-])", re.I)
 _IMPORTANT = re.compile(r"!\s*important\b", re.I)
 _STYLE_VALUE = re.compile(r"""(\sstyle\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)""", re.I)
 _BODY = re.compile(r"<body\b[^<>]*>", re.I)
+_TOP = [re.compile(rf"<{tag}\b[^<>]*>", re.I) for tag in ("head", "html", "!doctype")]
 _BODY_COLOUR = re.compile(r"""\s(bgcolor|text)\s*=\s*["']?\s*(#?\w+)""", re.I)
 
 
@@ -102,16 +108,47 @@ def _old_colours(css: str) -> str:
     return _COLOUR.sub(written, css)
 
 
+def _brightness(colour: str):
+    """0 (black) to 255 as the colour looks on paper; ``None`` if what lies below it shows through."""
+    parts = re.split(r"[\s,()/]+", colour.lower().rstrip(")"))
+    alpha = 1.0
+    if len(parts) > 4:
+        alpha = float(parts[4].rstrip("%") or 0) / (100 if parts[4].endswith("%") else 1)
+        colour = f"{parts[0].rstrip('a')}({','.join(parts[1:4])})"
+    try:
+        red, green, blue, *rest = ImageColor.getrgb(colour)
+    except ValueError:
+        return None
+    alpha *= rest[0] / 255 if rest else 1
+    return None if alpha < 0.5 else 255 - alpha * (255 - (red * 299 + green * 587 + blue * 114) / 1000)
+
+
+def _gradient_colour(gradient: str):
+    """The first colour of a gradient that can stand for all of it: none of them see-through, none light
+    where another is dark (a stripe at the edge, a pattern of dots)."""
+    colours = [colour for colour in _ANY_COLOUR.findall(gradient)
+               if colour[0] == "#" or "(" in colour or colour.lower() in _COLOUR_NAMES]
+    seen = [_brightness(colour) for colour in colours]
+    return colours[0] if seen and None not in seen and max(seen) - min(seen) <= 128 else None
+
+
 def _plain_surfaces(css: str) -> str:
-    """A gradient as its first colour one can see: xhtml2pdf draws none."""
+    """A gradient that fills its surface as one colour: xhtml2pdf draws none. Any other is left out as before,
+    so that it does not cover the text it underlines or stands beside."""
     def drawn(match) -> str:
-        gradient = _GRADIENT.search(match[1])
-        for colour in _ANY_COLOUR.findall(gradient[1]) if gradient else ():
-            if colour[0] == "#" or "(" in colour or colour.lower() in ImageColor.colormap:
-                last = " !important" if _IMPORTANT.search(match[1]) else ""
-                return f"background-color:{colour}{last}"
-        return match[0]
-    return _BACKGROUND.sub(drawn, css)
+        gradients = _GRADIENT.findall(match[1])
+        if not gradients:
+            return match[0]
+        colour = _gradient_colour(gradients[0])
+        if colour is None:  # the colour named beside it is what the page shows below it
+            colour = next((c for c in _ANY_COLOUR.findall(_GRADIENT.sub(" ", match[1]))
+                           if c[0] == "#" or "(" in c or c.lower() in ImageColor.colormap), None)
+        last = " !important" if _IMPORTANT.search(match[1]) else ""
+        return f"background-color:{colour}{last}" if colour else match[0]
+
+    def block(match) -> str:
+        return match[0] if _PARTLY.search(match[0]) else _BACKGROUND.sub(drawn, match[0])
+    return _BLOCK.sub(block, css) if "gradient(" in css.lower() else css
 
 
 def _printed_tag(match) -> str:
@@ -122,12 +159,16 @@ def _printed_tag(match) -> str:
     return _STYLE_VALUE.sub(lambda m: m[1] + _IMPORTANT.sub("", m[2]), tag) if "!" in tag else tag
 
 
-def _body_colours(match) -> str:
-    """The colours of an old ``<body bgcolor text>`` as a rule, below everything a style says."""
+def _body_colours(html: str) -> str:
+    """The colours of an old ``<body bgcolor text>`` as a rule before every sheet: any style counts for more."""
+    body = _BODY.search(html)
     names = {"bgcolor": "background-color", "text": "color"}
     rules = [f"{names[name.lower()]}:{'#' if re.fullmatch(r'[0-9a-fA-F]{6}', value) else ''}{value}"
-             for name, value in _BODY_COLOUR.findall(match[0])]
-    return f"<style>body{{{';'.join(rules)}}}</style>{match[0]}" if rules else match[0]
+             for name, value in (_BODY_COLOUR.findall(body[0]) if body else ())]
+    if not rules:
+        return html
+    top = next((match.end() for match in (tag.search(html, 0, body.start()) for tag in _TOP) if match), 0)
+    return f"{html[:top]}<style>body{{{';'.join(rules)}}}</style>{html[top:]}"
 
 
 def printed_styles(html: str) -> str:
@@ -135,4 +176,4 @@ def printed_styles(html: str) -> str:
     def sheet(match) -> str:
         return match[0].replace(match[1], _plain_surfaces(_old_colours(_without_other_media(match[1]))))
     html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
-    return _BODY.sub(_body_colours, _TAG.sub(_printed_tag, html), count=1)
+    return _body_colours(_TAG.sub(_printed_tag, html))

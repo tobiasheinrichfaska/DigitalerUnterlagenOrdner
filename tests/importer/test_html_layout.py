@@ -429,6 +429,27 @@ def test_a_colour_stays_with_the_cell_that_has_it():
     assert _share(image, lambda r, g, b: r < 60 and 80 < b < 160) < 0.012  # one cell of three, not the row
 
 
+# --- audit round 73: a gradient that is no surface covered the text in its own colour
+@pytest.mark.parametrize("style", [
+    "background:linear-gradient(90deg,#000,#333);-webkit-background-clip:text",
+    "background-image:linear-gradient(#000,#000);background-size:100% 1px;background-repeat:no-repeat",
+    "background:linear-gradient(90deg,#000 4px,#fff 4px)",
+    "background-image:radial-gradient(#000 1px,transparent 1px);background-size:10px 10px",
+    "color:#fff;background-color:#036;background-image:linear-gradient(rgba(255,255,255,.2),transparent)",
+])
+def test_a_gradient_that_is_no_surface_does_not_cover_the_text(style):
+    _r, text, image, _n = _page(f'<div style="font-size:60px;{style}">Betrag 4711</div>')
+    dark, blue = _share(image, lambda r, g, b: r + g + b < 300), _share(image, lambda r, g, b: r < 60 and 80 < b < 160)
+    assert "4711" in text and (blue > 0.05 if "#036" in style else 0.002 < dark < 0.02)
+
+
+@pytest.mark.parametrize("sheet, body", [("background:#036;color:#fff", 'bgcolor="#ffffff"'),
+                                         ("background:#036;color:#fff", 'bgcolor=white text=white')])
+def test_a_style_sheet_counts_for_more_than_an_old_body_colour(sheet, body):
+    _r, _t, image, _n = _page(f"<html><head><style>body{{{sheet}}}</style></head><body {body}>Betrag 4711</body></html>")
+    assert _share(image, lambda r, g, b: r < 60 and 80 < b < 160) > 0.01
+
+
 def test_a_page_of_white_letters_on_a_dark_ground_keeps_both():
     _r, _t, image, _n = _page('<body bgcolor="#003366" text="#ffffff"><p>Betrag 4711</p></body>')
     assert _share(image, lambda r, g, b: r > 150) > 0 and _share(image, lambda r, g, b: b < 80) == 0
@@ -440,10 +461,13 @@ def test_each_list_counts_in_its_own_way():
 
 
 @pytest.mark.parametrize("value, written", [
-    ("linear-gradient(transparent 60%, yellow 60%)", "background-color:yellow"),
-    ("radial-gradient(circle at center, #123456, white) no-repeat", "background-color:#123456"),
+    ("radial-gradient(circle at center, #123456, navy) no-repeat", "background-color:#123456"),
+    ("linear-gradient(#036, #069) center / cover", "background-color:#036"),
+    ("linear-gradient(rgba(255,255,255,.2), transparent), #036", "background-color:#036"),
     ("linear-gradient(rgba(0,0,0,.5), black), url(x.jpg) !important", "background-color:rgba(0,0,0,.5) !important"),
     ("url(x.jpg)", "background:url(x.jpg)"), ("linear-gradient(var(--a), var(--b))",) * 2,
+    # audit round 73: what does not fill its surface evenly stays out
+    ("linear-gradient(transparent 60%, yellow 60%)",) * 2, ("linear-gradient(#036, #069) 0 100% / 100% 1px",) * 2,
 ])
 def test_a_gradient_becomes_its_first_colour(value, written):
     written = written if written.startswith("background") else "background:" + written
@@ -452,6 +476,7 @@ def test_a_gradient_becomes_its_first_colour(value, written):
 
 def test_many_broken_styles_take_no_time():
     started = time.monotonic()
-    for part in ("background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important "):
+    for part in ("background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important ",
+                 "background:gradient(#000)", "background:" + "a" * 50):
         printed_styles("<style>" + part * 100_000 + "</style><p style='" + part * 100_000 + "'>")
     assert time.monotonic() - started < 10

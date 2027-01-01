@@ -379,7 +379,8 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   is taken (`_better_layout`), otherwise there is a warning. Signs of the two symbol fonts (≤, Ω, →, ✓) are drawn as
   they are, only the rest gets the stand-ins of `infra/latin_text.py`.
 - *HTML surfaces* (audit 72): xhtml2pdf left out the ground behind white text. `html_styles.printed_styles` turns a
-  gradient into its first colour, `<body bgcolor text>` into a rule, and drops `!important` in a tag; `converters._HTML_CSS`
+  gradient into its first colour (audit 73: only one that fills its surface evenly: opaque, no light next to dark, no
+  `background-size`/`-clip:text`; any other is left out, it covered the text), `<body bgcolor text>` into a rule, and drops `!important` in a tag; `converters._HTML_CSS`
   names `[bgcolor][type]` so that brothers do not share one cached style. Accepted: `<li value>` does not count.
 
 ### Tree operations

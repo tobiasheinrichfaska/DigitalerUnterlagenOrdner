@@ -135,7 +135,7 @@ const en = [
     'While a tag search or group view is active, structure edits (move, import, delete, group, merge, split) are disabled.',
   ] },
   { t: 'Export', items: [
-    '⬇ Export PDF first asks for options: table of contents (with links), tag index (only with tags), PDF bookmarks and optionally "Split into several files" (max. pages, break at: top folders / every folder boundary / mid-document). With a selection only that is exported, otherwise the whole document.',
+    '⬇ Export PDF first asks for options: table of contents (with links), tag index (only with tags), PDF bookmarks and optionally "Split into multiple files" (max. pages, break at: top folders / every folder boundary / mid-document). With a selection only that is exported, otherwise the whole document.',
     'When splitting, each file gets its own table of contents; the tag index and bookmarks apply to single-file export only.',
   ] },
   { t: 'Right-click menu', items: [
@@ -512,10 +512,12 @@ const NOT_TRANSLATED = ['Right-click menu', 'DATEV mode', 'PDF tool', 'Redaction
 export const HELP = { de, en, 'en-US': en, 'en-GB': en, fr, es, ca, ru, uk, hr, ko, la, bar, nds, vie, cy, ga, gd, yi, tlh, mnn, qya, sjn }
 
 // An English section quotes a button in English; the window shows it in the reader's language, or in
-// German where that is not translated yet. A quote that shortens a text (…, no bracket) finds it too.
+// German where that is not translated yet. A quote that shortens a text (…, no bracket) finds it too; one
+// word alone is a name (DATEV), not the start of a sentence.
 function asShown(quote, lang) {
   const start = quote.replace(/ …$/, '')
-  const [key] = Object.entries(EN).find(([, v]) => v === quote) || Object.entries(EN).find(([, v]) => v.startsWith(`${start} `)) || []
+  const shortened = start.includes(' ') ? ([, v]) => v.startsWith(`${start} `) : () => false
+  const [key] = Object.entries(EN).find(([, v]) => v === quote) || Object.entries(EN).find(shortened) || []
   if (!key) return quote
   const label = translate(lang, key)
   return start === quote && EN[key] !== quote ? label.replace(/ \(.*$/, '') : label

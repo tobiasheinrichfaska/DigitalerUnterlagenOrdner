@@ -515,7 +515,7 @@ export const en = {
   'Ein Teil des Textes ist nicht lesbar – bitte mit der Originaldatei vergleichen': 'part of the text cannot be read – please compare with the original file',
   'Datei beschädigt': 'file damaged',
   'Komprimierung fehlgeschlagen.': 'Compression failed.',
-  'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird. Lokal gespeichert.': 'DATEV may have received the change — check in DATEV before writing again. Saved locally.',
+  'DATEV hat die Änderung möglicherweise erhalten — bitte in DATEV prüfen, bevor erneut geschrieben wird.': 'DATEV may have received the change — check in DATEV before writing again.',
   // content check + repair offer
   '„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?': '“{name}” can be repaired. The original file stays unchanged, the repaired copy is not saved yet. Repair now?',
   'Die reparierte Kopie wurde in einem neuen Fenster geöffnet.': 'The repaired copy was opened in a new window.',

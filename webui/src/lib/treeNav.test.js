@@ -43,6 +43,7 @@ describe('a selection inside a closed folder (audit round 68)', () => {
     expect(selectionAfterClosing(root, ['A', 'X'], 'X', 'F')).toEqual({ ids: ['A'], primaryId: 'A' })
     expect(selectionAfterClosing(root, ['A', 'F'], 'F', 'F')).toBeNull()
     expect(selectionAfterClosing(root, [], null, null)).toBeNull()
+    expect(selectionAfterClosing(root, ['X'], 'A', 'F')).toEqual({ ids: ['F'], primaryId: 'F' })
   })
 
   it('shownAncestor names the row that hides an entry', () => {

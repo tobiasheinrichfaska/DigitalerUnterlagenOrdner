@@ -53,10 +53,15 @@ export default function App() {
   const [notice, setNotice] = useState(null) // transient success message (e.g. export)
   // a new failure ends the success message of the action before it; whoever reports both at once
   // (a partial import with a notice) sets the error first
-  const setError = useCallback((value) => {
-    if (typeof value === 'string' && value) setNotice(null)
-    showError(value)
+  // (`shown`: how it joins what stands there already)
+  const setError = useCallback((value, shown = value) => {
+    if (typeof value === 'string' && value) { setNotice(null); failures.current += 1 }
+    showError(shown)
   }, [])
+  // An answer takes away the failures the user saw when they started the action, never one that came after
+  // (saving failed while a long import was running): `startedAt` = count of failures at the start, by answer.
+  const failures = useRef(0)
+  const startedAt = useRef(new WeakMap())
   const { selected, setSelected, selectedIds, setSelectedIds, anchorId, setAnchorId } = useSelection()
   const [pages, setPages] = useState(null) // null = nothing rendered yet, [] = no preview
   const [busy, setBusy] = useState(0) // active async core calls (counter)
@@ -108,7 +113,9 @@ export default function App() {
   // tolerate the null it resolves to.
   const run = useCallback((promise) => {
     setBusy((n) => n + 1)
+    const before = failures.current
     return promise
+      .then((resp) => { if (resp && typeof resp === 'object') startedAt.current.set(resp, before); return resp })
       .catch((e) => { setError(String(e?.message || e)); return null })
       .finally(() => setBusy((n) => Math.max(0, n - 1)))
   }, [setError])
@@ -121,7 +128,7 @@ export default function App() {
       if (resp.error !== 'cancelled') setError(resp.error)
       return
     }
-    setError(null)
+    if ((startedAt.current.get(resp) ?? failures.current) === failures.current) setError(null)
     setNotice(null)
     setState(resp)
   }, [setError])
@@ -169,6 +176,7 @@ export default function App() {
   const adoptOpened = (resp) => {
     apply(resp)
     if (!resp?.ok) return
+    setError(null) // whatever it was, it belongs to the document before
     docEpoch.current += 1
     fileDlgTok.current += 1
     setGrab(null)
@@ -296,6 +304,11 @@ export default function App() {
       .catch((e) => setError(String(e.message || e)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Entry whose unapplied redaction draft must not be dropped without asking (set below, once the
+  // redaction hook exists); `select` answers false when the user keeps the draft.
+  const redactDraftRef = useRef(null)
+  const redactWorkingRef = useRef(false) // a redaction call runs: the selection must not move under it
+
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
   const liveRef = useRef({ state: null, dirty: false, busy: 0, selected: null, selectedIds: [], viewActive: false })
@@ -322,6 +335,12 @@ export default function App() {
         // primary selection, not the one captured when the call started (W-3). If it vanished,
         // an entry that is still selected takes over: never a marked row without a preview.
         setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
+        // Moved into a closed folder, or the folder closed by undo/redo: the keys must not act on what is not shown.
+        const cur = liveRef.current
+        if (cur.viewActive || redactDraftRef.current || redactWorkingRef.current) return
+        const shown = selectionAfterClosing(resp.tree, next ? [next.id] : cur.selectedIds.filter((id) => ix.has(id)),
+          ix.has(cur.selected?.id) ? cur.selected.id : heir?.id ?? null)
+        if (shown) { setSelectedIds(shown.ids); setAnchorId(shown.primaryId); setSelected(ix.get(shown.primaryId)?.node ?? null) }
       }
     },
     [apply, setSelected, setSelectedIds, setAnchorId],
@@ -352,11 +371,11 @@ export default function App() {
 
   // A change on its way counts as unsaved (opening another file or closing the window asks); an answer that
   // arrives after another document was opened belongs to nobody any more.
-  const change = useCallback((call) => {
+  const change = useCallback((call, answered = afterChange) => {
     const epoch = docEpoch.current
     setChanging((n) => n + 1)
     return run(call.then((resp) => (epoch === docEpoch.current ? resp : null)))
-      .then((resp) => { if (resp) afterChange(resp) })
+      .then((resp) => { if (resp) answered(resp) })
       .finally(() => setChanging((n) => n - 1))
   }, [afterChange, run])
   const dispatch = useCallback((command) => change(core.dispatch(session, command)), [session, change])
@@ -514,10 +533,6 @@ export default function App() {
   // plain click → single-select; Ctrl/Cmd-click → toggle; Shift-click → range
   // (over the visible pre-order, so it spans depths). The primary (preview) node
   // is the clicked one, or the last remaining on a Ctrl-deselect.
-  // Entry whose unapplied redaction draft must not be dropped without asking (set below, once the
-  // redaction hook exists); `select` answers false when the user keeps the draft.
-  const redactDraftRef = useRef(null)
-  const redactWorkingRef = useRef(false) // a redaction call runs: the selection must not move under it
   const confirmDiscard = useCallback(
     () => window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet und gehen verloren. Trotzdem verwerfen?')), [t])
   // a running redaction call finishes on this entry first; a refused click says so (never silently)
@@ -690,7 +705,7 @@ export default function App() {
     const draftId = redactDraftRef.current
     if (draftId && gone(draftId) && !confirmDiscard()) return
     const keepId = draftId && !gone(draftId) ? draftId : null
-    run(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete })).then((resp) => {
+    change(core.dispatch(session, { type: 'DeleteMany', node_ids: toDelete }), (resp) => {
       apply(resp)
       if (resp?.ok) {
         if (String(liveRef.current.selectedIds) !== String(selectedIds)) { afterChange(resp); return } // chosen meanwhile: stays chosen
@@ -702,7 +717,7 @@ export default function App() {
         setAnchorId(focusId)
       }
     })
-  }, [selectedIds, selected, state, session, run, apply, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting, afterChange])
+  }, [selectedIds, selected, state, session, change, apply, resolveSel, viewActive, showPrimary, setSelectedIds, setAnchorId, confirmDiscard, refuseWhileRedacting, afterChange])
 
 
   // 2+ selected sibling leaves → the ids that can be merged into one PDF, in
@@ -838,7 +853,9 @@ export default function App() {
       // — show THAT, not the generic fallback (which would hide why it failed).
       const guard = res.verdict && res.verdict !== 'error'
       const who = res.checkout_by ? ` (${res.checkout_by})` : ''  // locked → WHO has it checked out
-      setError((guard ? t(datevVerdictKey(res.verdict)) : (res.error || t('DATEV-Rückschreiben fehlgeschlagen.'))) + who)
+      const refusal = (guard ? t(datevVerdictKey(res.verdict)) : localizeMessage(t, res.error || 'DATEV-Rückschreiben fehlgeschlagen.')) + who
+      refusalRef.current = refusal
+      setError(refusal)
       saveFile()
     }
     })
@@ -898,9 +915,16 @@ export default function App() {
     }).finally(() => { filingRef.current = false })
   }
 
-  const saveErrorRef = useRef(null) // only OUR failure goes on success; a DATEV refusal must stay readable
+  // Only OUR failure goes on success. A DATEV refusal stays readable: the failure of the saving offered after
+  // it stands behind it and goes alone.
+  const saveErrorRef = useRef(null)
+  const refusalRef = useRef(null)
+  const behindRefusal = (text) => `${refusalRef.current} ${localizeMessage(t, text)}`
   const onSaved = (resp, mode, store, epoch) => {
-    if (resp?.ok) setError((cur) => (cur === saveErrorRef.current ? null : cur))
+    if (resp?.ok) {
+      const [failure, refusal] = [saveErrorRef.current, refusalRef.current]
+      setError((cur) => (cur === failure ? null : cur && failure && cur === behindRefusal(failure) ? refusal : cur))
+    }
     if (resp?.ok && (resp.stale || epoch !== docEpoch.current)) {
       setNotice(t('Gespeichert')) // written, but another document is shown now
     } else if (resp?.code === 'confirm_overwrite') {
@@ -921,8 +945,9 @@ export default function App() {
       }
     }
     else if (resp?.error && resp.error !== 'cancelled') { // failed write must not be silent (W-2)
+      const refusal = refusalRef.current
       saveErrorRef.current = resp.error
-      setError(resp.error)
+      setError(resp.error, (cur) => (refusal && cur?.startsWith(refusal) ? behindRefusal(resp.error) : resp.error))
     }
   }
   // In-flight guard (aa4 HA-1c): a double click / Ctrl+S key-repeat must not queue a flood of saves.

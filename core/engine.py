@@ -21,6 +21,7 @@ from typing import List, Optional, Protocol, runtime_checkable
 import pikepdf
 from pypdf import PdfReader, PdfWriter
 
+from formats.own_resources import keep_own_resources
 from formats.pdf_forms import any_form, concat_pages, has_form, split_every
 from infra.pdf_pages import append_document
 
@@ -264,6 +265,7 @@ class RealEngine:
         # Guarded by _mcache_lock too — seed_variants writes it during open() while
         # variants_for/evaluated iterate it on other pywebview threads.
         self._persisted: dict = {}
+        self._shrinks: set = set()  # digests with a smaller version at some DPI, for known_smaller
         # PF-2: digest -> {dpi: True} index over _persisted (ordered), so variants_for /
         # evaluated are O(1) per leaf instead of scanning every persisted entry.
         # Guarded by _mcache_lock like _persisted itself.
@@ -318,6 +320,7 @@ class RealEngine:
                 del self._mcache[key]
             for key in [k for k in self._persisted if k[0] in drop]:
                 del self._persisted[key]
+            self._shrinks -= drop
             for dg in drop:
                 self._pidx.pop(dg, None)
         with self._dcache_lock:
@@ -339,6 +342,7 @@ class RealEngine:
         with self._mcache_lock:
             self._mcache.clear()
             self._persisted.clear()
+            self._shrinks.clear()
             self._pidx.clear()
         with self._dcache_lock:
             self._dcache.clear()
@@ -413,6 +417,10 @@ class RealEngine:
                     out.setdefault(dpi, {}).update(result)
         return out
 
+    def known_smaller(self, pdf_bytes: bytes) -> bool:
+        """Whether a smaller version was found at ANY dpi, also after its bytes left the hot cache."""
+        return self._digest(pdf_bytes) in self._shrinks or bool(self.variants_for(pdf_bytes))
+
     def evaluated(self, pdf_bytes: bytes, max_dpi: float = float("inf")) -> bool:
         """True if this source has been run through compress_all_methods at least once
         (at ``max_dpi`` or lower) — hot or persisted. Distinguishes 'not yet checked' from 'checked,
@@ -464,6 +472,7 @@ class RealEngine:
         if not drop:
             return
         with self._mcache_lock:
+            self._shrinks -= drop
             for dg in drop:
                 for dpi in self._pidx.pop(dg, ()):
                     self._persisted.pop((dg, dpi), None)
@@ -513,6 +522,8 @@ class RealEngine:
                 if epoch != self._forget_epoch:
                     return result  # a redaction purged the sources meanwhile: answer, but never re-memoise
                 self._mcache[key] = result
+                if result:
+                    self._shrinks.add(key[0])
                 if len(self._mcache) > self._mcache_max:
                     self._mcache.popitem(last=False)  # evict the least-recently-used
             return result
@@ -585,6 +596,7 @@ class RealEngine:
             return split_every(pdf_bytes, size)
         with pikepdf.open(io.BytesIO(pdf_bytes), suppress_warnings=True) as src:
             _cut_page_cross_references(src)
+            keep_own_resources(src)
             n = len(src.pages)
             for i in range(0, n, size):
                 last = min(i + size, n)

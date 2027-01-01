@@ -66,6 +66,18 @@ describe('overwriting an opened plain PDF', () => {
     }
   })
 
+  it.each([
+    ['Esc', (dialog) => fireEvent.keyDown(dialog, { key: 'Escape' })],
+    ['a click beside it', (dialog) => { fireEvent.mouseDown(dialog.parentElement); fireEvent.click(dialog.parentElement) }],
+    ['„Abbrechen“', () => fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))],
+  ])('%s closes the question and writes nothing', async (_how, leave) => {
+    const { calls, dialog } = await saveOnce()
+    const before = calls.length
+    leave(dialog)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.slice(before).filter((c) => /save|overwrite/.test(c.method))).toEqual([])
+  })
+
   it('„Überschreiben“ sends the confirmed path and reports the save', async () => {
     const { calls } = await saveOnce({ overwrite_original: () => ({ ok: true, session: 's', path: ASK.path }) })
     fireEvent.click(screen.getByRole('button', { name: 'Überschreiben' }))

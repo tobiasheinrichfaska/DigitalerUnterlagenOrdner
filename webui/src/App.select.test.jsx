@@ -23,7 +23,7 @@ const TREE = {
   ],
 }
 
-function installApi() {
+function installApi(overrides = {}) {
   const calls = []
   const base = {
     config: () => ({ ok: true, dev: false, default_dpi: 150 }),
@@ -33,6 +33,7 @@ function installApi() {
     page_count: () => ({ ok: true, count: 0 }),
     page_dims: () => ({ ok: true, dims: [] }),
     render_window: () => ({ ok: true, pages: [] }),
+    ...overrides,
   }
   const api = new Proxy({ calls }, {
     get(t, prop) {
@@ -58,6 +59,22 @@ const primaryText = () => document.querySelector('.row.primary')?.textContent
 
 beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { delete window.pywebview; vi.restoreAllMocks() })
+
+describe('„In neuen Ordner“', () => {
+  it.each([[['delta', 'epsilon'], 'G'], [['alpha', 'delta'], 'root']])('of %s goes into %s', async (names, parent) => {
+    vi.spyOn(window, 'prompt').mockReturnValue('Neu')
+    const deep = { ...TREE, children: [...TREE.children.slice(0, 3), { ...TREE.children[3], children: [leaf('D', 'delta'), leaf('E', 'epsilon')] }] }
+    const calls = installApi({ open: () => ({ ok: true, session: 's', tree: deep, can_undo: false, can_redo: false }) })
+    render(<App />)
+    await screen.findByText(/alpha/)
+    fireEvent.click(rowOf(names[0]))
+    fireEvent.click(rowOf(names[1]), { ctrlKey: true })
+    fireEvent.contextMenu(rowOf(names[1]))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /In neuen Ordner/ }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'dispatch')?.args[1])
+      .toMatchObject({ type: 'GroupIntoFolder', parent_id: parent, node_ids: names.map((n) => n[0].toUpperCase()) }))
+  })
+})
 
 describe('selection — plain click', () => {
   it('selects exactly the clicked node and makes it primary', async () => {

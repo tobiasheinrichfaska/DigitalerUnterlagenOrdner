@@ -45,6 +45,16 @@ describe('openFileDialog (vanilla PDF-Tool dialog)', () => {
     await expect(p).resolves.toEqual({ clientGuid: 'g2', description: 'Stromrechnung' })
   })
 
+  it('gives the focus back to where it came from (audit round 84)', async () => {
+    const button = document.body.appendChild(document.createElement('button'))
+    button.focus()
+    const asked = open()
+    expect(document.activeElement).not.toBe(button)
+    cancelBtn().click()
+    await asked
+    expect(document.activeElement).toBe(button)
+  })
+
   it('auto-selects the only client so Ablegen enables without clicking it', () => {
     // Regression — "one client won't activate save": a sole match must auto-select (a 1-option
     // listbox doesn't fire change on click in WebView2).

@@ -9,7 +9,7 @@ from pypdf.errors import PdfReadError
 from pypdf.generic import NameObject
 from infra.limits import BOMB_CAP_BYTES
 from infra.log_config import logger
-from infra.pdf_pages import append_document, copy_pages, dropped_pages, missing_pages
+from infra.pdf_pages import append_document, copy_pages, dropped_pages, missing_pages, strays
 
 # Deflate-bomb guard for the repair step: pikepdf re-encodes (and may inflate)
 # streams without a decoded-size bound. A genuine repaired PDF stays within a small
@@ -124,6 +124,7 @@ class _Look(NamedTuple):
     doubtful: bool = True   # pikepdf had to work around damage
     attachments: tuple = ()
     rebuilt: bool = False   # its table of objects was damaged: pdfium may have found others
+    strays: bool = False    # pdfium takes the size or rotation of a page from elsewhere
 
 
 def _attachment_names(pdf) -> tuple:
@@ -170,7 +171,7 @@ def cut_pages(data: bytes) -> set:
 def _look(data: bytes) -> _Look:
     try:
         with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
-            lost = missing_pages(pdf)
+            lost, astray = missing_pages(pdf), strays(pdf)
             pages = len(pdf.pages)
             warnings = pdf.get_warnings()  # asking empties the list
             return _Look(pages, pdf.is_encrypted, max(lost, dropped_pages(warnings)) + len(_cut_pages(pdf)), bool(warnings),
@@ -178,7 +179,7 @@ def _look(data: bytes) -> _Look:
                          # a page listed twice stays as it is: the redaction refuses such a file,
                          # and a rewrite would hide it by turning the page into two
                          any("reconstruct" in w for w in warnings)
-                         and len({p.obj.objgen for p in pdf.pages}) == pages)
+                         and len({p.obj.objgen for p in pdf.pages}) == pages, astray)
     except pikepdf.PasswordError:
         raise ValueError("Datei ist passwortgeschützt") from None
     except Exception as e:
@@ -252,7 +253,7 @@ def prepare_import(data: bytes) -> ImportedPdf:
     original, data = data, sanitize_pdf(data)
     look = _look(data)
     shown = _pdfium_pages(data)
-    damaged = look.doubtful or bool(look.lost) or data is not original
+    damaged = look.doubtful or look.strays or bool(look.lost) or data is not original
     if look.pages and not damaged and shown == look.pages:
         return ImportedPdf(data, look.encrypted, 0, look.attachments)  # healthy: unchanged, no trial copy
     if not look.pages and not shown:
@@ -262,7 +263,7 @@ def prepare_import(data: bytes) -> ImportedPdf:
             data = repair_pdf(data) if look.pages else _rewrite_tolerant(data)
         except ValueError:
             raise ValueError("beschädigte oder ungültige Datei") from None
-    elif look.rebuilt and data is original:
+    elif (look.rebuilt or look.strays) and data is original:
         try:
             data = repair_pdf(data)
         except ValueError as e:

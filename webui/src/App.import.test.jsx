@@ -112,6 +112,16 @@ describe('App — always-mounted aria-live regions', () => {
   })
 })
 
+describe('App — a cancelled file dialog', () => {
+  it('is no error', async () => {
+    const calls = await renderApp({ open_file: () => ({ ok: false, error: 'cancelled' }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await waitFor(() => expect(callsOf(calls, 'open_file')).toHaveLength(1))
+    await new Promise((r) => { setTimeout(r, 50) })
+    expect(document.querySelector('p.error')).toHaveTextContent('')
+  })
+})
+
 describe('App — bridge REJECTION surfaces as a visible error', () => {
   it('a rejected core call sets the error region instead of dying silently', async () => {
     // regression: run() had no .catch → an api-level throw was an unhandled
@@ -148,6 +158,27 @@ describe('App import — OS file drag-drop (fake files)', () => {
     expect(callsOf(calls, 'import_bytes').map((c) => c.args[1])).toEqual(['eins.pdf', 'zwei.pdf'])
     // multiple files append (index null) so they don't collide / stagger
     for (const c of callsOf(calls, 'import_bytes')) expect(c.args[4]).toBeNull()
+  })
+
+  it('each file goes behind the one before, in front of the entry it was dropped on (audit round 84)', async () => {
+    let n = 0
+    const calls = await renderApp({ import_bytes: () => ({ ok: true, session: 's', tree: TREE, imported_last: `neu${++n}` }) })
+    const row = screen.getByText(/beta/).closest('.row')
+    row.getBoundingClientRect = () => ({ top: 0, height: 100, left: 0, width: 300 })
+    const dataTransfer = { types: ['Files'], files: [new File(['a'], 'eins.pdf'), new File(['b'], 'zwei.pdf')] }
+    for (const type of ['dragover', 'drop']) { // jsdom has no DragEvent: the place of the pointer needs a mouse event
+      fireEvent(row, Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 20, clientY: 5 }), { dataTransfer }))
+    }
+    await waitFor(() => expect(callsOf(calls, 'import_bytes')).toHaveLength(2), { timeout: 8000 })
+    expect(callsOf(calls, 'import_bytes').map((c) => c.args.slice(3))).toEqual([['root', 1, null, 'B'], ['root', 1, 'neu1', 'B']])
+  })
+
+  it('only files call up the hint where to drop them', async () => {
+    await renderApp()
+    fireEvent.dragOver(window, { dataTransfer: { types: ['text/plain'] } })
+    expect(document.querySelector('.drop-overlay')).toBeNull()
+    fireEvent.dragOver(window, { dataTransfer: { types: ['Files'] } })
+    expect(document.querySelector('.drop-overlay')).not.toBeNull()
   })
 })
 

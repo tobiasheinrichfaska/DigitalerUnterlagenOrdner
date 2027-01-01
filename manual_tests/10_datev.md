@@ -111,7 +111,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 - Das Feld **Bezeichnung** ist mit dem Dokumentnamen **vorbelegt**; es wird der **Name des Dokuments in DATEV**.
 - **Ablegen ist ausgegraut, bis ein Mandant gewählt UND eine Bezeichnung vorhanden ist.** Wird die Bezeichnung geleert, wird die Schaltfläche wieder ausgegraut – ein abgelegtes Dokument ist nie namenlos.
 - Ein Monat ohne Jahr zeigt den Hinweis „Monat ohne Jahr ist nicht möglich — bitte ein Jahr wählen.“ und hält **Ablegen** ausgegraut.
-- Nach Schritt 5 erscheint die Meldung **„✓ In DATEV abgelegt“**.
+- Nach Schritt 5 erscheint die Meldung **„✓ In DATEV abgelegt — lokal noch nicht gespeichert“**, und das **„•“** bleibt stehen: Das neue Dokument liegt jetzt in DATEV, aber noch nicht als Datei auf Ihrem Rechner.
 - In der Dokumentenablage des Testmandanten liegt ein **neues** Dokument mit der Datei, dem eingegebenen Namen, im gewählten Ordner und Register, mit Belegdatum und Veranlagungszeitraum. **Bitte diese Felder in DATEV ausdrücklich nachsehen** und im Protokoll bestätigen.
 - Das Kennzeichen in der Kopfzeile wechselt auf **🔗 Mit DATEV verknüpft** – eine spätere Änderung bietet das Zurückschreiben an.
 - **Lässt sich die Mandantenliste nicht laden**, nennt der Dialog den Grund und **Ablegen bleibt ausgegraut** – es wird nichts auf Verdacht abgelegt.

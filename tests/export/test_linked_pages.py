@@ -127,6 +127,18 @@ def test_split_and_merge_of_a_long_linked_document():
 
 
 @pytest.mark.parametrize("how", ["dest", "action"])
+def test_the_parts_of_a_linked_form_have_no_dead_links(how):
+    """Audit round 84: a form is split on a way of its own."""
+    with pikepdf.open(io.BytesIO(_chained(3, how))) as pdf:
+        field = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T="a", Rect=Array([0, 0, 50, 50])))
+        pdf.pages[0].obj.Annots.append(field)
+        pdf.Root.AcroForm = Dictionary(Fields=Array([field]))
+        buf = io.BytesIO()
+        pdf.save(buf)
+    assert [_link_targets(part) for part in RealEngine().split(buf.getvalue())] == [{}] * 3
+
+
+@pytest.mark.parametrize("how", ["dest", "action"])
 def test_a_page_selection_leaves_out_links_to_other_pages(how):
     from pypdf import PdfReader, PdfWriter
     writer = PdfWriter()

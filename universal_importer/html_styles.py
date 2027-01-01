@@ -54,7 +54,10 @@ _HEIGHT = re.compile(r"(?<![\w-])height\s*:(?!\s*auto\b)", re.I)
 _IN_PLACE = re.compile(r"(?<![\w-])position\s*:\s*relative\b", re.I)
 _INVISIBLE = re.compile(r"(?<![\w-])visibility\s*:\s*(?:hidden|collapse)\b", re.I)
 # by a rule, or by a script: style.visibility = …, .css('visibility', …), {visibility: '…'}
-_VISIBLE_AGAIN = re.compile(r"""visibility(?:\s*:\s*visible|\s*=|(?:["']|&quot;|&\#39;)?\s*(?:[,\]]|:\s*(?:["']|&quot;|&\#39;)))""", re.I)
+# (not the word in a sentence, nor the "visibility": "public" of a page's data: audit round 84)
+_QUOTE = r"""(?:["']|&quot;|&\#39;)"""
+_VISIBLE_AGAIN = re.compile(rf"\bvisibility(?:\s*:\s*visible|{_QUOTE}?\s*:\s*{_QUOTE}(?:visible|inherit|initial|unset|{_QUOTE})"
+                            rf"|{_QUOTE}\s*[,\]])|\.visibility\s*=", re.I)
 _CELL = re.compile(r"<t[dh]\b", re.I)
 
 

@@ -16,17 +16,19 @@ Layers (optional content) work the same way: the pages name them, but only the c
 ``/OCProperties`` says which are switched off. Without it a hidden watermark or draft shows, so a
 document with layers takes this path too (:func:`has_form` answers for both).
 """
+import hashlib
 import io
 import re
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
+from formats.own_resources import keep_own_resources
 from infra.log_config import logger
 from infra.pdf_pages import resolve_links
 
 _MAX_DEPTH = 64  # bound against cyclic /Parent and /Kids chains
-_NAME_END = r"(?![^\s/\[\]()<>{}%])"
+_NAME = re.compile(r"/[^\s/\[\]()<>{}%]*")  # a resource name in a /DA
 
 
 def has_form(data) -> bool:
@@ -155,11 +157,40 @@ def _foreign(dst, src, obj):
     return dst.copy_foreign(obj)
 
 
+def _plain(name: str) -> str:
+    """A name as pikepdf and pypdf give it: ``#69`` in the file is an ``i``."""
+    return re.sub("#([0-9A-Fa-f]{2})", lambda m: chr(int(m[1], 16)), name)
+
+
+def _brings_letters(font) -> bool:
+    return any(key in font for key in ("/FontDescriptor", "/DescendantFonts", "/CharProcs"))
+
+
+def font_needed(name: str, font, defaults) -> bool:
+    """Whether a font of ``/DR`` goes along with fields whose ``/DA`` texts are ``defaults``. One that
+    brings its letters along only if they name it: every entry would otherwise carry the letters of
+    all entries of the document, and each save would multiply them (audit round 84). ``font`` may
+    come from pikepdf or pypdf."""
+    return not _brings_letters(font) or any(_plain(found) == name for text in defaults for found in _NAME.findall(text))
+
+
+def _content(obj, depth=0):
+    """What a font consists of, comparable across files."""
+    if depth > 12:
+        raise ValueError("zu tief")  # never equal
+    if isinstance(obj, (Dictionary, pikepdf.Stream)):
+        entries = tuple((key, _content(obj[key], depth + 1)) for key in sorted(obj.keys()) if key != "/Length")
+        return entries + ((hashlib.sha256(obj.read_raw_bytes()).digest(),) if isinstance(obj, pikepdf.Stream) else ())
+    if isinstance(obj, Array):
+        return tuple(_content(item, depth + 1) for item in obj)
+    return repr(obj)
+
+
 def _same_resource(a, b) -> bool:
-    """Two non-embedded fonts that mean the same thing (the usual /Helv, /ZaDb)."""
+    """Two fonts that mean the same thing: the usual /Helv, /ZaDb, or the same letters brought along."""
     try:
-        if "/FontDescriptor" in a or "/FontDescriptor" in b:
-            return False
+        if _brings_letters(a) or _brings_letters(b):
+            return _content(a) == _content(b)
         return all(repr(a.get(k)) == repr(b.get(k)) for k in ("/Subtype", "/BaseFont", "/Encoding"))
     except Exception:
         return False
@@ -233,16 +264,18 @@ class _Form:
         self.need_appearances = False
         self.claimed = set()  # top-level field names of earlier sources
 
-    def _merge_resources(self, src, source_dr) -> dict:
+    def _merge_resources(self, src, source_dr, defaults) -> dict:
         renames = {}
-        for category in list(source_dr.keys()):
+        for category in sorted(source_dr.keys()):
             entries = source_dr[category]
             if not isinstance(entries, Dictionary):
                 continue
             target = self.resources.get(category)
             if target is None:
                 self.resources[category] = target = Dictionary()
-            for key in list(entries.keys()):
+            for key in sorted(entries.keys()):
+                if category == "/Font" and not font_needed(key, entries[key], defaults):
+                    continue
                 value = _foreign(self.dst, src, entries[key])
                 name, n = key, 2
                 while name in target and not _same_resource(target[name], value):
@@ -258,13 +291,12 @@ class _Form:
         if source is None:
             return
         source_dr = source.get("/DR")
-        renames = self._merge_resources(src, source_dr) if source_dr is not None else {}
+        nodes = [node for top in tops for node in _field_tree(top) if "/DA" in node]
+        texts = [str(node["/DA"]) for node in (source, *nodes) if "/DA" in node]
+        renames = self._merge_resources(src, source_dr, texts) if source_dr is not None else {}
 
-        def renamed(da):
-            text = str(da)
-            for old, new in renames.items():
-                text = re.sub(re.escape(old) + _NAME_END, lambda _m, new=new: new, text)
-            return String(text)
+        def renamed(da):  # each name once: the new name of one font may be the old one of another
+            return String(_NAME.sub(lambda m: renames.get(_plain(m[0]), m[0]), str(da)))
 
         defaults = {}
         if "/DA" in source:
@@ -276,11 +308,9 @@ class _Form:
         if bool(source.get("/NeedAppearances", False)):
             self.need_appearances = True
         own = {str(top["/T"]) for top in tops if "/T" in top}  # also the names still to come
+        for node in nodes if renames else ():
+            node["/DA"] = renamed(node["/DA"])
         for top in tops:
-            if renames:
-                for node in _field_tree(top):
-                    if "/DA" in node:
-                        node["/DA"] = renamed(node["/DA"])
             for key, value in defaults.items():  # the source's defaults travel with its fields
                 if key not in top:
                     top[key] = value
@@ -386,6 +416,7 @@ class _Source:
         if not self._cut:
             from core.engine import _cut_page_cross_references
             _cut_page_cross_references(self.pdf, keep_field_parents=True)
+            keep_own_resources(self.pdf)
             self._cut = True
         source = self.pdf.Root.get("/AcroForm")
         if source is None:

@@ -17,6 +17,7 @@ describe('useResizablePane', () => {
     expect(first.result.current.width).toBe(340)
     drag(first.result, 340, 440)
     expect(first.result.current.width).toBe(440)
+    expect(document.body.style.userSelect).toBe('') // text can be marked again
     first.unmount()
     expect(renderHook(() => useResizablePane()).result.current.width).toBe(440)
   })

@@ -16,7 +16,7 @@ from helpers import pdfium_locked, pdfium_page_texts
 from pdf_support import visible_text
 from services.render import render_page
 from universal_importer import converters as C
-from universal_importer.converters import html_to_pdf
+from universal_importer.converters import _without_svg_pictures, html_to_pdf
 from universal_importer.html_styles import media_applies, printed_styles
 
 
@@ -467,16 +467,80 @@ def test_each_list_counts_in_its_own_way():
     ("linear-gradient(rgba(0,0,0,.5), black), url(x.jpg) !important", "background-color:rgba(0,0,0,.5) !important"),
     ("url(x.jpg)", "background:url(x.jpg)"), ("linear-gradient(var(--a), var(--b))",) * 2,
     # audit round 73: what does not fill its surface evenly stays out
-    ("linear-gradient(transparent 60%, yellow 60%)",) * 2, ("linear-gradient(#036, #069) 0 100% / 100% 1px",) * 2,
+    ("linear-gradient(transparent 60%, yellow 60%)",) * 2,
+    ("linear-gradient(#036, #069) 0 100% / 100% 1px", "background:linear-gradient(#036, #069) 0 100% "),
+    ("linear-gradient(#000066ff, #06c), navy", "background-color:#000066ff"),
+    ("linear-gradient(#00006640, #06c), navy", "background-color:navy"),
+    ("linear-gradient(rgba(0,0,102,90%), #06c), navy", "background-color:rgba(0,0,102,90%)"),
+    ("linear-gradient(rgba(0,0,102,40%), #06c), navy", "background-color:navy"),
+    ("linear-gradient(rgba(0,0,102,nix), #06c), navy", "background-color:navy"),
+    ("linear-gradient(rgb(0.5,51.2,102), #06c)", "background-color:rgb(0.5,51.2,102)"),
+    ("linear-gradient(#036, #069), linear-gradient(#fff, #eee)", "background-color:#036"),
+    ("linear-gradient(red 50%, #fff 50%)",) * 2, ("linear-gradient(45deg, #000, #fff)", "background-color:rgb(128,128,128)"),
+    ("linear-gradient(rgba(0,0,0,.2), rgba(0,0,0,.4)), url('x.jpg')", "background-color:rgba(0,0,0,.4)"),
 ])
-def test_a_gradient_becomes_its_first_colour(value, written):
+def test_a_gradient_becomes_one_colour(value, written):
     written = written if written.startswith("background") else "background:" + written
     assert printed_styles(f"<style>a{{background:{value}}}</style>") == f"<style>a{{{written}}}</style>"
 
 
 def test_many_broken_styles_take_no_time():
     started = time.monotonic()
-    for part in ("background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important ",
+    for part in ("@media ", "<body bgcolor=" + " " * 200, "background:hsl(" + "1" * 50, "background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important ",
                  "background:gradient(#000)", "background:" + "a" * 50):
-        printed_styles("<style>" + part * 100_000 + "</style><p style='" + part * 100_000 + "'>")
+        many = part * (1_000_000 // len(part))
+        printed_styles("<style>" + many + "</style><p style='" + many + "'>")
     assert time.monotonic() - started < 10
+
+
+# --- audit round 74: white text lost its dark ground again
+@pytest.mark.parametrize("style", [
+    "background:#036;background:linear-gradient(135deg,var(--a),#069)",
+    "background:#036;background:linear-gradient(#000,#fff);background-size:20px 20px",
+    "background:linear-gradient(-45deg,#036,#069);background-size:400% 400%",
+    "background:linear-gradient(#036,#069);background-size:cover",
+    "background:linear-gradient(#036,#069) center / 100% auto no-repeat",
+    "background:linear-gradient(#036,#069);background-size:600px 200px",
+    "background:hsl(210deg 100% 20%)", "background:linear-gradient(hsl(210,100%,20%),hsl(206 90% 25% / 1))",
+    # xhtml2pdf took the size for the colour
+    "background:#036 url(http://x.invalid/a.png) center / cover no-repeat",
+    "background:#036 url('http://x.invalid/a.png') center/contain", "background:#036 center/cover",
+])
+def test_white_text_keeps_its_dark_ground(style):
+    result, text, image, _n = _page(f'<div style="{style};color:#fff">Betrag 4711</div>')
+    assert "4711" in text and result.warning is None
+    assert _share(image, lambda r, g, b: r < 60 and 80 < b < 160) > 0.005
+
+
+def test_a_gradient_from_dark_to_light_leaves_its_text_readable():
+    for colour, own in (("#fff", lambda r, g, b: min(r, g, b) > 200), ("#000", lambda r, g, b: max(r, g, b) < 60)):
+        _r, _t, image, _n = _page(f'<body bgcolor="#888888"><p style="font-size:60px;color:{colour};'
+                                  'background:linear-gradient(#036,#fff)">Betrag 4711</p></body>')
+        assert 0.002 < _share(image, own) < 0.1
+
+
+@pytest.mark.parametrize("html, announced", [
+    ('<div style="background:url(http://x.invalid/a.jpg);color:#fff">Betrag 4711</div>', True),
+    ("<style>:root{--a:#036}.k{background:linear-gradient(var(--a),var(--a));color:#fff}</style><p class=k>Betrag 4711</p>", True),
+    ('<body background="http://x.invalid/a.jpg" text="white">Betrag 4711</body>', True),
+    ('<div style="background:url(http://x.invalid/a.jpg)">Betrag 4711</div>', False),
+    # hidden by the page itself
+    ('<p style="color:#fff">Vorschautext</p><p>Betrag 4711</p>', False),
+    ('<div style="background:url(http://x.invalid/a.jpg)"><p style="color:#fff;font-size:1px">Vorschau</p>Betrag</div>', False),
+])
+def test_text_whose_ground_could_not_be_drawn_is_announced(html, announced):
+    assert ("nicht lesbar" in (html_to_pdf(html).warning or "")) == announced
+
+
+def test_the_second_try_without_svg_pictures_is_quick_and_takes_only_those():
+    started = time.monotonic()
+    _without_svg_pictures("data:image/svg<img " * 50_000)
+    assert time.monotonic() - started < 5
+    assert _without_svg_pictures('a<img src="data:image/svg+xml,x">b<img src=c.png>d<img') == "ab<img src=c.png>d<img"
+
+
+@pytest.mark.parametrize("before", ["", "<!DOCTYPE html>", "<!DOCTYPE html><html lang=de>", "<html><head>"])
+def test_old_body_colours_come_before_every_sheet_and_after_the_doctype(before):
+    rest = "<style>p{color:red}</style>" + ("</head>" if "<head" in before else "")
+    written = printed_styles(f"{before}{rest}<body bgcolor=003366 text='white'>x")
+    assert written == f"{before}<style>body{{background-color:#003366;color:white}}</style>{rest}<body bgcolor=003366 text='white'>x"

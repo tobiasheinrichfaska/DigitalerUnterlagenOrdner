@@ -833,6 +833,53 @@ def _text_state(data: bytes, shown_html: str) -> int:
     return state
 
 
+# a ground that may not have been drawn: a picture that is not loaded, a gradient of variables
+_GROUND_RE = re.compile(r"gradient\(|background(?:-image)?\s{0,9}:[^;{}\"'<>]{0,200}(?:url|var)\(|\sbackground\s{0,9}=", re.I)
+_MAX_GROUND_PAGES = 50
+
+
+def _ground_missing(data: bytes, shown_html: str) -> bool:
+    """Does text stand on a ground of its own colour, because the real one was not drawn?"""
+    import pypdfium2
+    import pypdfium2.raw as pdfium_c
+    from belegtool_compress import cpu, raster
+
+    if not _GROUND_RE.search(shown_html):
+        return False
+
+    def call():
+        return raster._pdfium_call(cpu.is_background_thread())
+
+    def box(obj):
+        size = ctypes.c_float()
+        pdfium_c.FPDFTextObj_GetFontSize(obj, size)
+        left, bottom, right, top = obj.get_bounds()
+        # a tiny one is hidden on purpose
+        return (left, bottom, right, top) if size.value >= 6 and right - left > 3 and top - bottom > 3 else None
+
+    with call():
+        doc = pypdfium2.PdfDocument(data)
+        count = len(doc)
+    try:
+        for index in range(min(count, _MAX_GROUND_PAGES)):
+            with call():
+                page = doc[index]
+                try:
+                    boxes = list(filter(None, map(box, page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT]))))
+                    image = page.render(scale=1).to_pil().convert("L")
+                finally:
+                    page.close()
+            for left, bottom, right, top in boxes:
+                area = image.crop((int(left), int(image.height - top), int(right), int(image.height - bottom)))
+                dark, light = area.getextrema()
+                if light - dark < 25:
+                    return True
+    finally:
+        with call():
+            doc.close()
+    return False
+
+
 def _better_layout(flowed: bytes, html: str, shrink) -> tuple:
     """(PDF, whether text in it cannot be read). A flowing cell of a nested table with uneven columns
     can leave the page or cover other text: xhtml2pdf's own way (`shrink`) is taken where it is better."""
@@ -845,6 +892,12 @@ def _better_layout(flowed: bytes, html: str, shrink) -> tuple:
         return shrunk, state == _UNSEEN and shrunk_state == _OVERPRINTED
     # both alike: the page itself is made that way (texts over each other are then on purpose)
     return flowed, max(state, shrunk_state) == _UNSEEN
+
+
+def _without_svg_pictures(html: str) -> str:
+    end = html.rfind(">") + 1  # so every "<img" has its end: linear also for a hostile page
+    return re.sub(r"<img\b[^>]*>", lambda tag: "" if "data:image/svg" in tag[0].lower() else tag[0],
+                  html[:end], flags=re.I) + html[end:]
 
 
 def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF:
@@ -894,7 +947,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             pisa_status, buffer = _render(html)
             flowed = pisa_status is not None
     if pisa_status is None:  # retry once without the (SVG) data-URI images
-        stripped = re.sub(r"<img\b[^>]*data:image/svg[^>]*>", "", html, flags=re.I)
+        stripped = _without_svg_pictures(html)
         if stripped != html:
             pisa_status, buffer = _render(stripped)
 
@@ -915,6 +968,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             status, out = _render(_INLINE_BLOCK_RE.sub(r"\1block", html))
             if status is not None and not status.err and _text_state(out.getvalue(), html) == _CLEAN:
                 raw, unseen = out.getvalue(), False
+        unseen = unseen or _ground_missing(raw, html)
         with pikepdf.open(io.BytesIO(raw)) as pdf:
             if len(pdf.pages) > MAX_TEXT_PAGES:  # page cap for HTML too (NF-03)
                 raise _TooManyPages()

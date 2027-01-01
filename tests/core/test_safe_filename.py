@@ -139,6 +139,15 @@ def test_safe_filename_windows_hardening():
     assert f("x" * 500, "X", dir_len=300, ext_len=10) == "X"
 
 
+@pytest.mark.parametrize("ext, kept", [(".tar.gz", True), (".belegtool", True), (".abcdefghijk", False), (".a b", False)])
+def test_only_a_short_ending_survives_the_cut(ext, kept):  # audit round 74: of a long .belegtool it was lost
+    assert CoreApi._safe_filename("x" * 300 + ext, "X").endswith(ext) == kept
+
+
+def test_an_ending_longer_than_the_room_left_is_cut_too():  # audit round 74
+    assert CoreApi._safe_filename("xxxxxxxx.pdf", "X", dir_len=239 - 4, ext_len=0) == "xxxx"
+
+
 # --- audit u3 (IM)
 @pytest.mark.parametrize("name", [".", "..", "a\x00b.txt", "y" * 400 + ".txt", "..\\..\\x.txt", "‮gpj.exe.txt", "a\nb.txt", ""])
 def test_im6_import_bytes_odd_names_never_raise(name):

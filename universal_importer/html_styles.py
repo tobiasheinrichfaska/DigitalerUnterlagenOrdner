@@ -6,6 +6,7 @@ xhtml2pdf ignores the condition of an ``@media`` rule, so what a page hides on a
 and the dark view was printed; a colour like ``rgb(0 0 0 / 5%)`` lost its transparency. A surface it
 does not draw (a gradient, ``<body bgcolor>``, ``!important`` in a tag) left white text on white paper."""
 
+import colorsys
 import re
 
 from PIL import ImageColor
@@ -15,25 +16,32 @@ from .html_fields import _COMMENT, _STYLE
 # The page as its reader saw it: a window on a computer, printed in light colours.
 _SCREEN_PX = {"width": 1200, "height": 800}
 _VALUES = {"prefers-color-scheme": "light", "orientation": "portrait"}
-_MEDIA_HEAD = re.compile(r"@media\b([^{};]*)\{", re.I)
+_MEDIA_HEAD = re.compile(r"@media\b([^{};@]*)\{", re.I)
 _BRACE = re.compile(r"[{}]")
 _LENGTH = re.compile(r"(\d*\.?\d+)\s*(px|r?em|pt|cm|mm|in)?$")
 _PX = {None: 1, "px": 1, "em": 16, "rem": 16, "pt": 96 / 72, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4}
 _COLOUR = re.compile(r"\b(rgb|hsl)a?\(\s*([\w.%+-]+)\s+([\w.%+-]+)\s+([\w.%+-]+)\s*(?:/\s*([\d.]+)(%?)\s*)?\)", re.I)
+_HSL = re.compile(r"\bhsla?\(\s*([+-]?NUM)(?:deg)?[\s,]+(NUM)%[\s,]+(NUM)%\s*(?:[,/]\s*(NUM%?)\s*)?\)"
+                  .replace("NUM", r"\d{0,9}\.?\d{1,9}"), re.I)
 _TAG = re.compile(r"<[a-z][^<>]*>", re.I)
-_BACKGROUND = re.compile(r"(?<![\w-])background(?:-image)?\s*:([^;{}\"']*)", re.I)
+_IN_BRACKETS = r"\((?:[^()]|\([^()]*\))*\)"
+_BACKGROUND = re.compile(rf"(?<![\w-])background(?:-image)?\s*:((?:{_IN_BRACKETS}|[^;{{}}\"'()])*)", re.I)
+_BACKGROUND_COLOUR = re.compile(r"(?<![\w-])background(?:-color)?\s*:", re.I)
 _GRADIENT = re.compile(r"(?<![\w-])[\w-]*gradient\(((?:[^()]|\([^()]*\))*)\)", re.I)
 _BLOCK = re.compile(r"[^{}]+")
-# the background is cut to the letters or repeated in a small size: no surface
-_PARTLY = re.compile(r"background-clip\s*:\s*text|background-size\s*:(?!\s*(?:cover|auto|100%(?:\s+100%)?\s*(?:[;!\"'}]|$)))"
-                     r"|\)[^;{}()]*/\s*(?!cover|auto|100%(?:\s+100%)?\s*(?:[;,!\"'}]|$))[\d.]", re.I)
+_SIZE = r"(?:cover|contain|auto|[\d.]+(?:[a-z]+|%)?)(?![\w.%-])"
+# "center / cover" of a short form; the brackets are matched first, so a slash in an address never counts
+_SIZE_PART = re.compile(rf"({_IN_BRACKETS})|/\s*({_SIZE}(?:\s+{_SIZE})?)", re.I)
+_SIZES = re.compile(r"(?<![\w-])background-size\s*:([^;,!\"'{}]*)", re.I)
+_TO_LETTERS = re.compile(r"background-clip\s*:\s*text", re.I)
+_POSITION = re.compile(r"(?<![\w.#])[\d.]+(%|[a-z]+)", re.I)
 _COLOUR_NAMES = {*ImageColor.colormap, "transparent"}
 _ANY_COLOUR = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^()]*\)|(?<![\w-])[a-z]+(?![\w(-])", re.I)
 _IMPORTANT = re.compile(r"!\s*important\b", re.I)
 _STYLE_VALUE = re.compile(r"""(\sstyle\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)""", re.I)
 _BODY = re.compile(r"<body\b[^<>]*>", re.I)
 _TOP = [re.compile(rf"<{tag}\b[^<>]*>", re.I) for tag in ("head", "html", "!doctype")]
-_BODY_COLOUR = re.compile(r"""\s(bgcolor|text)\s*=\s*["']?\s*(#?\w+)""", re.I)
+_BODY_COLOUR = re.compile(r"""\s(bgcolor|text)\s*=\s*(?:["']\s*)?(#?\w+)""", re.I)
 
 
 def _pixels(text: str):
@@ -100,61 +108,112 @@ def _without_other_media(sheet: str) -> str:
 
 
 def _old_colours(css: str) -> str:
+    def mixed(match) -> str:  # xhtml2pdf knows no hsl()
+        hue, full, light = float(match[1]) % 360 / 360, min(float(match[2]), 100) / 100, min(float(match[3]), 100) / 100
+        red, green, blue = (round(part * 255) for part in colorsys.hls_to_rgb(hue, light, full))
+        alpha = match[4]
+        share = float(alpha.rstrip("%")) / (100 if alpha.endswith("%") else 1) if alpha else 1
+        return f"rgb({red},{green},{blue})" if share >= 1 else f"rgba({red},{green},{blue},{share:g})"
+
     def written(match) -> str:
         kind, *channels, alpha, percent = match.groups()
         if alpha is None:
             return f"{kind}({','.join(channels)})"
         return f"{kind}a({','.join(channels)},{float(alpha) / (100 if percent else 1):g})"
-    return _COLOUR.sub(written, css)
+    return _COLOUR.sub(written, _HSL.sub(mixed, css))
 
 
-def _brightness(colour: str):
-    """0 (black) to 255 as the colour looks on paper; ``None`` if what lies below it shows through."""
+def _seen(colour: str):
+    """(red, green, blue, share that covers what lies below), or ``None`` for what is no such colour."""
     parts = re.split(r"[\s,()/]+", colour.lower().rstrip(")"))
     alpha = 1.0
-    if len(parts) > 4:
-        alpha = float(parts[4].rstrip("%") or 0) / (100 if parts[4].endswith("%") else 1)
-        colour = f"{parts[0].rstrip('a')}({','.join(parts[1:4])})"
+    if colour.lower() == "transparent":
+        return 0, 0, 0, 0.0
     try:
+        if len(parts) > 4:
+            alpha = float(parts[4].rstrip("%")) / (100 if parts[4].endswith("%") else 1)
+        if len(parts) > 3:
+            colour = f"{parts[0].rstrip('a')}({','.join(re.sub(r'[.][0-9]+', '', part) for part in parts[1:4])})"
         red, green, blue, *rest = ImageColor.getrgb(colour)
     except ValueError:
         return None
-    alpha *= rest[0] / 255 if rest else 1
-    return None if alpha < 0.5 else 255 - alpha * (255 - (red * 299 + green * 587 + blue * 114) / 1000)
+    return red, green, blue, alpha * (rest[0] / 255 if rest else 1)
 
 
-def _gradient_colour(gradient: str):
-    """The first colour of a gradient that can stand for all of it: none of them see-through, none light
-    where another is dark (a stripe at the edge, a pattern of dots)."""
+def _brightness(seen) -> float:
+    """0 (black) to 255 as the colour looks on paper."""
+    red, green, blue, alpha = seen
+    return 255 - alpha * (255 - (red * 299 + green * 587 + blue * 114) / 1000)
+
+
+def _hard_edge(gradient: str) -> bool:
+    """Two colours meet at a line (stripes, an underline) instead of running into each other."""
+    places = [match[0] for match in _POSITION.finditer(re.sub(r"\([^()]*\)", "", gradient)) if match[1].lower() not in ("deg", "turn", "rad", "grad")]
+    return any(not place.endswith("%") for place in places) or len(set(places)) < len(places)
+
+
+def _gradient_colour(gradient: str, on_picture: bool):
+    """One colour that can stand for all of a gradient, so that its text can be read whatever its colour:
+    the first one; the middle where a dark one runs into a light one; ``None`` for stripes and for what shows
+    the ground below. A veil over a picture (which is not loaded): its thickest colour."""
     colours = [colour for colour in _ANY_COLOUR.findall(gradient)
                if colour[0] == "#" or "(" in colour or colour.lower() in _COLOUR_NAMES]
-    seen = [_brightness(colour) for colour in colours]
-    return colours[0] if seen and None not in seen and max(seen) - min(seen) <= 128 else None
+    seen = [_seen(colour) for colour in colours]
+    if not seen or None in seen:
+        return None
+    if min(each[3] for each in seen) < 0.5:
+        return colours[max(range(len(seen)), key=lambda at: seen[at][3])] if on_picture else None
+    light = [_brightness(each) for each in seen]
+    if max(light) - min(light) <= 128:
+        return colours[0]
+    if _hard_edge(gradient):
+        return None
+    return "rgb({},{},{})".format(*(round(sum(each[at] for each in seen) / len(seen)) for at in range(3)))
+
+
+def _fills(size: str) -> bool:
+    """Does a background of this size cover its surface (or is it repeated as a pattern, drawn as a line)?"""
+    parts = re.findall(r"(\d*\.?\d+)(%|[a-z]*)|[a-z]+", size.lower())
+    return all(not number or unit in ("%", "px") and float(number) >= 100 for number, unit in parts)
 
 
 def _plain_surfaces(css: str) -> str:
-    """A gradient that fills its surface as one colour: xhtml2pdf draws none. Any other is left out as before,
-    so that it does not cover the text it underlines or stands beside."""
-    def drawn(match) -> str:
-        gradients = _GRADIENT.findall(match[1])
-        if not gradients:
-            return match[0]
-        colour = _gradient_colour(gradients[0])
-        if colour is None:  # the colour named beside it is what the page shows below it
-            colour = next((c for c in _ANY_COLOUR.findall(_GRADIENT.sub(" ", match[1]))
-                           if c[0] == "#" or "(" in c or c.lower() in ImageColor.colormap), None)
-        last = " !important" if _IMPORTANT.search(match[1]) else ""
-        return f"background-color:{colour}{last}" if colour else match[0]
-
+    """A gradient that fills its surface as one colour: xhtml2pdf draws none. Any other is left out, so that
+    it neither covers the text it underlines or stands beside nor takes away the colour named before it."""
     def block(match) -> str:
-        return match[0] if _PARTLY.search(match[0]) else _BACKGROUND.sub(drawn, match[0])
+        text = match[0]
+        sizes = _SIZES.findall(text) + [m[2] for value in _BACKGROUND.findall(text)
+                                        for m in _SIZE_PART.finditer(value) if m[2]]
+        letters = _TO_LETTERS.search(text)
+        surface = not letters and all(map(_fills, sizes))
+
+        def drawn(match) -> str:
+            value = match[1]
+            gradients = _GRADIENT.findall(value)
+            if not gradients:
+                return match[0]
+            on_picture = "url(" in value.lower() and not _BACKGROUND_COLOUR.search(text, 0, match.start())
+            colour = _gradient_colour(gradients[0], on_picture) if surface else None
+            if colour is None and not letters:  # the colour named beside it is what the page shows below it
+                colour = next((c for c in _ANY_COLOUR.findall(_GRADIENT.sub(" ", value))
+                               if c[0] == "#" or "(" in c or c.lower() in ImageColor.colormap), None)
+            last = " !important" if _IMPORTANT.search(value) else ""
+            if colour:
+                return f"background-color:{colour}{last}"
+            return "" if _BACKGROUND_COLOUR.search(text, 0, match.start()) else match[0]
+        return _BACKGROUND.sub(drawn, text)
     return _BLOCK.sub(block, css) if "gradient(" in css.lower() else css
+
+
+def _without_sizes(css: str) -> str:
+    """``background: #036 url(x) center / cover`` without its size: xhtml2pdf takes that for the colour."""
+    return _BACKGROUND.sub(lambda m: _SIZE_PART.sub(lambda part: part[1] or "", m[0]), css)
 
 
 def _printed_tag(match) -> str:
     tag = match[0]
-    if "(" in tag:
-        tag = _plain_surfaces(_old_colours(tag))
+    if "(" in tag or "/" in tag[1:-2]:
+        tag = _without_sizes(_plain_surfaces(_old_colours(tag)))
     # xhtml2pdf drops what is marked so in a tag; it stands above every sheet anyway
     return _STYLE_VALUE.sub(lambda m: m[1] + _IMPORTANT.sub("", m[2]), tag) if "!" in tag else tag
 
@@ -174,6 +233,6 @@ def _body_colours(html: str) -> str:
 def printed_styles(html: str) -> str:
     """``html`` with only those ``@media`` rules that apply, and colours and surfaces xhtml2pdf can draw."""
     def sheet(match) -> str:
-        return match[0].replace(match[1], _plain_surfaces(_old_colours(_without_other_media(match[1]))))
+        return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_without_other_media(match[1])))))
     html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
     return _body_colours(_TAG.sub(_printed_tag, html))

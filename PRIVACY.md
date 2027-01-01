@@ -35,7 +35,7 @@ BelegTool ("die App") ist eine **Windows-Desktop-Anwendung**, die Ihre Dokumente
   Sicherung kann nach einer Schwärzung für die geöffnete Datei ausdrücklich weggelassen
   werden (dann ist die ungeschwärzte Fassung nicht wiederherstellbar). Weitere Kopien
   ungeschwärzter Inhalte können in älteren Sicherungen, im Arbeitsspeicher, bei DATEV
-  (Versionsverlauf, `datev_backups`) und bei „Als Kopie schwärzen“ im selben Dokument
+  (die dort abgelegte Fassung, `datev_backups`) und bei „Als Kopie schwärzen“ im selben Dokument
   (dort bleibt das Original bis zum Löschen erhalten) liegen.
 - **Lokale Programmdateien:** Die App legt in Ihrem Benutzerprofil Einstellungen ab
   (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, z. B.
@@ -94,8 +94,8 @@ BelegTool ("the app") is a **Windows desktop application** that processes your d
   holds the **unredacted** version. The app never deletes these files itself; delete or
   hand them on deliberately. After a redaction the backup can explicitly be skipped for
   the opened file (the unredacted version is then not recoverable). Other copies of
-  unredacted content may exist in older backups, in memory, at DATEV (version history,
-  `datev_backups`) and, with "Redact as copy", in the same document (the original stays
+  unredacted content may exist in older backups, in memory, at DATEV (the version filed
+  there, `datev_backups`) and, with "Redact as copy", in the same document (the original stays
   there until you delete it).
 - **Local program files:** the app stores settings in your user profile
   (`%APPDATA%\DigitalerUnterlagenOrdner\settings.json`, `window.json`, e.g. window

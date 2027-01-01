@@ -152,6 +152,31 @@ test.describe('redaction bars', () => {
     expect(b.height / o.height).toBeCloseTo(0.1, 1)
   })
 
+  // audit round 87
+  test('the bar is seen while it is drawn and moved, and letting go beside the page ends the drag', async ({ page }) => {
+    await startMode(page)
+    const overlay = page.getByTestId('redact-overlay').first()
+    const o = await overlay.boundingBox()
+    const at = (x, y) => [o.x + o.width * x, o.y + o.height * y]
+    await page.mouse.move(...at(0.2, 0.3))
+    await page.mouse.down()
+    await page.mouse.move(...at(0.6, 0.4), { steps: 3 })
+    const ghost = await page.locator('.redact-bar').boundingBox()
+    expect(ghost.width / o.width).toBeCloseTo(0.4, 1)
+    await page.mouse.move(...at(1.05, 0.4), { steps: 3 })
+    await page.mouse.up()
+    const bar = page.getByTestId('redact-bar')
+    await expect(bar).toHaveCount(1)
+    await expect(page.locator('.redact-bar.ghost')).toHaveCount(0)
+    const drawn = await bar.boundingBox()
+    expect((drawn.x + drawn.width - o.x) / o.width).toBeCloseTo(1, 1)
+    await page.mouse.move(...at(0.5, 0.35))
+    await page.mouse.down()
+    await page.mouse.move(...at(0.5, 0.55), { steps: 3 })
+    expect(((await bar.boundingBox()).y - drawn.y) / o.height).toBeCloseTo(0.2, 1)
+    await page.mouse.up()
+  })
+
   test('zoom does not move the bar relative to the page, and the stored fractions are zoom independent', async ({ page }) => {
     await startMode(page)
     await drag(page, page.getByTestId('redact-overlay').first(), [0.25, 0.5], [0.75, 0.6])

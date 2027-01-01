@@ -1111,16 +1111,16 @@ export default function App() {
 
   // keyboard shortcuts (nav + carry-move + Ctrl-shortcuts; ignored while typing,
   // and fully disabled while any modal dialog or context menu is open)
+  // the keys of the window (F2 in the tree too) stop while a dialog or menu lies over it
+  const covered = !!(saveAsk || exportAsk || helpOpen || menu || datevFileDialog?.open || overwriteAsk || redaction.ask || redaction.result)
   const onShownOrder = useKeyboard({
-    enabled: !!session, reorderEnabled: !viewActive, viewActive, skipId: isGroupNode, tree: viewActive ? treeForView : state?.tree, selected, selectedIds, grab, setGrab,
+    enabled: !!session && !covered, reorderEnabled: !viewActive, viewActive, skipId: isGroupNode, tree: viewActive ? treeForView : state?.tree, selected, selectedIds, grab, setGrab,
     select, dispatch, moveMany: onMoveMany,
     // synthetic group folders don't exist in the core → no collapse/expand there (W-8)
     setCollapsedFor: viewActive && groupBy ? noop : setCollapsedFor, saveFile: askedSave, openFile, exportPdf,
     newWindow, undo, redo, deleteSelection,
     canUndo: state?.can_undo, canRedo: state?.can_redo,
-    saveAskOpen: !!saveAsk, exportAskOpen: !!exportAsk, helpOpen, menuOpen: !!menu,
-    datevFileOpen: !!datevFileDialog?.open, overwriteAskOpen: !!overwriteAsk,
-    redactDialogOpen: !!(redaction.ask || redaction.result), redactionActive: redaction.active,
+    redactionActive: redaction.active,
     redactionUndo: redaction.undo, redactionRedo: redaction.redo,
   })
 
@@ -1180,6 +1180,7 @@ export default function App() {
               primaryId={selected?.id}
               grabbedId={grab?.id}
               forceExpand={!!grab || viewActive}
+              renameDisabled={covered || !!grab}
               reorderDisabled={viewActive || !!grab /* a carried entry: the rows are a preview */}
               onToggleCollapse={toggleCollapse}
               onSelect={select}

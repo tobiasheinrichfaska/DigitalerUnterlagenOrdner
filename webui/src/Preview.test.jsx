@@ -38,6 +38,16 @@ describe('Preview — page boxes', () => {
     expect(document.querySelectorAll('.win-page img')).toHaveLength(0)
     expect(document.querySelectorAll('.win-skeleton')).toHaveLength(3)
   })
+
+  it('gives every page its own shape (audit round 87)', async () => {
+    installApi([])
+    const { api } = window.pywebview
+    const dims = [[595, 842], [842, 595], [420, 595]]
+    window.pywebview = { api: new Proxy({}, { get: (_, p) => (p === 'page_dims' ? () => Promise.resolve({ ok: true, dims }) : api[p]) }) }
+    render(<Preview session="s1" node={{ ...node, id: 'mixed' }} zoom={1} previewReq={null} onPage={null} />)
+    await waitFor(() => expect([...document.querySelectorAll('.win-page')].map((el) => el.style.aspectRatio))
+      .toEqual(['595 / 842', '842 / 595', '420 / 595']))
+  })
 })
 
 // A slow answer of the version or document before must never be shown as the one chosen now (audit round 77).
@@ -162,6 +172,14 @@ describe('Preview — render failures are visible (N-5, QS 2026-11-04)', () => {
 
   it('shows an error banner when pages come back null (per-page render failure)', async () => {
     installFailingApi({ nullPage: true })
+    render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
+    await bannerShown()
+  })
+
+  it('shows an error banner when the call itself breaks off (audit round 87)', async () => {
+    installApi()
+    const { api } = window.pywebview
+    window.pywebview = { api: new Proxy({}, { get: (_, p) => (p === 'render_window' ? () => Promise.reject(new Error('weg')) : api[p]) }) }
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
     await bannerShown()
   })

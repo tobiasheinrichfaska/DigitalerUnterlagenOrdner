@@ -307,7 +307,7 @@ function visibleTabStop(root, id, forceExpand) {
   return hider ? hider.id : id
 }
 
-export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reorderDisabled = false, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, onRename, onDropFiles, pending = [] }) {
+export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reorderDisabled = false, renameDisabled = false, onToggleCollapse, onSelect, onContext, onMove, onMoveMany, levelsFor, onRename, onDropFiles, pending = [] }) {
   // `node` is the implicit root container — don't render it; show its children.
   const { t } = useT()
   const [drag, setDrag] = useState(null)
@@ -338,10 +338,11 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
   const dragLabel = many ? t('{n} Einträge', { n: selectedIds.length }) : displayName(t, dragNode?.name ?? '')
   const dragIcon = many ? '🗂' : (dragNode?.is_folder ? '📁' : '📄')
 
-  // F2 renames the primary-selected node inline (a content edit — allowed in views too).
+  // F2 renames the primary-selected node inline (a content edit — allowed in views too), never behind a
+  // dialog or menu and not while an entry is carried.
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'F2' || !primaryId) return
+      if (e.key !== 'F2' || !primaryId || renameDisabled) return
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       e.preventDefault()
@@ -351,7 +352,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [primaryId])
+  }, [primaryId, renameDisabled])
 
   const dropOnRoot = (e) => {
     if (reorderDisabled) return // filtered view: no drops

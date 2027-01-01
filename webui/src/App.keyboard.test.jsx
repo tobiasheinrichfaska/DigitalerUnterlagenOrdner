@@ -79,10 +79,13 @@ describe('App keyboard — modal gating', () => {
       fireEvent.keyDown(document.body, { key: 'n', ctrlKey: true })
       await settle(30)
     }
+    fireEvent.click(screen.getByText(/beta/))
     await open()
     await waitFor(() => expect(document.querySelector(overlay)).not.toBeNull())
     await keys()
     expect(count()).toBe(0)
+    fireEvent.keyDown(document.body, { key: 'F2' }) // audit round 87: renamed the entry behind the dialog
+    expect(screen.queryByLabelText('Umbenennen')).toBeNull()
     // control: the same keys work once it is closed
     fireEvent.keyDown(document.querySelector(overlay), { key: 'Escape' })
     await waitFor(() => expect(document.querySelector(overlay)).toBeNull())
@@ -239,6 +242,33 @@ describe('App keyboard: a control that takes no text keeps its own keys, not the
     expect(calls.filter((c) => c.method === 'dispatch')).toHaveLength(0)
     fireEvent.keyDown(list, { key: 's', ctrlKey: true })
     await waitFor(() => expect(calls.some((c) => c.method === 'save_info')).toBe(true))
+  })
+})
+
+describe('App keyboard: F2 (audit round 87)', () => {
+  it('does not break off a carry', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByText(/beta/))
+    fireEvent.keyDown(window, { key: 'Insert' })
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(screen.queryByLabelText('Umbenennen')).toBeNull()
+    expect(document.querySelector('.grabbed')).not.toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(await screen.findByLabelText('Umbenennen')).toBeInTheDocument()
+  })
+
+  it('a name left as it was is no change', async () => {
+    const calls = await renderApp()
+    fireEvent.click(screen.getByText(/beta/))
+    for (const [typed, count] of [[null, 0], ['  beta ', 0], ['neu', 1]]) {
+      fireEvent.keyDown(window, { key: 'F2' })
+      const field = await screen.findByLabelText('Umbenennen')
+      if (typed) fireEvent.change(field, { target: { value: typed } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await waitFor(() => expect(screen.queryByLabelText('Umbenennen')).toBeNull())
+      expect(calls.filter((c) => c.method === 'dispatch' && c.args[1].type === 'Rename')).toHaveLength(count)
+    }
   })
 })
 

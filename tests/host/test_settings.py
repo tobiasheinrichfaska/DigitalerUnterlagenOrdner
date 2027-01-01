@@ -138,3 +138,10 @@ def test_s4_settings_types_validated(tmp_path):
     p.write_text(json.dumps({"datev_mode": "false", "dms_base_url": 5}))
     got = load_settings(str(p))
     assert got["datev_mode"] is False and got["dms_base_url"] is None
+
+
+def test_a_mark_an_editor_puts_at_the_start_keeps_the_settings(tmp_path):
+    """Audit round 80."""
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xef\xbb\xbf" + b'{"datev_mode": true}')
+    assert settings.load_settings(str(path))["datev_mode"] is True

@@ -36,7 +36,7 @@ Das PDF-Tool ist die zweite Arbeitsfläche: Es öffnet **ein einzelnes PDF** in 
 **Schritte:**
 1. Auf **✎ Text** klicken.
 2. Auf die Seite klicken und eine Notiz eintippen, z. B. „Geprüft 27.06.“.
-3. Auf **💾 Speichern** klicken und den Statustext rechts in der Leiste beobachten.
+3. Auf **💾 Speichern** klicken (oder **Strg+S** drücken) und den Statustext rechts in der Leiste beobachten.
 4. Das PDF-Tool-Fenster schließen und im Hauptfenster das Dokument ansehen.
 
 **Erwartet:**

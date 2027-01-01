@@ -228,9 +228,11 @@ def _damaged_utf8(data: bytes) -> Optional[str]:
 
 
 def _utf16_without_bom(data: bytes) -> Optional[str]:
-    """The codec if at least every second character has a zero as its upper byte, as no 8-bit text does."""
-    for codec, upper in (("utf-16-le", data[1::2]), ("utf-16-be", data[::2])):
-        if upper.count(0) * 2 > len(upper):
+    """The codec if at least every second character has a zero as its upper byte and next to none as its lower one.
+    Zeros in both are an 8-bit text padded with them (cut off by a crash, fixed fields)."""
+    data = data.rstrip(b"\0")
+    for codec, upper, lower in (("utf-16-le", data[1::2], data[::2]), ("utf-16-be", data[::2], data[1::2])):
+        if upper.count(0) * 2 > len(upper) and lower.count(0) * 10 <= upper.count(0):
             return codec
     return None
 

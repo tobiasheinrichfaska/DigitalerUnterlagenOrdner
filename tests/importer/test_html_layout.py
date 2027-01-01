@@ -71,6 +71,12 @@ def test_text_a_mail_hides_on_purpose_is_not_announced():
     assert C.html_to_pdf(html).warning is None
 
 
+def test_what_the_page_is_compared_with_goes_on_after_the_title_and_the_style_sheet():
+    """Audit round 80: it may not end there, or half a mail could be missing without a word."""
+    html = "<head><title>Mail</title><style>.no{display:none}</style></head><p>Betrag</p><p class=no>Vorschau</p><p>Ende</p>"
+    assert C._html_plain_text(html, C._ShownText) == "Betrag\nEnde"
+
+
 # --- a long table cell ----------------------------------------------------------
 @pytest.mark.parametrize("frame", [
     "<table><tr><td>{}</td></tr></table>",

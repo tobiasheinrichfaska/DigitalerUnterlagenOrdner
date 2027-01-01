@@ -321,6 +321,9 @@ describe('App — an answer that comes after a newer one', () => {
     await act(async () => { split.resolve(state(2, 'teil1', 'teil2', 'zweites')) })
     expect(chosen()).toEqual([shown])
     await waitFor(() => expect(called(calls, 'page_count').some((c) => shown.includes(c.args[1]))).toBe(true), SLOW)
+    fireEvent.click(screen.getByText('zweites'), { shiftKey: true }) // a range starts at what is marked (audit round 80)
+    expect(shown).toMatch(/teil1/)
+    expect(chosen().map((name) => name.replace('📄 ', ''))).toEqual(['teil1', 'teil2', 'zweites'])
   })
 
   it('a deletion undone before its answer leaves nothing unsaved', async () => {

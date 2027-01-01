@@ -287,6 +287,20 @@ def test_a_name_with_a_date_keeps_it_and_gets_the_ending(tmp_path, monkeypatch):
         "Belege 31.12.2026_Teil_1.pdf", "Belege 31.12.2026_Teil_2.pdf"]
 
 
+def test_the_pdf_tool_adds_the_ending_as_well(tmp_path, monkeypatch):
+    """Audit round 80: its „Speichern unter…“ refused such a name instead."""
+    window = _SaveDialog(str(tmp_path / "Belege 31.12.2026"))
+    monkeypatch.setattr(host.webview, "windows", [window])
+    opened = tmp_path / "a" / "x.pdf"
+    opened.parent.mkdir()
+    opened.write_bytes(create_valid_pdf(1))
+    api = host.HostApi(CoreApi(), uid="w")
+    api._startup_path = str(opened)
+    sid = api.open(None, str(opened))["session"]
+    assert api.save_pdf_as(sid, base64.b64encode(create_valid_pdf(1)).decode())["ok"]
+    assert _files(tmp_path) == ["Belege 31.12.2026.pdf"]
+
+
 @pytest.mark.parametrize("name", ["Mappe.belegtool", "Mappe.BELEGTOOL", "Mappe.pdf"])
 def test_an_ending_the_program_opens_is_left_alone(tmp_path, monkeypatch, name):
     window = _SaveDialog(str(tmp_path / name))

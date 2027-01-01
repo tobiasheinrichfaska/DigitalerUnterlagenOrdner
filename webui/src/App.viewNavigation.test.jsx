@@ -39,6 +39,22 @@ describe('in a filtered view (audit R3-UI-3)', () => {
     const sel = [...container.querySelectorAll('.row.selected')].map((r) => r.textContent)
     expect(sel.join('')).toMatch(/Kindblatt/)
   })
+  it('an entry an undo takes away hands over to none: its neighbour may be hidden (audit round 80)', async () => {
+    const [a, c] = [leaf('A', 'Telekom', { tags: ['Steuer'] }), leaf('C', 'Sonstiges')]
+    const d = leaf('D', 'Drittes', { tags: ['Steuer'] })
+    const doc = (...kids) => ({ ok: true, session: 's', tree: root(...kids), can_undo: true, can_redo: false })
+    installBridge(root(a, c, d), { open: () => doc(a, c, d), undo: () => doc(c, d) })
+    const { container } = render(<App />)
+    await screen.findByText(/Telekom/)
+    search(container, 'Steuer')
+    fireEvent.click(screen.getByText(/Telekom/))
+    press('z', { ctrlKey: true })
+    await waitFor(() => expect(screen.queryByText(/Telekom/)).toBeNull())
+    await settle()
+    search(container, '')
+    expect(screen.getByText(/Sonstiges/)).toBeInTheDocument()
+    expect(selText(container)).toBe('')
+  })
   it('Insert picks nothing up: the places shown are not the places in the tree (audit round 77)', async () => {
     const calls = installBridge(root(leaf('A', 'Telekom', { tags: ['Steuer'] }), leaf('C', 'Sonstiges'), leaf('D', 'Drittes', { tags: ['Steuer'] })))
     const { container } = render(<App />)

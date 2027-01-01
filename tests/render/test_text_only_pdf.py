@@ -58,7 +58,7 @@ def test_compress_options_text_pdf_only_offers_structural_method():
 
 
 # --- audit R15/R16
-def _mk(content, ap_image=False):
+def _mk(content, ap_image=False, ap_content=b"q 100 0 0 100 0 0 cm /Im0 Do Q"):
     pdf = pikepdf.new()
     pdf.add_blank_page(page_size=(200, 200))
     p = pdf.pages[0]
@@ -68,9 +68,10 @@ def _mk(content, ap_image=False):
         img.Type, img.Subtype = pikepdf.Name.XObject, pikepdf.Name.Image
         img.Width = img.Height = 2
         img.ColorSpace, img.BitsPerComponent = pikepdf.Name.DeviceGray, 8
-        ap = pdf.make_stream(b"q 100 0 0 100 0 0 cm /Im0 Do Q")
+        ap = pdf.make_stream(ap_content)
         ap.Type, ap.Subtype, ap.BBox = pikepdf.Name.XObject, pikepdf.Name.Form, [0, 0, 100, 100]
-        ap.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=img))
+        if b"/Im0" in ap_content:
+            ap.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=img))
         ann = pdf.make_indirect(pikepdf.Dictionary(
             Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Stamp, Rect=[0, 0, 100, 100],
             AP=pikepdf.Dictionary(N=ap)))
@@ -85,6 +86,8 @@ def test_inline_and_annotation_images_are_not_text_only():
     for sep in (b"/", b" /", b"\n/", b"<<"):
         inl = b"q 100 0 0 100 0 0 cm BI" + sep + b"W 2/H 2/CS/G/BPC 8 ID \x00\xff\xff\x00\nEI Q"
         assert not is_text_only_pdf(_mk(inl)), sep
+        assert not is_text_only_pdf(_mk(b"BT ET", ap_image=True, ap_content=inl)), sep  # a stamp (audit round 80)
+    assert is_text_only_pdf(_mk(b"BT ET", ap_image=True, ap_content=b"0 0 9 9 re f"))
     assert not is_text_only_pdf(_mk(b"BT ET", ap_image=True))
 
 

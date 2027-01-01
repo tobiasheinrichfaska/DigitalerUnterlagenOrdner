@@ -35,6 +35,17 @@ def test_hidden_layers_stay_hidden_through_save_export_and_datev(tmp_path, base_
     assert dark_pages(api._datev_effective_bytes(sid)) == want
 
 
+def test_a_layer_shown_although_the_rest_starts_hidden_stays_shown():
+    """Audit round 80: /BaseState /OFF with the layer listed in /ON."""
+    with pikepdf.open(io.BytesIO(layered_pdf(2, base_off=True))) as pdf:
+        pdf.Root.OCProperties.D.ON = pikepdf.Array([pdf.Root.OCProperties.OCGs[0]])
+        out = io.BytesIO()
+        pdf.save(out)
+    data = out.getvalue()
+    assert dark_pages(data) == [True, True]
+    assert [dark_pages(part) for part in RealEngine().split(data)] == [[True]] * 2
+
+
 def test_hidden_layers_stay_hidden_in_split_and_merge(tmp_path):
     data, shown = layered_pdf(3), layered_pdf(1, shown=True)
     engine = RealEngine()

@@ -21,6 +21,7 @@ Windows-only (pywin32). The lock is off by default; only enabled via settings.
 
 from __future__ import annotations
 
+import errno
 import os
 import sys
 
@@ -28,6 +29,11 @@ from infra.log_config import logger
 
 
 _WRITE_CHUNK = 4 * 1024 * 1024  # r9 W13: bounded WriteFile size, no whole-file RAM copy
+
+
+# Windows error -> errno: full disk / quota, access denied, write protected, locked by another program
+_ERRNO = {39: errno.ENOSPC, 112: errno.ENOSPC, 1295: errno.ENOSPC,
+          5: errno.EACCES, 19: errno.EACCES, 32: errno.EACCES, 33: errno.EACCES}
 
 
 class FileInUseError(Exception):
@@ -98,6 +104,14 @@ class FileLock:
         while the lock denies write-sharing): seek 0, write, truncate, flush to disk."""
         if self._handle is None:
             raise RuntimeError("overwrite called without an acquired lock")
+        import pywintypes
+
+        try:
+            self._overwrite(data)
+        except pywintypes.error as e:  # no OSError, which is what every caller of a write expects
+            raise OSError(_ERRNO.get(e.winerror, errno.EIO), e.strerror) from e
+
+    def _overwrite(self, data: bytes) -> None:
         import win32con
         import win32file
 

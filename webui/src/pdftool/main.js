@@ -325,6 +325,23 @@ const saveBack = whileSaving(async () => {
   }
 })
 saveBtn?.addEventListener('click', saveBack)
+// Ctrl+S like in the organizer. The focus leaves a form field first, as with a click: that commits what is being typed.
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return
+  e.preventDefault() // also while nothing can be saved: never the browser's own "save page"
+  if (!saveBtn || saveBtn.disabled) return
+  const field = e.target.closest?.('input, textarea, select')
+  const note = e.target.closest?.('.internal')?.closest('.freeTextEditor') // being written; PDF.js ends that on Ctrl+S
+  if (field) saveBtn.focus()
+  saveBtn.click()
+  // Back to where the user types. Left only selected, the next Backspace would delete the whole note.
+  field?.focus()
+  if (note?.isConnected) {
+    note.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    window.getSelection().selectAllChildren(document.activeElement)
+    window.getSelection().collapseToEnd()
+  }
+})
 
 // --- DATEV (mode only; this surface opens a DATEV checkout .pdf) -------------
 // Bake the current edits into the node first (so the effective bytes DATEV receives reflect

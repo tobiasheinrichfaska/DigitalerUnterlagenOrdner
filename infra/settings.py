@@ -82,7 +82,7 @@ def load_settings(path: str = None) -> dict:
     """Settings from disk, merged over ``DEFAULTS`` (a missing/corrupt file ⇒ defaults)."""
     p = path or settings_path()
     try:
-        with open(p, encoding="utf-8") as f:
+        with open(p, encoding="utf-8-sig") as f:  # an editor may put a mark at the start
             data = json.load(f)
         if not isinstance(data, dict):
             return dict(DEFAULTS)

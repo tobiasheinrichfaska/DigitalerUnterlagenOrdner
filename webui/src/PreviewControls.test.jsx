@@ -411,6 +411,27 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect([...screen.getByRole('combobox').options].some((o) => /KB/.test(o.textContent))).toBe(false)
   })
 
+  it('a change that does not touch the compression leaves the slider and its list (audit round 80)', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'status80' }))
+    await flush()
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '100' } })
+    fireEvent.mouseUp(screen.getByRole('slider'))
+    await flush()
+    update(utils, makeNode({ id: 'status80', status: 'erfasst' }))
+    await flush()
+    expect(screen.getByRole('slider')).toHaveValue('100')
+    expect(calls.at(-1)[2]).toBe(100)
+  })
+
+  it('the uncompressed version of an uncompressed entry is what is stored: nothing to apply (audit round 80)', async () => {
+    api(() => both)
+    setup(makeNode({ id: 'plain80' }))
+    await flush()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'original' } })
+    expect(screen.getByRole('button', { name: /übernommen/ })).toBeDisabled()
+  })
+
   it('the sizes stay when the shown choice itself was applied (audit round 46)', async () => {
     const calls = api(() => both)
     const utils = setup(makeNode({ id: 'apply46' }))

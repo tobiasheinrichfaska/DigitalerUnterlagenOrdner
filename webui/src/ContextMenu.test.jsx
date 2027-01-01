@@ -101,6 +101,20 @@ describe('ContextMenu', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'SplitInto', size: 5, into_folder: false, node_id: 'L' })
   })
 
+  it('Split submenu: "N Seiten → neuer Ordner…" puts the parts into a folder', () => {
+    const { dispatch } = setup(leaf)
+    vi.spyOn(window, 'prompt').mockReturnValueOnce('2')
+    fireEvent.mouseEnter(screen.getByText(/Aufteilen/).parentElement)
+    fireEvent.click(screen.getByText('N Seiten → neuer Ordner…'))
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SplitInto', size: 2, into_folder: true, node_id: 'L' })
+  })
+
+  it('a status goes to the entry clicked, not to others that are marked (audit round 85)', () => {
+    const { dispatch } = setup(leaf, { selectedIds: ['X', 'Y'] })
+    fireEvent.click(screen.getByText('Erfasst'))
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SetStatus', status: 'erfasst', node_id: 'L' })
+  })
+
   it('Split submenu: cancelled N prompt dispatches nothing', () => {
     vi.spyOn(window, 'prompt').mockReturnValue(null)
     const { dispatch, onClose } = setup(leaf)

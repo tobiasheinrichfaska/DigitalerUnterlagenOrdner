@@ -57,3 +57,58 @@ test('„✎ Text“ waits until the document can take text (audit round 53)', a
   await page.locator('.annotationEditorLayer.freetextEditing').first().click({ position: { x: 200, y: 300 } })
   await expect(page.locator('.freeTextEditor')).toHaveCount(1)
 })
+
+/** A PDF written by hand; PDF.js rebuilds the missing table of objects. */
+const onePage = (page, content, image) => Buffer.concat([
+  `%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</XObject<</I 5 0 R>>>>${page}>>endobj
+4 0 obj<</Length ${content.length}>>stream\n${content}\nendstream endobj
+5 0 obj<</Type/XObject/Subtype/Image/Width 16/Height 16/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/JPXDecode/Length ${image.length}>>stream\n`,
+  image, '\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF',
+].map((part) => Buffer.from(part)))
+// 16 x 16 points of grey 60, packed as JPEG 2000
+const SCAN = Buffer.from('AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAAEAAAABAAAQcHAAAAAAAPY29scgEAAAAAABEAAACVanAyY/9P/1EAKQAAAAAAEAAAABAAAAAAAAAAAAAAABAAAAAQAAAAAAAAAAAAAQcBAf9SAAwAAAABAAQEBAAB/1wAEEBASEhQSEhQSEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAAFwAB/5PPtAgHL4CAgID/2Q==', 'base64')
+
+/** Opens `pdf` as an entry of the organizer; what is saved lands in window.__saved. */
+async function openEntry(page, pdf) {
+  await page.addInitScript((data_b64) => {
+    window.pywebview = { api: {
+      config: () => ({ ok: true, startup_kind: 'node', startup_session: 's1' }),
+      open: () => ({ ok: false }),
+      get_pdf_bytes: () => ({ ok: true, name: 'Plan', data_b64 }),
+      datev_status: () => ({ ok: true, datev_mode: false }),
+      set_dirty: () => ({ ok: true }),
+      save_node_back: (_, saved) => { window.__saved = atob(saved); return { ok: true } },
+    } }
+  }, pdf.toString('base64'))
+  await page.goto('/pdf-tool.html')
+  await expect(page.locator('#btn-text')).toBeEnabled({ timeout: 20000 })
+}
+
+test('a scan packed as JPEG 2000 is shown, not a blank page (audit round 85)', async ({ page }) => {
+  await openEntry(page, onePage('/MediaBox[0 0 300 400]', 'q 300 0 0 400 0 0 cm /I Do Q', SCAN))
+  await expect.poll(() => page.evaluate(() => {
+    const canvas = document.querySelector('.page canvas')
+    return canvas && canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[0]
+  }), { timeout: 20000 }).toBe(60)
+})
+
+for (const unit of [1, 2]) {
+  test(`a note stands where the user clicked (UserUnit ${unit}, audit round 85)`, async ({ page }) => {
+    await openEntry(page, onePage(`/MediaBox[0 0 400 300]/UserUnit ${unit}`, '', SCAN))
+    await page.locator('#btn-text').click()
+    await expect(page.locator('.annotationEditorLayer.freetextEditing')).toBeVisible()
+    const sheet = await page.locator('.page').boundingBox()
+    const at = { x: sheet.x + sheet.width * 0.6, y: sheet.y + sheet.height * 0.3 }
+    await page.mouse.click(at.x, at.y)
+    await page.keyboard.type('BEZAHLT')
+    const note = await page.locator('.freeTextEditor').boundingBox()
+    expect(Math.abs(note.x - at.x)).toBeLessThan(15)
+    expect(Math.abs(note.y + note.height / 2 - at.y)).toBeLessThan(15)
+    await page.locator('#btn-save').click()
+    await expect.poll(() => page.evaluate(() => !!window.__saved)).toBe(true)
+    const [left, bottom, , top] = await page.evaluate(() => window.__saved.match(/\/Subtype \/FreeText[^]*?\/Rect \[([^\]]+)\]/)[1].split(' ').map(Number))
+    expect(Math.abs(left - 240)).toBeLessThan(15) // in the units of the page
+    expect(Math.abs((bottom + top) / 2 - 210)).toBeLessThan(15)
+  })
+}

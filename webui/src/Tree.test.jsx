@@ -127,6 +127,15 @@ describe('Tree', () => {
     expect(onRename).not.toHaveBeenCalled()
   })
 
+  it('a row cannot be dragged while its name is edited: the mouse marks text there (audit round 85)', () => {
+    renderTree({ selectedIds: ['L2'], primaryId: 'L2' })
+    const row = () => document.querySelector('[data-node="L2"]')
+    expect(row().draggable).toBe(true)
+    fireEvent.keyDown(row(), { key: 'F2' })
+    expect(row().querySelector('.rename-input')).not.toBeNull()
+    expect(row().draggable).toBe(false)
+  })
+
   it('rows are draggable and right-click opens the context menu', () => {
     const { onContext, container } = renderTree()
     expect(container.querySelector('.row[draggable="true"]')).toBeTruthy()

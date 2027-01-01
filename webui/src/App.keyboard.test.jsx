@@ -90,6 +90,13 @@ describe('App keyboard — modal gating', () => {
     expect(count()).toBeGreaterThan(0)
   })
 
+  it.each([['Ctrl+Y', { key: 'y' }], ['Ctrl+Shift+Z', { key: 'Z', shiftKey: true }]])('%s redoes', async (_name, key) => {
+    const both = { ok: true, session: 's', tree: TREE, can_undo: true, can_redo: true }
+    const calls = await renderApp({ open: () => both, undo: () => both, redo: () => both })
+    fireEvent.keyDown(window, { ...key, ctrlKey: true })
+    await waitFor(() => expect(calls.filter((c) => /^(un|re)do$/.test(c.method)).map((c) => c.method)).toEqual(['redo']))
+  })
+
   it('Delete / Ctrl+S / ArrowDown do nothing while the export dialog is open', async () => {
     const calls = await renderApp()
     // Select beta so Delete would normally dispatch

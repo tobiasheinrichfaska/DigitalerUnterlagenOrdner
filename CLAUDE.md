@@ -394,6 +394,8 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   names `[bgcolor][type]` so that brothers do not share one cached style. Accepted: `<li value>` does not count.
 - *Newer pages* (audit 81): `<header>`, `<section>` … are blocks (they lost their ground), what has `hidden` stays hidden, a
   `min-height` of a `position:relative` box counts (its foot was printed over the text), letter sizes in `vw`/`vh` become points.
+  What a tag hides by `visibility` is left out (a table cell stays, empty: the amounts behind it changed column), unless the page
+  makes anything visible again (audit 82). 16-bit and turned pictures inside a page are redrawn upright (`_picture_to_show`).
   No column is narrower than its longest word if there is room for all (`_Table._widen_narrow_columns`); a table with a
   dozen columns of amounts still breaks them. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
 
@@ -496,6 +498,7 @@ Status values: `""` (**no status — the new default**, no dot), `zu erfassen` (
 
 ### Rename & Help (v3.9.0)
 - **F2** renames the selected node inline ([`Tree.jsx`](webui/src/Tree.jsx)).
+- **Ctrl+S in a text field** (name, tag, search) takes over what is typed, then saves (audit 82); every other key stays with the field.
 - **❓ Hilfe** opens a how-to modal ([`HelpModal.jsx`](webui/src/HelpModal.jsx),
   content [`help/content.js`](webui/src/help/content.js)): DE + EN are the two authoritative
   versions (🇩🇪/🇬🇧 flags), help text authored best-effort for the other UI languages, unknown

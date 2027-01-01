@@ -68,7 +68,7 @@ The signed Microsoft Store version (see above) does not show these warnings. **P
 file these as bugs** — they're known limitations of the unsigned zip.
 
 ### Path B — From source
-1. Install **Python 3.12 or newer** (on PATH) and **Node.js**. *(CI tests 3.12, 3.13 and 3.14; the official prebuilt `.exe` is built with 3.13, see `build.ps1`.)*
+1. Install **Python 3.12 or newer** and **Git** (both on PATH) and **Node.js**. *(CI tests 3.12, 3.13 and 3.14; the official prebuilt `.exe` is built with 3.13, see `build.ps1`.)*
 2. In the project folder:
    ```powershell
    pip install -r requirements.txt

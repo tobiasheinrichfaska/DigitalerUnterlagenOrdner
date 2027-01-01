@@ -158,6 +158,29 @@ describe('in the group-by-tag view (audit R3N-1)', () => {
     expect(selText(container)).toMatch(/Yankee/)
     expect(selText(container)).not.toMatch(/Zulu/)
   })
+  it('exporting a folder from one group counts what THIS row does not show', async () => {
+    installBridge(root(folder('F', 'Mappe', [leaf('x', 'Xray', { tags: ['A'] }), leaf('y', 'Yankee', { tags: ['B'] })])))
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.contextMenu(screen.getAllByText(/Mappe/)[0])
+    fireEvent.click(await screen.findByText('Als PDF exportieren'))
+    expect(confirm.mock.calls[0]?.[0]).toMatch(/nicht sichtbare Belege: 1/)
+  })
+  it('a range over groups holds every entry once and no group', async () => {
+    const calls = installBridge(T, { config: () => ({ ok: true, default_dpi: 150, statuses: ['', 'erfasst'] }) })
+    const { container } = render(<App />)
+    await screen.findByText(/Xray/)
+    fireEvent.click(container.querySelector('.tvb-group input'))
+    const first = screen.getAllByText(/Xray/)[0]
+    fireEvent.mouseDown(first); fireEvent.click(first)
+    fireEvent.click(screen.getByText(/Zulu/), { shiftKey: true }) // x, y, group B, x again, z
+    fireEvent.contextMenu(screen.getByText(/Zulu/))
+    fireEvent.click(await screen.findByText('Erfasst'))
+    await waitFor(() => expect(dispatched(calls).filter((c) => /^SetStatus/.test(c.type))).toHaveLength(1))
+    expect(dispatched(calls).find((c) => /^SetStatus/.test(c.type)).node_ids).toEqual(['x', 'y', 'z'])
+  })
   it('a click on the other row of the chosen entry moves the start of a range there (audit round 50)', async () => {
     installBridge(T)
     const { container } = render(<App />)

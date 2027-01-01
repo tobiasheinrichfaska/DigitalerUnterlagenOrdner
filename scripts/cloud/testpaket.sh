@@ -19,6 +19,7 @@ case ${1:-} in
     d=$(mktemp -d); gh api "$R/actions/artifacts/$id/zip" > "$d/k.zip"; unzip -q "$d/k.zip" -d "$d/k"
     cp -r "$d/k/manual_tests/." manual_tests/; [ ! -d "$d/k/docs" ] || cp -r "$d/k/docs/." docs/
     { grep '^ D ' "$d/k/aenderungen.txt" || true; } | cut -c4- | tr -d '"' | while read -r f; do rm -f -- "$f"; done
+    set -o pipefail # a red test must not look like a good end
     "${BELEG_PYTHON:-/opt/belegvenv/bin/python}" -m pytest -q -p no:cacheprovider tests/repo/test_testkit.py | tail -1
     git status --short ;;
   *) sed -n 2,4p "$0"; exit 2 ;;

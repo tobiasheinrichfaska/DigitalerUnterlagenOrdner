@@ -198,10 +198,10 @@ def test_a_lost_letter_nobody_sees_is_not_announced():
 
 
 def test_raised_digits_and_fractions_do_not_become_another_number():
-    text = "10\u2076 Euro, 10\u207b\u00b3 und 2\u2153 Anteile, \u2153 allein, Schritt 1\u2460, CO\u2082"
+    text = "10\u2076 Euro, 10\u207b\u00b3 und 2\u2153 Anteile, \u2153 allein, Schritt 1\u2460, CO\u2082, 5\u00b2\u2074"
     for result in _both(text):
         seen = " ".join(pdfium_page_texts(result.data.getvalue())[0].split())
-        assert _spelled(seen) == "10^6 Euro, 10^-\u00b3 und 2 1/3 Anteile, 1/3 allein, Schritt 1(1), CO2"
+        assert _spelled(seen) == "10^6 Euro, 10^-\u00b3 und 2 1/3 Anteile, 1/3 allein, Schritt 1(1), CO2, 5\u00b2^4"
     entity = C.html_to_pdf("<p>10&#8310; 2&#8531;</p>").data.getvalue()
     assert visible_text(entity) == "10^621/3"
 

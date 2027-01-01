@@ -68,10 +68,19 @@ export function useKeyboard({
     }
     const onKey = (e) => {
       const tag = e.target?.tagName
-      // Text fields keep every key. A checkbox, slider or select takes no text: it keeps its own keys,
+      // Text fields keep every key but Ctrl+S. A checkbox, slider or select takes no text: it keeps its own keys,
       // but Ctrl+S / Ctrl+Z & co. work there as everywhere else.
       const control = tag === 'SELECT' || (tag === 'INPUT' && /^(checkbox|radio|range|button)$/.test(e.target.type))
-      if (tag === 'TEXTAREA' || (tag === 'INPUT' && !control)) return
+      if (tag === 'TEXTAREA' || (tag === 'INPUT' && !control)) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return
+        e.preventDefault()
+        if (e.repeat) return
+        const field = e.target
+        field.blur() // takes over what is being typed, as a click on the save button does
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
+        setTimeout(() => { if (field.isConnected && document.activeElement === document.body) field.focus() })
+        return
+      }
       if (control && (!(e.ctrlKey || e.metaKey) || NAV_KEYS.has(e.key) || e.key === 'Delete' || e.key === 'Insert')) return
       // R6-A3: a key already handled by a widget (roving menu focus) is not ours; Delete/arrows
       // typed on a button or inside a menu belong to that control (tree rows/chevrons excepted).

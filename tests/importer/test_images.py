@@ -223,6 +223,35 @@ def test_the_transparent_value_of_16_bit_grey_becomes_white(clear):
     assert [shown.getpixel((x, 0))[0] for x in range(3)] == [255, 200, clear // 256]
 
 
+@pytest.mark.parametrize("mode", ["L", "I;16", "RGBA", "CMYK", "P", "RGB", "1"])
+@pytest.mark.parametrize("orientation", [3, 6, 8])
+def test_a_turned_tiff_shows_its_picture(tmp_path, mode, orientation):
+    """Audit round 82: Pillow maps an uncompressed file it gets by name, with width and height already exchanged."""
+    upright = Image.new("L", (60, 90), 255)
+    upright.paste(0, (0, 0, 20, 45))
+    back = {3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90, 8: Image.Transpose.ROTATE_270}[orientation]
+    stored = upright.transpose(back)
+    stored = Image.frombytes(mode, stored.size, b"".join(bytes((0, v)) for v in stored.tobytes())) if mode == "I;16" \
+        else stored.convert("RGB").convert(mode)
+    path = tmp_path / "scan.tif"
+    stored.save(path, tiffinfo={274: orientation})
+    _, page = _first_page(standard_image(str(path)).data.getvalue())
+    w, h = page.size
+    assert w < h
+    dark = [[page.convert("L").getpixel((int(w * x), int(h * y))) < 128 for x in (.1, .25, .5, .9)] for y in (.1, .4, .6, .9)]
+    assert dark == [[True, True, False, False]] * 2 + [[False] * 4] * 2
+
+
+def test_16_bit_grey_in_which_zero_is_white_is_no_negative(tmp_path):
+    """Audit round 82: Pillow turns such values round for 1 and 8 bit only."""
+    path = tmp_path / "scan.tif"
+    Image.new("I;16", (8, 8), 60000).save(path, tiffinfo={262: 0})
+    with Image.open(path) as saved:
+        assert saved.tag_v2[262] == 0
+    _, page = _first_page(standard_image(str(path)).data.getvalue())
+    assert page.getpixel((page.width // 2, page.height // 2))[0] == pytest.approx(255 - 60000 // 256, abs=2)
+
+
 # --- security audit R20
 # S-2 ------------------------------------------------------------------------
 def test_s2_image_pixel_cap_checked_before_decode(tmp_path, monkeypatch):

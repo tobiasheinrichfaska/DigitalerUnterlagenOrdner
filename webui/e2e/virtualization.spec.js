@@ -38,6 +38,16 @@ test.describe('windowed preview virtualization', () => {
     await expect(page.locator('.win-preview .win-page').last().locator('img')).toBeVisible()
   })
 
+  test('the page shown belongs to the chosen document, also while the next one still loads', async ({ page }) => {
+    await installBridge(page, { pageCount: 60, pageCounts: { B: 3 } })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    await expect(page.locator('.page-info')).toContainText('1 / 60')
+    await page.evaluate(() => { const { api } = window.pywebview; window.pywebview = { api: new Proxy(api, { get: (t, k) => (/^page_/.test(k) ? () => new Promise(() => {}) : t[k]) }) } })
+    await page.getByText('beta').click()
+    await expect(page.locator('.page-info')).not.toContainText('60')
+  })
+
   // MT-39: each node keeps its own position, also across a much shorter document.
   test('the scroll position survives a visit to a shorter document', async ({ page }) => {
     await installBridge(page, { pageCount: 60, pageCounts: { B: 3 } })

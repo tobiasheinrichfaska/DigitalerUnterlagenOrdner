@@ -235,6 +235,44 @@ describe('App keyboard: a control that takes no text keeps its own keys, not the
   })
 })
 
+describe('App keyboard: Ctrl+S while a name or tag is typed (audit round 82)', () => {
+  const sent = (calls) => calls.map((c) => (c.method === 'dispatch' ? c.args[1].type : c.method)).filter((m) => /^(Rename|TagMany|save_info)$/.test(m))
+  it('takes over the name being typed, then saves', async () => {
+    const calls = await renderApp({ save_info: () => ({ ok: true }) })
+    fireEvent.click(screen.getByText(/beta/))
+    fireEvent.keyDown(window, { key: 'F2' })
+    const field = await screen.findByLabelText('Umbenennen')
+    field.focus()
+    fireEvent.change(field, { target: { value: 'neu' } })
+    expect(fireEvent.keyDown(field, { key: 's', ctrlKey: true })).toBe(false) // never the browser's own "save page"
+    await waitFor(() => expect(sent(calls)).toEqual(['Rename', 'save_info']))
+    expect(screen.queryByLabelText('Umbenennen')).toBeNull()
+  })
+  it('takes over the tag being typed, saves once and lets the user type on', async () => {
+    const calls = await renderApp({ save_info: () => ({ ok: true }) })
+    fireEvent.click(screen.getByText(/beta/))
+    if (!screen.queryByLabelText('+ Tag')) fireEvent.click(screen.getByRole('button', { name: /^Tags/ }))
+    const field = await screen.findByLabelText('+ Tag')
+    field.focus()
+    fireEvent.change(field, { target: { value: 'Miete' } })
+    fireEvent.keyDown(field, { key: 's', ctrlKey: true, repeat: true }) // a held key
+    await settle()
+    expect(sent(calls)).toEqual([])
+    fireEvent.keyDown(field, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(sent(calls)).toEqual(['TagMany', 'save_info']))
+    await settle()
+    expect(sent(calls)).toHaveLength(2)
+    expect(document.activeElement).toBe(field)
+  })
+  it('every other key stays with the field', async () => {
+    const calls = await renderApp({ save_info: () => ({ ok: true }) })
+    const field = document.querySelector('.tvb-search input') ?? document.body.appendChild(document.createElement('input'))
+    for (const extra of [{}, { ctrlKey: true, altKey: true }, { ctrlKey: true, shiftKey: true }]) expect(fireEvent.keyDown(field, { key: 's', ...extra })).toBe(true)
+    await settle()
+    expect(sent(calls)).toEqual([])
+  })
+})
+
 describe('App keyboard — a running carry ends (audit round 42)', () => {
   const T = root(leaf('A', 'alpha', { tags: ['bank'] }), leaf('B', 'beta'), leaf('C', 'gamma'))
   const row = (name) => screen.queryByText(new RegExp(name))?.closest('[role="treeitem"]')

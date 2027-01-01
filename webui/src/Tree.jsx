@@ -230,7 +230,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
-              e.stopPropagation()
+              if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) e.stopPropagation() // saving: useKeyboard
               if (e.key !== 'Enter' && e.key !== 'Escape') return
               refocus.current = true
               if (e.key === 'Enter') onRename(node.id, e.target.value)

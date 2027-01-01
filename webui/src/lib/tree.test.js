@@ -125,6 +125,9 @@ describe('successor: what is chosen when a change removed the chosen entry', () 
     expect(next(n('root', n('a'), { ...n('F'), is_folder: true }, n('e')), 'c')).toBe('F')
     expect(next(n('root', n('a'), n('e')), 'c')).toBe('e')
   })
+  it('of several above it takes the nearest', () => {
+    expect(next(n('root', n('a'), n('F', n('b'), n('c')), n('e')), 'd')).toBe('c')
+  })
   it('leaves an entry that is still there alone and survives an empty document', () => {
     expect(next(old, 'c')).toBeNull()
     expect(next(n('root'), 'c')).toBeNull()

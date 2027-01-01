@@ -374,6 +374,25 @@ describe('App — Speichern unter löst die DATEV-Verknüpfung in der Anzeige (R
     expect(screen.queryByText('Nach DATEV zurückschreiben')).toBeNull()
   })
 
+  it('„ausgecheckt“ of the old link is gone when the copy is filed anew', async () => {
+    const calls = await renderApp({
+      open: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, can_undo: false, can_redo: false,
+                     datev: { connected: true, source_name: 'Rechnung.pdf', checked_out_at_open: true } }),
+      save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/kopie.belegtool' }),
+      doc_state: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+      datev_file: () => ({ ok: true, provenance: { doc_guid: 'neu', file_id: 1 }, local_saved: 'C:/x/kopie.belegtool', local_kind: 'belegtool' }),
+    })
+    await screen.findByText(/in DATEV ausgecheckt/)
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    fireEvent.click(await screen.findByText('Nach DATEV ablegen'))
+    fireEvent.change(await screen.findByLabelText('Mandant'), { target: { value: 'cg-1' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    await waitFor(() => expect(called(calls, 'datev_file')).toHaveLength(1))
+    await screen.findByText(/Mit DATEV verknüpft/)
+    expect(screen.queryByText(/in DATEV ausgecheckt/)).toBeNull()
+  })
+
   it('control: the link stays when the backend kept it (same-path Save As)', async () => {
     const calls = await renderApp({
       save_file_as: () => ({ ok: true, session: 's', path: 'C:/x/orig.belegtool' }),

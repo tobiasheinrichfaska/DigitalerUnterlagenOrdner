@@ -126,7 +126,7 @@ def test_failed_locked_save_keeps_bak_and_wip(tmp_path):
     with pytest.raises(OSError):
         file_lock.write_through_lock(_FailingLock(str(p)), str(p), b"NEW " * 100)
     assert (tmp_path / "doc.belegtool.lock.bak").read_bytes() == GOOD  # safety copy kept
-    assert (tmp_path / "doc.belegtool.wip").exists()              # marker kept
+    assert (tmp_path / "doc.belegtool.lock.wip").exists()              # marker kept
 
 
 def test_restore_prefers_bak_when_wip_marker_present(tmp_path):
@@ -136,11 +136,11 @@ def test_restore_prefers_bak_when_wip_marker_present(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(GOOD)  # passes the head/tail check
     (tmp_path / "doc.belegtool.lock.bak").write_bytes(b"%PDF previous good\n%%EOF\n")
-    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
     file_lock.restore_from_bak(str(p))
     assert p.read_bytes() == b"%PDF previous good\n%%EOF\n"       # restored
     assert not (tmp_path / "doc.belegtool.lock.bak").exists()
-    assert not (tmp_path / "doc.belegtool.wip").exists()
+    assert not (tmp_path / "doc.belegtool.lock.wip").exists()
 
 
 def test_retry_save_after_failure_keeps_the_good_bak(tmp_path):
@@ -150,7 +150,7 @@ def test_retry_save_after_failure_keeps_the_good_bak(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)  # current on-disk state after the first failed save
     (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
-    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
     with pytest.raises(OSError):
         file_lock.write_through_lock(_FailingLock(str(p)), str(p), b"NEW " * 100)
     assert (tmp_path / "doc.belegtool.lock.bak").read_bytes() == GOOD  # untouched
@@ -160,20 +160,45 @@ def test_retry_save_success_clears_bak_and_wip(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)
     (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
-    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
     file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"NEW CONTENT")
     assert p.read_bytes() == b"NEW CONTENT"
     assert not (tmp_path / "doc.belegtool.lock.bak").exists()
-    assert not (tmp_path / "doc.belegtool.wip").exists()
+    assert not (tmp_path / "doc.belegtool.lock.wip").exists()
+
+
+@pytest.mark.parametrize("left", ["the marker cannot be deleted", "a crash before it is deleted"])
+def test_the_users_own_backup_never_replaces_a_finished_save(tmp_path, monkeypatch, left):
+    """Audit round 77: only the marker was left behind, and the copy beside it was taken for ours."""
+    p, own = tmp_path / "doc.belegtool", tmp_path / "doc.belegtool.bak"
+    p.write_bytes(GOOD)
+    own.write_bytes(b"%PDF my own old copy\n%%EOF\n")
+    remove = os.remove
+
+    def refuse(name):
+        if str(name).endswith("wip"):
+            raise PermissionError(13, "in use") if left.startswith("the marker") else KeyboardInterrupt
+        remove(name)
+
+    monkeypatch.setattr(file_lock.os, "remove", refuse)
+    try:
+        file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"%PDF saved\n%%EOF\n")
+    except KeyboardInterrupt:
+        pass
+    monkeypatch.setattr(file_lock.os, "remove", remove)
+    assert file_lock.restore_from_bak(str(p), _FakeLock(str(p))) is True
+    assert p.read_bytes() == b"%PDF saved\n%%EOF\n"
+    assert own.read_bytes() == b"%PDF my own old copy\n%%EOF\n"
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["doc.belegtool", "doc.belegtool.bak"]
 
 
 def test_restore_drops_stale_wip_without_bak(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(GOOD)
-    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")  # no .bak to restore from
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")  # no .bak to restore from
     file_lock.restore_from_bak(str(p))
     assert p.read_bytes() == GOOD                          # untouched
-    assert not (tmp_path / "doc.belegtool.wip").exists()   # stale marker cleaned
+    assert not (tmp_path / "doc.belegtool.lock.wip").exists()   # stale marker cleaned
 
 
 class _SneakyRemoveLock(_FakeLock):
@@ -181,7 +206,7 @@ class _SneakyRemoveLock(_FakeLock):
     already deleted the .wip marker (and the .bak) mid-save."""
     def overwrite(self, data):
         super().overwrite(data)
-        for suffix in (".wip", ".lock.bak"):
+        for suffix in (".lock.wip", ".lock.bak"):
             try:
                 os.remove(self.path + suffix)
             except OSError:
@@ -228,7 +253,7 @@ def _stage_interrupted(tmp_path):
     p = tmp_path / "doc.belegtool"
     p.write_bytes(TRUNC)
     (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD)
-    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
     return p
 
 
@@ -241,12 +266,12 @@ def test_restore_failure_keeps_bak_and_wip_then_retry_succeeds(tmp_path, monkeyp
     monkeypatch.setattr(shutil, "copyfile", boom)
     assert file_lock.restore_from_bak(str(p)) is False
     assert (tmp_path / "doc.belegtool.lock.bak").read_bytes() == GOOD   # safety net survives
-    assert (tmp_path / "doc.belegtool.wip").exists()
+    assert (tmp_path / "doc.belegtool.lock.wip").exists()
     monkeypatch.undo()
     assert file_lock.restore_from_bak(str(p)) is True
     assert p.read_bytes() == GOOD
     assert not (tmp_path / "doc.belegtool.lock.bak").exists()
-    assert not (tmp_path / "doc.belegtool.wip").exists()
+    assert not (tmp_path / "doc.belegtool.lock.wip").exists()
 
 
 def test_acquire_lock_raises_when_restore_fails(tmp_path, monkeypatch):

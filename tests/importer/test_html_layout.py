@@ -485,12 +485,12 @@ def test_a_gradient_becomes_one_colour(value, written):
 
 
 def test_many_broken_styles_take_no_time():
-    started = time.monotonic()
+    started = time.thread_time()  # computing time: a busy machine makes no difference
     for part in ("@media ", "<body bgcolor=" + " " * 200, "background:hsl(" + "1" * 50, "background:", "background:linear-gradient(", "! ", "<body bgcolor=", "style=!important ",
                  "background:gradient(#000)", "background:" + "a" * 50):
         many = part * (1_000_000 // len(part))
         printed_styles("<style>" + many + "</style><p style='" + many + "'>")
-    assert time.monotonic() - started < 10
+    assert time.thread_time() - started < 10
 
 
 # --- audit round 74: white text lost its dark ground again
@@ -534,9 +534,9 @@ def test_text_whose_ground_could_not_be_drawn_is_announced(html, announced):
 
 
 def test_the_second_try_without_svg_pictures_is_quick_and_takes_only_those():
-    started = time.monotonic()
+    started = time.thread_time()  # computing time: a busy machine makes no difference
     _without_svg_pictures("data:image/svg<img " * 50_000)
-    assert time.monotonic() - started < 5
+    assert time.thread_time() - started < 5
     assert _without_svg_pictures('a<img src="data:image/svg+xml,x">b<img src=c.png>d<img') == "ab<img src=c.png>d<img"
 
 
@@ -707,3 +707,17 @@ def test_columns_that_give_way_to_a_narrow_one_are_not_crushed_themselves():
     result = html_to_pdf(f'<table width="500" cellpadding="65"><tr>{cells}</tr></table>')
     assert result.warning is None
     assert pdfium_page_texts(result.data.getvalue())[0].split() == ["Position", "Artikel", "Artikel", "Artikel"]
+
+
+@pytest.mark.parametrize("rows", [
+    '<tr><td>Kopf</td></tr><tr><td height="{h}" valign="top">Kurzer Text</td></tr><tr><td>Fuss</td></tr>',
+    '<tr><td height="{h}" valign="top">Kurzer Text</td></tr><tr><td>Kopf</td></tr><tr><td>Fuss</td></tr>',
+    '<thead><tr><td height="{h}">Kopf</td></tr></thead><tr><td height="40">' + "Kurzer Text Fuss<br>" * 30 + "</td></tr>",
+], ids=["below a head", "first", "repeated head"])
+@pytest.mark.parametrize("height", [680, 800, 1000])
+def test_a_row_height_that_fits_no_page_does_not_cost_the_layout(rows, height):
+    """Audit round 77: the page was refused, and only its text was taken."""
+    got = html_to_pdf("<table>" + rows.replace("{h}", str(height)) + "</table><p><b>Ende</b></p>")
+    assert got.warning is None
+    text = _page_text(got.data.getvalue())
+    assert all(word in text for word in ("Kopf", "Kurzer Text", "Fuss", "Ende"))

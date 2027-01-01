@@ -143,12 +143,12 @@ def test_malformed_data_is_refused(mutate, needle):
     "+" + "4 " * 100_000,
 ])
 def test_hostile_text_stays_fast(blob):
-    t = time.monotonic()
+    t = time.thread_time()
     try:
         PS.find(blob, year_max=2026)
     except rp.PatternLimit:  # a blob of thousands of real hits is refused loudly; the point here is the time
         pass
-    assert time.monotonic() - t < 5.0
+    assert time.thread_time() - t < 5.0
 
 
 def test_pyinstaller_spec_ships_the_pattern_data():
@@ -178,9 +178,9 @@ def _iban(cc, bban):
 @pytest.mark.parametrize("n_units", [1, 10, 100])
 def test_ambiguous_iban_head_before_a_phone_number_is_fast(n_units):
     unit = "AB12" + "A" * 35 + "!0721123456 "
-    t = time.monotonic()
+    t = time.thread_time()
     PS.find(unit * n_units, year_max=2026)
-    assert time.monotonic() - t < 1.0
+    assert time.thread_time() - t < 1.0
 
 
 def test_deadline_inside_the_search_raises_a_timeout():

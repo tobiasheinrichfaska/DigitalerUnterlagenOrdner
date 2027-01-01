@@ -458,12 +458,12 @@ def test_powerpoint_conversions_run_one_after_another(tmp_path, com, monkeypatch
 def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_limit(tmp_path, com, monkeypatch):
     """A conversion that is still within its limit is not hung yet: the second waits for its turn and
     is refused with PPT_BUSY when the turn does not come; the first then completes normally."""
-    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 20, raising=False)
+    monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 120, raising=False)
     com.block = threading.Event()
     first, waiting = {}, threading.Event()
     real_wait = converters._wait_for
 
-    def wait_for(done, timeout):                                 # the first has read its limit (20 s)
+    def wait_for(done, timeout):                                 # the first has read its limit (120 s)
         waiting.set()
         return real_wait(done, timeout)
 
@@ -477,15 +477,15 @@ def test_a_second_powerpoint_waits_for_a_running_one_and_is_refused_after_the_li
 
     t = threading.Thread(target=run_first, daemon=True)
     t.start()
-    assert waiting.wait(10) and converters._PPT_SERIAL.locked()
+    assert waiting.wait(60) and converters._PPT_SERIAL.locked()
     monkeypatch.setattr(converters, "OFFICE_TIMEOUT_S", 0.3, raising=False)
-    box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 15)
+    box = _run_bounded(lambda: office_via_com(_write(tmp_path, "zwei.pptx", b"stub"), ".pptx"), 60)
     assert isinstance(box.get("error"), ValueError) and str(box["error"]) == converters.PPT_BUSY
     assert "POWERPNT.EXE" in converters.PPT_BUSY
     assert not converters._ppt_hung[0]                           # waiting is no hang
     com.block.set()                                              # the first returns (the fake then fails it)
     com.block = None
-    t.join(10)
+    t.join(60)
     assert not t.is_alive() and isinstance(first.get("error"), RuntimeError), first   # the fake's RPC error, no time-out
     assert not converters._PPT_SERIAL.locked() and not converters._ppt_hung[0]
     assert office_via_com(_write(tmp_path, "drei.pptx", b"stub"), ".pptx").data.getvalue().startswith(b"%PDF")

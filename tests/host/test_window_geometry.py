@@ -2,6 +2,10 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Tobias Heinrich
 """Pure validation for window-geometry persistence — so a window saved on a now-gone
 monitor falls back to the default instead of opening off-screen."""
+from unittest.mock import MagicMock
+
+import pytest
+
 from infra.window_geometry import geometry_visible, maximized_geometry, valid_geometry
 from infra import window_geometry
 
@@ -69,6 +73,25 @@ def test_the_next_start_is_maximized_again(monkeypatch, tmp_path):
     assert host._load_geometry() == {**G, "maximized": True}
     host._save_geometry(types.SimpleNamespace(**G))
     assert host._load_geometry() == G
+
+
+@pytest.mark.parametrize("saved", [None, G, {**G, "maximized": True}])
+def test_the_first_window_opens_as_it_was_left(monkeypatch, saved):  # audit round 77
+    import host
+    seen = {}
+
+    class Window:
+        uid = "w"
+        events = MagicMock()
+
+        def expose(self, *_functions):
+            pass
+
+    monkeypatch.setattr(host, "_load_geometry", lambda: saved)
+    monkeypatch.setattr(host.webview, "create_window", lambda *a, **k: seen.update(k) or Window())
+    host._open_window(MagicMock(), restore=True)
+    want = {"width": 1280, "height": 820, **(saved or {})}
+    assert {k: v for k, v in seen.items() if k in ("x", "y", "width", "height", "maximized")} == want
 
 
 # --- audit R9

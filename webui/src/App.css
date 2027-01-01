@@ -29,7 +29,7 @@
   flex: 1;
   display: flex;
   gap: 0; /* the splitter provides the spacing between tree and preview */
-  min-height: 0; /* allow children to scroll */
+  min-height: 140px; /* the panes scroll in themselves; in a window too low for them the page does (audit 77) */
   margin-top: 10px;
 }
 .pane { overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
@@ -308,8 +308,9 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
 .cm-haschild > .cm-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; }
 .cm-arrow { color: var(--muted); margin-left: 10px; }
 .cm-flyout { position: absolute; left: 100%; top: 0; margin-left: 2px; min-width: 210px; z-index: 1; }
-/* a low window (200 % scaling): the menu scrolls, and its submenu opens inside it */
-@media (max-height: 560px) {
+.cm-flyout.cm-left { left: auto; right: 100%; margin: 0 2px 0 0; }
+/* a low or narrow window (200 % scaling; same limits as submenuInside): the menu scrolls, and its submenu opens inside it */
+@media (max-height: 560px), (max-width: 760px) {
   .context-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
   .context-menu > * { flex-shrink: 0; }
   .context-menu .cm-flyout { position: static; margin: 0 0 0 12px; max-height: none; box-shadow: none; }

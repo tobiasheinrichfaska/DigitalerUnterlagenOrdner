@@ -61,7 +61,7 @@ Seit Version 3.10.0 zeigt die Symbolleiste **nur Symbole**; der Name erscheint a
 
 - **Eintrag** – eine Zeile im Baum: ein **Dokument** (hat Seiten) oder ein **Ordner** (enthält Einträge).
 - **„•“** neben 💾 und hinter dem Titel – es gibt ungespeicherte Änderungen.
-- **Roter Punkt vorn** in einer Zeile – über die Komprimierung dieses Dokuments ist noch nicht entschieden.
+- **Roter Ring vorn** in einer Zeile – über die Komprimierung dieses Dokuments ist noch nicht entschieden.
 - **Punkte am Zeilenende** – der Status: gelb = Zu erfassen, grün = Erfasst, rot = Vorjahr.
 
 ## Welche Version beschreiben die Anleitungen?
@@ -138,7 +138,7 @@ Wenn sich ein sichtbarer Ablauf im Programm ändert, gehört die Anpassung des T
 | 05 · MT-41 (C) | gefilterte Ansicht: Ziehen, Einfg, Entf, Ablegen, Importieren, ＋ Ordner und Kontextmenü gesperrt, Umbenennen möglich | Teile A, B, B2, B3 und D |
 | 06 · MT-43 | kleinste Fassung vorausgewählt und gemerkt, über 5 Seiten nichts berechnet, Text-PDF ohne Alternative, gespeicherte Varianten | Lesbarkeit und Aussehen |
 | 06 · MT-46 | berechnete Fassungen in der Datei, nach Neustart ohne Neuberechnung | Datei in einem fremden PDF-Betrachter |
-| 06 · MT-47 | rote Punkte verschwinden, bleiben nach Verschieben und Neustart weg, die zwei Scans behalten ihren | Aussehen der Punkte |
+| 06 · MT-47 | rote Ringe verschwinden, bleiben nach Verschieben und Neustart weg, die zwei Scans behalten ihren | Aussehen der Ringe |
 | 07 · MT-51 | drei Einträge in einem Schritt löschen und zurückholen, Markierung rückt nach | – |
 | 09 · MT-51 | Text hinzufügen, „•“ im Hauptfenster, FreeText in der gespeicherten Datei | Aussehen des Textes, Bedienung in WebView2 |
 | 09 · MT-52 | hinzugefügter Text bleibt nach dem erneuten Öffnen änderbar, die Änderung steht in der gespeicherten Datei | Aussehen des Textes |
@@ -156,7 +156,7 @@ Ohne Playwright, als vitest (`npm test`): 07 · MT-55 Breite der Baumansicht (zi
 | [05_react_ui.md](05_react_ui.md) | Bedienoberfläche: Start, Ziehen, mehrere Fenster, Tastenkürzel, große PDFs, Tags |
 | [06_status_cache_compression.md](06_status_cache_compression.md) | Statusleiste, Vorschau-Cache, Komprimierungsablauf |
 | [07_keyboard_delete_language.md](07_keyboard_delete_language.md) | Tastatur, Löschen mit Rückfragen, Umbenennen, Sprache, Darstellung |
-| [08_status_dots_help.md](08_status_dots_help.md) | Status-Regeln, roter Punkt, F2, Hilfe, Exportoptionen, Dateisperre |
+| [08_status_dots_help.md](08_status_dots_help.md) | Status-Regeln, roter Ring, F2, Hilfe, Exportoptionen, Dateisperre |
 | [09_pdf_tool.md](09_pdf_tool.md) | PDF-Tool: Text hinzufügen, Formulare ausfüllen |
 | [10_datev.md](10_datev.md) | DATEV-Modus – **braucht einen DATEV-Arbeitsplatz** |
 | [11_schwaerzen.md](11_schwaerzen.md) | Schwärzen: Balken ziehen, im Original oder als Kopie schwärzen, Rückfragen, Sicherungskopie, Mustersuche (IBAN, E-Mail, Telefon …) |

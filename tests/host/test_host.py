@@ -167,6 +167,10 @@ def test_is_datev_checkout_path_recognizes_shapes_and_rejects_others():
     assert host._is_datev_checkout_path(f"C:\\Temp\\DokorgPro\\{guid}\\9085416\\Rechnung")  # B
     assert not host._is_datev_checkout_path(f"C:\\Temp\\{guid}\\notnumeric")                # file-id not numeric
     assert not host._is_datev_checkout_path("C:\\Temp\\normal\\beleg.pdf")                  # no GUID at the tail
+    # a number alone is no checkout: such an original would be replaced without asking (audit round 77)
+    assert not host._is_datev_checkout_path("C:\\Belege\\2024\\123.pdf")
+    assert not host._is_datev_checkout_path("C:\\Belege\\2024\\123\\beleg.pdf")
+    assert not host._is_datev_checkout_path(f"C:\\Temp\\{guid[:-1]}\\123.pdf")
 
 
 def test_argv_no_file_is_no_target():
@@ -257,6 +261,17 @@ def test_main_aborts_with_warning_when_webview2_missing(monkeypatch):
     monkeypatch.delenv("BELEG_SKIP_WEBVIEW2_CHECK", raising=False)
     host.main()
     assert flags["warned"] and not flags["started"]  # warned the user, never opened a blank window
+
+
+def test_main_hands_the_file_of_the_command_line_to_the_window(monkeypatch):  # audit round 77
+    opened = []
+    monkeypatch.setattr(host, "_open_window", lambda core, *a, **k: opened.append((a, k)))
+    monkeypatch.setattr(host, "_configure_webview2_env", lambda: None)
+    monkeypatch.setattr(host.webview, "start", lambda *a, **k: None)
+    monkeypatch.setenv("BELEG_SKIP_WEBVIEW2_CHECK", "1")
+    host.main({"path": "C:\\x\\a.pdf", "kind": "pdf"})
+    host.main()
+    assert opened == [(("C:\\x\\a.pdf",), {"restore": True, "startup_kind": "pdf"}), ((), {"restore": True})]
 
 
 def test_hostapi_delegates_core_ops():

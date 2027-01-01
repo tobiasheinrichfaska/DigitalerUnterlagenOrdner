@@ -11,11 +11,12 @@ const statusLabel = (t, key) => t(STATUS_DE[key] ?? key)  // internal helper; no
 
 // A low window shows the submenu inside the menu (App.css, same limit): there it opens only by
 // click or key, because opening while the mouse passes over would move the items below.
-const submenuInside = () => window.innerHeight <= 560
+const submenuInside = () => window.innerHeight <= 560 || window.innerWidth <= 760
 
 export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport, confirmHidden = () => true, onDelete, onGroup, onOpenInPdfTool, onRedact, selectedIds, onSetCollapsed, onExpandAll, onCollapseAll, statuses = [], editLocked = false, draftId = null }) {
   const { t } = useT()
   const [splitOpen, setSplitOpen] = useState(false)
+  const [splitLeft, setSplitLeft] = useState(false) // no room right of the menu (wide tree)
   const menuRef = useRef(null)
   const returnFocusRef = useRef(null) // AX-10: who had focus when the menu opened
   const [pos, setPos] = useState(null)  // null until measured → render at cursor first
@@ -42,6 +43,9 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
       left: Math.max(4, Math.min(x, window.innerWidth - width - 4)),
       top: Math.max(4, Math.min(y, window.innerHeight - height - 4)),
     })
+    const flyout = menuRef.current.querySelector('.cm-flyout')
+    if (!flyout) setSplitLeft(false)
+    else if (flyout.getBoundingClientRect().right > window.innerWidth - 4) setSplitLeft(true)
   }, [menu, x, y, splitOpen])
   useLayoutEffect(() => {
     const el = menuRef.current
@@ -162,7 +166,7 @@ export function ContextMenu({ menu, dispatch, onClose, mergeIds, group, onExport
               {t('Aufteilen')}<span className="cm-arrow">▸</span>
             </button>
             {splitOpen && (
-              <div className="context-menu cm-flyout">
+              <div className={`context-menu cm-flyout${splitLeft ? ' cm-left' : ''}`}>
                 <button onClick={() => run({ type: 'Split' })}>{t('pro Seite')}</button>
                 <button onClick={() => splitN(false)}>{t('N Seiten pro Eintrag…')}</button>
                 <button onClick={() => run({ type: 'SplitInto', size: 1, into_folder: true })}>{t('pro Seite → neuer Ordner')}</button>

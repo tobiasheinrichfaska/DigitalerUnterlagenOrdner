@@ -164,7 +164,7 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 | 06·MT-44 | „Lesbarkeit geprüft" | ja | P ✓ | win |
 | 06·MT-45 | Splitten übernimmt, Abbruch | ja | P ✓ (Cancel-Tokens) | win |
 | 06·MT-46 | Fassungen bleiben erhalten | ja | P ✓ `test_variant_persistence` | win |
-| 06·MT-47 | Roter Punkt bleibt weg | ja | P ✓ `test_status_and_nogain`, Beispieldatei | win |
+| 06·MT-47 | Roter Ring bleibt weg | ja | P ✓ `test_status_and_nogain`, Beispieldatei | win |
 
 ### 07 Tastatur, Löschen, Sprache
 
@@ -187,8 +187,8 @@ Spalte „Auto?": ja / teilweise. Mechanismus: ✓ = Kern bereits durch vorhande
 | 08·MT-52 | Status am Ordner kaskadiert | ja | P ✓ | win |
 | 08·MT-53 | Sammelpunkte, schwarzer Punkt | ja | V ✓ `status.test.js` | ubuntu |
 | 08·MT-54 | Status bei Merge/Split | ja | P ✓ `test_split_merge` | win |
-| 08·MT-55 | Roter Punkt vorn | ja | P ✓ + V ✓ | win/ubuntu |
-| 08·MT-55b | Punkte verschwinden von selbst | ja | P ✓ + V (Sweep in App) ✓; Beispieldatei | win/ubuntu |
+| 08·MT-55 | Roter Ring vorn | ja | P ✓ + V ✓ | win/ubuntu |
+| 08·MT-55b | Ringe verschwinden von selbst | ja | P ✓ + V (Sweep in App) ✓; Beispieldatei | win/ubuntu |
 | 08·MT-56 | Umbenennen mit F2 | ja | V ✓ | ubuntu |
 | 08·MT-57 | Hilfe, Flaggen, Meldelinks | ja | V ✓ `HelpModal`; Links: Aufruf-URL prüfen | ubuntu |
 | 08·MT-58 | Exportoptionen | ja | V ✓ `ExportDialog`; P ✓ | win/ubuntu |

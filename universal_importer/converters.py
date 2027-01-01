@@ -834,7 +834,10 @@ class _Rule(HRFlowable):
 def _row_height(value=None):
     """A share of a height nobody named is no height: as a text it made reportlab refuse the page."""
     height = None if str(value).strip().endswith("%") else _xhtml2pdf_height(value)
-    return None if height is None else _AtLeast(height)
+    if height is None or getattr(_cells, "no_heights", False):
+        return None
+    _cells.named_height = True
+    return _AtLeast(height)
 
 
 def _keep_with_next(doc, flowables):
@@ -1048,6 +1051,17 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     html = _NO_BREAK_RE.sub(r"\1break-word", html)
 
     def _render(src: str, flowing: bool = True):
+        _cells.named_height = False
+        status, out = _try(src, flowing)
+        if status is None and _cells.named_height:  # rows that fit no page (or not below the repeated head)
+            _cells.no_heights = True
+            try:
+                status, out = _try(src, flowing)
+            finally:
+                _cells.no_heights = False
+        return status, out
+
+    def _try(src: str, flowing: bool):
         out = io.BytesIO()
         _cells.flowing = flowing
         try:

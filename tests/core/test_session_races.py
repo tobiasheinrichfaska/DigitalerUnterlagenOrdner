@@ -285,6 +285,43 @@ def test_save_response_reports_an_edit_made_during_the_write(tmp_path, monkeypat
 
 # --- 6: flat write-back must not claim the tree is saved -------------------------------
 
+@pytest.mark.parametrize("name", ["Neu.belegtool", "root.belegtool"])  # adopted as the document's name / already it
+def test_an_edit_while_the_first_save_takes_the_file_name_is_reported(tmp_path, monkeypatch, name):
+    """Audit round 77: „dirty“ was read before the wait for a running edit, so the answer called it saved."""
+    core = CoreApi()
+    opened = core.open(None)
+    sid, root = opened["session"], opened["tree"]["id"]
+    core.dispatch(sid, {"type": "Rename", "node_id": root, "name": "root"})
+    slock, edited = core._slock, []
+
+    def busy(session):  # another thread finishes its edit before the save gets this lock
+        if not edited and os.path.exists(tmp_path / name):
+            edited.append(1)
+            edited.append(core.dispatch(sid, {"type": "AddFolder", "parent_id": root, "name": "neu", "new_id": "n1"}))
+        return slock(session)
+
+    monkeypatch.setattr(core, "_slock", busy)
+    resp = core.save(sid, str(tmp_path / name))
+    assert resp["ok"] and edited[1]["ok"] and edited[1]["dirty"]
+    assert resp["dirty"] is True
+    assert resp["rev"] > edited[1]["rev"]
+
+
+def test_every_answer_about_the_saved_state_is_numbered(tmp_path):
+    """Audit round 77: without the number the page cannot tell that an edit has overtaken the answer."""
+    core = CoreApi()
+    opened = core.open(None)
+    sid, root = opened["session"], opened["tree"]["id"]
+    path = str(tmp_path / "a.belegtool")
+    revs = [opened["rev"]]
+    for _ in range(2):  # the first save, then an ordinary one
+        revs.append(core.dispatch(sid, {"type": "AddFolder", "parent_id": root, "name": "x"})["rev"])
+        answer = core.save(sid, path)
+        assert answer["dirty"] is False and answer["tree"]["children"][-1]["name"] == "x"
+        revs.append(answer["rev"])
+    assert revs == sorted(set(revs))
+
+
 def _flat(core, tmp_path):
     path = _checkout(tmp_path, "flat")
     sid = core.open(path=path)["session"]

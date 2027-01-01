@@ -61,7 +61,7 @@ Die Vorschau (rechts) mit Zoom, die Regler für DPI und Komprimierung darüber, 
 3. Zurücksetzen: in der Auswahlliste **unkomprimierte Fassung** wählen und erneut auf **❓ Lesbarkeit geprüft** klicken.
 
 **Erwartet:**
-- Schritt 1: Die komprimierte Fassung wird zum aktuellen Stand des Dokuments (ein Rückgängig-Schritt). Die Schaltfläche zeigt **✓ übernommen**; der rote Punkt **vorn** in der Zeile („Komprimierung noch nicht entschieden“) verschwindet.
+- Schritt 1: Die komprimierte Fassung wird zum aktuellen Stand des Dokuments (ein Rückgängig-Schritt). Die Schaltfläche zeigt **✓ übernommen**; der rote Ring **vorn** in der Zeile („Komprimierung noch nicht entschieden“) verschwindet.
 - Schritt 2: Das gewählte Verfahren ist weiterhin eingestellt.
 - Schritt 3: Das Dokument steht wieder auf der unkomprimierten Fassung.
 - *Nicht offensichtlich:* Es gibt **keine eigene Zurücksetzen-Schaltfläche** – zurückgesetzt wird, indem man die unkomprimierte Fassung wählt und sie übernimmt.
@@ -87,7 +87,7 @@ Die Vorschau (rechts) mit Zoom, die Regler für DPI und Komprimierung darüber, 
 - Schritt 3: Nach vier Drehungen ist die Ausgangslage wieder erreicht.
 - Schritt 4: Jede Drehung ist ein eigener Rückgängig-Schritt; **↶** nimmt nur die letzte zurück.
 - *Nicht offensichtlich:* Gedreht wird immer das **ganze Dokument**, nicht eine einzelne Seite. Um nur eine Seite zu drehen, das Dokument erst aufteilen (Bereich 02, MT-06), die Seite drehen und wieder zusammenführen.
-- *Nicht offensichtlich:* Nach dem Drehen wird die Komprimierung neu bewertet; der rote Punkt vorn in der Zeile kann deshalb kurz wieder erscheinen.
+- *Nicht offensichtlich:* Nach dem Drehen wird die Komprimierung neu bewertet; der rote Ring vorn in der Zeile kann deshalb kurz wieder erscheinen.
 
 ---
 

@@ -136,6 +136,8 @@ export default function App() {
       ? { ...live.state, dirty: live.dirty } : shown.current
     return { ...resp, rev, tree, can_undo, can_redo, dirty }
   }, [])
+  // „saved“ in the answer of a save or a write-back: an edit shown meanwhile is newer and stays unsaved
+  const noteSaved = (resp) => { if (!(resp.rev < shown.current?.rev)) setDirty(resp.dirty ?? false) }
 
   // stable identity (only stable state setters inside) so callbacks that depend
   // on it don't get re-created every render.
@@ -748,7 +750,7 @@ export default function App() {
       apply(resp)
       if (resp?.ok) {
         if (String(liveRef.current.selectedIds) !== String(selectedIds)) { afterChange(resp); return } // chosen meanwhile: stays chosen
-        setDirty(true)
+        setDirty(resp.dirty ?? true) // false: undone before this answer came
         setGrab(null) // the carry's tree still holds the deleted entries
         const focusId = keepId || nextId
         setSelectedIds(focusId ? [focusId] : [])
@@ -866,7 +868,7 @@ export default function App() {
       if (res.verdict === 'checked_out_self') {
         // The DATEV doc is checked out by ME → an API write-back is impossible; the local working
         // copy was saved instead and the user checks it in via DATEV.
-        setDirty(res.dirty ?? false)
+        noteSaved(res)
         setNotice(datevSavedNotice(t('In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken'), res))
       } else if (res.local_error) {
         // DATEV got the edit, but the parallel local save failed. Say BOTH facts (an error
@@ -878,7 +880,7 @@ export default function App() {
         // file name so the format is explicit — a .belegtool bundle (organizer) vs the plain
         // .pdf of a DATEV checkout — so the user can always tell WHICH format landed on disk.
         // Still dirty when a flat PDF could not carry the tree changes.
-        setDirty(res.dirty ?? false)
+        noteSaved(res)
         setNotice(datevSavedNotice(t('Nach DATEV zurückgeschrieben'), res))
       }
     } else if (res && res.verdict === 'declined') {
@@ -946,7 +948,7 @@ export default function App() {
           // Say both facts and keep the document dirty so the link can be re-saved locally.
           setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
         } else {
-          setDirty(res.dirty ?? false)
+          noteSaved(res)
           clearSeen(res)
           setNotice(datevSavedNotice(t('In DATEV abgelegt'), res))
         }
@@ -969,13 +971,13 @@ export default function App() {
     } else if (resp?.code === 'confirm_overwrite') {
       setOverwriteAsk({ path: resp.path, name: resp.name, backup: resp.backup, mode, store })
     } else if (resp?.ok) {
-      setDirty(resp.dirty ?? false); setNotice(t('Gespeichert')) // true: edited during the write
+      noteSaved(resp); setNotice(t('Gespeichert'))
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
       const { tree, rev } = newest(resp)
       if (tree) setState((prev) => (prev ? { ...prev, tree, rev, ...(resp.name ? { name: resp.name } : {}) } : prev))
       if (mode === 'as') {
-        // Save As to another path drops the DATEV link in the backend (the save response carries
-        // no tree) — re-read the document state so badge / write-back button follow (R5-D2b).
+        // Save As to another path drops the DATEV link in the backend (the page's own badge state
+        // is not part of the tree) — re-read the document state so badge / write-back button follow (R5-D2b).
         core.docState(session).then((r) => {
           // another document was opened meanwhile → this answer belongs to the old one (R5N-3)
           if (!r?.ok || epoch !== docEpoch.current || (r.session && r.session !== session)) return

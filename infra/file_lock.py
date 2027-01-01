@@ -126,10 +126,16 @@ def _own_bak(path: str) -> str:
     return path + ".lock.bak"
 
 
+def _own_wip(path: str) -> str:
+    """Our marker „a save is running“. Not the older ``<path>.wip``: left behind by a finished save, it
+    made the next opening take the user's own ``<path>.bak`` for our copy (audit round 77)."""
+    return path + ".lock.wip"
+
+
 def forget_interrupted_save(path: str) -> None:
     """``path`` was just written completely: nothing may be restored over it any more."""
-    wip = path + ".wip"
-    for name in (_own_bak(path), *([path + ".bak"] if os.path.exists(wip) else []), wip):
+    old = [path + ".bak", path + ".wip"] if os.path.exists(path + ".wip") else []  # of an older version
+    for name in (_own_bak(path), _own_wip(path), *old):
         try:
             os.remove(name)
         except OSError:
@@ -141,16 +147,16 @@ def restore_from_bak(path: str, lock: "FileLock | None" = None) -> bool:
     copy (``_own_bak``) holds the previous good bytes — restore it before opening. A save interrupted
     AFTER the %PDF header but before the trailer leaves a truncated file a header-only check
     would wrongly accept (→ silent data loss), so require BOTH a %PDF header and a %%EOF
-    trailer; otherwise restore from .bak. ``.bak``/``.wip`` are removed only after a
+    trailer; otherwise restore from .bak. The copy and the marker are removed only after a
     successful restore (R6-I-1: a failed copy used to delete the only good copy) — returns
     False and keeps both when the restore failed. With ``lock`` the bytes are written
     THROUGH the held handle (it denies our own writes)."""
-    bak = _own_bak(path)
-    wip = path + ".wip"
+    bak, wip = _own_bak(path), _own_wip(path)
     pending = os.path.exists(wip)  # a locked save started but never finished
     ours = True
-    if not os.path.exists(bak) and os.path.exists(path + ".bak"):  # an older version's, or the user's own
-        bak, ours = path + ".bak", pending
+    if not pending and not os.path.exists(bak):  # an older version's, or the user's own
+        bak, wip = path + ".bak", path + ".wip"
+        ours = pending = os.path.exists(wip)
     if not os.path.exists(bak):
         if pending:
             try:
@@ -227,8 +233,7 @@ def write_through_lock(lock: "FileLock", path: str, data: bytes) -> None:
     guarding the non-atomic in-place write with a sibling ``.bak`` of the previous bytes,
     removed only after a successful flush. If the current bytes can't be read AND the on-disk
     file is non-empty, abort rather than risk an unrecoverable truncated write."""
-    bak = _own_bak(path)
-    wip = path + ".wip"
+    bak, wip = _own_bak(path), _own_wip(path)
     # A leftover marker means the PREVIOUS locked save failed mid-write: the existing
     # .bak still holds the last good bytes — never refresh it from the current on-disk
     # state (Nebenbefund 1, QS 2026-11-04).

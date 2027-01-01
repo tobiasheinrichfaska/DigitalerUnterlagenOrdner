@@ -377,7 +377,8 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   the last part of a page that is to stay with the next one, which was laid out for ever, percent heights, `<hr width="600px">`,
   columns no wider than their padding and small ground pictures, now repeated as a bigger tile of at most 4 MP). A row
   height the page names is the LEAST height (audit 76, `_Table._calc`; Word and Outlook name one in every cell, and taken as
-  exact the text ran over the rows below); only a row with nothing to see in it keeps it exactly. A row
+  exact the text ran over the rows below); only a row with nothing to see in it keeps it exactly; a page refused with such heights is
+  laid out once more without them (audit 77). A row
   held by a `rowspan` is still shrunk, and if that does not fit either, only the text is taken (with a warning). `_text_state` checks every result (beyond the right/lower edge, shrunk below
   4 pt, more than half of the letters missing, printed over other text); if flowing cells caused it, the shrunk layout
   is taken (`_better_layout`), otherwise there is a warning. Signs of the two symbol fonts (≤, Ω, →, ✓) are drawn as
@@ -547,10 +548,11 @@ delete, allow read) — Acrobat-like (but later openers must allow FILE_SHARE_WR
   built in memory, then `FileLock.overwrite`. In-place overwrite isn't atomic, so a sibling
   **`.lock.bak`** of the previous bytes is written first and removed only after a successful flush
   (called `.bak` until audit 76, which overwrote and deleted a user's own `<file>.bak`; an old one is still used for the
-  rescue, but removed only with a `.wip` beside it);
+  rescue, but removed only with the old `.wip` beside it; the marker is `.lock.wip` since audit 77, so that a
+  marker left behind never points at the user's `.bak`);
   `open` **restores from it** if it finds the file truncated (interrupted save). Hardened
   2026-11-04 (QS N-2/Neben-1): an incomplete `WriteFile` raises (no silent short write), a
-  sibling **`.wip` marker** brackets the in-place write — `restore_from_bak` treats a leftover
+  sibling **`.lock.wip` marker** brackets the in-place write — `restore_from_bak` treats a leftover
   marker as authoritative (the old head+tail heuristic alone accepted a half-new/half-old file),
   and a retry after a failed save keeps the GOOD `.bak` instead of refreshing it from the
   broken on-disk state. Lock-off saving is **atomic** since 2026-11-04 (temp file +
@@ -674,7 +676,7 @@ questions), DATEV write-back / filing / export, `import_paths`
 / `import_bytes`. If the window shows another one meanwhile, nothing is sent / nothing is inserted, saved or
 linked there, and the message names what did not happen (`stale: true`; the UI also checks `docEpoch` and waits
 for a running open, `openingRef`). Answers that overtake each other (one thread per bridge call): every document state carries a rising `rev`, and
-`App.jsx` `newest` keeps the newer document. `save` / write-back responses carry `dirty` and the UI mirrors it; a flat
+`App.jsx` `newest` keeps the newer document. `save` / write-back responses carry `dirty` with such a number (`save` the whole state), and the UI mirrors it unless it shows a newer one (`noteSaved`); a flat
 write-back does not mark folder/name/tag/status changes as saved. Guards: `tests/core/test_session_races.py`,
 `webui/src/App.races.test.jsx`. Opening is deliberately not blocked (owner decision still open).
 

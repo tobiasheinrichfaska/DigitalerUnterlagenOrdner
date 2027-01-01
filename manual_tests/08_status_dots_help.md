@@ -1,6 +1,6 @@
 # 08 — Status-Punkte, F2, Hilfe, Exportoptionen, Dateisperre
 
-Die Regeln der Status-Punkte, der rote Punkt „Komprimierung noch nicht entschieden“, Umbenennen mit F2, das Hilfe-Fenster, die Optionen beim Export und die Dateisperre für gemeinsam genutzte Ablagen.
+Die Regeln der Status-Punkte, der rote Ring „Komprimierung noch nicht entschieden“, Umbenennen mit F2, das Hilfe-Fenster, die Optionen beim Export und die Dateisperre für gemeinsam genutzte Ablagen.
 
 ---
 
@@ -87,7 +87,7 @@ Die Regeln der Status-Punkte, der rote Punkt „Komprimierung noch nicht entschi
 
 ---
 
-## MT-55: Roter Punkt vorn – „Komprimierung noch nicht entschieden“
+## MT-55: Roter Ring vorn – „Komprimierung noch nicht entschieden“
 
 **Beispieldateien:** `Farbscan_Rechnung_3_Seiten.pdf`
 
@@ -98,27 +98,27 @@ Die Regeln der Status-Punkte, der rote Punkt „Komprimierung noch nicht entschi
 2. Den Eintrag anklicken, in der Auswahlliste ein Verfahren wählen und auf **❓ Lesbarkeit geprüft** klicken.
 
 **Erwartet:**
-- Schritt 1: Ein **roter Punkt vorn** in der Zeile bedeutet „Komprimierung noch nicht entschieden“ (so lautet auch der Hinweistext).
-- Schritt 2: Nach dem Übernehmen **verschwindet** der rote Punkt vorn.
-- *Nicht offensichtlich:* Lässt sich ein Dokument gar nicht verkleinern, verschwindet der Punkt ebenfalls (automatisch entschieden) – und **bleibt nach Speichern und erneutem Öffnen weg**.
-- Nicht verwechseln: Der Punkt **vorn** betrifft die Komprimierung, die Punkte am **Zeilenende** den Status.
+- Schritt 1: Ein **roter Ring vorn** in der Zeile bedeutet „Komprimierung noch nicht entschieden“ (so lautet auch der Hinweistext).
+- Schritt 2: Nach dem Übernehmen **verschwindet** der rote Ring vorn.
+- *Nicht offensichtlich:* Lässt sich ein Dokument gar nicht verkleinern, verschwindet der Ring ebenfalls (automatisch entschieden) – und **bleibt nach Speichern und erneutem Öffnen weg**.
+- Nicht verwechseln: Der Ring **vorn** betrifft die Komprimierung, die Punkte am **Zeilenende** den Status.
 
 ---
 
-## MT-55b: Punkte verschwinden von selbst, wenn nichts einzusparen ist
+## MT-55b: Ringe verschwinden von selbst, wenn nichts einzusparen ist
 
 **Beispieldateien:** `Viele_kleine_Belege.belegtool`
 
 **Voraussetzungen:** BelegTool ist gestartet.
 
 **Schritte:**
-1. Die Datei öffnen, alle Ordner aufklappen und die roten Punkte vorn beobachten, **ohne** einen Eintrag anzuklicken.
+1. Die Datei öffnen, alle Ordner aufklappen und die roten Ringe vorn beobachten, **ohne** einen Eintrag anzuklicken.
 
 **Erwartet:**
-- Innerhalb weniger Sekunden verschwinden die roten Punkte bei den 24 Text-Belegen in **Eingang** und **Ausgang** von selbst – ein Hintergrundlauf prüft die kleinen Dokumente (bis 5 Seiten).
-- Die beiden Dokumente im Ordner **Scans** **behalten** ihren roten Punkt, bis eine Komprimierung übernommen wird – sie lassen sich verkleinern.
+- Innerhalb weniger Sekunden verschwinden die roten Ringe bei den 24 Text-Belegen in **Eingang** und **Ausgang** von selbst – ein Hintergrundlauf prüft die kleinen Dokumente (bis 5 Seiten).
+- Die beiden Dokumente im Ordner **Scans** **behalten** ihren roten Ring, bis eine Komprimierung übernommen wird – sie lassen sich verkleinern.
 - Die Statusleiste kann währenddessen kurz **⚙ Komprimiere …** anzeigen.
-- *Nicht offensichtlich:* **Große** Dokumente (mehr als 5 Seiten) werden nicht von selbst geprüft, das wäre zu aufwendig. Sie behalten den Punkt, bis Sie die Auswahlliste der Verfahren öffnen und sich nichts Kleineres findet – oder bis Sie eine Fassung übernehmen.
+- *Nicht offensichtlich:* **Große** Dokumente (mehr als 5 Seiten) werden nicht von selbst geprüft, das wäre zu aufwendig. Sie behalten den Ring, bis Sie die Auswahlliste der Verfahren öffnen und sich nichts Kleineres findet – oder bis Sie eine Fassung übernehmen.
 
 ---
 

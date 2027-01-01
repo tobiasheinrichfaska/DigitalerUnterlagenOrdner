@@ -883,6 +883,20 @@ def test_save_back_reestablished_baseline_ok_path_caches_baseline(tmp_path):
     assert sid in core._datev_baseline         # re-established + cached
 
 
+def test_a_reestablished_baseline_is_kept_after_a_refusal(tmp_path):
+    """Audit round 77: asked anew at every attempt, a change made in DATEV since would count as ours."""
+    prov = {"doc_guid": GUID, "file_id": 1, "structure_item_id": 2}
+    core = _core_with_service(FakeService(prov=prov, writeback_result={"ok": False, "verdict": "conflict_content"}))
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core._datev_baseline.pop(sid, None)
+    asked = []
+    core._datev_reestablish_baseline = lambda *a: asked.append(1) or {
+        "open_change_dt": "t0", "was_checked_out_at_open": False, "opened_sha256": "h"}
+    for _ in range(2):
+        assert core.datev_save_back(sid, confirmed=True)["verdict"] == "conflict_content"
+    assert asked == [1] and core._datev_baseline[sid]["open_change_dt"] == "t0"
+
+
 def test_set_datev_mode_true_drops_old_service_and_rebuilds(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     from datev import inapp

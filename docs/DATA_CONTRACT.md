@@ -99,7 +99,7 @@ the original) and the still-rescuable original is never overwritten; `_import_pa
 
 **Save (unlocked) is atomic** (M-1): `PDFStorage.save` writes a sibling temp file
 and `os.replace`s it over the target (in-place fallback only when the target is
-held open elsewhere). The locked path keeps its `.lock.bak` scheme, now with a `.wip`
+held open elsewhere). The locked path keeps its `.lock.bak` scheme, now with a `.lock.wip`
 in-flight marker so an interrupted locked save is restored reliably on next open.
 
 This "PDF + embedded JSON" design means a `.belegtool` also opens as an ordinary

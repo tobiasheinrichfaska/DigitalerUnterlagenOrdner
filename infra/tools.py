@@ -9,7 +9,7 @@ from pypdf.errors import PdfReadError
 from pypdf.generic import NameObject
 from infra.limits import BOMB_CAP_BYTES
 from infra.log_config import logger
-from infra.pdf_pages import append_document, copy_pages, dropped_pages, missing_pages, strays
+from infra.pdf_pages import append_document, copy_pages, dropped_pages, missing_pages, settle_strays, strays
 
 # Deflate-bomb guard for the repair step: pikepdf re-encodes (and may inflate)
 # streams without a decoded-size bound. A genuine repaired PDF stays within a small
@@ -51,7 +51,8 @@ def repair_pdf(data: bytes) -> bytes:
     """Full rewrite (new xref, no bytes outside the PDF). Raises with the reason."""
     cap = max(_REPAIR_ABS_CAP, len(data) * _REPAIR_RATIO)
     try:
-        with pikepdf.open(io.BytesIO(data), suppress_warnings=True) as pdf:
+        with pikepdf.open(io.BytesIO(data), suppress_warnings=True, inherit_page_attributes=False) as pdf:
+            settle_strays(pdf)
             if not len(pdf.pages):
                 raise ValueError("keine lesbaren Seiten")
             buf = io.BytesIO()

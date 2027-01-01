@@ -326,13 +326,17 @@ def test_the_preview_of_a_damaged_pdf_shows_what_will_be_saved():
         assert not fixed.get_warnings()  # both libraries read a sound file from here on
 
 
-def test_a_page_with_another_parent_is_shown_as_it_will_be_saved():
-    """Audit round 84: pdfium takes the size from the parent the page names, the page copy from the one listing it."""
+@pytest.mark.parametrize("key, first, second", [
+    ("/MediaBox", [0, 0, 200, 300], [0, 0, 300, 200]), ("/CropBox", None, [0, 0, 90, 50]), ("/Rotate", None, 90)])
+def test_a_page_with_another_parent_keeps_its_look(key, first, second):
+    """Audit rounds 84, 85: pdfium takes the size from the parent the page names, the page copy from the one listing it."""
     from infra.tools import prepare_import
     pdf = pikepdf.new()
-    branches = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Pages, Count=1, Parent=pdf.Root.Pages, MediaBox=box))
-                for box in ([0, 0, 200, 300], [0, 0, 300, 200])]
-    for branch in branches:
+    branches = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Pages, Count=1, Parent=pdf.Root.Pages,
+                                                     MediaBox=[0, 0, 200, 300])) for _ in range(2)]
+    for branch, value in zip(branches, (first, second)):
+        if value is not None:
+            branch[key] = value
         branch.Kids = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
             Type=pikepdf.Name.Page, Parent=branch, Contents=pdf.make_stream(b"0 0 100 50 re f")))])
     pdf.Root.Pages.Kids, pdf.Root.Pages.Count = pikepdf.Array(branches), 2
@@ -343,6 +347,9 @@ def test_a_page_with_another_parent_is_shown_as_it_will_be_saved():
         pdf.save(out)
         ready = prepare_import(out.getvalue())
         assert ready.lost_pages == 0 and (ready.data == out.getvalue()) is not crossed
+        assert _pixels(ready.data) == _pixels(out.getvalue())  # as every viewer shows it
+        with pikepdf.open(io.BytesIO(ready.data), inherit_page_attributes=False) as done:
+            assert all(kid.Parent.objgen == branch.objgen for branch in done.Root.Pages.Kids for kid in branch.Kids)
         assert _pixels(ready.data) == _pixels(RealEngine().merge([ready.data]))
 
 

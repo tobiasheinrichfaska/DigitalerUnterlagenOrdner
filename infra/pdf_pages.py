@@ -349,23 +349,40 @@ def _seen_from(page, key):
     return None
 
 
-def strays(pdf) -> bool:
-    """Whether a page names another parent than the one listing it and takes another size or rotation
-    from there: the preview shows that, a page copy goes by the list (audit round 84). Open and ask
-    as for :func:`missing_pages`."""
-    keys, seen, todo = ("/MediaBox", "/CropBox", "/Rotate"), set(), [(pdf.Root.get("/Pages"), {})]
+def _stray_pages(pdf):
+    """(page, the node listing it, size/crop/rotation as pdfium finds them) where those differ from the page list."""
+    keys, seen, todo = ("/MediaBox", "/CropBox", "/Rotate"), set(), [(pdf.Root.get("/Pages"), None, {})]
     while todo:
-        node, above = todo.pop()
+        node, lister, above = todo.pop()
         if not isinstance(node, pikepdf.Dictionary) or (node.is_indirect and node.objgen in seen):
             continue
         seen.add(node.objgen)
         values = {**above, **{key: node[key] for key in keys if key in node}}
         kids = node.get("/Kids")
         if isinstance(kids, pikepdf.Array):
-            todo.extend((kid, values) for kid in kids)
-        elif any(repr(values.get(key)) != repr(_seen_from(node, key)) for key in keys):
-            return True
-    return False
+            todo.extend((kid, node, values) for kid in kids)
+            continue
+        found = {key: _seen_from(node, key) for key in keys}
+        if any(repr(values.get(key)) != repr(found[key]) for key in keys):
+            yield node, lister, found
+
+
+def strays(pdf) -> bool:
+    """Whether a page names another parent than the one listing it and takes another size or rotation
+    from there: the preview shows that, a page copy goes by the list (audit round 84). Open and ask
+    as for :func:`missing_pages`."""
+    return any(True for _ in _stray_pages(pdf))
+
+
+def settle_strays(pdf) -> None:
+    """Every page names the parent listing it and keeps the size and rotation the preview showed
+    (audit round 85). Open as for :func:`strays`."""
+    for page, lister, found in list(_stray_pages(pdf)):
+        for key, value in found.items():
+            if value is not None:
+                page[key] = value
+        if lister is not None:
+            page["/Parent"] = lister
 
 
 def dropped_pages(warnings) -> int:

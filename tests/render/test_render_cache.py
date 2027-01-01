@@ -99,6 +99,16 @@ def test_note_access_bumps_generation_and_history():
     assert svc.predicted("a", total=100)[0] == 6  # focus follows last access
 
 
+def test_a_page_rendered_while_its_entry_is_invalidated_is_not_kept():
+    """Audit round 85: after a redaction nothing of the old page stays in memory."""
+    def render(data, page, dpi):
+        svc.invalidate("a")
+        return b"old"
+    svc = RenderService(render, budget_bytes=10**7)
+    assert svc.render_window("a", 1, b"x", 0, 1, 100) == [b"old"]
+    assert svc.cache.get(("a", 1, 0, 100)) is None
+
+
 def test_invalidate_clears_node_pages():
     fake = FakeRenderer()
     svc = RenderService(fake, budget_bytes=10**7)

@@ -608,7 +608,35 @@ def test_fonts_of_one_name_with_other_letters_stay_apart(composite, default):
 
 @pytest.mark.parametrize("default", ["/Ar#69al 12 Tf 0 g", "0 g /Arial 0 Tf", None])
 def test_a_font_is_found_however_the_field_names_it(default, tmp_path):
-    api, sid = _api_with(tmp_path, _embedded_form(1, default=default))
+    _font_survives(_embedded_form(1, default=default), tmp_path)
+
+
+def test_a_font_named_by_the_field_above_is_found(tmp_path):
+    """Audit round 85: a field with several boxes names its font once, above them."""
+    with pikepdf.open(io.BytesIO(_embedded_form(1))) as pdf:
+        box = pdf.pages[0].obj.Annots[0]
+        above = pdf.make_indirect(Dictionary(FT=box.FT, T=box.T, V=box.V, DA=box.DA, Kids=Array([box])))
+        for key in ("/FT", "/T", "/V", "/DA"):
+            del box[key]
+        box.Parent = above
+        pdf.Root.AcroForm.Fields = Array([above])
+        _font_survives(_bytes(pdf), tmp_path)
+
+
+def test_a_number_among_the_fonts_costs_no_form(tmp_path):
+    with pikepdf.open(io.BytesIO(_embedded_form(1))) as pdf:
+        pdf.Root.AcroForm.DR.Font["/Broken"] = 7
+        data = _bytes(pdf)
+    api, sid = _api_with(tmp_path, data)
+    assert api.save(sid, str(tmp_path / "x.belegtool"))["ok"]
+    opened = CoreApi()
+    leaf, = opened._sessions[opened.open(path=str(tmp_path / "x.belegtool"))["session"]].document.root.children
+    with pikepdf.open(io.BytesIO(leaf.original_data)) as pdf:
+        assert "/Arial" in pdf.Root.AcroForm.DR.Font and len(pdf.Root.AcroForm.Fields) == 1
+
+
+def _font_survives(data, tmp_path):
+    api, sid = _api_with(tmp_path, data)
     assert api.save(sid, str(tmp_path / "x.belegtool"))["ok"]
     opened = CoreApi()
     leaf, = opened._sessions[opened.open(path=str(tmp_path / "x.belegtool"))["session"]].document.root.children

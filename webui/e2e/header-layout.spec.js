@@ -364,3 +364,39 @@ test('a very long message leaves room for tree and preview (audit round 56)', as
   const scrolls = await page.locator('p.error').evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto')
   expect(scrolls).toBe(true) // still readable to the end
 })
+
+// audit round 77: the submenu always opened to the right, out of a narrow window or beside a wide tree
+for (const [width, treeWidth] of [[540, 340], [900, 600], [1280, 340]]) {
+  test(`the submenu „Aufteilen“ stays inside the window (${width} px, tree ${treeWidth} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await installBridge(page)
+    await page.goto('/')
+    const pane = page.locator('.tree-pane')
+    await pane.evaluate((el, w) => { el.style.flexBasis = `${w}px` }, treeWidth)
+    const box = await pane.boundingBox()
+    await page.locator('.row', { hasText: 'alpha' }).click({ button: 'right', position: { x: box.width - 60, y: 10 } })
+    await page.getByRole('menuitem', { name: /^Aufteilen/ }).click()
+    const items = page.locator('.cm-flyout button')
+    await expect(items).toHaveCount(4)
+    for (const b of await items.all()) {
+      const { x, width: w } = await b.boundingBox()
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + w).toBeLessThanOrEqual(width)
+      await b.click({ trial: true })
+    }
+  })
+}
+
+// audit round 77: at 300 % and more the toolbar left tree and preview 16 px
+test('tree and preview stay usable in a very low window', async ({ page }) => {
+  await page.setViewportSize({ width: 427, height: 273 })
+  await installBridge(page)
+  await page.goto('/')
+  await page.getByText('beta').click()
+  expect((await page.locator('.tree-pane').boundingBox()).height).toBeGreaterThanOrEqual(140)
+  await page.mouse.move(200, 100)
+  await page.mouse.wheel(0, 1000) // the page itself scrolls to the rest
+  await expect(page.locator('.status-bar')).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+})

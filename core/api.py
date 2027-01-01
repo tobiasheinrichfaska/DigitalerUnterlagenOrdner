@@ -1907,20 +1907,21 @@ class CoreApi:
                 # written, but the new binding/dirty state belongs to the new document
                 stale = s is not None
             view_dir = self._view_dirs.get(session)
-            # an edit made while we wrote keeps the document dirty: the UI mirrors this
-            dirty = s is not None and s.dirty
         if was_untitled:  # AC-3; under the mutation lock: a running merge would write the old name back
             with self._slock(session), self._lock:
                 if self._sessions.get(session) is snap_session:
                     renamed = self._adopt_file_name_locked(snap_session, path)
         if view_dir:
             self._touch_view_dir(view_dir)  # saving through a view keeps it sweep-safe
-        out = {"ok": True, "session": session, "path": path, "dirty": dirty}
-        if renamed:  # AC-3: the UI shows the new document name (root is not persisted in the file)
-            with self._lock:
-                if session in self._sessions:
-                    out.update(self._doc_response_locked(session))
-                    out["name"] = self._sessions[session].document.root.name
+        out = {"ok": True, "session": session, "path": path, "dirty": False}
+        with self._lock:
+            # Read last, with its number: an edit made while we wrote, or while the name above waited
+            # for a running one, keeps the document dirty, and the page can tell which answer is newer.
+            s = self._sessions.get(session)
+            if s is not None and s is snap_session:
+                out.update(self._doc_response_locked(session))
+                if renamed:  # AC-3: the UI shows the new document name (root is not persisted in the file)
+                    out["name"] = s.document.root.name
         if stale:
             out["stale"] = True
         return out
@@ -3181,7 +3182,7 @@ class CoreApi:
                  f"saved={local.get('local_saved')!r} error={local.get('local_error')!r}")
             if local.get("local_saved"):
                 return {"ok": True, "verdict": "checked_out_self", **local,
-                        "dirty": self._datev_dirty(session)}
+                        **self._dirty_state(session)}
             return {"ok": False, "verdict": "checked_out_self", **local,
                     "error": local.get("local_error") or "Ausgecheckte Datei ist nicht beschreibbar."}
         if res.get("ok"):
@@ -3210,15 +3211,17 @@ class CoreApi:
                 # DATEV already has the edit (this is the ok-path); a locked local checkout file
                 # is expected, not a failure → drop the noise error so the UI shows a clean ✓.
                 res["local_error"] = None
-            res["dirty"] = self._datev_dirty(session)
+            res.update(self._dirty_state(session))
             if self._replaced(session, doc_session):
                 res["stale"] = True
         return res
 
-    def _datev_dirty(self, session) -> bool:
+    def _dirty_state(self, session) -> dict:
+        """``dirty`` for an answer without a tree, numbered like a document state: the page ignores
+        it once it shows a newer one."""
         with self._lock:
             s = self._sessions.get(session)
-            return s is not None and s.dirty
+            return {"dirty": s is not None and s.dirty, "rev": next(self._revs)}
 
     def _datev_swapped_result(self, res) -> dict:
         """The window got another document during the upload: report DATEV's verdict, but
@@ -3442,7 +3445,7 @@ class CoreApi:
             # link survives a window close; a .pdf is overwritten with the filed bytes). Mirror
             # datev_save_back. local_kind tells the UI which format was saved.
             res.update(self._datev_local_persist(session, data, doc_session, snapshot))
-            res["dirty"] = self._datev_dirty(session)
+            res.update(self._dirty_state(session))
         return res
 
     def datev_export(self, session: str, node_ids=None, options=None, client_guid: str = None,

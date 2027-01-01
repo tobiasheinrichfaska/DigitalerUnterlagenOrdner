@@ -674,7 +674,7 @@ questions), DATEV write-back / filing / export, `import_paths`
 / `import_bytes`. If the window shows another one meanwhile, nothing is sent / nothing is inserted, saved or
 linked there, and the message names what did not happen (`stale: true`; the UI also checks `docEpoch` and waits
 for a running open, `openingRef`). Answers that overtake each other (one thread per bridge call): every document state carries a rising `rev`, and
-`App.jsx` `newest` keeps the newer document. `save` / write-back responses carry `dirty` and the UI mirrors it; a flat
+`App.jsx` `newest` keeps the newer document. `save` / write-back responses carry `dirty` with such a number (`save` the whole state), and the UI mirrors it unless it shows a newer one (`noteSaved`); a flat
 write-back does not mark folder/name/tag/status changes as saved. Guards: `tests/core/test_session_races.py`,
 `webui/src/App.races.test.jsx`. Opening is deliberately not blocked (owner decision still open).
 

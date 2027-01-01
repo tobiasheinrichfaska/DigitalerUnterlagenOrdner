@@ -136,19 +136,19 @@ Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches
 
 ---
 
-## MT-47: Roter Punkt „noch nicht entschieden“ bleibt weg (Verschieben und erneutes Öffnen)
+## MT-47: Roter Ring „noch nicht entschieden“ bleibt weg (Verschieben und erneutes Öffnen)
 
 **Beispieldateien:** `Viele_kleine_Belege.belegtool`
 
-**Voraussetzungen:** BelegTool ist gestartet. Die Beispieldatei enthält 24 einseitige Text-Belege, bei denen sich **nichts einsparen** lässt, und im Ordner **Scans** zwei Dokumente, die sich verkleinern lassen. Jedes Dokument zeigt zunächst einen **roten Punkt vorn in der Zeile**.
+**Voraussetzungen:** BelegTool ist gestartet. Die Beispieldatei enthält 24 einseitige Text-Belege, bei denen sich **nichts einsparen** lässt, und im Ordner **Scans** zwei Dokumente, die sich verkleinern lassen. Jedes Dokument zeigt zunächst einen **roten Ring vorn in der Zeile**.
 
 **Schritte:**
-1. Die Datei öffnen, alle Ordner aufklappen und **einige Sekunden warten**, ohne etwas anzuklicken. Beobachten, wie die roten Punkte verschwinden.
-2. Wenn die Punkte in **Eingang** und **Ausgang** weg sind: einen dieser Belege in den jeweils anderen Ordner **ziehen**.
+1. Die Datei öffnen, alle Ordner aufklappen und **einige Sekunden warten**, ohne etwas anzuklicken. Beobachten, wie die roten Ringe verschwinden.
+2. Wenn die Ringe in **Eingang** und **Ausgang** weg sind: einen dieser Belege in den jeweils anderen Ordner **ziehen**.
 3. Über **▾ → Speichern unter…** speichern, BelegTool schließen und die gespeicherte Datei **erneut öffnen**.
 
 **Erwartet:**
-- Schritt 1: Die 24 Text-Belege verlieren ihren roten Punkt vorn von selbst (es wurde nichts Kleineres gefunden – die Entscheidung ist damit getroffen).
-- Schritt 2: Das **Verschieben** bringt den roten Punkt **nicht** zurück – auch nicht bei den **anderen**, bereits entschiedenen Belegen.
+- Schritt 1: Die 24 Text-Belege verlieren ihren roten Ring vorn von selbst (es wurde nichts Kleineres gefunden – die Entscheidung ist damit getroffen).
+- Schritt 2: Das **Verschieben** bringt den roten Ring **nicht** zurück – auch nicht bei den **anderen**, bereits entschiedenen Belegen.
 - Schritt 3: Nach dem erneuten Öffnen sind die 24 Belege **weiterhin ohne Punkt**, ohne neue Wartezeit. Das Ergebnis „nichts Kleineres gefunden“ steht in der Datei.
-- *Gegenprobe:* Die beiden Dokumente im Ordner **Scans** **behalten** ihren roten Punkt – für sie gibt es eine kleinere Fassung, über die noch nicht entschieden wurde. Das ist richtig und kein Fehler.
+- *Gegenprobe:* Die beiden Dokumente im Ordner **Scans** **behalten** ihren roten Ring – für sie gibt es eine kleinere Fassung, über die noch nicht entschieden wurde. Das ist richtig und kein Fehler.

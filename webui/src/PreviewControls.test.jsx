@@ -158,27 +158,23 @@ describe('PreviewControls — applied / isBest state', () => {
     await waitFor(() => expect(screen.getByText(/übernommen/)).toBeInTheDocument())
   })
 
-  it('apply button is enabled (shows ❓ Lesbarkeit geprüft) when a method differs from the committed one', () => {
-    // Large node (pdf_length>5, no auto-compute) with compression_method='jpg' saved,
-    // but current UI method set to 'original' (uncommitted reset) — applied=false.
-    window.pywebview = {
-      api: new Proxy({}, {
-        get(_, prop) {
-          if (prop === 'then') return undefined
-          return () => Promise.resolve({ ok: true, options: [], original_size: 5000 })
-        },
-      }),
-    }
-    // is_compressed=true, compression_method='jpg', dpi_current=150
-    // The component initializes method from compression_method → 'jpg'
-    // applied = is_compressed && (compression_method === method && dpi_current === dpi)
-    //         = true && ('jpg' === 'jpg' && 150 === 150) = true → shows ✓ übernommen
-    // To get !applied: give a node that was compressed at 150dpi/jpg but we'll test by checking
-    // a no_compression node shows the correct locked state instead.
-    const node = makeNode({ no_compression: true, pdf_length: 10 })
-    setup(node)
-    // no_compression → off=true → button disabled
-    expect(screen.getByTitle(/aktuell angezeigte Komprimierung/)).toBeDisabled()
+  it.each([
+    ['method', (c) => fireEvent.change(c.querySelector('select'), { target: { value: 'png' } }), { method: 'png', dpi: 150 }],
+    ['DPI', (c) => {
+      const slider = c.querySelector('input[type="range"]')
+      fireEvent.change(slider, { target: { value: '100' } })
+      fireEvent.mouseUp(slider)
+    }, { method: 'jpg', dpi: 100 }],
+  ])('another %s than the applied one can be applied', async (_what, choose, sent) => {
+    installApi({ ok: true, options: [{ method: 'jpg', size: 5000 }, { method: 'png', size: 6000 }], original_size: 10000 })
+    const { container, dispatch } = setup(makeNode({ is_compressed: true, compression_method: 'jpg', dpi_current: 150 }))
+    fireEvent.focus(container.querySelector('select')) // opening the list evaluates
+    fireEvent.mouseDown(container.querySelector('select'))
+    await waitFor(() => expect(container.querySelector('option[value="png"]')).toBeTruthy())
+    expect(screen.getByText(/übernommen/)).toBeDisabled()
+    choose(container)
+    fireEvent.click(await screen.findByText(/Lesbarkeit geprüft/))
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'Compress', ...sent }))
   })
 })
 

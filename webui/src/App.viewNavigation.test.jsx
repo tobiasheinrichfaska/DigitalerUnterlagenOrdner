@@ -39,6 +39,21 @@ describe('in a filtered view (audit R3-UI-3)', () => {
     const sel = [...container.querySelectorAll('.row.selected')].map((r) => r.textContent)
     expect(sel.join('')).toMatch(/Kindblatt/)
   })
+  it('Insert picks nothing up: the places shown are not the places in the tree (audit round 77)', async () => {
+    const calls = installBridge(root(leaf('A', 'Telekom', { tags: ['Steuer'] }), leaf('C', 'Sonstiges'), leaf('D', 'Drittes', { tags: ['Steuer'] })))
+    const { container } = render(<App />)
+    await screen.findByText(/Telekom/)
+    const pickUp = () => { fireEvent.click(screen.getByText(/Drittes/)); press('Insert') }
+    search(container, 'Steuer')
+    pickUp()
+    await settle()
+    expect(container.querySelectorAll('.row.grabbed')).toHaveLength(0)
+    search(container, '') // the same keys in the whole tree do move it
+    pickUp()
+    expect(container.querySelectorAll('.row.grabbed')).toHaveLength(1)
+    press('ArrowUp'); press('Insert')
+    await waitFor(() => expect(dispatched(calls).filter((c) => /^Move/.test(c.type))).toHaveLength(1))
+  })
 })
 
 describe('hidden rows are never reached (audit v4, W-8)', () => {

@@ -267,4 +267,53 @@ describe('App — an answer that comes after a newer one', () => {
     expect(rows()).toEqual(['drittes'])
     expect(screen.getByText('drittes').closest('[aria-selected]')).toHaveAttribute('aria-selected', 'true')
   })
+
+  // audit round 77
+  it('keeps an edit unsaved that overtook the answer of a save', async () => {
+    const saved = deferred()
+    installApi({ open: () => state(1, 'blattA', 'zweites'), undo: () => state(4, 'blattA', 'neu'), save_file: () => saved.promise })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await screen.findByText(/neu/, {}, SLOW)
+    await act(async () => { saved.resolve({ ...state(3, 'blattA', 'zweites'), dirty: false, path: '/x/a.belegtool' }) })
+    await waitFor(() => expect(document.querySelector('p.notice').textContent).toMatch(/Gespeichert/), SLOW)
+    expect(title()).toMatch(/•/)
+    expect(rows()).toEqual(['blattA', 'neu'])
+  })
+
+  it('a deletion undone before its answer leaves nothing unsaved', async () => {
+    const deleted = deferred()
+    installApi({
+      open: () => state(1, 'blattA', 'zweites'), dispatch: () => deleted.promise,
+      undo: () => ({ ...state(3, 'blattA', 'zweites'), dirty: false }),
+    })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    fireEvent.click(screen.getByText('blattA'))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(title()).not.toMatch(/•/), SLOW)
+    await act(async () => { deleted.resolve(state(2, 'zweites')) })
+    expect(rows()).toEqual(['blattA', 'zweites'])
+    expect(title()).not.toMatch(/•/)
+  })
+
+  it.each([
+    ['the write-back', { ok: true, verdict: 'ok', local_saved: 'C:\\x\\99', local_kind: 'pdf' }],
+    ['the checked-out copy', { ok: true, verdict: 'checked_out_self', local_saved: 'C:\\x\\99', local_kind: 'pdf' }],
+  ])('keeps an edit unsaved that overtook the answer of %s', async (_what, answer) => {
+    const written = deferred()
+    await renderApp({
+      open: () => doc(treeA, { rev: 1, dirty: true, can_undo: true }), save_to_datev: () => written.promise,
+      undo: () => doc({ ...treeA, children: [leaf('n', 'neu')] }, { rev: 3, dirty: true }),
+    })
+    writeBack()
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await screen.findByText(/neu/, {}, SLOW)
+    await act(async () => { written.resolve({ ...answer, dirty: false, rev: 2 }) })
+    await waitFor(() => expect(document.querySelector('p.notice').textContent).not.toBe(''), SLOW)
+    expect(title()).toMatch(/•/)
+  })
 })

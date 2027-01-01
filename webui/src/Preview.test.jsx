@@ -1,4 +1,4 @@
-// Tests for Preview: token staleness guard (variant switch), visibleRange basics.
+// Tests for Preview: page boxes, late answers, error banners, geometry after an edit.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, act, waitFor } from '@testing-library/react'
 import { Preview } from './Preview'
@@ -30,54 +30,72 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('Preview — renders page skeletons', () => {
-  it('shows page skeleton placeholders before images load', async () => {
-    installApi()
+describe('Preview — page boxes', () => {
+  it('shows one box per page before images load', async () => {
+    installApi([])
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
-    // Count the page count / dims round-trip
-    await act(async () => {})
-    // The skeletons should appear once count is known
-    // (they render as "Seite {n}" text inside .win-skeleton)
-    // After page_count resolves, 3 skeleton divs should be present
-    await new Promise((r) => setTimeout(r, 50))
-    // There should be win-page elements
-    expect(document.querySelectorAll('.win-page').length).toBeGreaterThanOrEqual(0)
+    await waitFor(() => expect(document.querySelectorAll('.win-page')).toHaveLength(3))
+    expect(document.querySelectorAll('.win-page img')).toHaveLength(0)
+    expect(document.querySelectorAll('.win-skeleton')).toHaveLength(3)
   })
 })
 
-describe('Preview — token staleness (variant switch drops stale response)', () => {
-  it('re-requests pages when previewReq changes (new reqKey)', async () => {
-    const { getRenderCallCount } = installApi()
-    const { rerender } = render(
-      <Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />,
-    )
-    await new Promise((r) => setTimeout(r, 30))
-    const before = getRenderCallCount()
-    // Switch to a compressed variant
-    rerender(
-      <Preview session="s1" node={node} zoom={1} previewReq={{ dpi: 150, method: 'jpg' }} onPage={null} />,
-    )
-    await new Promise((r) => setTimeout(r, 30))
-    const after = getRenderCallCount()
-    // A new render request should have been issued for the compressed variant
-    expect(after).toBeGreaterThan(before)
-  })
-})
+// A slow answer of the version or document before must never be shown as the one chosen now (audit round 77).
+describe('Preview — late answers of what was shown before', () => {
+  function installSlowApi() {
+    const asked = [] // every open call, answered by the test
+    const later = (kind) => (_s, id, ...rest) => new Promise((resolve) => asked.push({ kind, id, rest, resolve }))
+    const base = {
+      page_count: (_s, id) => Promise.resolve({ ok: true, count: id === 'late' ? 2 : 1 }),
+      page_dims: (_s, id) => Promise.resolve({ ok: true, dims: id === 'late' ? [[1, 1], [1, 1]] : [[595, 842]] }),
+      render_window: later('orig'),
+      render_compressed_window: later('variant'),
+    }
+    window.pywebview = { api: new Proxy({}, { get: (_, prop) => (prop === 'then' ? undefined : base[prop] || (() => Promise.resolve({ ok: true }))) }) }
+    return { asked, base }
+  }
+  const one = (id) => ({ id, is_folder: false, pdf_length: 1 })
+  const shown = () => [...document.querySelectorAll('.win-page img')].map((e) => e.getAttribute('src'))
+  const answer = (call, url) => act(async () => { call.resolve({ ok: true, pages: [url] }) })
+  const show = (n, previewReq = null) => <Preview session="s1" node={n} zoom={1} previewReq={previewReq} onPage={null} />
 
-describe('Preview — node switch resets pages', () => {
-  it('clears pages when the node changes', async () => {
-    installApi()
-    const node2 = { id: 'n2', is_folder: false, pdf_length: 2 }
-    const { rerender } = render(
-      <Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />,
-    )
-    await new Promise((r) => setTimeout(r, 20))
-    // Switch to a different node — pages should be cleared (new fetch triggered)
-    rerender(
-      <Preview session="s1" node={node2} zoom={1} previewReq={null} onPage={null} />,
-    )
-    // No error thrown and component still renders
-    expect(document.querySelector('.win-preview')).toBeTruthy()
+  it.each([
+    ['version', () => one('v1'), { dpi: 150, method: 'jpg' }, 'variant'],
+    ['document', () => one('v2'), null, 'orig'],
+  ])('keeps the page of the %s chosen now', async (_what, next, previewReq, kind) => {
+    const { asked } = installSlowApi()
+    const { rerender } = render(show(one('v1')))
+    await waitFor(() => expect(asked).toHaveLength(1))
+    rerender(show(next(), previewReq))
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(asked[1].kind).toBe(kind)
+    await answer(asked[1], 'data:image/png;base64,bmV1')
+    expect(shown()).toEqual(['data:image/png;base64,bmV1'])
+    await answer(asked[0], 'data:image/png;base64,YWx0')
+    expect(shown()).toEqual(['data:image/png;base64,bmV1'])
+  })
+
+  it('takes the pages of the document before away at once', async () => {
+    const { asked } = installSlowApi()
+    const { rerender } = render(show(one('v3')))
+    await waitFor(() => expect(asked).toHaveLength(1))
+    await answer(asked[0], 'data:image/png;base64,YWx0')
+    expect(shown()).toHaveLength(1)
+    rerender(show(one('v4')))
+    expect(shown()).toEqual([])
+  })
+
+  it('ignores the page sizes of the document before', async () => {
+    const { base } = installSlowApi()
+    let sizes
+    const real = base.page_dims
+    base.page_dims = (s, id) => (id === 'late' ? new Promise((resolve) => { sizes = resolve }) : real(s, id))
+    const { rerender } = render(show(one('late')))
+    await waitFor(() => expect(sizes).toBeTruthy())
+    rerender(show(one('v5')))
+    await waitFor(() => expect(document.querySelectorAll('.win-page')).toHaveLength(1))
+    await act(async () => { sizes({ ok: true, dims: [[1, 1], [1, 1]] }) })
+    expect(document.querySelectorAll('.win-page')).toHaveLength(1)
   })
 })
 

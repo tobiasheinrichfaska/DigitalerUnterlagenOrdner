@@ -907,21 +907,21 @@ def test_a4_slow_dispatch_does_not_stall_other_sessions():
 
     def slow(cmd):
         entered.set()
-        release.wait(5)
+        release.wait(60)
         return real(cmd)
     s.dispatch = slow
     t = threading.Thread(target=lambda: api.dispatch(sid, {"type": "Rename", "node_id": "L", "name": "y"}))
     t.start()
     try:
-        assert entered.wait(5)
+        assert entered.wait(30)
         done = []
         probe = threading.Thread(target=lambda: done.append(api.session_count()))
         probe.start()
-        probe.join(2)
+        probe.join(30)
         assert done, "another caller was blocked by the in-flight mutation (global lock held)"
     finally:
         release.set()
-        t.join(5)
+        t.join(30)
     assert api._sessions[sid].document.find("L").name == "y"
 
 

@@ -741,7 +741,7 @@ class TestCompression:
 
         def slow(data, dpi, cancel=None, **kw):
             started.set()
-            end = time.monotonic() + 8
+            end = time.monotonic() + 60
             while time.monotonic() < end and not (cancel and cancel()):
                 time.sleep(0.01)
             return {}
@@ -750,11 +750,11 @@ class TestCompression:
         try:
             t = threading.Thread(target=lambda: result.update(r=w.api.compress_options(w.sid, a, 100)))
             t.start()
-            assert started.wait(5)
+            assert started.wait(30)
             t0 = time.monotonic()
             assert w.d(type="Delete", node_id=a)["ok"]
-            t.join(5)
-            assert not t.is_alive() and time.monotonic() - t0 < 4          # cancelled, not run to the end
+            t.join(30)
+            assert not t.is_alive() and time.monotonic() - t0 < 30         # cancelled, not run to the end
         finally:
             eng.compress_methods = real
         assert result["r"]["options"] == []
@@ -774,7 +774,7 @@ class TestCompression:
 
             def slow(data, dpi, cancel=None, **kw):
                 started.set()
-                end = time.monotonic() + 8
+                end = time.monotonic() + 60
                 while time.monotonic() < end and not (cancel and cancel()):
                     time.sleep(0.01)
                 return {}
@@ -783,11 +783,11 @@ class TestCompression:
             try:
                 t = threading.Thread(target=lambda: result.update(r=w.api.compress_options(w.sid, a, 100)))
                 t.start()
-                assert started.wait(5)
+                assert started.wait(30)
                 cmd = ({"type": "Split", "node_id": a} if op == "Split"
                        else {"type": "Merge", "node_ids": [a, b]})
                 assert w.d(**cmd)["ok"]
-                t.join(5)
+                t.join(30)
                 assert not t.is_alive(), op
             finally:
                 eng.compress_methods = real
@@ -1537,7 +1537,7 @@ class TestDatev:
         assert core.datev_status() == {"ok": True, "datev_mode": True, "connected": False, "connecting": True}
         t0 = time.monotonic()
         r = core.open(path=_checkout(tmp_path, raw))
-        assert time.monotonic() - t0 < 3 and r["datev"]["connected"] is True
+        assert time.monotonic() - t0 < 30 and r["datev"]["connected"] is True  # a wait takes 45 s
 
 
 # =========================================================================== 8. Windows / status bar

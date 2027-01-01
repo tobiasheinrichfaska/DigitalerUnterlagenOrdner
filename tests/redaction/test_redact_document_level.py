@@ -107,6 +107,18 @@ def test_named_destinations_to_kept_pages_become_explicit_links():
     assert isinstance(dest, Array) and dest[0].objgen == pdf.pages[2].obj.objgen
 
 
+def test_a_destination_whose_name_is_no_utf8_is_resolved_too():
+    """Audit round 87: the whole redaction was refused because of such a link."""
+    with pikepdf.open(io.BytesIO(_doc_level())) as pdf:
+        pdf.Root.Dests = Dictionary()
+        pdf.Root.Dests["/Kap\udce4"] = Array([pdf.pages[2].obj, Name.Fit])
+        pdf.pages[1].obj.Annots[0].A.D = pikepdf.Object.parse(b"/Kap#E4")
+        src = save_pdf(pdf)
+    with pikepdf.open(io.BytesIO(redact_pdf(src, BAR))) as out:
+        link, = out.pages[1].obj.Annots
+        assert link.A.D[0].objgen == out.pages[2].obj.objgen
+
+
 def test_lang_markinfo_viewerprefs_pagelabels_survive_by_positive_list():
     out = redact_pdf(_doc_level(), BAR)
     pdf = pikepdf.open(io.BytesIO(out))

@@ -879,3 +879,79 @@ def test_a_price_struck_out_in_the_new_notation_is_struck_out():
     old, new, plain = (_page(f'<p style="font-size:40pt;{style}">lll</p>')[2] for style in
                        ("text-decoration:line-through", "text-decoration-line:line-through", ""))
     assert old.tobytes() == new.tobytes() != plain.tobytes()
+
+
+# --- audit round 87
+@pytest.mark.parametrize("top, page", [("1000px", 0), ("1100px", 1), ("150%", 1), ("12500px", 11)])
+def test_a_box_placed_below_the_end_of_the_text_gets_its_page(top, page):
+    """xhtml2pdf painted it only if the text went on that far: the total of an invoice was missing without a word."""
+    result = html_to_pdf(f'<p>Rechnung</p><div style="position:absolute;top:{top}">Gesamtbetrag 1.234,56</div>')
+    data = result.data.getvalue()
+    assert result.warning is None and len(pdfium_page_texts(data)) == page + 1
+    assert _position(data, "Gesamtbetrag 1.234,56")[0] == page
+
+
+def test_a_page_break_at_the_end_and_a_box_far_below_go_together():
+    box = '<div style="position:absolute;top:1100px">Summe</div>'
+    for html in (f'<p>Oben</p>{box}<div style="page-break-after:always"></div>', f'<p>Oben</p>{box}<pdf:nextpage>'):
+        pages = pdfium_page_texts(html_to_pdf(html).data.getvalue())
+        assert ["Oben" in pages[0], "Summe" in pages[1], len(pages)] == [True, True, 2]
+
+
+def test_a_box_placed_out_of_reach_is_announced():
+    result = html_to_pdf('<p>Rechnung</p><div style="position:absolute;top:9999999px">Summe</div>')
+    assert len(pdfium_page_texts(result.data.getvalue())) == 1 and "nicht lesbar" in result.warning
+
+
+@pytest.mark.parametrize("around", [
+    '<div style="display:flex"><div style="width:200px">{}</div></div>',
+    '<div style="display:inline-block;width:200px">{}</div>',
+    '<div style="position:absolute;top:90px;width:200px">{}</div>'], ids=["flex", "inline-block", "absolute"])
+@pytest.mark.parametrize("label", [
+    '<div style="position:relative"><p>Karte</p><p>Text</p><div style="position:absolute;bottom:0;right:0">12,50</div></div>',
+    '<p>Karte</p><div style="position:absolute">12,50</div>'], ids=["corner", "where-it-stands"])
+def test_a_label_placed_in_a_card_is_shown(around, label):
+    data = html_to_pdf(around.format(label) + "<p>Danach</p>").data.getvalue()
+    assert -2 < _position(data, "Karte")[1] - _position(data, "12,50")[1] < 60
+
+
+@pytest.mark.parametrize("span", [4, 25, 99, 1000])
+@pytest.mark.parametrize("width", ["", ' width="600"'])
+def test_a_colspan_beyond_the_table_takes_no_room(span, width):
+    def places(columns):
+        rows = "".join(f"<tr><td>{i}</td><td>Papier Sorte {i}</td><td>1.249,9{i}</td></tr>" for i in range(3))
+        html = (f'<table{width} border="1"><tr><th>Nr</th><th>Bezeichnung</th><th>Betrag</th></tr>{rows}'
+                f'<tr><td colspan="{columns}" style="border:1px solid">Summe 3.749,73 EUR</td></tr></table>')
+        result = html_to_pdf(html)
+        page = render_page(result.data.getvalue(), 0, 60)
+        assert result.warning is None and "Summe 3.749,73 EUR" in pdfium_page_texts(result.data.getvalue())[0]
+        return page.tobytes() if hasattr(page, "tobytes") else page
+
+    assert places(span) == places(3)
+
+
+@pytest.mark.parametrize("style", ["ul{display:flex}", "ul{display:flex}li{text-indent:30px}", "li{display:inline-block}"])
+@pytest.mark.parametrize("kind", ["ul", "ol"])
+def test_list_items_in_a_row_break_no_amount(style, kind):
+    page = html_to_pdf(f"<style>{style.replace('ul', kind)}</style><{kind}><li>1.234,56</li><li>98.765,43 EUR</li>"
+                       f"<li>Endbetrag</li></{kind}>").data.getvalue()
+    text = pdfium_page_texts(page)[0]
+    assert "1.234,56" in text and "98.765,43 EUR" in text and "Endbetrag" in text
+
+
+@pytest.mark.parametrize("box", ['left:-9999px">versteckt', 'left:3000px">versteckt', '">', 'height:30px;background:#eee">'])
+def test_a_box_that_shows_nothing_asks_for_no_page(box):
+    result = html_to_pdf(f'<p>Rechnung</p><div style="position:absolute;top:2000px;{box}</div>')
+    assert len(pdfium_page_texts(result.data.getvalue())) == 1
+
+
+def test_a_picture_below_the_end_of_the_text_gets_its_page():
+    picture = f'<div style="position:absolute;top:2000px"><img width="30" src="{_data_uri(_png(40, 30, (200, 0, 0)))}"></div>'
+    assert len(pdfium_page_texts(html_to_pdf(f"<p>Rechnung</p>{picture}").data.getvalue())) == 2
+
+
+def test_a_card_stays_on_the_line_it_stands_in():
+    """The mark at the end of a "position:relative" box is not its last line."""
+    data = html_to_pdf('Betrag <div style="display:inline-block;padding:6px"><div style="position:relative">12,50</div></div> EUR')
+    data = data.data.getvalue()
+    assert _position(data, "Betrag")[1] == pytest.approx(_position(data, "12,50")[1], abs=0.5)

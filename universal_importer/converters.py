@@ -40,10 +40,12 @@ from xhtml2pdf import parser as pisa_parser
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
 from xhtml2pdf import util as pisa_util
+from xhtml2pdf.builders import flex as pisa_flex
 from xhtml2pdf.builders.flex import table_column_widths
+from xhtml2pdf.builders.position import PageArea, PositionAnchor
 from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
-from xhtml2pdf.reportlab_paragraph import Paragraph
+from xhtml2pdf.reportlab_paragraph import Paragraph, _handleBulletWidth
 from xhtml2pdf.xhtml2pdf_reportlab import PmlBaseDoc, PmlFlowingCell, PmlKeepInFrame, PmlTable
 
 from infra.latin_text import NOT_CP1252, to_cp1252
@@ -920,6 +922,30 @@ class _Rule(HRFlowable):
         return 0
 
 
+class _TableTag(pisa_tables.pisaTagTABLE):
+    def end(self, c):
+        """Without the columns behind the last one a cell starts in: a colspan of 99 is how mails say "all of
+        them", and the 95 nobody filled took the room of the others."""
+        table = c.tableData
+        reached = {}
+        for x, y in table.span:
+            reached.setdefault(y, set()).add(x)
+        last = max((i for i, width in enumerate(table.colw) if width is not None), default=0)
+        for y, row in enumerate(table.data):
+            x = -1
+            for _cell in row:
+                x += 1
+                while x in reached.get(y, ()):
+                    x += 1
+            last = max(last, x)
+        table.span = [(x, y) for x, y in table.span if x <= last]
+        del table.colw[last + 1:]
+        table.col_empty_width = {x: width for x, width in table.col_empty_width.items() if x <= last}
+        table.styles = [(name, (min(first[0], last), first[1]), (min(end[0], last), end[1]), *rest)
+                        for name, first, end, *rest in table.styles]
+        super().end(c)
+
+
 def _row_height(value=None):
     """A share of a height nobody named is no height: as a text it made reportlab refuse the page."""
     height = None if str(value).strip().endswith("%") else _xhtml2pdf_height(value)
@@ -933,6 +959,68 @@ def _keep_with_next(doc, flowables):
     """What nothing follows cannot be kept with the next: taller than a page, it was moved on for ever."""
     flowables[-1].keepWithNext = 0
     BaseDocTemplate.handle_keepWithNext(doc, flowables)
+
+
+def _paragraph_widths(paragraph, style) -> tuple:
+    """Least and best width of a paragraph with its marker and its indented first line: without them an
+    <li> in a row (flex, inline-block) was too narrow for its words and amounts, which then broke."""
+    room = [0.0]
+    _handleBulletWidth(getattr(paragraph, "bulletText", None), style, room)
+    more = max(0, style.firstLineIndent) - room[0]
+    return tuple(width + more for width in _xhtml2pdf_paragraph_widths(paragraph, style))
+
+
+def _stack_flowables(content, width, canv, *height) -> tuple:
+    """With the marks that say where a "position:absolute" or "relative" box stands: they have no height
+    and were left out, and a label in the corner of a card (flex, inline-block) was never painted."""
+    entries, total = _xhtml2pdf_stack_flowables(content, width, canv, *height)
+    if not any(isinstance(item, PositionAnchor) for item in content):
+        return entries, total
+    for anchor in content[::-1]:  # the last line of the box stays the one it stands on in its row
+        if not isinstance(anchor, PositionAnchor):
+            break
+        anchor.above = entries[-1].flowable if entries else None
+    left = {id(entry.flowable): entry for entry in entries}
+    return [pisa_flex.StackEntry(item, 0, 0, 0, 0) if isinstance(item, PositionAnchor) else left[id(item)]
+            for item in content if isinstance(item, PositionAnchor) or id(item) in left], total
+
+
+def _last_baseline(flowable):
+    return _xhtml2pdf_last_baseline(getattr(flowable, "above", flowable))
+
+
+_MAX_ADDED_PAGES = 50
+
+
+def _shows_something(entry, canvas, width) -> bool:
+    """An empty box and one pushed off the sheet ("left:-9999px", to hide it) ask for no page of their own."""
+    entry.box.wrapOn(canvas, width, pisa_flex.LARGE)
+    left = entry._length("left", width) or 0
+    return -entry.box.width < left < width and any(
+        item.height > 2 or isinstance(item.flowable, PositionAnchor) for item in entry.box._entries)
+
+
+def _end_build(doc):
+    """Pages behind the end of the text for the boxes that stand further down ("position:absolute;
+    top:1100px"): xhtml2pdf paints each on the page it falls on, and a page that never came was no loss to it."""
+    first = getattr(doc, "pisaInitialBlock", None) or PageArea.of_template(doc.pageTemplate)
+    wanted = [1 + int((entry._length("top", first.height) or 0) // first.height)
+              for entry in getattr(doc, "pisaPositioned", ())
+              if entry.box is not None and entry.mode == "absolute" and entry.container is None
+              and _shows_something(entry, doc.canv, first.width)]
+    limit = max(doc.page, 1) + _MAX_ADDED_PAGES
+    _cells.too_far = any(page > limit for page in wanted)
+    pages = max((page for page in wanted if page <= limit), default=0)
+    doc.canv._doctemplate = doc  # reportlab takes it away when the text ends, but the boxes ask for it
+    try:
+        while doc.page < pages:
+            if not doc._hanging:
+                doc.handle_pageBreak()
+            doc._emptyPages = 0  # not the endless layout reportlab looks for
+            doc.clean_hanging()
+        BaseDocTemplate._endBuild(doc)
+    finally:
+        del doc.canv._doctemplate
 
 
 # A picture smaller than this is repeated as a bigger one: a dot took hundreds of thousands of steps.
@@ -965,18 +1053,26 @@ def _draw_background(canvas, reader, *box, natural, repeat="repeat", **place):
 
 
 _xhtml2pdf_height = pisa_tables._height
+_xhtml2pdf_paragraph_widths = pisa_flex._paragraph_widths
+_xhtml2pdf_stack_flowables = pisa_flex.stack_flowables
+_xhtml2pdf_last_baseline = pisa_flex.flowable_last_baseline
 _xhtml2pdf_background_reader = pisa_util.getBackgroundImageReader
 _xhtml2pdf_draw_background = pisa_util.drawBackgroundImage
 
 pisa_tags.ABag = _inline_picture
 pisa_tags.HRFlowable = _Rule
 pisa_parser.pisaTagIMG = _PictureTag
+pisa_parser.pisaTagTABLE = _TableTag
 pisa_tables.PmlKeepInFrame = _table_cell
 pisa_tables.PmlTable = _Table
 pisa_tables._height = _row_height
 pisa_util.getBackgroundImageReader = _background_reader
 pisa_util.drawBackgroundImage = _draw_background
+pisa_flex._paragraph_widths = _paragraph_widths
+pisa_flex.stack_flowables = _stack_flowables
+pisa_flex.flowable_last_baseline = _last_baseline
 PmlBaseDoc.handle_keepWithNext = _keep_with_next
+PmlBaseDoc._endBuild = _end_build
 
 
 def _overprinted(boxes) -> bool:
@@ -1163,7 +1259,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     html = _NO_BREAK_RE.sub(r"\1break-word", html)
 
     def _render(src: str, flowing: bool = True):
-        _cells.named_height = False
+        _cells.named_height = _cells.too_far = False
         status, out = _try(src, flowing)
         if status is None and _cells.named_height:  # rows that fit no page (or not below the repeated head)
             _cells.no_heights = True
@@ -1227,7 +1323,7 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
             status, out = _render(_INLINE_BLOCK_RE.sub(r"\1block", html))
             if status is not None and not status.err and _text_state(out.getvalue(), html) == _CLEAN:
                 raw, unseen = out.getvalue(), False
-        unseen = unseen or _ground_missing(raw, html)
+        unseen = unseen or _cells.too_far or _ground_missing(raw, html)
         with pikepdf.open(io.BytesIO(raw)) as pdf:
             if len(pdf.pages) > MAX_TEXT_PAGES:  # page cap for HTML too (NF-03)
                 raise _TooManyPages()

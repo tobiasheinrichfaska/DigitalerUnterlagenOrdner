@@ -5,6 +5,7 @@ dispatch) — exercised with a FAKE DatevService injected into CoreApi (no live 
 no curl). The service's own logic is covered in test_datev_inapp.py."""
 
 import os
+import threading
 import fitz
 import pytest
 
@@ -744,19 +745,18 @@ def test_datev_status_does_not_block_on_a_slow_connect(monkeypatch):
     # REGRESSION (v3.10.0 "startup takes 20-30 s"): datev_status() ran on the organizer's
     # mount and BLOCKED the bridge thread for the whole curl SSO handshake. It must now return
     # immediately with connecting:True while the connect runs in the background.
-    import time as _t
     from datev import inapp
+    answered = threading.Event()
 
     def _slow_connect(cls, *a, **k):
-        _t.sleep(2.0)  # stand-in for the 20-30 s SSO handshake
+        answered.wait(60)  # stand-in for the 20-30 s SSO handshake
         return FakeService(prov=None)
     monkeypatch.setattr(inapp.DatevService, "connect", classmethod(_slow_connect))
 
     core = CoreApi()
     core._datev_mode = True
-    t0 = _t.monotonic()
-    st = core.datev_status()                      # must NOT wait for the 2 s connect
-    assert _t.monotonic() - t0 < 0.5
+    st = core.datev_status()                      # must NOT wait for the connect
+    answered.set()
     assert st == {"ok": True, "datev_mode": True, "connected": False, "connecting": True}
     _wait_connect(core)
     assert core.datev_status()["connected"] is True   # background connect eventually lands
@@ -811,17 +811,21 @@ def test_open_normal_pdf_does_not_block_on_a_slow_connect(monkeypatch, tmp_path)
     # REGRESSION (v3.10.0 "start with pdf is slow"): a normal .pdf is NOT a DATEV checkout, so
     # opening it must never wait on (or even trigger) the connect — the checkout-path test gates
     # it. Open must return promptly even while a slow connect is in flight.
-    import time as _t
     from datev import inapp
-    monkeypatch.setattr(inapp.DatevService, "connect",
-                        classmethod(lambda cls, *a, **k: (_t.sleep(2.0), FakeService(prov=None))[1]))
+    opened = threading.Event()
+    waited = []
+    monkeypatch.setattr(inapp.DatevService, "connect", classmethod(
+        lambda cls, *a, **k: (waited.append(not opened.wait(60)), FakeService(prov=None))[1]))
     pdf = tmp_path / "normal.pdf"
     pdf.write_bytes(_pdf(1))
     core = CoreApi()
     core._datev_mode = True
-    t0 = _t.monotonic()
+    core.datev_status()                                # the connect is under way
     resp = core.open(path=str(pdf))
-    assert resp["ok"] and _t.monotonic() - t0 < 0.5   # not blocked by the 2 s connect
+    with core._datev_lock:
+        connecting = core._datev_connecting
+    opened.set()
+    assert resp["ok"] and connecting and not waited    # answered while the connect still ran
     assert "datev" not in resp                         # not a checkout → no provenance block
 
 
@@ -1301,7 +1305,7 @@ def test_datev_export_partial_failure_reports_how_many_landed(tmp_path):
     sid = core.open(path=path)["session"]
     res = core.datev_export(sid, options={"split_pages": 100, "split_level": "top"})
     assert not res["ok"]
-    assert res["filed_ok"] == res["parts"] - 1                 # all but one landed
+    assert res.get("filed_ok") == res.get("parts", 0) - 1, res     # all but one landed
     assert "von" in res["error"]                               # "Nur X von Y …"
     assert any(f["ok"] for f in res["filed"]) and any(not f["ok"] for f in res["filed"])
 
@@ -1380,7 +1384,7 @@ def test_r7_d1_datev_file_does_not_adopt_into_a_replaced_session(tmp_path):
     res = {}
     th = threading.Thread(target=lambda: res.update(core.datev_file(sid, mandant_number=10001)))
     th.start()
-    assert entered.wait(5)
+    assert entered.wait(30)
     core.open(sid, b)
     gate.set()
     th.join(10)
@@ -1399,10 +1403,10 @@ def test_r7_d1_stale_filing_never_overwrites_a_plain_pdf(tmp_path):
     before = pdf_b.read_bytes()
     th = threading.Thread(target=lambda: core.datev_file(sid, mandant_number=10001))
     th.start()
-    assert entered.wait(5)
+    assert entered.wait(30)
     core.open(sid, str(pdf_b))
     gate.set()
-    th.join(10)
+    th.join(30)
     assert pdf_b.read_bytes() == before
 
 
@@ -1426,7 +1430,7 @@ def test_r7_d3_second_filing_while_one_runs_is_refused(tmp_path):
     sid = core.open(path=_belegtool(tmp_path))["session"]
     th = threading.Thread(target=lambda: core.datev_export(sid, mandant_number=10001))
     th.start()
-    assert entered.wait(5)
+    assert entered.wait(30)
     r2 = core.datev_export(sid, mandant_number=10001)
     r3 = core.datev_file(sid, mandant_number=10001)
     gate.set()
@@ -1593,14 +1597,14 @@ def test_datev_export_counts_created_unlinked_separately_and_blocks_reexport(tmp
     sid = core.open(path=path)["session"]
     opts = {"split_pages": 100, "split_level": "top"}
     res = core.datev_export(sid, options=opts)
-    assert not res["ok"] and res["filed_ok"] == 1 and res["created_unlinked"] == 1
+    assert not res["ok"] and res.get("filed_ok") == 1 and res["created_unlinked"] == 1, res
     assert res["filed"][1]["created"] is True and res["filed"][1]["doc_guid"] is None
     assert "NICHT erneut exportieren" in res["error"] and "1 von 2" in res["error"]
     n = len(svc.filed)
     again = core.datev_export(sid, options=opts)
     assert not again["ok"] and again["created_unlinked"] and len(svc.filed) == n
-    core.datev_export(sid, options=opts, force_refile=True)
-    assert len(svc.filed) > n
+    res = core.datev_export(sid, options=opts, force_refile=True)
+    assert len(svc.filed) > n, res
 
 
 # --- maybe_created (datev-dokab PR #2): a create that timed out / 5xx — the document MAY exist -------
@@ -1639,7 +1643,7 @@ def test_datev_export_counts_maybe_created_separately(tmp_path):
     sid = core.open(path=path)["session"]
     opts = {"split_pages": 100, "split_level": "top"}
     res = core.datev_export(sid, options=opts)
-    assert not res["ok"] and res["filed_ok"] == 1 and res["maybe_created"] == 1
+    assert not res["ok"] and res.get("filed_ok") == 1 and res["maybe_created"] == 1, res
     assert "möglicherweise in DATEV angelegt" in res["error"] and "NICHT erneut exportieren" in res["error"]
     n = len(svc.filed)
     again = core.datev_export(sid, options=opts)

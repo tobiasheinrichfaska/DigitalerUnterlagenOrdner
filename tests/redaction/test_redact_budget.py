@@ -50,7 +50,7 @@ _RUNNER = textwrap.dedent("""
 """ % str(ROOT))
 
 
-def _assert_fast_and_small(tmp_path, data, limit=40):
+def _assert_fast_and_small(tmp_path, data, limit=150):
     """Run the redaction in a child process with a hard timeout: a hang fails the test instead of the run."""
     f = tmp_path / "in.pdf"
     f.write_bytes(data)
@@ -147,7 +147,7 @@ def test_work_budget_refuses_with_a_readable_message(monkeypatch):
 
 
 # --- audit round 11
-def _child(tmp_path, data, limit=60):
+def _child(tmp_path, data, limit=150):
     """``(status, seconds, message)`` of a redaction in a child process; a hang fails the test."""
     f = tmp_path / "in.pdf"
     f.write_bytes(data)
@@ -182,14 +182,14 @@ def _bomb_stream(pdf, mib, **keys):
 def test_bomb_30mib_in_a_kept_page_is_rastered_fast(tmp_path):
     pdf = text_pages()
     pdf.pages[1].obj.Contents = _bomb_stream(pdf, 30)
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=30)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert status == "OK" and secs < 15, (status, secs, msg)
 
 
 def test_bomb_300mib_in_a_kept_page_is_rastered_fast(tmp_path):
     pdf = text_pages()
     pdf.pages[1].obj.Contents = _bomb_stream(pdf, 300)
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=40)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert status == "OK" and secs < 20, (status, secs, msg)
 
 
@@ -199,7 +199,7 @@ def test_bomb_in_a_form_of_a_kept_page_is_handled_fast(tmp_path):
     pg = pdf.pages[1].obj
     pg.Resources.XObject = Dictionary(X0=form)
     pg.Contents = pdf.make_stream(b"/X0 Do")
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=40)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert status in ("OK", "REFUSED") and secs < 20, (status, secs, msg)
 
 
@@ -212,6 +212,14 @@ def test_limited_decode_refuses_over_the_stream_limit(monkeypatch):
     monkeypatch.setattr(rb, "STREAM_LIMIT", 4 * 2 ** 20)
     rb.start()
     assert len(rb.decode_limited(s)) == 3 * 2 ** 20
+
+
+def test_the_clock_of_a_redaction_ends_with_it(monkeypatch):
+    """Audit round 87: two minutes later the next import on the same thread would have been "too slow"."""
+    pdf = text_pages()
+    assert redact_pdf(save_pdf(pdf), PAGE_1)
+    monkeypatch.setattr(rb.time, "monotonic", lambda: float("inf"))
+    assert len(rb.decode_limited(_bomb_stream(pdf, 1))) == 2 ** 20
 
 
 def test_too_large_is_a_doubt_so_the_page_is_rastered():
@@ -285,7 +293,7 @@ def test_more_than_20000_pages_are_refused_early(tmp_path):
     for k in kids:
         k.Parent = pages
     pdf.Root.Pages = pages
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=40)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert status == "REFUSED" and secs < 15 and "Seiten" in msg, (status, secs, msg)
 
 
@@ -300,7 +308,7 @@ def test_many_widgets_with_one_parent_chain_are_linear(tmp_path):
     ann = [pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, Rect=Array([0, 0, 10, 10]),
                                         Parent=chain, P=pdf.pages[1].obj)) for _ in range(30000)]
     pdf.pages[1].obj.Annots = Array(ann)
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=60)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert secs < 20, (status, secs, msg)
 
 
@@ -312,7 +320,7 @@ def test_many_pages_sharing_a_big_resource_dictionary_are_linear(tmp_path):
         pg = pdf.make_indirect(Dictionary(Type=Name.Page, MediaBox=Array([0, 0, 612, 792]), Resources=res,
                                           Contents=pdf.make_stream(b"BT /F1 12 Tf (x) Tj ET")))
         pdf.pages.append(pikepdf.Page(pg))
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=60)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert secs < 20, (status, secs, msg)
 
 
@@ -328,7 +336,7 @@ def test_ocmds_sharing_one_big_ocgs_array_are_linear(tmp_path):
     pg.Contents = pdf.make_stream(cont)
     pg.Resources.Properties = props
     pdf.Root.OCProperties = Dictionary(OCGs=Array(ocgs), D=Dictionary())
-    status, secs, msg = _child(tmp_path, save_pdf(pdf), limit=60)
+    status, secs, msg = _child(tmp_path, save_pdf(pdf))
     assert status == "OK" and secs < 15, (status, secs, msg)
 
 

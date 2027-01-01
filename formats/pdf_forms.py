@@ -163,7 +163,7 @@ def _plain(name: str) -> str:
 
 
 def _brings_letters(font) -> bool:
-    return any(key in font for key in ("/FontDescriptor", "/DescendantFonts", "/CharProcs"))
+    return hasattr(font, "keys") and any(key in font for key in ("/FontDescriptor", "/DescendantFonts", "/CharProcs"))
 
 
 def font_needed(name: str, font, defaults) -> bool:

@@ -80,6 +80,43 @@ def test_a_split_part_holds_only_its_own_pages(size, form):
     assert [look for part, _ in parts for look in looks(part)] == looks(data)
 
 
+def with_boxes(data, of_all):
+    """Every page gets a box to tick whose look has no list of its own, or names the list of all pages."""
+    pdf = pikepdf.open(io.BytesIO(data))
+    fields = []
+    for i, page in enumerate(pdf.pages):
+        form = dict(Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 20, 20]), **({"Resources": page.obj.Resources} if of_all else {}))
+        look = Dictionary(Yes=pdf.make_stream(b"1 0 0 rg 0 0 9 9 re f", **form), Off=pdf.make_stream(b"", **form))
+        fields.append(pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Btn, T=f"k{i}", F=4, AS=Name.Yes,
+                                                   Rect=[10, 10, 30, 30], AP=Dictionary(N=look))))
+        page.obj.Annots = Array([fields[-1]])
+    pdf.Root.AcroForm = Dictionary(Fields=Array(fields))
+    return saved(pdf)
+
+
+@pytest.mark.parametrize("of_all", [False, True])
+def test_the_look_of_a_field_holds_no_other_page_either(of_all):
+    """Audit round 85."""
+    data = with_boxes(shared_list(), of_all)
+    parts = RealEngine().split(data)
+    assert [secrets_in(part) for part in parts] == [only(i) for i in range(4)]
+    assert [look for part in parts for look in looks(part)] == looks(data)
+
+
+@pytest.mark.parametrize("name, spelled", [("/Bild %d", b"/Bild#20%d"), ("/Ü%d", b"/#C3#9C%d"), ("/\udcdc%d", b"/\xdc%d")])
+def test_a_picture_is_found_however_it_is_named(name, spelled):
+    pdf = pikepdf.open(io.BytesIO(shared_list(3)))
+    pictures = pdf.pages[0].obj.Resources.XObject
+    for i, page in enumerate(pdf.pages):
+        pictures[name % i] = pictures[f"/I{i}"]
+        del pictures[f"/I{i}"]
+        page.Contents = pdf.make_stream(page.Contents.read_bytes().replace(b"/I%d" % i, spelled % i))
+    data = saved(pdf)
+    parts = RealEngine().split(data)
+    assert [secrets_in(part) for part in parts] == [only(i) for i in range(3)]
+    assert [look for part in parts for look in looks(part)] == looks(data)
+
+
 def test_a_list_of_patterns_only_is_cut_down_for_each_page_alone():
     pdf = pikepdf.open(io.BytesIO(shared_list(3)))
     del pdf.pages[0].obj.Resources["/XObject"], pdf.pages[0].obj.Resources["/Font"]
@@ -111,7 +148,7 @@ def test_a_page_blackened_after_the_split_is_nowhere_else(tmp_path):
 def test_a_document_split_by_an_older_version_loses_the_foreign_pictures_on_opening(tmp_path, monkeypatch):
     data, path = shared_list(), str(tmp_path / "old.belegtool")
     with monkeypatch.context() as old:
-        old.setattr(own, "_tidy", lambda page: 0)
+        old.setattr(own._List, "cut", lambda self: 0)
         api, sid, answer = import_files(pdf_file(tmp_path, data))
         api.dispatch(sid, {"type": "Split", "node_id": answer["tree"]["children"][0]["id"]})
         assert api.save(sid, path)["ok"]
@@ -140,17 +177,73 @@ def lender(kind):
                                                CharProcs=Dictionary(a=pdf.make_stream(b"/I0 Do")), FirstChar=97, LastChar=97, Widths=[9],
                                                Encoding=Dictionary(Differences=Array([97, Name("/a")])))
         page.Contents = pdf.make_stream(b"BT /T 9 Tf (a) Tj ET")
+    elif kind in ("mask", "tile"):
+        inner = dict(borrower) if kind == "mask" else dict(Type=Name.Pattern, PatternType=1, PaintType=1, TilingType=1,
+                                                           BBox=Array([0, 0, 100, 100]), XStep=100, YStep=100)
+        inner = pdf.make_stream(b"100 0 0 100 0 0 cm /I0 Do", Group=Dictionary(S=Name.Transparency, CS=Name.DeviceGray), **inner)
+        page.Resources.ExtGState["/M"] = Dictionary(SMask=Dictionary(S=Name.Luminosity, G=inner) if kind == "mask" else Name("/None"))
+        page.Resources.Pattern["/None" if kind == "mask" else "/M"] = inner
+        page.Contents = pdf.make_stream(b"/M gs 0 0 90 90 re f" if kind == "mask" else b"/Pattern CS /M SCN 9 w 0 0 m 90 90 l S")
+    elif kind == "form of a form":
+        form = dict(borrower, Resources=Dictionary(XObject=Dictionary()))
+        form["Resources"].XObject["/Y"] = pdf.make_stream(b"/I0 Do", **borrower)
+        page.Resources.XObject["/X"] = pdf.make_stream(b"/Y Do", **form)
+        page.Contents = pdf.make_stream(b"/X Do")
     elif kind == "broken":
         page.Contents = pdf.make_stream(b"q 9 0 0 9 0 0 cm /I0 Do ( unfinished")
     return saved(pdf)
 
 
-@pytest.mark.parametrize("kind", ["form", "annotation", "letters", "broken"])
+@pytest.mark.parametrize("kind", ["form", "annotation", "letters", "broken", "mask", "tile", "form of a form"])
 def test_what_something_else_on_the_page_draws_with_stays(kind):
     (part, _), = RealEngine().split_chunks(lender(kind), 1)
     assert secrets_in(part)["PICTURE"] == {0}
     if kind == "form":
         assert secrets_in(part)["STATE"] == {0}
+
+
+def test_a_form_that_names_its_own_picture_keeps_no_other_of_that_name():
+    """Every page calls its picture /I in a form of its own; the list of the pages knows another /I."""
+    pdf = pikepdf.open(io.BytesIO(shared_list(3)))
+    pictures = pdf.pages[0].obj.Resources.XObject
+    for i in range(2):
+        pictures[f"/X{i}"] = pdf.make_stream(b"/I Do", Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 100, 100]),
+                                             Resources=Dictionary(XObject=Dictionary(I=pictures[f"/I{i}"])))
+        pdf.pages[i].Contents = pdf.make_stream(b"/X%d Do" % i)
+    pictures["/I"] = pictures["/I2"]
+    assert [secrets_in(part)["PICTURE"] for part in RealEngine().split(saved(pdf))] == [{0}, {1}, {2}]
+
+
+def test_a_form_without_a_list_may_mean_either_list_around_it():
+    """Viewers differ here: what one of them shows must not get lost."""
+    pdf = pikepdf.open(io.BytesIO(shared_list(3)))
+    form = dict(Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 100, 100]))
+    pictures = pdf.pages[0].obj.Resources.XObject
+    pictures["/I"] = pictures["/I0"]
+    pictures["/X"] = pdf.make_stream(b"/Y Do", Resources=Dictionary(XObject=Dictionary(
+        I=pictures["/I1"], Y=pdf.make_stream(b"/I Do", **form))), **form)
+    pdf.pages[0].Contents = pdf.make_stream(b"/X Do")
+    assert secrets_in(RealEngine().split(saved(pdf))[0])["PICTURE"] == {0, 1}
+
+
+def test_the_look_of_a_field_is_cut_down_on_a_page_without_a_list():
+    pdf = pikepdf.open(io.BytesIO(with_boxes(shared_list(2), True)))
+    for page in pdf.pages:
+        page.obj.Resources = Dictionary()
+        page.Contents = pdf.make_stream(b"")
+    assert [secrets_in(part) for part in RealEngine().split(saved(pdf))] == [only()] * 2
+
+
+@pytest.mark.parametrize("steps", [50_000, 3])
+def test_forms_that_draw_each_other_in_circles_come_to_an_end(steps, monkeypatch):
+    monkeypatch.setattr(own, "_MAX_STEPS", steps)
+    pdf = pikepdf.open(io.BytesIO(shared_list(2)))
+    pictures = pdf.pages[0].obj.Resources.XObject
+    for name, text in (("/A", b"/B Do"), ("/B", b"/A Do /C Do"), ("/C", b"/A Do /I0 Do")):
+        pictures[name] = pdf.make_stream(text, Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 9, 9]))
+    pdf.pages[0].Contents = pdf.make_stream(b"/A Do")
+    first, _ = RealEngine().split(saved(pdf))
+    assert secrets_in(first)["PICTURE"] == ({0} if steps > 3 else {0, 1})  # too much to follow: left as it is
 
 
 def test_a_page_that_unpacks_too_large_is_not_read(monkeypatch):

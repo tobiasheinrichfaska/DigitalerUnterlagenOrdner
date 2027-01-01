@@ -125,6 +125,13 @@ describe('draft reducer', () => {
     s = run([{ type: 'update', id: 'r1', rect: { x0: 0.2, x1: 0.6 } }], s)
     expect(s.regions[0]).toMatchObject({ x0: 0.2, x1: 0.6 }); expect(canUndo(s)).toBe(true)
   })
+  it('a click on a bar is no step of its own (audit round 83)', () => {
+    for (let i = 1; i < 300; i += 1) { // moving by nothing rounds in the last digit
+      const x0 = i / 907, y0 = i / 1301
+      const s = run([{ type: 'add', rect: rect(0, x0, y0, 0.4 + i / 1109, 0.3 + i / 1013) }])
+      expect(draftReducer(s, { type: 'update', id: 'r1', rect: shiftRect(s.regions[0], 0, 0) })).toBe(s)
+    }
+  })
   it('update refuses to shrink a bar to a sliver', () => {
     const s = run([{ type: 'add', rect: rect() }])
     expect(run([{ type: 'update', id: 'r1', rect: { x1: 0.1 } }], s)).toBe(s)

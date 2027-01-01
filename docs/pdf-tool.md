@@ -1,6 +1,6 @@
 # PDF-Tool surface — design
 
-> **Status (2026-11-29):** implemented in v3.11.x: host routing (.pdf / node binding), PDF.js text layer + AcroForm, FreeText ("✎ Text") editor, save-back (`save_node_back` / `save_pdf_bytes` / `update_pdf_bytes`), DATEV hooks. **Not built:** OCR, page rearrange, compression and signing from this surface (steps 3, 5 below). Sections below marked "decided" describe the original design; where reality differs a **Current behaviour** note says so.
+> **Status (2026-11-29):** implemented in v3.11.x: host routing (.pdf / node binding), PDF.js text layer + AcroForm, FreeText ("✎ Text") editor, save-back (`save_node_back` / `save_pdf_bytes` / `update_pdf_bytes`), DATEV hooks. **Not built:** OCR, page rearrange, compression and signing from this surface (steps 3, 5 below), text search and printing. Sections below marked "decided" describe the original design; where reality differs a **Current behaviour** note says so.
 > **Decision (2026-06-26):** add a **second front-end surface** ("two UIs") inside the
 > existing BelegTool app — a **PDF-Tool** (PDF.js-based viewer *and editor*) — on the
 > **same shared Python core** as the organizer. Not a separate app; not a retrofit of the

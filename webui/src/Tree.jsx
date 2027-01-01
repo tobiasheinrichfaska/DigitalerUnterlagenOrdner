@@ -104,7 +104,7 @@ function TreeNode({ path, tabStopId, node, parentId, index, depth, isLast, selec
     }
     e.preventDefault()
     e.stopPropagation()
-    const zone = dropZone(e, node.is_folder)
+    const zone = dropZone(e, node.is_folder && !carried(node.id)) // beside a folder that moves too, never into it
     if (zone !== 'after') { setOver({ zone, files }); return }
     if (node.is_folder && !closed && node.children?.length && !carried(node.id)) {
       // the line below the header of an open folder is above its first entry: that is where it goes

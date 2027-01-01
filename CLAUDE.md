@@ -395,7 +395,8 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 - *Newer pages* (audit 81): `<header>`, `<section>` … are blocks (they lost their ground), what has `hidden` stays hidden, a
   `min-height` of a `position:relative` box counts (its foot was printed over the text), letter sizes in `vw`/`vh` become points.
   What a tag hides by `visibility` is left out (a table cell stays, empty: the amounts behind it changed column), unless the page
-  makes anything visible again (audit 82). 16-bit and turned pictures inside a page are redrawn upright (`_picture_to_show`).
+  makes anything visible again (audit 82), a script included (audit 83). A page that hides ALL of its text (`hidden`, `template`,
+  `display:none` on the body) is imported as plain text with a warning instead of as an empty sheet. 16-bit and turned pictures inside a page are redrawn upright (`_picture_to_show`).
   No column is narrower than its longest word if there is room for all (`_Table._widen_narrow_columns`); a table with a
   dozen columns of amounts still breaks them. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
 
@@ -1658,7 +1659,7 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**639 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**640 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
 AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing and the notice about pictures of an HTML page that are files of their own (2026-12-25) and the 35 refusals of the redaction and a failed restore (2027-01-01); the exact count is asserted by `i18n.test.js`

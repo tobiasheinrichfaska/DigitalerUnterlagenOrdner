@@ -74,6 +74,22 @@ describe('openFileDialog (vanilla PDF-Tool dialog)', () => {
     expect([...reg.options].some((o) => o.textContent === 'Korrespondenz')).toBe(true)
   })
 
+  it('a register of the folder chosen before is not filed (audit round 83: untested)', async () => {
+    const answer = open({ defaultName: 'Beleg', placements: [...PLACEMENTS, { id: 178, name: 'Steuern', registers: [{ id: 470, name: 'ESt' }] }] })
+    const pick = (label, value) => {
+      const field = q(`select[aria-label="${label}"]`)
+      field.value = value
+      field.dispatchEvent(new Event('change'))
+    }
+    pick('Mandant', 'g1')
+    pick('Ordner', '177')
+    pick('Register', '461')
+    pick('Ordner', '178')
+    expect(q('select[aria-label="Register"]').value).toBe('')
+    fileBtn().click()
+    await expect(answer).resolves.toEqual({ clientGuid: 'g1', description: 'Beleg', folderId: 178 })
+  })
+
   it('resolves the built opts on confirm', async () => {
     const p = open({ defaultName: 'Beleg' })
     q('select[aria-label="Mandant"]').value = 'g1'

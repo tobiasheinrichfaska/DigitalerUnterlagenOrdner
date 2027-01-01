@@ -237,6 +237,22 @@ describe('Tree', () => {
     expect(onMove).toHaveBeenCalledWith('L2', 'F', 1)
   })
 
+  it('a folder that is carried along is no place to drop into (audit round 83)', () => {
+    const { onMove, onMoveMany } = renderTree({ selectedIds: ['F', 'L2'], primaryId: 'L2' })
+    fireEvent.dragStart(screen.getByText(/doc2/).closest('.row'), { dataTransfer: DT })
+    const row = screen.getByText(/Ordner/).closest('.row')
+    row.getBoundingClientRect = () => ({ top: 0, height: 100, left: 0 })
+    const over = (y) => fireEvent(row, Object.assign(
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: 20, clientY: y }), { dataTransfer: DT }))
+    over(55)
+    expect(row.className).not.toContain('drop-into')
+    over(45)
+    expect(row.className).toContain('drop-before') // beside it is fine
+    fireEvent.drop(row, { dataTransfer: DT })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onMoveMany.mock.calls).toEqual([[['F', 'L2'], 'root', 0]])
+  })
+
   it('a drag that ended nowhere moves nothing later', () => {
     const { container, onMove } = renderTree({ levelsFor: () => [{ parentId: 'F', index: 1, depth: 1, where: 'Ordner' }] })
     const dragged = screen.getByText(/doc2/).closest('.row')

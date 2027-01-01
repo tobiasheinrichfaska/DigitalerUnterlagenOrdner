@@ -1055,6 +1055,29 @@ def _text_state(data: bytes, shown_html: str) -> int:
     return state
 
 
+def _shows_nothing(data: bytes) -> bool:
+    """No letter and no picture on any page (a ground or a line may be there)."""
+    import pypdfium2
+    import pypdfium2.raw as pdfium_c
+    from belegtool_compress import cpu, raster
+
+    with raster._pdfium_call(cpu.is_background_thread()):
+        doc = pypdfium2.PdfDocument(data)
+        try:
+            for index in range(len(doc)):
+                page = doc[index]
+                text = page.get_textpage()
+                try:
+                    if text.get_text_range().strip() or next(page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE]), None):
+                        return False
+                finally:
+                    text.close()
+                    page.close()
+            return True
+        finally:
+            doc.close()
+
+
 # a ground that may not have been drawn: a picture that is not loaded, a gradient of variables, a newer colour notation
 _GROUND_RE = re.compile(r"gradient\(|\b(?:ok)?l(?:ab|ch)\(|\bhwb\(|\bcolor(?:-mix)?\(|background(?:-image)?\s{0,9}:[^;{}\"'<>]{0,200}(?:url|var)\(|\sbackground\s{0,9}=", re.I)
 _MAX_GROUND_PAGES = 50
@@ -1193,6 +1216,9 @@ def html_to_pdf(html: Union[str, bytes], name: str = "html.pdf") -> ConvertedPDF
     buffer.seek(0)
     raw = buffer.read()
     try:
+        # what only a script would have shown, or nobody at all: an empty sheet would say nothing about it
+        if _shows_nothing(raw) and not re.search("<svg|image/svg", html, re.I) and _html_plain_text(html):
+            return _text_fallback(html, name, "die Seite blendet ihren ganzen Text aus", lost)
         if flowed:
             raw, unseen = _better_layout(raw, html, _shrunk)
         else:

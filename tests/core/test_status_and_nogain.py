@@ -301,6 +301,9 @@ def test_a3_stale_no_gain_verdict_is_dropped_when_bytes_changed_mid_evaluation()
         def compress_methods(self, data, dpi, cancel=None):
             api._sessions[sid].dispatch(SetNodeBytes("L", new_bytes))  # bytes replaced mid-call
             return {}
+
+        def variants_for(self, data):
+            return {}
     api._engine = Eng()
     api.compress_options(sid, "L", 150)
     node = api._sessions[sid].document.find("L")
@@ -359,6 +362,16 @@ def test_r2n_2_any_dpi_finding_a_variant_clears_no_gain(monkeypatch):
     assert not flag()  # a lower DPI finds a variant -> the verdict is withdrawn
     assert not api._sessions[sid].can_undo() and not api._sessions[sid].dirty  # derived, silent
     assert api._compression_undecided(api._sessions[sid].document.find("L"))
+
+
+def test_looking_again_at_the_usual_dpi_keeps_a_smaller_version_found_below(monkeypatch):
+    """Audit round 83: selecting the entry again evaluates 150 DPI again, and the red dot was gone."""
+    api, sid = _api_with_one_leaf()
+    leaf = lambda: api._sessions[sid].document.find("L")
+    api._engine._mcache[(api._engine._digest(leaf().original_data), 50)] = {"jpg": b"x"}
+    monkeypatch.setattr(api._engine, "compress_methods", lambda data, dpi, cancel=None: {})
+    assert api.compress_options(sid, "L", 150)["options"] == []
+    assert not leaf().compression_no_gain and _flag(api, sid, "L") is True
 
 
 # --- backend round 2026-11-28

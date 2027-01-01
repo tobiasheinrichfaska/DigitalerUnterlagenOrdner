@@ -66,6 +66,37 @@ describe('openOverwriteDialog', () => {
     button('Abbrechen').click()
     await p
   })
+  it('the focus comes back to the button it was taken from, before or after it arrived (audit round 83)', async () => {
+    const note = document.createElement('input')
+    document.body.append(note)
+    note.focus()
+    note.addEventListener('blur', () => note.focus(), { once: true }) // like a note of PDF.js that is just finished
+    const p = openOverwriteDialog(ASK)
+    expect(document.activeElement).toBe(button('Speichern unter…'))
+    button('Überschreiben').focus()
+    document.activeElement.blur()
+    note.focus()
+    expect(document.activeElement).toBe(button('Überschreiben'))
+    button('Überschreiben').disabled = true
+    note.focus()
+    expect(document.activeElement.closest('#ow-overlay')).not.toBeNull()
+    button('Abbrechen').click()
+    await p
+  })
+  it('the clipboard and the zoom keys stay in the dialog (audit round 83: untested)', async () => {
+    const p = openOverwriteDialog(ASK)
+    const seen = []
+    const note = (e) => seen.push(e.type)
+    for (const type of ['copy', 'cut', 'paste', 'keydown']) document.addEventListener(type, note)
+    for (const type of ['copy', 'cut', 'paste']) button('Abbrechen').dispatchEvent(new Event(type, { bubbles: true }))
+    const zoom = new KeyboardEvent('keydown', { key: '+', ctrlKey: true, bubbles: true, cancelable: true })
+    button('Abbrechen').dispatchEvent(zoom)
+    for (const type of ['copy', 'cut', 'paste', 'keydown']) document.removeEventListener(type, note)
+    expect(seen).toEqual([])
+    expect(zoom.defaultPrevented).toBe(true) // or WebView2 zooms the whole window
+    button('Abbrechen').click()
+    await p
+  })
   it('Escape cancels', async () => {
     const p = openOverwriteDialog(ASK)
     document.querySelector('#ow-overlay').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

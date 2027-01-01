@@ -1494,6 +1494,19 @@ def test_datev_file_repeat_after_created_unlinked_is_refused_unless_forced(tmp_p
     assert len(svc.filed) == 2
 
 
+def test_switching_datev_off_and_on_does_not_allow_a_second_filing(tmp_path, monkeypatch):
+    """Audit round 83: that is how one connects anew after an error, right after an uncertain filing."""
+    svc = FakeService(prov=None, file_result=dict(CREATED_UNLINKED))
+    core = _core_with_service(svc)
+    sid = core.open(path=_belegtool(tmp_path))["session"]
+    core.datev_file(sid, mandant_number=10001)
+    monkeypatch.setattr(core, "_datev_start_connect", lambda force=False: None)
+    assert core.set_datev_mode(False)["ok"] and core.set_datev_mode(True)["ok"]
+    core._datev_service = svc
+    res = core.datev_file(sid, mandant_number=10001)
+    assert not res["ok"] and res["created_unlinked"] is True and len(svc.filed) == 1
+
+
 def test_datev_file_created_unlinked_state_cleared_on_close_and_reopen(tmp_path):
     svc = FakeService(prov=None, file_result=dict(CREATED_UNLINKED))
     core = _core_with_service(svc)

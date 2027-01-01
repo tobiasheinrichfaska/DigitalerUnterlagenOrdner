@@ -112,7 +112,7 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     fileBtn.onclick = () => { if (validateFiling(state).ok) close(buildFileOpts(state)) }
     backdrop.addEventListener('keydown', onKey) // shielded: these never reach the document
     document.addEventListener('keydown', onKey) // the focus is outside
-    shieldDialog(backdrop)
+    shieldDialog(backdrop, search)
     document.body.append(backdrop)
     search.focus()
   })

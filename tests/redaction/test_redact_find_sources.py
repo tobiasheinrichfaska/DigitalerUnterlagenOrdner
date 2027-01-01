@@ -319,6 +319,19 @@ def test_a_font_without_unicode_mapping_is_reported(kind):
     assert found["matches"] == [] and found["unmapped_pages"] == [0]
 
 
+def test_a_stamp_in_a_font_without_unicode_mapping_is_reported():  # audit round 83: untested
+    with pikepdf.open(io.BytesIO(_unmapped_font_pdf("type1_unknown_glyphs"))) as pdf:
+        page = pdf.pages[0].obj
+        look = pdf.make_indirect(pikepdf.Stream(
+            pdf, page.Contents.read_bytes(), Type=Name.XObject, Subtype=Name.Form, BBox=page.MediaBox, Resources=page.Resources))
+        page.Contents = pdf.make_stream(b"")
+        page.Annots = Array([pdf.make_indirect(Dictionary(
+            Type=Name.Annot, Subtype=Name.Stamp, Rect=page.MediaBox, F=4, AP=Dictionary(N=look)))])
+        buf = io.BytesIO()
+        pdf.save(buf)
+    assert find_matches(buf.getvalue())["unmapped_pages"] == [0]
+
+
 def test_ordinary_text_is_not_reported_as_unmapped():
     buf = io.BytesIO()
     canvas = Canvas(buf)  # reportlab writes WinAnsi fonts without a ToUnicode map: the common case

@@ -26,16 +26,19 @@ function keepTabInside(overlay, e) {
 }
 
 // PDF.js takes the focus back into a note it has just finished; the keys would then work there, behind the dialog.
-const open = []
+const open = [] // { overlay, at: where the focus belongs in it }
 document.addEventListener('focusin', (e) => {
-  while (open.length && !open.at(-1).isConnected) open.pop()
+  while (open.length && !open.at(-1).overlay.isConnected) open.pop()
   const top = open.at(-1)
-  if (!top || top.contains(e.target)) return
-  ;(top.contains(e.relatedTarget) ? e.relatedTarget : top).focus()
+  if (!top) return
+  if (top.overlay.contains(e.target)) { top.at = e.target; return }
+  top.at.focus()
+  if (!top.overlay.contains(document.activeElement)) top.overlay.focus() // a button that is greyed out by now
 }, true)
 
-export function shieldDialog(overlay) {
-  open.push(overlay)
+// `start`: what has the focus first. PDF.js can take it away before it has arrived there.
+export function shieldDialog(overlay, start) {
+  open.push({ overlay, at: start })
   overlay.tabIndex = -1 // a click on an empty spot keeps the focus in here
   overlay.style.outline = 'none'
   for (const type of CLIPBOARD) overlay.addEventListener(type, (e) => e.stopPropagation())

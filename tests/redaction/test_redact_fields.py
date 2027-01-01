@@ -441,6 +441,14 @@ def _shared_text_field(extra_top=None, kid_extra=None):
     return save_pdf(pdf)
 
 
+def test_a_shared_field_that_names_its_type_only_at_the_widgets_is_redacted():  # audit round 83: untested
+    data = _shared_text_field(kid_extra={"FT": Name.Tx})
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        del pdf.Root.AcroForm.Fields[0].FT
+        data = save_pdf(pdf)
+    assert b"ZFLDvalue" in all_bytes(data) and b"ZFLDvalue" not in all_bytes(redact_pdf(data, PAGE_1))
+
+
 @pytest.mark.parametrize("key", ["MK", "RC", "AS"])
 def test_mk_rc_as_of_a_field_shared_with_a_burned_widget_are_not_carried(key):
     val = {"MK": Dictionary(CA=String("ZMKcaption"), AC=String("ZMKalt"), RC=String("ZMKrollover")),

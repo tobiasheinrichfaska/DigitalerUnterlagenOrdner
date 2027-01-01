@@ -312,3 +312,11 @@ describe('localizeMessage — tails with "; " stay verbatim for whole templates 
     expect(localizeMessage(t, { a: 1 })).toEqual({ a: 1 })
   })
 })
+
+describe('whole strings first (audit round 79)', () => {
+  it('every string without a placeholder is translated as it stands, also with „; “ in it', () => {
+    const plain = Object.keys(en).filter((k) => !/\{\w+\}/.test(k))
+    expect(plain.filter((k) => k.includes('; ')).length).toBeGreaterThan(3)
+    for (const k of plain) expect(localizeMessage(t, k), k).toBe(t(k))
+  })
+})

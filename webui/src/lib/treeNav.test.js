@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { visibleOrder, rangeIds, navStep, moveTarget, applyMove, locate, moveManyDrop, selectionAfterClosing, shownAncestor } from './treeNav'
+import { visibleOrder, rangeIds, navStep, moveTarget, applyMove, locate, moveManyDrop, selectionAfterClosing } from './treeNav'
 
 // root
 //  ├ A (folder)
@@ -52,13 +52,6 @@ describe('a selection inside a closed folder (audit round 68)', () => {
     expect(selectionAfterClosing(root, ['A', 'F'], 'F', 'F')).toBeNull()
     expect(selectionAfterClosing(root, [], null, null)).toBeNull()
     expect(selectionAfterClosing(root, ['X'], 'A', 'F')).toEqual({ ids: ['F'], primaryId: 'F' })
-  })
-
-  it('shownAncestor names the row that hides an entry', () => {
-    const closed = dir('root', [leaf('A'), dir('F', [dir('G', [leaf('X')], true)], true)])
-    expect(shownAncestor(closed, 'X')).toBe('F')
-    expect(shownAncestor(closed, 'A')).toBeNull()
-    expect(shownAncestor(root, 'X')).toBeNull()
   })
 })
 

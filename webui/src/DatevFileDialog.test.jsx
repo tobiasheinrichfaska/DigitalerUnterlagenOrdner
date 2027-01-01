@@ -106,4 +106,38 @@ describe('DatevFileDialog', () => {
       { target: { value: '177' } })
     expect(reg).not.toBeDisabled()
   })
+
+  // audit round 79
+  const search = (text) => fireEvent.change(screen.getByLabelText('Mandant suchen'), { target: { value: text } })
+  const selectIn = (label) => screen.getByText(label).closest('label').querySelector('select')
+
+  it('the client the search left over stays chosen when the search is cleared', () => {
+    const h = render_({ defaultName: 'Beleg' })
+    fireEvent.change(screen.getByLabelText('Mandant'), { target: { value: 'g1' } })
+    search('beta')
+    expect(screen.getByLabelText('Mandant')).toHaveValue('g2')
+    search('')
+    expect(screen.getByLabelText('Mandant')).toHaveValue('g2')
+    fireEvent.click(screen.getByText('Ablegen'))
+    expect(h.onSubmit).toHaveBeenCalledWith({ clientGuid: 'g2', description: 'Beleg' })
+  })
+
+  it('a client the search hides is not filed to, also not after the search is cleared', () => {
+    render_({ defaultName: 'Beleg' })
+    fireEvent.change(screen.getByLabelText('Mandant'), { target: { value: 'g1' } })
+    for (const text of ['niemand', '']) {
+      search(text)
+      expect(screen.getByText('Ablegen'), text).toBeDisabled()
+    }
+  })
+
+  it('another folder drops the register of the one before', () => {
+    const h = render_({ defaultName: 'Beleg', placements: [...PLACEMENTS, { id: 178, name: 'Steuern', registers: [{ id: 500, name: 'ESt' }] }] })
+    fireEvent.change(screen.getByLabelText('Mandant'), { target: { value: 'g1' } })
+    fireEvent.change(selectIn('Ordner'), { target: { value: '177' } })
+    fireEvent.change(selectIn('Register'), { target: { value: '461' } })
+    fireEvent.change(selectIn('Ordner'), { target: { value: '178' } })
+    fireEvent.click(screen.getByText('Ablegen'))
+    expect(h.onSubmit).toHaveBeenCalledWith({ clientGuid: 'g1', description: 'Beleg', folderId: 178 })
+  })
 })

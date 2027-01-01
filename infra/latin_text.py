@@ -61,7 +61,7 @@ def to_cp1252(text: str, before: str = "") -> tuple[str, bool]:
         category = unicodedata.category(ch)
         if category in ("Cf", "Mn", "Me"):
             return ""  # draws nothing of its own
-        lost = lost or category.startswith(_CONTENT)
+        lost = lost or ch == "\ufffd" or category.startswith(_CONTENT)
         return "?"
 
     return _NOT_CP1252.sub(fold, unicodedata.normalize("NFC", text)), lost

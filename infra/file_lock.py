@@ -174,7 +174,7 @@ def restore_from_bak(path: str, lock: "FileLock | None" = None) -> bool:
     (R6-I-1: a failed copy used to delete the only good copy) — returns False and keeps both when the restore
     failed. With ``lock`` the bytes are written THROUGH the held handle (it denies our own writes)."""
     bak, wip = _own_bak(path), _own_wip(path)
-    if not os.path.exists(wip) and all(map(os.path.exists, _old_pair(path))):
+    if not all(map(os.path.exists, (bak, wip))) and all(map(os.path.exists, _old_pair(path))):
         bak, wip = _old_pair(path)
     if os.path.exists(bak) and (os.path.exists(wip) or not _looks_complete(path)):
         try:

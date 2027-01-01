@@ -360,7 +360,10 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
 
 **Nothing is lost silently on import (audit 2, 2026-12-13;** guards `tests/importer/test_containers.py`, `test_text_and_charset.py`):
 - *HTML charset:* non-ASCII bytes that are valid UTF-8 win over `<meta charset>` (the package hands the mail body over
-  re-encoded as UTF-8, old `<meta>` included).
+  re-encoded as UTF-8, old `<meta>` included). Text and HTML (audit 79): single damaged bytes of a UTF-8 file are read as
+  cp1252 and the rest stays UTF-8; UTF-16 is recognised without its mark too.
+- *File names of the save dialogs* (audit 79): Windows adds the ending only to a name without a dot, so
+  `HostApi._with_ending` adds it („Belege 31.12.2026“) and asks if that hits an existing file.
 - *HTML that cannot be laid out* (e.g. a huge font) is imported as **plain text** with a **warning**
   naming the reason; without any text it is refused (file) or a „nicht importierbar“ entry (mail/archive) plus warning.
   Members report through `universal_importer/archives.collect_warnings` → `PDFStorage.content_warnings`.
@@ -1648,11 +1651,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**638 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**639 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
 AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing and the notice about pictures of an HTML page that are files of their own (2026-12-25) and the 35 refusals of the redaction and a failed restore (2027-01-01); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 638`), which also asserts every full-coverage language's
+(`Object.keys(en).length === 639`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

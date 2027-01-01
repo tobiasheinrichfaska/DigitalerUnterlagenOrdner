@@ -119,6 +119,19 @@ describe('App keyboard — navigation', () => {
       expect(document.querySelector('.row.primary')?.textContent).toMatch(/alpha/))
   })
 
+  it('an undo that closes the folder over the chosen entry: the folder is chosen, the arrows go on there (audit round 79)', async () => {
+    const closed = { ...TREE, children: [TREE.children[1], { ...TREE.children[0], collapsed: true }] }
+    await renderApp({ open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false }),
+      undo: () => ({ ok: true, session: 's', tree: closed, can_undo: false, can_redo: true }) })
+    fireEvent.click(screen.getByText(/alpha/))
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByText(/alpha/)).toBeNull())
+    const chosen = () => document.querySelector('.row.primary')?.textContent
+    await waitFor(() => expect(chosen()).toMatch(/Gruppe/))
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    await waitFor(() => expect(chosen()).toMatch(/beta/))
+  })
+
   it('R10-3: scroll keys inside the preview region are not hijacked by tree navigation', async () => {
     await renderApp()
     fireEvent.click(screen.getByText(/Gruppe/))

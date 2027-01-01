@@ -69,6 +69,30 @@ for (const [name, open] of [['organizer', openOrganizer], ['PDF tool', openPdfTo
       }
     })
 
+    test('a date that is incomplete or impossible is refused, not left out (audit round 79)', async ({ page }) => {
+      const dialog = await open(page)
+      const file = dialog.getByRole('button', { name: 'Ablegen', exact: true })
+      const date = dialog.getByLabel('Belegdatum')
+      const hint = dialog.getByText('Bitte ein gültiges Belegdatum wählen.')
+      await dialog.getByRole('searchbox').fill('zorn')
+      await dialog.getByRole('textbox', { name: 'Bezeichnung' }).fill('Beleg')
+      await expect(file).toBeEnabled()
+      const first = async () => { // the caret at the first part of the date
+        await dialog.getByRole('textbox', { name: 'Bezeichnung' }).focus()
+        await date.focus()
+      }
+      for (const [typed, good] of [['14', false], ['14032025', true], ['31022025', false], ['14032025', true]]) {
+        await first()
+        await page.keyboard.type(typed)
+        if (good) await expect(file).toBeEnabled()
+        else await expect(file).toBeDisabled()
+        await expect(hint).toHaveCount(good ? 0 : 1)
+      }
+      for (let i = 0; i < 3; i += 1) { await page.keyboard.press('Backspace'); await page.keyboard.press('ArrowLeft') }
+      await expect(date).toHaveValue('') // emptied again: filed without a date
+      await expect(file).toBeEnabled()
+    })
+
     test('selecting text and letting go beside the dialog keeps it open', async ({ page }) => {
       const dialog = await open(page)
       const field = dialog.getByRole('textbox', { name: 'Bezeichnung' })

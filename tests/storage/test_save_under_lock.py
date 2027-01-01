@@ -230,3 +230,102 @@ def test_sv5_failed_restore_keeps_bak_and_wip(tmp_path, monkeypatch):
         pass
     assert (tmp_path / "a.belegtool.lock.bak").exists()
     assert (tmp_path / "a.belegtool.lock.wip").exists()
+
+
+# --- audit round 79
+class _HeldLock:
+    """Stands for the Windows handle: whoever does not write through it is refused."""
+    def __init__(self, path):
+        self.path, self.writes = path, 0
+
+    def read_all(self):
+        with open(self.path, "rb") as f:
+            return f.read()
+
+    def overwrite(self, data):
+        self.writes += 1
+        with open(self.path, "wb") as f:
+            f.write(data)
+
+    def release(self):
+        pass
+
+
+@pytest.mark.parametrize("way", ["save", "save as", "datev"])
+def test_the_pdf_tool_saves_its_locked_file_through_the_lock(tmp_path, monkeypatch, way):
+    """Every save of a plain PDF failed with „in einem anderen Programm geöffnet“: by our own lock."""
+    import base64
+    import formats.pdf_storage as storage
+    path, new = str(tmp_path / "Brief.pdf"), _blank_pdf() + b"\n% new\n"
+    with open(path, "wb") as f:
+        f.write(_blank_pdf())
+    api = CoreApi()
+    sid = api.open(None, path)["session"]
+    lock = api._locks[sid] = _HeldLock(path)
+    monkeypatch.setattr(storage, "write_file_atomic",
+                        lambda *_a: (_ for _ in ()).throw(PermissionError(13, "locked")))
+    assert api.confirm_overwrite(sid, path)
+    b64 = base64.b64encode(new).decode()
+    if way == "save":
+        res = api.save_pdf_bytes(sid, b64)
+    elif way == "save as":
+        res = api.save_pdf_as(sid, b64, f"{tmp_path}/./Brief.pdf")
+    else:
+        res = api._datev_local_persist(sid, new)
+    assert res["local_error"] is None and res["local_saved"], res
+    with open(path, "rb") as f:
+        assert f.read() == new
+    assert lock.writes == 1 and api._locks[sid] is lock
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["Brief.pdf", "Brief.pdf.original.bak"]
+
+
+def test_a_pdf_saved_under_a_new_name_is_locked_instead_of_the_old_one(tmp_path, monkeypatch):
+    import base64
+    taken, released = [], []
+    monkeypatch.setattr(file_lock.FileLock, "acquire", lambda self: taken.append(self.path) or self)
+    monkeypatch.setattr(file_lock.FileLock, "release", lambda self: released.append(self.path))
+    old, new = str(tmp_path / "alt.pdf"), str(tmp_path / "neu.pdf")
+    with open(old, "wb") as f:
+        f.write(_blank_pdf())
+    api = CoreApi()
+    api._file_lock_enabled = True
+    sid = api.open(None, old)["session"]
+    assert api.save_pdf_as(sid, base64.b64encode(_blank_pdf()).decode(), new)["ok"]
+    assert taken == [old, new] and released == [old]
+
+
+def test_a_pdf_saved_without_the_lock_is_not_replaced_by_a_leftover(tmp_path):
+    import base64
+    path, new = str(tmp_path / "Brief.pdf"), _blank_pdf() + b"\n% new\n"
+    for name in (path, path + ".lock.bak", path + ".lock.wip"):
+        with open(name, "wb") as f:
+            f.write(_blank_pdf())
+    api = CoreApi()
+    sid = api.open(None, path)["session"]
+    assert api.confirm_overwrite(sid, path)
+    assert api.save_pdf_bytes(sid, base64.b64encode(new).decode())["local_saved"]
+    file_lock.restore_from_bak(path)
+    with open(path, "rb") as f:
+        assert f.read() == new
+
+
+def test_opening_another_file_moves_the_lock_to_it(tmp_path, monkeypatch):
+    """No test noticed when the window kept the lock of the file it showed before."""
+    held = set()
+
+    def acquire(self):
+        if self.path in held:
+            raise file_lock.FileInUseError(self.path)
+        held.add(self.path)
+        return self
+    monkeypatch.setattr(file_lock.FileLock, "acquire", acquire)
+    monkeypatch.setattr(file_lock.FileLock, "release", lambda self: held.discard(self.path))
+    first, second = str(tmp_path / "a.belegtool"), str(tmp_path / "b.belegtool")
+    save_belegtool(_doc(), first)
+    save_belegtool(_doc(), second)
+    api = CoreApi()
+    api._file_lock_enabled = True
+    sid = api.open(None, first)["session"]
+    assert api.open(sid, second)["ok"]
+    assert held == {second}
+    assert api.open(None, second)["code"] == "in_use"

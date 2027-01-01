@@ -302,6 +302,27 @@ describe('App — an answer that comes after a newer one', () => {
     expect(title()).not.toMatch(/•/)
   })
 
+  // audit round 79
+  it('a save that overtakes a split moves the selection to what took the place', async () => {
+    const split = deferred()
+    const calls = installApi({
+      open: () => state(1, 'blattA', 'zweites'), dispatch: () => split.promise,
+      save_file: () => ({ ...state(3, 'teil1', 'teil2', 'zweites'), dirty: false, path: '/x/a.belegtool' }),
+    })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    fireEvent.click(screen.getByText('blattA'))
+    fireEvent.keyDown(window, { key: 'Delete' }) // any change that takes the entry away
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(rows()).toEqual(['teil1', 'teil2', 'zweites']), SLOW)
+    const chosen = () => [...document.querySelectorAll('[aria-selected="true"] .name')].map((e) => e.textContent)
+    await waitFor(() => expect(chosen()).toHaveLength(1), SLOW)
+    const shown = chosen()[0]
+    await act(async () => { split.resolve(state(2, 'teil1', 'teil2', 'zweites')) })
+    expect(chosen()).toEqual([shown])
+    await waitFor(() => expect(called(calls, 'page_count').some((c) => shown.includes(c.args[1]))).toBe(true), SLOW)
+  })
+
   it('a deletion undone before its answer leaves nothing unsaved', async () => {
     const deleted = deferred()
     installApi({

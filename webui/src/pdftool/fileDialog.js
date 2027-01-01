@@ -15,7 +15,7 @@ const el = (tag, props = {}, kids = []) => {
 export function openFileDialog({ clients, placements = [], currentYear, defaultName = '' }) {
   return new Promise((resolve) => {
     const state = { clientGuid: '', description: defaultName, folderId: '', registerId: '',
-      documentDate: '', fiscalYear: '', fiscalMonth: '' }
+      documentDate: '', dateBad: false, fiscalYear: '', fiscalMonth: '' }
 
     const search = el('input', { type: 'search', placeholder: toolT('Suchen (Nummer oder Name)…'),
       ariaLabel: toolT('Mandant suchen') })
@@ -65,7 +65,10 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     clientSel.onchange = () => { state.clientGuid = clientSel.value; refresh() }
     folderSel.onchange = () => { state.folderId = folderSel.value; state.registerId = ''; fillRegisters(); refresh() }
     registerSel.onchange = () => { state.registerId = registerSel.value; refresh() }
-    dateInp.onchange = () => { state.documentDate = dateInp.value; refresh() }
+    // an incomplete date is no change for the browser as long as the value stays empty: ask after each key too
+    dateInp.onchange = dateInp.onkeyup = dateInp.onblur = () => {
+      state.documentDate = dateInp.value; state.dateBad = dateInp.validity.badInput; refresh()
+    }
     yearSel.onchange = () => { state.fiscalYear = yearSel.value; refresh() }
     monthSel.onchange = () => { state.fiscalMonth = monthSel.value; refresh() }
     fillClients()   // initial fill (after refresh is defined) — auto-selects a sole client

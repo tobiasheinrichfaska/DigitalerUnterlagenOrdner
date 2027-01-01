@@ -327,3 +327,35 @@ def test_a_text_that_fills_its_page_gets_no_empty_one(lines, pages):  # audit ro
         data = converters.txt_to_pdf("\n".join(f"Zeile {i}" for i in range(lines)) + end).data.getvalue()
         texts = [p.extract_text() for p in PdfReader(io.BytesIO(data)).pages]
         assert len(texts) == pages and all(t.strip() for t in texts)
+
+
+# --- audit round 79: one damaged byte turned all umlauts of a UTF-8 file into "Ã¼"
+_LETTER = "Rechnung über 100 €\nMüller & Söhne, Straße 5"
+
+
+@pytest.mark.parametrize("html", [False, True])
+@pytest.mark.parametrize("raw, tail", [
+    (_LETTER.encode() + b"\nx\xfcy", "\nxüy"),      # one line pasted from an old program
+    (_LETTER.encode() + b" Gr\xc3", " GrÃ"),         # cut in the middle of a character
+])
+def test_one_damaged_byte_does_not_change_the_other_characters(raw, tail, html):
+    assert converters._decode_text(raw, html=html) == _LETTER + tail
+    meta = b'<meta charset="utf-8">'
+    assert converters._decode_text(meta + raw, html=html) == meta.decode() + _LETTER + tail
+
+
+@pytest.mark.parametrize("text", ["Müller Ã¼ Söhne Straße", "Größe", "À bientôt – «été»"])
+def test_windows_text_is_not_taken_for_damaged_utf8(text):
+    assert converters._decode_text(text.encode("cp1252")) == text
+
+
+@pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize("html", [False, True])
+def test_utf16_without_a_mark_at_its_start_is_recognised(codec, html):
+    """„100 €“ became „100 ¬“."""
+    assert converters._decode_text(_LETTER.encode(codec), html=html) == _LETTER
+
+
+def test_a_character_that_cannot_be_read_is_announced():
+    """Text of an old DOS program: „M?ller“ without a word about it."""
+    assert converters.txt_to_pdf("Müller".encode("cp850")).warning == C._LOST_CHARS_NOTE

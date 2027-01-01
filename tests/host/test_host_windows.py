@@ -246,3 +246,62 @@ def test_pt2_host_tells_the_owner_window_to_refresh(monkeypatch):
     tool = host.HostApi(core, uid="w-tool")
     assert tool.save_node_back(pt, _b64(2))["ok"]
     assert calls and "__belegRefresh" in calls[0]
+
+
+# --- audit round 79: Windows adds the ending only to a name without a dot
+class _SaveDialog:
+    uid = "w"
+
+    def __init__(self, path, answer=True):
+        self.path, self.answer, self.asked = path, answer, []
+
+    def create_file_dialog(self, *_a, **_k):
+        return (self.path,)
+
+    def create_confirmation_dialog(self, title, message):
+        self.asked.append(message)
+        return self.answer
+
+
+def _files(folder):
+    return sorted(f.name for f in folder.iterdir() if f.is_file())
+
+
+def _document_with_a_page(monkeypatch, window):
+    api = host.HostApi(CoreApi(), uid="w")
+    monkeypatch.setattr(host.webview, "windows", [window])
+    sid = api.open()["session"]
+    for _ in range(2):
+        assert api.import_bytes(sid, "a.pdf", base64.b64encode(create_valid_pdf(1)).decode())["ok"]
+    return api, sid
+
+
+def test_a_name_with_a_date_keeps_it_and_gets_the_ending(tmp_path, monkeypatch):
+    window = _SaveDialog(str(tmp_path / "Belege 31.12.2026"))
+    api, sid = _document_with_a_page(monkeypatch, window)
+    assert api.save_file_as(sid)["ok"]
+    assert api.export_dialog(sid)["ok"]
+    assert api.export_dialog(sid, None, {"split_pages": 1, "split_level": "page"})["ok"]
+    assert _files(tmp_path) == [
+        "Belege 31.12.2026.belegtool", "Belege 31.12.2026.pdf",
+        "Belege 31.12.2026_Teil_1.pdf", "Belege 31.12.2026_Teil_2.pdf"]
+
+
+@pytest.mark.parametrize("name", ["Mappe.belegtool", "Mappe.BELEGTOOL", "Mappe.pdf"])
+def test_an_ending_the_program_opens_is_left_alone(tmp_path, monkeypatch, name):
+    window = _SaveDialog(str(tmp_path / name))
+    api, sid = _document_with_a_page(monkeypatch, window)
+    assert api.save_file_as(sid)["ok"]
+    assert _files(tmp_path) == [name] and not window.asked
+
+
+@pytest.mark.parametrize("answer", [True, False])
+@pytest.mark.parametrize("call, ending", [("save_file_as", ".belegtool"), ("export_dialog", ".pdf")])
+def test_a_file_hit_only_with_the_ending_is_replaced_after_a_question(tmp_path, monkeypatch, call, ending, answer):
+    there = tmp_path / ("Belege 31.12.2026" + ending)
+    there.write_bytes(b"mine")
+    window = _SaveDialog(str(tmp_path / "Belege 31.12.2026"), answer)
+    api, sid = _document_with_a_page(monkeypatch, window)
+    assert getattr(api, call)(sid)["ok"] is answer
+    assert len(window.asked) == 1 and there.name in window.asked[0]
+    assert (there.read_bytes() == b"mine") is not answer

@@ -40,6 +40,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   const applying = useRef(null) // the choice „Lesbarkeit geprüft“ just sent, else null
   const lost = useRef(null) // the method the slider's DPI does not offer, else null
   const pendingDpi = useRef(null) // DPI of the evaluation that is running, else null
+  const askedDpi = useRef(null) // DPI of the last evaluation asked for: the one the list is (or will be) of
 
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
   // pure state, never triggers compression
@@ -72,7 +73,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     // can detect it has been superseded and drop its result (last-response-wins guard).
     loadReqId.current += 1
     const reqId = loadReqId.current
-    pendingDpi.current = d
+    pendingDpi.current = askedDpi.current = d
     setLoading(true)
     core.compressOptions(session, node.id, d)
       .then((r) => {
@@ -142,7 +143,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     const sent = applying.current
     applying.current = null
     if (node.is_compressed && !before.is_compressed && sent && sent.dpi === node.dpi_current
-      && sent.method === node.compression_method) return // just applied here: same source, same list
+      && sent.method === node.compression_method
+      && sent.dpi === askedDpi.current) return // just applied here: same source, same list
     if (off || node.is_compressed || node.compression_no_gain || node.pdf_length > AUTO_MAX_PAGES) {
       loadReqId.current += 1 // drop a running answer; the list is computed again when it is opened
       pendingDpi.current = null

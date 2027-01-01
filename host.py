@@ -737,6 +737,24 @@ class HostApi:
     def import_bytes(self, session, name, data, parent_id=None, index=None, after=None, before=None):
         return self._core.import_bytes(session, name, data, parent_id, index, after, before)
 
+    def _with_ending(self, win, path, ending, *others):
+        """``(path, None)``, or ``(path, answer)`` if the user declined. Windows adds the ending only to a
+        name without a dot: „Belege 31.12.2026“ became a file no program opens. The dialog did not ask
+        about a file that is hit only with the ending."""
+        if path.lower().endswith((ending, *others)):
+            return path, None
+        path += ending
+        if os.path.exists(path):
+            try:
+                if not win.create_confirmation_dialog(
+                        tr(self._lang, "Dateien überschreiben?"),
+                        tr(self._lang, "Diese Dateien existieren bereits und werden überschrieben:")
+                        + "\n" + os.path.basename(path)):
+                    return path, {"ok": False, "error": "cancelled"}
+            except Exception as e:
+                return path, _dialog_error(e)
+        return path, None
+
     def export_dialog(self, session, node_ids=None, options=None):
         win = self._win()
         if win is None:
@@ -754,6 +772,9 @@ class HostApi:
             return {"ok": False, "error": "cancelled"}
         if isinstance(path, (tuple, list)):
             path = path[0]
+        path, refused = self._with_ending(win, path, ".pdf")
+        if refused:
+            return refused
         # SEC-2: "overwrite" is host-owned (set only after the native confirm below);
         # a page-supplied flag would skip that confirmation.
         if isinstance(options, dict):
@@ -892,7 +913,8 @@ class HostApi:
             return {"ok": False, "error": "cancelled"}
         if isinstance(path, (tuple, list)):
             path = path[0]
-        return self._core.save_pdf_as(session, data_b64, path)
+        path, refused = self._with_ending(win, path, ".pdf")
+        return refused or self._core.save_pdf_as(session, data_b64, path)
 
     def save_file(self, session, store_alternatives=True):
         """Save in place if this document already has a path; otherwise prompt once.
@@ -923,7 +945,8 @@ class HostApi:
             return {"ok": False, "error": "cancelled"}
         if isinstance(path, (tuple, list)):
             path = path[0]
-        return self._core.save(session, path, store_alternatives, expect=doc)
+        path, refused = self._with_ending(win, path, ".belegtool", ".dbeleg", ".pdf")
+        return refused or self._core.save(session, path, store_alternatives, expect=doc)
 
     # --- DATEV mode (lazy; ops delegate to CoreApi, dialogs run on this window) ---
     def datev_status(self):

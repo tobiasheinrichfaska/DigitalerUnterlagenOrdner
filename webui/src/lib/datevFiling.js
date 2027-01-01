@@ -43,6 +43,8 @@ export function yearChoices(currentYear, back = 15, forward = 1) {
 // Validate a filing form state. A client is REQUIRED (no client → no safe target, the user's
 // rule); a Bezeichnung (the document's NAME in DATEV) is REQUIRED so the filed document is
 // never nameless (the v3.11.0 "pdf lacks Name" bug); a month without a year is meaningless.
+// `dateBad`: the date field holds an incomplete or impossible date. Its value is then '' like that of an
+// empty field, only `validity.badInput` tells them apart.
 // Returns { ok, error }.
 export function validateFiling(state) {
   if (!state || !state.clientGuid) return { ok: false, error: 'Bitte einen Mandanten wählen.' }
@@ -52,6 +54,7 @@ export function validateFiling(state) {
   if (state.fiscalMonth && !state.fiscalYear) {
     return { ok: false, error: 'Monat ohne Jahr ist nicht möglich — bitte ein Jahr wählen.' }
   }
+  if (state.dateBad) return { ok: false, error: 'Bitte ein gültiges Belegdatum wählen.' }
   if (state.documentDate) {
     // a date input accepts years like 0024 / 20245 — refuse implausible ones (audit r7 D5)
     const m = /^(\d{1,6})-(\d{2})-(\d{2})/.exec(String(state.documentDate))

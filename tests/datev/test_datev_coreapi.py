@@ -713,6 +713,7 @@ def test_save_back_ok_no_local_path_reports_unbound(tmp_path, monkeypatch):
     res = core.datev_save_back(sid, confirmed=True)
     assert res["ok"]
     assert res["local_error"] == "Kein lokaler Speicherort gebunden."
+    assert res["local_unbound"] is True  # audit 79: the page calls this a success, not a failed save
 
 
 def test_save_back_reestablishes_baseline_for_reopened_file(tmp_path):

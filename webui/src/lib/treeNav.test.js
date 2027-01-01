@@ -32,6 +32,14 @@ function find(n, id) {
 }
 
 describe('a selection inside a closed folder (audit round 68)', () => {
+  it('is judged in one pass, however many entries are chosen (audit round 75)', () => {
+    let read = 0
+    const leaves = Array.from({ length: 2000 }, (_, i) => ({ id: `n${i}`, get children() { read += 1; return [] } }))
+    const root = { id: 'root', children: [{ id: 'F', collapsed: true, children: leaves }] }
+    expect(selectionAfterClosing(root, leaves.map((n) => n.id), 'n5')).toEqual({ ids: ['F'], primaryId: 'F' })
+    expect(read).toBeLessThan(10000)
+  })
+
   const leaf = (id) => ({ id, name: id, is_folder: false, children: [] })
   const dir = (id, children, collapsed = false) => ({ id, name: id, is_folder: true, collapsed, children })
   const root = dir('root', [leaf('A'), dir('F', [dir('G', [leaf('X')]), leaf('Y')]), leaf('B')])

@@ -267,6 +267,27 @@ describe('App — DATEV mode', () => {
     expect(await screen.findByText(/Nur 1 von 2/)).toBeInTheDocument()
   })
 
+  it.each(['datev_file', 'datev_export'])('a failure that came while %s was running stays readable (audit round 75)', async (what) => {
+    let filed
+    const calls = await renderApp({
+      ...(what === 'datev_file' && { open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }) }),
+      [what]: () => new Promise((done) => { filed = () => done({ ok: true, parts: 1, provenance: CONNECTED_TREE.datev }) }),
+      new_window: () => ({ ok: false, error: 'Fenster kaputt' }),
+    })
+    if (what === 'datev_file') await fileViaDialog()
+    else {
+      fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+      fireEvent.click(await screen.findByText(/Nach DATEV ablegen \(gleicher Mandant\)/))
+      fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
+    }
+    await waitFor(() => expect(called(calls, what).length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: /Neues Fenster/ }))
+    await screen.findByText(/Fenster kaputt/)
+    filed()
+    await screen.findByText(/In DATEV abgelegt/)
+    expect(screen.getByText(/Fenster kaputt/)).toBeInTheDocument()
+  })
+
   it('a successful export → DATEV reports the document count', async () => {
     const calls = await renderApp({
       datev_export: () => ({ ok: true, parts: 3, filed_ok: 3 }),

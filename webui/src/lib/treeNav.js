@@ -64,9 +64,9 @@ export function rangeIds(root, anchorId, targetId, { anchorKey = null, targetKey
 }
 
 /** The closed folder whose row stands for entry `id`, or null while the entry itself is shown. */
-export function shownAncestor(root, id, isClosed = (n) => !!n.collapsed) {
+export function shownAncestor(root, id) {
   let top = null
-  for (let p = findParentOf(root, id); p && p !== root; p = findParentOf(root, p.id)) if (isClosed(p)) top = p.id
+  for (let p = findParentOf(root, id); p && p !== root; p = findParentOf(root, p.id)) if (p.collapsed) top = p.id
   return top
 }
 
@@ -75,7 +75,15 @@ export function shownAncestor(root, id, isClosed = (n) => !!n.collapsed) {
  *  ones stay (adding the folder would choose more than before). Null = nothing changes. */
 export function selectionAfterClosing(root, ids, primaryId, closingId) {
   const isClosed = (n) => !!n.collapsed || closingId === null || n.id === closingId
-  const over = (id) => shownAncestor(root, id, isClosed)
+  const closedOver = new Map() // entry → the closed folder it is hidden in; one pass, however many are chosen
+  const walk = (node, closed) => {
+    for (const child of node.children ?? []) {
+      if (closed) closedOver.set(child.id, closed)
+      walk(child, closed ?? (isClosed(child) ? child.id : null))
+    }
+  }
+  walk(root, null)
+  const over = (id) => closedOver.get(id)
   const chosen = ids.length ? ids : primaryId ? [primaryId] : []
   const shown = chosen.filter((id) => !over(id))
   if (shown.length === chosen.length) return null

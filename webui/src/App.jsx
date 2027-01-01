@@ -634,10 +634,10 @@ export default function App() {
   const fromView = useRef(false)
   useEffect(() => {
     if (viewActive) { fromView.current = true; return }
-    const row = fromView.current && document.querySelector('.tree-pane .row.primary')
-    if (!row) return
-    fromView.current = false
-    row.scrollIntoView?.({ block: 'nearest' })
+    if (!fromView.current) return
+    const row = document.querySelector('.tree-pane .row.primary')
+    if (row || !selected) fromView.current = false
+    row?.scrollIntoView?.({ block: 'nearest' })
   }, [viewActive, selected])
   const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
   const startRedaction = (node) => {

@@ -210,6 +210,20 @@ def test_stand_in_of_a_dropped_ocg_keeps_its_state(off):
         assert [g.objgen in off_ids for g in om.OCGs] == [n in off for n in ("a", "b")]
 
 
+def test_stand_in_keeps_the_state_its_usage_gives_it():  # audit round 75: a hidden draft stamp appeared
+    data, S = _layer_doc()
+    with pikepdf.open(io.BytesIO(data)) as p:
+        for name, group in zip("ab", p.Root.OCProperties.OCGs):
+            group.Usage = Dictionary(View=Dictionary(ViewState=Name.OFF, Note=String(S)),
+                                     Print=Dictionary(PrintState=Name.OFF))
+        p.Root.OCProperties.D = Dictionary(AS=Array([Dictionary(
+            Event=event, Category=Array([event]), OCGs=p.Root.OCProperties.OCGs) for event in (Name.View, Name.Print)]))
+        data = save_pdf(p)
+    out = redact_pdf(data, TOP)
+    assert _dark_pixels(data, 1) == _dark_pixels(out, 1) == 0
+    assert not any(leaks(out, [S]).values())
+
+
 def test_prove_refuses_a_copied_ocg_that_only_a_burned_page_uses_directly(monkeypatch):
     """The walker is switched back to the identity clone of every listed OCG: ``prove`` must still refuse."""
     data, _ = _layer_doc()

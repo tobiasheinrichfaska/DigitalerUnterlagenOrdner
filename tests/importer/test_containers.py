@@ -19,9 +19,8 @@ from pdf_support import import_one, leaf_texts, write_eml
 
 
 # --- import audit 2 (2026-12-13)
-# a spacer column with more padding than width: xhtml2pdf raises a LayoutError on it
-_UNRENDERABLE = ("<table width='600' cellpadding='10'><tr><td width='15'>&nbsp;</td>"
-                 "<td>{}</td></tr></table>")
+# a cell over two columns with more padding than their width: reportlab refuses it
+_UNRENDERABLE = "<table width='20' cellpadding='20'><tr><td colspan='2'>{}</td></tr></table>"
 
 
 # --- 2: failed HTML conversion ---------------------------------------------------

@@ -1516,13 +1516,25 @@ class Walker:
 
     def _ocg(self, obj, force=False):
         """A group of a kept page. One that only a burned page uses itself (a kept OCMD merely lists it) is
-        replaced by a nameless stand-in: its /Name and /Usage are the burned page's, its state stays."""
+        replaced by a nameless stand-in: its /Name and /Usage are the burned page's, its state stays (also the one
+        /Usage gives it for the screen, for printing and for an export)."""
         if self.record is not None and not self._in_ocmd and isinstance(obj, Dictionary) and obj.is_indirect:
             self.record.add(obj.objgen)
         if isinstance(obj, Dictionary) and obj.is_indirect and obj.objgen in self.burned_only_ocgs:
             if obj.objgen not in self.stand_ins:
-                self.stand_ins[obj.objgen] = self.dst.make_indirect(
-                    Dictionary(Type=Name.OCG, Name=pikepdf.String("Ebene")))
+                stand_in = Dictionary(Type=Name.OCG, Name=pikepdf.String("Ebene"))
+                usage = obj.get("/Usage")
+                states = {}
+                for kind in ("/View", "/Print", "/Export") if isinstance(usage, Dictionary) else ():
+                    part = usage.get(kind)
+                    state = part.get(f"{kind}State") if isinstance(part, Dictionary) else None
+                    if state in (Name.ON, Name.OFF):
+                        states[kind] = Dictionary({f"{kind}State": state})
+                if states:
+                    stand_in.Usage = Dictionary(states)
+                if obj.get("/Intent") in (Name.View, Name.Design):
+                    stand_in.Intent = obj["/Intent"]
+                self.stand_ins[obj.objgen] = self.dst.make_indirect(stand_in)
             return self.stand_ins[obj.objgen]
         return self._typed("ocg", obj, force=force)
 
@@ -2123,7 +2135,7 @@ def field_refusal(kind: str) -> str:
         return ("Selbstprüfung: Dasselbe Formularfeld erscheint auf einer geschwärzten und einer behaltenen Seite "
                 "und hätte seinen Wert behalten. Es wurde nichts geschwärzt; „Alles als Bild“ "
                 "(rasterize_all) ist möglich.")
-    return (f"Selbstprüfung: ein {kind}, das auch auf einer geschwärzten Seite steht, behielt seinen Wert oder Text. "
+    return ("Selbstprüfung: eine Anmerkung, die auch auf einer geschwärzten Seite steht, behielt ihren Wert oder Text. "
             "Es wurde nichts geschwärzt; die gesamte Datei zu rastern (alle Seiten) umgeht das.")
 
 

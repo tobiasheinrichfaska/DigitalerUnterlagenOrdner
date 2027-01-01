@@ -132,55 +132,51 @@ def _own_wip(path: str) -> str:
     return path + ".lock.wip"
 
 
+def _half_bak(path: str) -> str:
+    """The safety copy while it is being written; it gets its name only once it is complete."""
+    return _own_bak(path) + ".tmp"
+
+
+def _old_pair(path: str) -> tuple:
+    """Copy and marker of versions before 2027. The copy is ours only with the marker beside it: without one
+    it is the user's own and is never read, written or deleted (audit round 78)."""
+    return path + ".bak", path + ".wip"
+
+
 def forget_interrupted_save(path: str) -> None:
-    """``path`` was just written completely: nothing may be restored over it any more."""
-    old = [path + ".bak", path + ".wip"] if os.path.exists(path + ".wip") else []  # of an older version
-    for name in (_own_bak(path), _own_wip(path), *old):
+    """``path`` is complete: nothing may be restored over it any more. The copies go before the markers: a
+    marker without a copy does no harm, the reverse order could put the old bytes back (2026-11-04)."""
+    old = _old_pair(path)
+    for name in (_own_bak(path), _half_bak(path), _own_wip(path), *(old if os.path.exists(old[1]) else ())):
         try:
             os.remove(name)
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            logger.warning("[lock] could not be removed: %s", os.path.basename(name))
+
+
+def _looks_complete(path: str) -> bool:
+    """A header alone is not enough: a save that broke off behind it lacks the end."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(1024)
+            f.seek(max(0, os.path.getsize(path) - 1024))
+            return b"%PDF" in head and b"%%EOF" in f.read()
+    except OSError:
+        return False
 
 
 def restore_from_bak(path: str, lock: "FileLock | None" = None) -> bool:
-    """If a locked save was interrupted, ``path`` may be truncated/invalid while a sibling
-    copy (``_own_bak``) holds the previous good bytes — restore it before opening. A save interrupted
-    AFTER the %PDF header but before the trailer leaves a truncated file a header-only check
-    would wrongly accept (→ silent data loss), so require BOTH a %PDF header and a %%EOF
-    trailer; otherwise restore from .bak. The copy and the marker are removed only after a
-    successful restore (R6-I-1: a failed copy used to delete the only good copy) — returns
-    False and keeps both when the restore failed. With ``lock`` the bytes are written
-    THROUGH the held handle (it denies our own writes)."""
+    """Put the previous bytes back if a locked save of ``path`` was interrupted. The marker decides: it exists
+    only while a save is running, and a file half new, half old can look complete. Our own copy without a marker
+    is used only for a file that lacks its beginning or end. Copy and marker are removed only afterwards
+    (R6-I-1: a failed copy used to delete the only good copy) — returns False and keeps both when the restore
+    failed. With ``lock`` the bytes are written THROUGH the held handle (it denies our own writes)."""
     bak, wip = _own_bak(path), _own_wip(path)
-    pending = os.path.exists(wip)  # a locked save started but never finished
-    ours = True
-    if not pending and not os.path.exists(bak):  # an older version's, or the user's own
-        bak, wip = path + ".bak", path + ".wip"
-        ours = pending = os.path.exists(wip)
-    if not os.path.exists(bak):
-        if pending:
-            try:
-                os.remove(wip)  # stale marker without a .bak — nothing to restore from
-            except OSError:
-                pass
-        return True
-    try:
-        # Nebenbefund 1 (QS 2026-11-04): the head/tail heuristic alone also accepts a
-        # file whose beginning is new and whose end is from the previous version (both
-        # markers present). The .wip marker is authoritative: it only exists while a
-        # locked save is in flight, so its presence means the write did not complete.
-        ok = False
-        if not pending:
-            size = os.path.getsize(path)
-            if size > 0:
-                with open(path, "rb") as f:
-                    head = f.read(1024)
-                    f.seek(max(0, size - 1024))
-                    tail = f.read()
-                ok = b"%PDF" in head and b"%%EOF" in tail
-    except Exception:
-        ok = False
-    if not ok:
+    if not os.path.exists(wip) and all(map(os.path.exists, _old_pair(path))):
+        bak, wip = _old_pair(path)
+    if os.path.exists(bak) and (os.path.exists(wip) or not _looks_complete(path)):
         try:
             if lock is not None:
                 with open(bak, "rb") as f:
@@ -192,17 +188,8 @@ def restore_from_bak(path: str, lock: "FileLock | None" = None) -> bool:
         except Exception:
             # SV-5: keep the only good copy and the in-flight marker for a later retry
             logger.exception("[lock] .bak restore failed")
-            return False  # keep .bak/.wip: they are the only good copy
-    if ours:
-        try:
-            os.remove(bak)
-        except OSError:
-            pass
-    if pending:
-        try:
-            os.remove(wip)
-        except OSError:
-            pass
+            return False
+    forget_interrupted_save(path)
     return True
 
 
@@ -226,6 +213,23 @@ def acquire_lock(path: str):
         raise OSError("Wiederherstellung aus der Sicherungskopie (.bak) fehlgeschlagen – "
                       "die Datei wird nicht geöffnet.")
     return lock
+
+
+def _write_safety_copy(path: str, data: bytes) -> None:
+    """All or nothing: with a marker beside it, half a copy would be put in the place of a good file."""
+    half = _half_bak(path)
+    try:
+        with open(half, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(half, _own_bak(path))
+    except BaseException:
+        try:
+            os.remove(half)
+        except OSError:
+            pass
+        raise
 
 
 def write_through_lock(lock: "FileLock", path: str, data: bytes) -> None:
@@ -254,24 +258,8 @@ def write_through_lock(lock: "FileLock", path: str, data: bytes) -> None:
                 raise OSError(
                     f"Konnte die vorhandene Datei vor dem Speichern nicht sichern: {path}")
         if prev:
-            with open(bak, "wb") as f:
-                f.write(prev)
+            _write_safety_copy(path, prev)
     with open(wip, "wb") as f:
         f.write(b"wip")  # in-flight marker; restore_from_bak treats it as authoritative
     lock.overwrite(data)
-    # The write completed — clear the safety files. Order matters: remove the .bak
-    # FIRST, then the marker. If we crash between the two, a leftover marker WITHOUT
-    # a .bak is harmless (restore_from_bak just drops it); the reverse order could
-    # leave marker+bak behind a failed remove and the next open would restore the
-    # OLD bytes over this successful save (QS-Bewertung 2026-11-04). A vanished
-    # marker (another process's restore_from_bak raced us) is not an error either.
-    try:
-        os.remove(bak)
-    except OSError:
-        pass
-    try:
-        os.remove(wip)
-    except FileNotFoundError:
-        pass
-    except OSError:
-        logger.warning("[lock] .wip marker could not be removed: %s", wip)
+    forget_interrupted_save(path)

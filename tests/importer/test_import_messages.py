@@ -182,3 +182,23 @@ def test_no_converter_message_carries_the_temp_file(monkeypatch):
     with pytest.raises(ValueError) as e:
         importer.UniversalImporter.convert(b"x", name="bild.jpg")
     assert os.path.basename(tempfile.gettempdir()) not in str(e.value) and "beschädigte" in str(e.value)
+
+
+# --- audit round 78
+@pytest.mark.parametrize("data", [b"%PDF" + bytes(300), b"%PDF_1.3\nno PDF\n%%EOF\n"])
+def test_a_member_that_only_begins_like_a_pdf_is_refused_with_a_reason(tmp_path, data):
+    """It became an entry without pages, and only the next save said that something is wrong."""
+    api, sid, _resp, names = import_bytes(tmp_path, *zip_bytes({"Rechnung.pdf": data}))
+    assert any(n.startswith("Rechnung.pdf") and "nicht importierbar" in n for n in names), names
+    assert api.save(sid, str(tmp_path / "a.belegtool"))["ok"]
+
+
+@pytest.mark.parametrize("name", ["CON.txt", "nul.txt", "COM1 .txt"])
+def test_a_dropped_file_with_a_reserved_name_keeps_its_type(name):
+    """Dropped on the window it became „import.bin: Dateityp .bin wird nicht unterstützt“."""
+    import base64
+    from core.api import CoreApi
+    api = CoreApi()
+    resp = api.import_bytes(api.open()["session"], name, base64.b64encode(b"Hallo").decode())
+    assert resp["ok"], resp
+    assert resp["tree"]["children"][0]["name"] == "_" + name.replace(".txt", ".pdf")

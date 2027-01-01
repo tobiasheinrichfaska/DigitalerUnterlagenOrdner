@@ -48,7 +48,7 @@ class UniversalImporter:
     # can verify up front (so a mismatch fails clearly instead of degrading
     # later to an opaque "%PDF"-check failure).
     _EXPECTED_MAGIC = {
-        ".pdf":  [b"%PDF"],
+        ".pdf":  [b"%PDF-"],  # as core/sniff.py
         ".png":  [b"\x89PNG\r\n\x1a\n"],
         ".jpg":  [b"\xff\xd8\xff"],
         ".jpeg": [b"\xff\xd8\xff"],

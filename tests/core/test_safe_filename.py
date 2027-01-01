@@ -180,6 +180,6 @@ def test_import_bytes_sanitises_the_name(monkeypatch):
     api.import_bytes(sid, "a:b*c?.pdf", b64)
     api.import_bytes(sid, "dir\\sub/ok.pdf", b64)
     names = [os.path.basename(p) for p in seen]
-    assert names[0] == "import.bin"                 # reserved device name
+    assert names[0] == "_NUL.pdf"                   # no device name any more; the type stays (audit round 78)
     assert names[1] == "a_b_c_.pdf"                 # illegal chars (ADS ':' etc.)
     assert names[2] == "ok.pdf"                     # directories stripped

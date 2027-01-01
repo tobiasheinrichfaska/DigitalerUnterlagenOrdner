@@ -38,7 +38,8 @@ Keep in sync with `CLAUDE.md` and the `manual_tests/` files.
 - **Split carries** an applied compression into the parts (verbatim, no recompute; pikepdf
   recomputes). **Splitting/deleting/merging** a node **cancels** its in-flight compression.
 - **Variants persist**: computed-but-unapplied variants are embedded in the `.belegtool`
-  (hidden per-node attachments) and rehydrated on reopen → **no recompute**.
+  (hidden per-node attachments) and rehydrated on reopen → **no recompute**, unless another program changed the file meanwhile
+  (a stamp must not vanish with the compression).
 - Acceptance: `is_compressed`/`dpi_current` are coherent; a committed node has no source
   ("bereits komprimiert (keine Quelle)") and re-compress/reset are blocked.
 

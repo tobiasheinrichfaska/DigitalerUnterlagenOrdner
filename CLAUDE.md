@@ -547,9 +547,10 @@ delete, allow read) — Acrobat-like (but later openers must allow FILE_SHARE_WR
   **through the handle** in a single write — `PDFStorage.to_bytes()` + `embed_variants_bytes()`
   built in memory, then `FileLock.overwrite`. In-place overwrite isn't atomic, so a sibling
   **`.lock.bak`** of the previous bytes is written first and removed only after a successful flush
-  (called `.bak` until audit 76, which overwrote and deleted a user's own `<file>.bak`; an old one is still used for the
-  rescue, but removed only with the old `.wip` beside it; the marker is `.lock.wip` since audit 77, so that a
-  marker left behind never points at the user's `.bak`);
+  (called `.bak` until audit 76, which overwrote and deleted a user's own `<file>.bak`; an old one counts as ours
+  only with the old `.wip` beside it and is otherwise never read, written or deleted, audit 78; the marker is
+  `.lock.wip` since audit 77, so that a marker left behind never points at the user's `.bak`). The copy gets its name
+  only once it is complete, and every finished save, also without the lock, retires the pairs of both versions;
   `open` **restores from it** if it finds the file truncated (interrupted save). Hardened
   2026-11-04 (QS N-2/Neben-1): an incomplete `WriteFile` raises (no silent short write), a
   sibling **`.lock.wip` marker** brackets the in-place write — `restore_from_bak` treats a leftover
@@ -719,6 +720,9 @@ reload, the node **`uid` is now persisted** in `/JSONStructure` (`to_dict`/`_par
 This does **not** reverse drop-source-on-save: only nodes that *still have a source*
 (uncommitted) store variants; a committed node has none. Per-file variant budget caps
 the bloat. ⚠ Variants live in the file → it grows; not a separate sidecar.
+**Seal (audit 78):** a file with variants carries a checksum of itself (`/BelegToolSeal` in the catalog). If another
+program changed the file (a stamp, a note), its variants are not read but computed anew; before, applying one dropped
+the stamp without a word. Files saved by older versions have no seal: their variants are computed once more.
 
 ---
 

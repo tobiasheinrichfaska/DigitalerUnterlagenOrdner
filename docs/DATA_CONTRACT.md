@@ -101,6 +101,8 @@ the original) and the still-rescuable original is never overwritten; `_import_pa
 and `os.replace`s it over the target (in-place fallback only when the target is
 held open elsewhere). The locked path keeps its `.lock.bak` scheme, now with a `.lock.wip`
 in-flight marker so an interrupted locked save is restored reliably on next open.
+A file with stored variants carries `/BelegToolSeal` in its catalog: the SHA-256 of the whole file with the
+seal's 64 digits set to `0`. If it does not match, the variants are ignored.
 
 This "PDF + embedded JSON" design means a `.belegtool` also opens as an ordinary
 PDF in any viewer (you just see the concatenated pages + bookmarks).

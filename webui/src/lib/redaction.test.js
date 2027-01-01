@@ -105,6 +105,14 @@ describe('draft reducer', () => {
     expect(canRedo(s)).toBe(false)
     expect(run([{ type: 'undo' }], emptyDraft())).toEqual(emptyDraft())
   })
+  it('undo and redo go more than one step, in order (audit round 81)', () => {
+    const count = (s) => s.regions.length
+    let s = run([0, 1, 2].map((n) => ({ type: 'add', rect: rect(n) })))
+    const seen = []
+    for (const type of ['undo', 'undo', 'redo', 'undo', 'undo', 'redo', 'redo', 'redo']) { s = run([{ type }], s); seen.push(count(s)) }
+    expect(seen).toEqual([2, 1, 2, 1, 0, 1, 2, 3])
+    expect(s.regions.map((r) => r.page)).toEqual([0, 1, 2])
+  })
   it('ids are never reused after undo', () => {
     const s = run([{ type: 'add', rect: rect() }, { type: 'undo' }, { type: 'add', rect: rect() }])
     expect(s.regions[0].id).toBe('r2')

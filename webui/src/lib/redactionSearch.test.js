@@ -98,6 +98,15 @@ describe('searching again keeps the decisions', () => {
     s = run([{ type: 'tickHits', hits: s.search.hits }], s)
     expect(s.draft.regions).toMatchObject([{ x0: 0.2, x1: 0.9 }])
   })
+  it('the list stands in the order of the pages, hits that cannot be covered stay listed once (audit round 81)', () => {
+    const out = (page) => ({ page, pattern: 'iban', label: 'IBAN', text: `T${page}`, confidence: 'format', rects: [] })
+    const at = (n, page, y0) => match(n, page, { text: `H${n}`, region: { page, x0: 0.1, y0, x1: 0.5, y1: y0 + 0.02 } })
+    let s = again(emptyState(), [at(0, 2, 0.1), at(1, 0, 0.5)], 1, { outside: [out(3)] })
+    s = again(s, [at(2, 0, 0.2), at(3, 1, 0.1)], 2, { outside: [out(3), out(1)] })
+    s = again(s, [], 3, { outside: [out(1)] })
+    expect(s.search.hits.map((h) => h.text)).toEqual(['H2', 'H1', 'H3', 'H0'])
+    expect(s.search.outside.map((o) => o.page)).toEqual([3, 1])
+  })
   it('the notes of an earlier search do not disappear, their pages unite', () => {
     const note = (details) => ({ code: 'pages_without_text', text: 'x', details })
     let s = again(emptyState(), [], 1, { warnings: [note(['10'])] })

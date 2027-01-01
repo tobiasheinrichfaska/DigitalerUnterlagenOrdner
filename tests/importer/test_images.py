@@ -211,6 +211,18 @@ def test_16_bit_grey_in_either_byte_order_is_scaled(order):
     assert converters._to_rgb(img).getpixel((0, 0)) == (156, 156, 156)
 
 
+@pytest.mark.parametrize("clear", [0, 40000])
+def test_the_transparent_value_of_16_bit_grey_becomes_white(clear):
+    """Audit round 80: it kept the grey stored under it, usually black."""
+    img = Image.new("I;16", (3, 1), clear)
+    img.putpixel((1, 0), 200 * 256)
+    img.putpixel((2, 0), clear + 1)  # the same 8-bit grey, but not transparent
+    data = io.BytesIO()
+    img.save(data, "PNG", transparency=clear)
+    shown = converters._to_rgb(Image.open(data))
+    assert [shown.getpixel((x, 0))[0] for x in range(3)] == [255, 200, clear // 256]
+
+
 # --- security audit R20
 # S-2 ------------------------------------------------------------------------
 def test_s2_image_pixel_cap_checked_before_decode(tmp_path, monkeypatch):

@@ -133,3 +133,33 @@ test('a note in the middle of the page never covers the dialog', async ({ page }
   })
   expect(covered).toBe(false)
 })
+
+// Audit round 81: the dialog took the note's caret for good; the next Backspace deleted the whole note.
+for (const [answer, calls] of [['Überschreiben', 2], ['Abbrechen', 1]]) {
+  test(`after Ctrl+S and „${answer}“ the note goes on being written`, async ({ page }) => {
+    await installBridge(page)
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-text').click({ timeout: 20000 })
+    const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+    await page.mouse.click(layer.x + 200, layer.y + 200)
+    await page.keyboard.type('ac')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Control+s')
+    await page.getByRole('button', { name: answer }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.keyboard.type('bx')
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('.freeTextEditor')).toHaveText('abc')
+    expect(await page.evaluate(() => window.__calls.length)).toBe(calls)
+  })
+}
+
+test('no key typed in the dialog reaches the document', async ({ page }) => {
+  await editAndSave(page)
+  await page.evaluate(() => {
+    window.__keys = []
+    window.addEventListener('keydown', (e) => window.__keys.push(e.key))
+  })
+  await page.keyboard.press('x')
+  expect(await page.evaluate(() => window.__keys)).toEqual([])
+})

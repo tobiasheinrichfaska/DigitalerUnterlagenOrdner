@@ -283,6 +283,22 @@ test.describe('PDF-Tool DATEV', () => {
     await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert ✓/)
   })
 
+  for (const verdict of [{ ok: true, local_error: 'Datenträger voll' }, { ok: false, verdict: 'declined' },
+    { ok: false, verdict: 'conflict_changed' }]) {
+    test(`an edit the file did not take stays unsaved (${verdict.verdict || 'written back'}, audit round 81)`, async ({ page }) => {
+      await installBridge(page, { connected: true, datevMode: true })
+      await page.addInitScript((answer) => {
+        window.__sbResult = answer
+        window.__localResult = { ok: true, local_saved: null, local_error: 'Datenträger voll' }
+      }, verdict)
+      await page.goto('/pdf-tool.html')
+      await page.locator('.annotationLayer input').first().fill('NEU', { timeout: 20000 })
+      await page.locator('#btn-datev').click()
+      await expect(page.locator('#pdf-status')).toHaveText(/Datenträger voll/, { timeout: 20000 })
+      expect(await page.evaluate(() => window.__belegDirty)).toBe(true) // closing the window asks
+    })
+  }
+
   test('file-anew that DATEV rejects surfaces the error', async ({ page }) => {
     // Coverage (round 10, Low): the datev_file error branch in datevFileNew.
     await installBridge(page, { connected: false, datevMode: true })

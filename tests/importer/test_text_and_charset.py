@@ -356,6 +356,12 @@ def test_utf16_without_a_mark_at_its_start_is_recognised(codec, html):
     assert converters._decode_text(_LETTER.encode(codec), html=html) == _LETTER
 
 
+def test_utf16_with_a_few_letters_of_the_second_page_is_still_recognised():
+    """Audit round 81: the lower byte of „Ā“ is a zero."""
+    text = "Kundin Āda Āboliņa, Betrag 12,00"
+    assert all(converters._decode_text(text.encode(codec)) == text for codec in ("utf-16-le", "utf-16-be"))
+
+
 @pytest.mark.parametrize("pad", ["{}" + "\0" * 200, "\0" * 200 + "{}", "{}" + "\0" * 201, "\0" * 7 + "{}" + "\0" * 90 + "{}" + "\0" * 60])
 @pytest.mark.parametrize("html", [False, True])
 def test_text_padded_with_zeros_stays_readable(pad, html):

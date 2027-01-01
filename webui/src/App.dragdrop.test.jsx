@@ -39,6 +39,34 @@ describe('a row dropped onto itself (audit R3-UI-1)', () => {
   })
 })
 
+describe('what a drag takes along (audit round 81)', () => {
+  const T = root(leaf('A', 'Alpha'), leaf('B', 'Beta'), leaf('C', 'Gamma'), folder('F', 'Ordner'))
+  const row = (name) => screen.getByText(name).closest('.row')
+  async function dragFrom(name, target) {
+    const calls = installBridge(T)
+    const { container } = render(<App />)
+    await screen.findByText('Alpha')
+    fireEvent.click(row('Alpha'))
+    fireEvent.click(row('Beta'), { ctrlKey: true })
+    row('Ordner').getBoundingClientRect = () => ({ top: 0, height: 100, left: 0 })
+    const to = target ? row(target) : container.querySelector('ul.tree')
+    const dt = DT()
+    fireEvent.dragStart(row(name), { dataTransfer: dt })
+    fireEvent.dragOver(to, { dataTransfer: dt, clientY: 50 })
+    fireEvent.drop(to, { dataTransfer: dt, clientY: 50 })
+    await settle()
+    return dispatched(calls)
+  }
+  it('a row that is not chosen moves alone', async () => {
+    expect(await dragFrom('Gamma', 'Ordner')).toEqual([expect.objectContaining({ type: 'Move', node_id: 'C', new_parent_id: 'F' })])
+  })
+  for (const [target, parent] of [['Ordner', 'F'], [null, 'root']]) {
+    it(`a chosen row takes the others along (${target || 'empty area'})`, async () => {
+      expect(await dragFrom('Alpha', target)).toEqual([expect.objectContaining({ type: 'MoveMany', node_ids: ['A', 'B'], new_parent_id: parent })])
+    })
+  }
+})
+
 describe('a row over itself (audit R3N-T3)', () => {
   it('a row dragged over itself is not accepted by the list-level handler', async () => {
     installBridge(root(leaf('L', 'Blatt'), leaf('Z', 'Zuletzt')))
@@ -67,6 +95,22 @@ describe('a folder dropped onto its own descendant (audit R3-UI-5)', () => {
     fireEvent.drop(inner, { dataTransfer: dt, clientY: 50 })
     await settle()
     expect(dispatched(calls)).toEqual([])
+  })
+})
+
+describe('the frame for files dragged over the window', () => {
+  it('goes away when the pointer leaves the window, not between two parts of it', async () => {
+    installBridge(root(leaf('A', 'Telekom')))
+    const { container } = render(<App />)
+    await screen.findByText(/Telekom/)
+    const at = container.querySelector('header')
+    const shown = () => !!container.querySelector('.drop-overlay')
+    fireEvent.dragOver(at, { dataTransfer: { types: ['Files'] } })
+    expect(shown()).toBe(true)
+    fireEvent(at, new MouseEvent('dragleave', { bubbles: true, relatedTarget: document.body }))
+    expect(shown()).toBe(true)
+    fireEvent(at, new MouseEvent('dragleave', { bubbles: true }))
+    expect(shown()).toBe(false)
   })
 })
 

@@ -22,7 +22,7 @@ overwrite, so the save-back is guarded.
 is captured either way), and **both** offer DATEV write-back — the organizer via
 [`DatevBar.jsx`](../webui/src/DatevBar.jsx), the PDF-Tool via a toolbar button
 („🔗 Nach DATEV zurückschreiben" / „📤 Nach DATEV ablegen", revealed by the pure `datevAction`).
-The PDF-Tool bakes its edits into the session (`save_pdf_bytes`, NOT `save_node_back` — a bridge
+The PDF-Tool bakes its edits into the session (`update_pdf_bytes`, never the file on disk; NOT `save_node_back` — a bridge
 `.pdf` open has no node binding) before the guarded write-back. The **content baseline hashes
 the RAW checkout file** (== the server file), not the re-serialised effective bytes, so an
 unedited checkout's first write-back is never a false `conflict_content`. The parallel local

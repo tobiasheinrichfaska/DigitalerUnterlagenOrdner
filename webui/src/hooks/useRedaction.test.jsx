@@ -38,3 +38,28 @@ describe('bar limit', () => {
     expect(result.current.summary.count).toBe(MAX_REGIONS)
   })
 })
+
+describe('the chosen bar (audit round 81)', () => {
+  it('is no longer chosen once it is undone', () => {
+    const result = withBars(1)
+    expect(result.current.selectedBar).not.toBeNull()
+    act(() => result.current.undo())
+    expect(result.current.selectedBar).toBeNull()
+    act(() => result.current.redo())
+    expect(result.current.selectedBar).not.toBeNull()
+  })
+
+  it('a proposal copied onto other pages is the user\'s own there: a new search leaves it alone', async () => {
+    const match = { match: 0, page: 0, pattern: 'iban', label: 'IBAN', text: 'DE89', confidence: 'format', region: { page: 0, x0: 0.1, y0: 0.1, x1: 0.5, y1: 0.2 } }
+    window.pywebview = { api: {
+      redaction_patterns: async () => ({ ok: true, patterns: [{ id: 'iban', label: 'IBAN' }] }),
+      find_redaction_matches: async () => ({ ok: true, matches: [match], warnings: [] }),
+    } }
+    const { result } = renderHook(() => useRedaction({ session: 's', selected: NODE, run: (p) => p, afterChange: () => {} }))
+    await act(async () => result.current.enter(NODE))
+    await act(async () => result.current.startSearch())
+    act(() => result.current.setSelectedBar(result.current.draft.regions[0].id))
+    act(() => { result.current.copyToRange('2-3', 3) })
+    expect(result.current.draft.regions.map((r) => r.source)).toEqual(['pattern', 'manual', 'manual'])
+  })
+})

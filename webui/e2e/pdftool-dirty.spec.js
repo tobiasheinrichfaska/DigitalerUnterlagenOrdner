@@ -93,6 +93,61 @@ test.describe('PDF-Tool dirty tracking + save', () => {
     await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(true)
   })
 
+  const openNote = async (page, text) => {
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-text').click({ timeout: 20000 })
+    const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+    await page.mouse.click(layer.x + 200, layer.y + 300)
+    await page.keyboard.type(text)
+    return page.locator('.freeTextEditor')
+  }
+
+  test('Ctrl+S with Caps Lock on writes the open note as well (audit round 81)', async ({ page }) => {
+    await installBridge(page)
+    await openNote(page, 'NOTIZTEXT')
+    await page.keyboard.press('Control+S')
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/, { timeout: 20000 })
+    expect(Buffer.from(await page.evaluate(() => window.__lastSaved), 'base64').toString('latin1')).toContain('NOTIZTEXT')
+    await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(false)
+  })
+
+  test('Ctrl+S while a save runs leaves the note open for typing (audit round 81)', async ({ page }) => {
+    await installBridge(page, { saveDelay: 400 })
+    const note = await openNote(page, 'abc')
+    await page.keyboard.press('Control+s')
+    await page.keyboard.press('Control+s')
+    await page.keyboard.type('def')
+    await page.keyboard.press('Backspace')
+    await expect(note).toHaveText('abcde')
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/, { timeout: 20000 })
+    expect(await names(page, 'save_node_back')).toEqual(['pt1'])
+    await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(true) // „de“ is not in the file yet
+    await page.keyboard.type('f')
+    await expect(note).toHaveText('abcdef')
+  })
+
+  test('the caret stays where it was on Ctrl+S (audit round 81)', async ({ page }) => {
+    await installBridge(page)
+    const note = await openNote(page, 'abcdef\nzweite')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.type('1')
+    for (const text of ['2', '3']) { // the second time the lines are other elements than while typing
+      await page.keyboard.press('Control+s')
+      await page.keyboard.type(text)
+    }
+    await expect.poll(() => note.evaluate((el) => el.innerText.trim().split(/\n+/))).toEqual(['a123bcdef', 'zweite'])
+  })
+
+  test('the key is ours: the page save of the browser never opens', async ({ page }) => {
+    await installBridge(page, { loadFails: true })
+    await page.goto('/pdf-tool.html')
+    await expect(page.locator('#pdf-status')).toHaveText(/kaputt/, { timeout: 20000 })
+    expect(await page.evaluate(() => document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })))).toBe(false)
+  })
+
   test('a Save without edits never reaches save_node_back', async ({ page }) => {
     await installBridge(page)
     await page.goto('/pdf-tool.html')

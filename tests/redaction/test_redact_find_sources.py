@@ -10,6 +10,7 @@ from pikepdf import Array, Dictionary, Name, String
 from reportlab.pdfgen.canvas import Canvas
 
 from core.api import CoreApi
+from formats import redact_find
 from formats.redact_find import find_matches
 from formats.redact_pdf import redact_pdf
 from redact_find_parts import (
@@ -177,6 +178,20 @@ def test_a_label_next_to_a_field_counts_as_context(label, value, pattern, label_
     result = find_matches(_labelled_field(label, value, label_at))
     assert [(m["pattern"], m["text"]) for m in result["matches"]] == [(pattern, value)]
     assert result["context_unsure_pages"] == [0]
+
+
+@pytest.mark.parametrize("label_at", [(30, 505), (180, 480), (180, 540)])
+def test_the_same_value_beside_a_field_is_a_hit_of_its_own(label_at):
+    """Audit round 81: the one in the field may not pass for the one printed in the same line or column."""
+    found = find_matches(_labelled_field(IBAN, IBAN, label_at, rect=(300, 500, 560, 520)), ["iban"])["matches"]
+    assert sorted(m["region"]["x0"] > 0.4 for m in found) == [False, True]
+
+
+@pytest.mark.parametrize("other, same_place", [
+    ((1, 1, 3, 3), True), ((3, 0, 5, 2), False), ((-3, 0, -1, 2), False), ((0, 3, 2, 5), False), ((0, -3, 2, -1), False)])
+def test_hits_beside_each_other_are_not_at_the_same_place(other, same_place):
+    here = (0, 0, 2, 2)
+    assert redact_find._overlap(here, other) is redact_find._overlap(other, here) is same_place
 
 
 def test_filled_fields_are_named_even_without_a_label():

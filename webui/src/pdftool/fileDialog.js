@@ -81,7 +81,7 @@ export function openFileDialog({ clients, placements = [], currentYear, defaultN
     const backdrop = el('div', { className: 'pdftool-modal-backdrop',
       style: 'position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50' })
     const modal = el('div', { role: 'dialog',
-      style: 'background:#fff;border-radius:10px;padding:18px;width:460px;max-width:92vw;max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px' },
+      style: 'background:#fff;border-radius:10px;padding:18px;width:460px;max-width:92vw;box-sizing:border-box;max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px' },
       [
         el('h2', { textContent: toolT('Nach DATEV ablegen'), style: 'margin:0 0 4px;font-size:18px' }),
         field(toolT('Mandant'), search), clientSel,

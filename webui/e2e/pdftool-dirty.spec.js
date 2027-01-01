@@ -169,6 +169,20 @@ test.describe('PDF-Tool dirty tracking + save', () => {
     await expect(page.locator('#btn-text')).toBeDisabled()
     await expect(page.locator('#btn-save')).toBeDisabled()
   })
+
+  test('whether the Text tool is on shows with high contrast and is told to a screen reader (audit round 74)', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await installBridge(page)
+    await page.goto('/pdf-tool.html')
+    const text = page.locator('#btn-text')
+    await expect(text).toBeEnabled({ timeout: 20000 })
+    for (const [pressed, line] of [['false', 'none'], ['true', 'solid'], ['false', 'none']]) {
+      await expect(text).toHaveAttribute('aria-pressed', pressed)
+      await page.locator('#page-input').focus() // not the line of the focus
+      await expect(text).toHaveCSS('outline-style', line)
+      await text.click()
+    }
+  })
 })
 
 // Added objects that already exist (loaded with the document, or already saved in this window):

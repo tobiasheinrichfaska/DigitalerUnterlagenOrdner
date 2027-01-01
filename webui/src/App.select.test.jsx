@@ -385,3 +385,22 @@ describe('the chosen entry ends up in a closed folder (audit round 73)', () => {
     expect([selCount(), isSel('delta'), primaryText()]).toEqual([1, true, expect.stringMatching(/delta/)])
   })
 })
+
+describe('the chosen entry is hidden once a tag view ends (audit round 74)', () => {
+  it('its closed folder takes its place at once: neither Delete nor the next answer acts on what is not shown', async () => {
+    const F = folder('F', 'Bank', [bridgeLeaf('B', 'beta', { tags: ['Giro'] })], { collapsed: true })
+    const calls = installBridge(root(F, bridgeLeaf('D', 'delta')))
+    render(<App />)
+    fireEvent.change(await screen.findByPlaceholderText('Tags suchen…'), { target: { value: 'giro' } })
+    fireEvent.click(await screen.findByText(/beta/))
+    expect(isSel('beta')).toBe(true)
+    const into = vi.fn()
+    Element.prototype.scrollIntoView = into
+    fireEvent.click(screen.getByRole('button', { name: 'Ansicht zurücksetzen' }))
+    expect(primaryText()).toMatch(/Bank/)
+    expect(into.mock.contexts.at(-1)).toBe(document.querySelector('.row.primary')) // and it is in sight
+    delete Element.prototype.scrollIntoView
+    fireEvent.keyDown(window, { key: 'Delete' })
+    await waitFor(() => expect(dispatched(calls)).toEqual([{ type: 'DeleteMany', node_ids: ['F'] }]))
+  })
+})

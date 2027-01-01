@@ -211,4 +211,20 @@ describe('a failure that comes while something else is running (audit round 73)'
     await act(async () => { answers[1].resolve(doc(treeA, { can_undo: true })) })
     expect(shown()).toBe('')
   })
+
+  // audit round 74: the PDF export and the three DATEV actions took every failure away
+  it('also when a PDF export ends after it', async () => {
+    const written = deferred()
+    installApi({ open: () => doc(treeA), save_info: () => ({ ok: true }), export_dialog: () => written.promise,
+      save_file: () => ({ ok: false, error: 'Platte voll' }) })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Exportieren' }))
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(document.querySelector('p.error').textContent).toMatch(/Platte voll/), SLOW)
+    await act(async () => { written.resolve({ ok: true, count: 1 }) })
+    expect(document.querySelector('p.notice').textContent).toMatch(/PDF exportiert/)
+    expect(document.querySelector('p.error').textContent).toMatch(/Platte voll/)
+  })
 })

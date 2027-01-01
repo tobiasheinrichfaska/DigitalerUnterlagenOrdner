@@ -246,6 +246,40 @@ describe('App — DATEV mode', () => {
       .toBeInTheDocument()
   })
 
+  it('a document without a file of its own: filing and writing back are a success, said with what is left to do (audit round 79)', async () => {
+    const unbound = { ok: true, provenance: CONNECTED_TREE.datev, local_saved: null, local_kind: null, local_unbound: true,
+      local_error: 'Kein lokaler Speicherort gebunden.', dirty: true }
+    await renderApp({
+      open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false, dirty: true }),
+      datev_file: () => unbound, save_to_datev: () => ({ ...unbound, verdict: 'ok' }),
+    })
+    const shown = (kind) => document.querySelector(`p.${kind}`).textContent
+    await fileViaDialog()
+    await waitFor(() => expect(shown('notice')).toBe('✓ In DATEV abgelegt — lokal noch nicht gespeichert'))
+    expect(shown('error')).toBe('')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/•/)
+    fireEvent.click(await screen.findByText('Nach DATEV zurückschreiben'))
+    await waitFor(() => expect(shown('notice')).toBe('✓ Nach DATEV zurückgeschrieben — lokal noch nicht gespeichert'))
+    expect(shown('error')).toBe('')
+  })
+
+  it('names who has the document checked out (audit round 79)', async () => {
+    await renderApp({ save_to_datev: () => ({ ok: false, verdict: 'locked', checkout_by: 'Kollege' }), save_file: () => ({ ok: false, error: 'cancelled' }) })
+    fireEvent.click(screen.getByText('Nach DATEV zurückschreiben'))
+    expect(await screen.findByText(/ist ausgecheckt — nur lokal speichern möglich\. \(Kollege\)/)).toBeInTheDocument()
+  })
+
+  it('a client list that fails with an exception ends the waiting (audit round 79)', async () => {
+    await renderApp({
+      open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+      datev_clients: () => Promise.reject(new Error('Verbindung weg')),
+    })
+    fireEvent.click(screen.getByText('Nach DATEV ablegen'))
+    expect(await screen.findByText(/Mandantenliste nicht verfügbar.*Verbindung weg/)).toBeInTheDocument()
+    expect(screen.queryByText('Mandanten werden geladen…')).toBeNull()
+    expect(screen.getByText('Ablegen')).toBeDisabled()
+  })
+
   it('the checked-out-at-open hint renders from the open response', async () => {
     await renderApp({
       open: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, can_undo: false, can_redo: false,

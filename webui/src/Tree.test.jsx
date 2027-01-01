@@ -200,6 +200,41 @@ describe('Tree', () => {
     expect(onMoveMany).not.toHaveBeenCalled()
   })
 
+  // audit round 79
+  const DT = { effectAllowed: '', dropEffect: '', files: [], types: [] }
+  const below = (row, x) => { // jsdom has no layout and no clientX in a DragEvent
+    row.getBoundingClientRect = () => ({ top: 0, height: 100, left: 0 })
+    fireEvent(row, Object.assign(new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: 90 }), { dataTransfer: DT }))
+  }
+
+  it('left of the list the line below the last entry of a folder stays at its level', () => {
+    const { container, onMove } = renderTree({ levelsFor: () => [{ parentId: 'F', index: 1, depth: 1, where: 'Ordner' }] })
+    fireEvent.dragStart(screen.getByText(/doc2/).closest('.row'), { dataTransfer: DT })
+    const row = screen.getByText(/doc1/).closest('.row')
+    const indent = (x) => { below(row, x); return container.querySelector('.drop-ghost').style.cssText }
+    const inside = indent(500)
+    expect(inside).not.toBe('')
+    expect(indent(-500)).toBe(inside)
+    fireEvent.drop(row, { dataTransfer: DT })
+    expect(onMove).toHaveBeenCalledWith('L2', 'F', 1)
+  })
+
+  it('a drag that ended nowhere moves nothing later', () => {
+    const { container, onMove } = renderTree({ levelsFor: () => [{ parentId: 'F', index: 1, depth: 1, where: 'Ordner' }] })
+    const dragged = screen.getByText(/doc2/).closest('.row')
+    fireEvent.dragStart(dragged, { dataTransfer: DT })
+    const row = screen.getByText(/doc1/).closest('.row')
+    below(row, 20)
+    expect(container.querySelector('.drop-ghost')).not.toBeNull()
+    fireEvent.dragLeave(row, { dataTransfer: DT })
+    fireEvent.dragEnd(dragged, { dataTransfer: DT })
+    expect(container.querySelector('.drop-ghost')).toBeNull()
+    below(row, 20) // something else is dragged over the list
+    expect(container.querySelector('.drop-ghost')).toBeNull()
+    fireEvent.drop(row, { dataTransfer: DT })
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
   it('X-1: dropping a folder onto itself is a no-op as well', () => {
     const { onMove } = renderTree()
     const row = screen.getByText(/Ordner/).closest('.row')

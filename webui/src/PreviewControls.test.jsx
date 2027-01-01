@@ -422,6 +422,45 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('the slider moved while the choice is applied: list and sizes never belong to another DPI (audit round 79)', async () => {
+    for (const late of [false, true]) {
+      const id = `slide79${late}`
+      const waiting = []
+      const calls = api((n) => (n === 1 ? both : new Promise((r) => { waiting.push(r) })))
+      const utils = setup(makeNode({ id }))
+      await flush()
+      act(() => { screen.getByRole('button', { name: /Lesbarkeit/ }).click() })
+      const slider = screen.getByRole('slider')
+      fireEvent.change(slider, { target: { value: '300' } })
+      fireEvent.mouseUp(slider)
+      await flush()
+      const none = () => act(async () => { waiting[0]({ ok: true, options: [], original_size: 100 }) })
+      if (!late) await none()
+      update(utils, makeNode({ id, is_compressed: true, compression_method: 'png' }))
+      if (late) await none()
+      await flush()
+      expect(slider.value).toBe('150')
+      expect(screen.getByRole('combobox').value).toBe('png')
+      expect(screen.getByRole('button', { name: /übernommen/ })).toBeDisabled()
+      fireEvent.mouseDown(screen.getByRole('combobox')) // the list is computed for the entry's own DPI
+      await flush()
+      expect(calls.at(-1)[2]).toBe(150)
+      utils.unmount()
+    }
+  })
+
+  it('„unkomprimierte Fassung“ chosen once stays chosen when the entry is shown again (audit round 79)', async () => {
+    api(() => both)
+    const first = setup(makeNode({ id: 'kept79' }))
+    await flush()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'original' } })
+    first.unmount()
+    const again = setup(makeNode({ id: 'kept79' }))
+    await flush()
+    expect(screen.getByRole('combobox').value).toBe('original')
+    expect(again.onPreview).not.toHaveBeenCalled()
+  })
+
   // audit round 53: „Lesbarkeit geprüft“ may only confirm the version that is on screen
   const slide = (to, up = (s) => fireEvent.mouseUp(s)) => {
     const slider = screen.getByRole('slider')

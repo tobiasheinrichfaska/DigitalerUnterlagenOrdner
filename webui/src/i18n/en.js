@@ -424,6 +424,7 @@ export const en = {
   'Keine Verbindung zur DATEV-Schnittstelle.': 'No connection to the DATEV interface.',
   'Export lieferte keine Datei.': 'The export produced no file.',
   'Kein lokaler Speicherort gebunden.': 'No local save location bound.',
+  'lokal noch nicht gespeichert': 'not saved locally yet',
   'Ausgecheckte Datei ist nicht beschreibbar.': 'The checked-out file is not writable.',
   'Nur {done} von {total} Teil(en) nach DATEV abgelegt — die bereits abgelegten bleiben in DATEV.': 'Only {done} of {total} part(s) filed to DATEV — those already filed remain in DATEV.',
   'In DATEV angelegt, aber nicht verknüpft — NICHT erneut ablegen, bitte zuerst in DATEV prüfen.': 'Created in DATEV but not linked — do NOT file again, check in DATEV first.',

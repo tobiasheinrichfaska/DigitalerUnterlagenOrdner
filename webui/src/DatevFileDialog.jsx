@@ -21,16 +21,22 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
   const [folderId, setFolderId] = useState('')
   const [registerId, setRegisterId] = useState('')
   const [documentDate, setDocumentDate] = useState('')
+  const [dateBad, setDateBad] = useState(false) // see validateFiling
   const [fiscalYear, setFiscalYear] = useState('')
   const [fiscalMonth, setFiscalMonth] = useState('')
 
   const filtered = useMemo(() => filterClients(clients || [], query), [clients, query])
-  // Derive the effective selection (no setState-in-effect): keep the current pick while it's still
-  // visible, else fall back to the SOLE match — so a single client enables Ablegen without a manual
-  // click (a 1-option listbox doesn't fire change on click in WebView2), and narrowing the search
-  // past the current pick drops it instead of submitting a hidden client.
-  const effectiveClientGuid = filtered.some((c) => c.guid === clientGuid)
-    ? clientGuid : (soleClientGuid(filtered) || '')
+  // A SOLE client is chosen without a click (a 1-option listbox doesn't fire change on click in WebView2).
+  const effectiveClientGuid = clientGuid || soleClientGuid(filtered) || ''
+  // Typing takes the sole match as the choice and drops one it hides: clearing the search neither
+  // brings back an earlier client nor files to one that could not be seen.
+  const search = (text) => {
+    const matches = filterClients(clients || [], text)
+    setQuery(text)
+    setClientGuid((cur) => soleClientGuid(matches) || (matches.some((c) => c.guid === cur) ? cur : ''))
+  }
+  // An incomplete date is no change for the browser as long as the value stays empty: ask after each key too.
+  const takeDate = (e) => { setDocumentDate(e.target.value); setDateBad(e.target.validity.badInput) }
   // Without a choice a browser listbox must show none: React marks the first client, and a click on an
   // already marked one is no change, so the first client could not be chosen.
   const clientList = useRef(null)
@@ -39,7 +45,7 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
   })
   const registers = useMemo(() => registersFor(placements, folderId), [placements, folderId])
   const years = useMemo(() => yearChoices(currentYear), [currentYear])
-  const state = { clientGuid: effectiveClientGuid, description, folderId, registerId, documentDate, fiscalYear, fiscalMonth }
+  const state = { clientGuid: effectiveClientGuid, description, folderId, registerId, documentDate, dateBad, fiscalYear, fiscalMonth }
   const valid = validateFiling(state)
   const noClients = !loading && !error && (clients || []).length === 0
   const canSubmit = !loading && !error && !noClients && valid.ok
@@ -59,7 +65,7 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
             <div className="field">
               <span className="field-label">{t('Mandant')}</span>
               <input type="search" value={query} placeholder={t('Suchen (Nummer oder Name)…')}
-                onChange={(e) => setQuery(e.target.value)} aria-label={t('Mandant suchen')} />
+                onChange={(e) => search(e.target.value)} aria-label={t('Mandant suchen')} />
               <select ref={clientList} className="datev-client-list" size={6} value={effectiveClientGuid}
                 onChange={(e) => setClientGuid(e.target.value)} aria-label={t('Mandant')}>
                 {filtered.map((c) => (
@@ -97,7 +103,7 @@ export function DatevFileDialog({ clients, placements = [], loading, error, curr
             <div className="field-row">
               <label className="field">
                 <span>{t('Belegdatum')}</span>
-                <input type="date" value={documentDate} onChange={(e) => setDocumentDate(e.target.value)} />
+                <input type="date" value={documentDate} onChange={takeDate} onKeyUp={takeDate} onBlur={takeDate} />
               </label>
               <label className="field">
                 <span>{t('Veranlagungsjahr')}</span>

@@ -143,3 +143,11 @@ describe('validateFiling calendar validity (R9-T8)', () => {
     for (const d of ['2024-02-29', '2025-12-31', '2025-01-01']) expect(ok(d), d).toBe(true)
   })
 })
+
+describe('a date the browser cannot read (audit round 79)', () => {
+  it('is refused, not filed without a date', () => {
+    const state = { clientGuid: 'g', description: 'Beleg', documentDate: '' }
+    expect(validateFiling(state).ok).toBe(true)
+    expect(validateFiling({ ...state, dateBad: true })).toEqual({ ok: false, error: 'Bitte ein gültiges Belegdatum wählen.' })
+  })
+})

@@ -3093,8 +3093,9 @@ class CoreApi:
                 # ``owner``: the host tells that window to re-read its document
                 return {"local_saved": node_id, "local_error": None, "local_kind": "node", "owner": changed}
             logger.warning("[datev] no local path bound; local save skipped")
+            # ``local_unbound``: nothing failed, the document just has no file of its own yet
             return {"local_saved": None, "local_error": "Kein lokaler Speicherort gebunden.",
-                    "local_kind": None}
+                    "local_unbound": True, "local_kind": None}
         if local_path.lower().endswith(".belegtool"):
             save_res = self.save(session, local_path, expect=doc_session)
             return {"local_saved": save_res.get("path") if save_res.get("ok") else None,

@@ -334,6 +334,21 @@ export default function App() {
   const redactDraftRef = useRef(null)
   const redactWorkingRef = useRef(false) // a redaction call runs: the selection must not move under it
 
+  // The selection in a new tree; `liveRef` still holds the tree before it.
+  const reselect = useCallback((tree) => {
+    const ix = buildIndex(tree)
+    setSelectedIds((ids) => ids.filter((id) => ix.has(id))) // drop vanished ids
+    const kept = ix.get(liveRef.current.selectedIds.find((id) => ix.has(id)))?.node
+    // nothing of it left (merged, split, undone): the place in a long tree is kept
+    const next = kept || liveRef.current.viewActive ? null : successor(liveRef.current.state?.tree, liveRef.current.selected?.id, ix)
+    if (next) { setSelectedIds([next.id]); setAnchorId(next.id) }
+    const heir = kept || next || null
+    // functional update: a late response (e.g. a slow import) must refresh the CURRENT
+    // primary selection, not the one captured when the call started (W-3). If it vanished,
+    // an entry that is still selected takes over: never a marked row without a preview.
+    setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
+  }, [setSelected, setSelectedIds, setAnchorId])
+
   // after any edit/undo/redo: apply, keep `selected` fresh from the new tree
   // (the preview effect re-renders because `selected`'s identity changed).
   const afterChange = useCallback(
@@ -349,20 +364,10 @@ export default function App() {
         // save → clean, I-6); older responses without the field keep the safe default
         setDirty(resp.dirty ?? true)
         setGrab(null) // a whole-document change invalidates any keyboard-carry snapshot (AP-1)
-        const ix = buildIndex(resp.tree)
-        setSelectedIds((ids) => ids.filter((id) => ix.has(id))) // drop vanished ids
-        const kept = ix.get(liveRef.current.selectedIds.find((id) => ix.has(id)))?.node
-        // nothing of it left (merged, split, undone): the place in a long tree is kept
-        const next = kept || liveRef.current.viewActive ? null : successor(liveRef.current.state?.tree, liveRef.current.selected?.id, ix)
-        if (next) { setSelectedIds([next.id]); setAnchorId(next.id) }
-        const heir = kept || next || null
-        // functional update: a late response (e.g. a slow import) must refresh the CURRENT
-        // primary selection, not the one captured when the call started (W-3). If it vanished,
-        // an entry that is still selected takes over: never a marked row without a preview.
-        setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
+        reselect(resp.tree)
       }
     },
-    [apply, newest, setSelected, setSelectedIds, setAnchorId],
+    [apply, newest, reselect],
   )
 
   // W-1: another window (the PDF-Tool's save_node_back) can change THIS session behind our
@@ -846,6 +851,8 @@ export default function App() {
     if (!draft || (ids && !ids.some((id) => id === draft || isAncestorOf(state?.tree, id, draft)))) return true
     return window.confirm(t('Die gezogenen Schwärzbalken sind noch nicht angewendet: Die Datei enthält den Beleg ungeschwärzt. Trotzdem fortfahren?'))
   }
+  // DATEV has it and nothing failed; the document has no file of its own yet and stays unsaved.
+  const filedUnbound = (done) => `${t(done)} — ${t('lokal noch nicht gespeichert')}`
   const saveToDatev = () => {
     if (datevServiceConnected !== true) {  // never attempt a write-back without a connection
       setError(t('Keine Verbindung zur DATEV-Schnittstelle — nicht zurückgeschrieben.')); return undefined
@@ -870,6 +877,8 @@ export default function App() {
         // copy was saved instead and the user checks it in via DATEV.
         noteSaved(res)
         setNotice(datevSavedNotice(t('In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken'), res))
+      } else if (res.local_unbound) {
+        setNotice(filedUnbound('Nach DATEV zurückgeschrieben'))
       } else if (res.local_error) {
         // DATEV got the edit, but the parallel local save failed. Say BOTH facts (an error
         // alone would read as "the write-back failed") and KEEP the document dirty so the
@@ -943,7 +952,10 @@ export default function App() {
         setError(`${t('In DATEV abgelegt')} — ${t(res.local_error || 'Das Dokument wurde während des Ablegens gewechselt – Verknüpfung nicht übernommen.')}`)
       } else if (res?.ok) {
         if (res.provenance) patchProvenance(res.provenance)
-        if (res.local_error) {
+        if (res.local_unbound) {
+          clearSeen(res)
+          setNotice(filedUnbound('In DATEV abgelegt'))
+        } else if (res.local_error) {
           // Filed to DATEV, but the bound .belegtool couldn't be saved with the new link.
           // Say both facts and keep the document dirty so the link can be re-saved locally.
           setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
@@ -974,6 +986,8 @@ export default function App() {
       noteSaved(resp); setNotice(t('Gespeichert'))
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
       const { tree, rev, can_undo, can_redo } = newest(resp)
+      // it can overtake the answer of a change that took the chosen entry away
+      if (tree && liveRef.current.selectedIds.some((id) => !findNode(tree, id))) reselect(tree)
       if (tree) setState((prev) => (prev ? { ...prev, tree, rev, can_undo, can_redo, ...(resp.name ? { name: resp.name } : {}) } : prev))
       if (mode === 'as') {
         // Save As to another path drops the DATEV link in the backend (the page's own badge state

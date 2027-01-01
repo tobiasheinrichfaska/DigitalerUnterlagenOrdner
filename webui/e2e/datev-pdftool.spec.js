@@ -32,11 +32,11 @@ function installBridge(page, { connected, datevMode, serviceConnected = true, ki
       datev_status: () => (window.__statusSeq ? window.__statusSeq()
         : { ok: true, datev_mode: datevMode, connected: serviceConnected }),
       datev_clients: () => window.__clientsResult || ({ ok: true, clients: [{ guid: 'cg-1', number: '10001', name: 'Muster GmbH' }] }),
-      datev_placements: () => ({ ok: true, folders: [] }),
+      datev_placements: () => ({ ok: true, folders: window.__folders || [] }),
       update_pdf_bytes: (s) => { calls.push(['update_pdf_bytes', s]); return { ok: true } },  // session-only bake
       save_pdf_bytes: (s) => { calls.push(['save_pdf_bytes', s]); return window.__localResult || { ok: true, local_saved: 'C:/x/9085411.pdf', local_kind: 'pdf' } },
       save_to_datev: (s) => { calls.push(['save_to_datev', s]); return window.__sbResult || { ok: true, verdict: 'ok', local_saved: 'C:/x/9085411.pdf' } },
-      datev_file: (s, c, num) => { calls.push(['datev_file', s, c, num]); return window.__fileResult || { ok: true, provenance: { doc_guid: 'g', file_id: 1 }, local_saved: 'C:/x/9085411.pdf' } },
+      datev_file: (s, c, num, ...rest) => { calls.push(['datev_file', s, c, num, ...rest]); return window.__fileResult || { ok: true, provenance: { doc_guid: 'g', file_id: 1 }, local_saved: 'C:/x/9085411.pdf' } },
     }
     window.pywebview = { api }
   }, { connected, datevMode, serviceConnected, kind })
@@ -241,6 +241,38 @@ test.describe('PDF-Tool DATEV', () => {
     const status = page.locator('#pdf-status')
     await expect(status).toHaveText(/In DATEV abgelegt ✓/, { timeout: 20000 })
     await expect(status).toHaveText(/lokal: Kein lokaler Speicherort gebunden/)  // the disk failure is surfaced
+  })
+
+  test('folder, register, date and period reach DATEV; once filed the button is gone (audit round 79)', async ({ page }) => {
+    await installBridge(page, { connected: false, datevMode: true })
+    await page.addInitScript(() => { window.__folders = [{ id: 177, name: 'Stammakte', registers: [{ id: 461, name: 'Korrespondenz' }] }] })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    const dialog = page.locator('.pdftool-modal-backdrop [role="dialog"]')
+    await dialog.getByLabel('Bezeichnung').fill('Beleg')
+    await dialog.getByLabel('Ordner').selectOption('177')
+    await dialog.getByLabel('Register').selectOption('461')
+    await dialog.getByLabel('Belegdatum').fill('2025-03-14')
+    await dialog.getByLabel('Veranlagungsjahr').selectOption('2025')
+    await dialog.getByLabel('Veranlagungsmonat').selectOption('3')
+    await dialog.getByRole('button', { name: 'Ablegen' }).click()
+    await expect(page.locator('#pdf-status')).toHaveText(/In DATEV abgelegt ✓/, { timeout: 20000 })
+    expect(await page.evaluate(() => window.__calls.find((c) => c[0] === 'datev_file').slice(2)))
+      .toEqual(['cg-1', null, 'Beleg', 1, 177, 461, '2025-03-14T00:00:00', 2025, 3])
+    await expect(page.locator('#btn-datev')).toBeHidden() // a second click would file it twice
+  })
+
+  test('an edit filed but not saved locally stays unsaved (audit round 79)', async ({ page }) => {
+    await installBridge(page, { connected: false, datevMode: true })
+    await page.addInitScript(() => {
+      window.__fileResult = { ok: true, provenance: {}, local_saved: null, local_error: 'Datenträger voll' }
+    })
+    await page.goto('/pdf-tool.html')
+    await page.locator('.annotationLayer input').first().fill('NEU', { timeout: 20000 })
+    await fileViaDialog(page)
+    await expect(page.locator('#pdf-status')).toHaveText(/In DATEV abgelegt ✓ — lokal: Datenträger voll/, { timeout: 20000 })
+    await page.locator('#btn-save').click() // still something to save
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert ✓/)
   })
 
   test('file-anew that DATEV rejects surfaces the error', async ({ page }) => {

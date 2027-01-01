@@ -161,17 +161,17 @@ function matchTemplates(t, msg, wholeOnly, genericPass = false) {
   return null
 }
 
-/** Localize a backend message: whole-message templates (their tail may contain
+/** Localize a backend message: plain t() lookup of the whole text (it may contain '; ') → whole-message templates (their tail may contain
  *  '; ') → '; '-joined per-file list (localize each part) → per-part templates
- *  (dynamic filename/ext survive) → plain t() lookup. */
+ *  (dynamic filename/ext survive). */
 export function localizeMessage(t, msg) {
   if (typeof msg !== 'string' || !msg || msg.length > MAX_LOCALIZE_LEN) return msg
+  const direct = t(msg)
+  if (direct !== msg) return direct
   const whole = matchTemplates(t, msg, true)
   if (whole !== null) return whole
   if (msg.includes('; ')) return msg.split('; ').map((p) => localizeMessage(t, p)).join('; ')
   const specific = matchTemplates(t, msg, false)
   if (specific !== null) return specific
-  const direct = t(msg)
-  if (direct !== msg) return direct
   return matchTemplates(t, msg, false, true) ?? msg
 }

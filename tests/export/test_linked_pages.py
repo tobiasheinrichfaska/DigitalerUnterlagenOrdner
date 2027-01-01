@@ -246,6 +246,9 @@ def _named_links(kind, n=4, size=(595, 842), form=False):
             for i, d in enumerate(dests):
                 names.extend([pikepdf.String(f"{title}{i}".encode()), Dictionary(D=d) if i % 2 else d])
             pdf.Root.Names = Dictionary(Dests=Dictionary(Names=names))
+            if kind == "tree":  # many names stand in branches
+                pdf.Root.Names.Dests = Dictionary(Kids=Array([
+                    pdf.make_indirect(Dictionary(Names=names[:4])), Dictionary(Kids=Array([Dictionary(Names=names[4:])]))]))
         if kind == "both":
             pdf.Root.Dests = Dictionary({"/x": dests[0]})
         if form:
@@ -269,7 +272,7 @@ def _named_links(kind, n=4, size=(595, 842), form=False):
 
 
 @pytest.mark.parametrize("form", [False, True], ids=["plain", "form"])
-@pytest.mark.parametrize("kind", ["dest", "goto", "old", "bytes", "both"])
+@pytest.mark.parametrize("kind", ["dest", "goto", "old", "bytes", "both", "tree"])
 def test_links_by_name_keep_their_target(tmp_path, kind, form):
     """Audit rounds 34 and 35. Two documents may use the same names for their own pages; a form in
     ANY document sends all of them down another copying path."""

@@ -32,8 +32,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus.doctemplate import BaseDocTemplate
-from reportlab.platypus.flowables import CondPageBreak, HRFlowable, KeepTogether, PageBreak
+from reportlab.platypus.flowables import CondPageBreak, HRFlowable, KeepTogether, PageBreak, Spacer
 from reportlab.platypus.paraparser import ABag
+from reportlab.platypus.tables import Table
 from xhtml2pdf import pisa
 from xhtml2pdf import parser as pisa_parser
 from xhtml2pdf import tables as pisa_tables
@@ -42,6 +43,7 @@ from xhtml2pdf import util as pisa_util
 from xhtml2pdf.builders.flex import table_column_widths
 from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
+from xhtml2pdf.reportlab_paragraph import Paragraph
 from xhtml2pdf.xhtml2pdf_reportlab import PmlBaseDoc, PmlFlowingCell, PmlKeepInFrame, PmlTable
 
 from infra.latin_text import NOT_CP1252, to_cp1252
@@ -657,12 +659,53 @@ _ROW_FITS_PT = 780
 _NARROW_PERCENT = 3
 
 
+class _AtLeast(float):
+    """A row height as the page names it: the least, as in a browser. Taken as the exact one (Word and Outlook
+    write it into every cell) the text ran over the rows below. A measured row has a plain number."""
+
+
+_NOTHING_TO_SEE = re.compile(r"[\s\u00ad\u034f\u200b-\u200f\u2060\ufeff]*")
+
+
+def _needs_more(content, height) -> bool:
+    """May this part of a cell be seen beyond `height`? Blank spacer rows keep the height they were given."""
+    if isinstance(content, (list, tuple)):
+        return any(_needs_more(part, height) for part in content)
+    if isinstance(content, Table):
+        return any(_needs_more(row, height) for row in content._cellvalues)
+    if hasattr(content, "_content"):
+        return _needs_more(content._content, height)
+    if isinstance(content, Paragraph):
+        return any(not _NOTHING_TO_SEE.fullmatch(getattr(frag, "text", "") or "")
+                   or (getattr(getattr(frag, "cbDefn", None), "height", None) or 0) > height
+                   for frag in content.frags)
+    if isinstance(content, str) or content is None:
+        return not _NOTHING_TO_SEE.fullmatch(content or "")
+    return not isinstance(content, (HRFlowable, Spacer))
+
+
 class _Table(PmlTable):
     """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are.
 
     A column of a few percent means "as narrow as its content" and gets the room of its longest word;
     taken literally it held one letter a line. One no wider than its padding, for which the whole page
     was refused, gets the same."""
+
+    def _calc(self, availWidth, availHeight):  # noqa: N803
+        asked = self._argH
+        least = {i: float(h) for i, h in enumerate(asked)
+                 if isinstance(h, _AtLeast) and _needs_more(self._cellvalues[i], h)}
+        if not least:
+            super()._calc(availWidth, availHeight)
+            return
+        self._argH = [None if i in least else h for i, h in enumerate(asked)]
+        self._minRowHeights = [least.get(i, 0) for i in range(len(asked))]
+        try:
+            super()._calc(availWidth, availHeight)
+        finally:
+            self._argH, self._minRowHeights = asked, None
+        # the rows behind the end of the page were not measured: what is left of the table still has to know
+        self._rowHeights = [asked[i] if h is None else h for i, h in enumerate(self._rowHeights)]
 
     def _wrapInside(self, availWidth, availHeight):  # noqa: N802,N803
         return super()._wrapInside(self._widen_narrow_columns(availWidth), availHeight)
@@ -723,6 +766,8 @@ class _Table(PmlTable):
             part.splitByRow = by_row
         if len(parts) == 2:  # every row was aligned at the top, not only the one that is cut
             repeated = self._repeatCount()
+            if parts[0]._nrows == cut:  # cut between two rows, yet both were to be measured anew
+                parts[0]._argH[-1], parts[1]._argH[repeated] = self._argH[cut - 1], self._argH[cut]
             rest = [*range(repeated), *range(cut, self._nrows)]
             for part, rows in zip(parts, (range(cut + 1), rest)):
                 for styles, row in zip(part._cellStyles, rows):
@@ -788,7 +833,8 @@ class _Rule(HRFlowable):
 
 def _row_height(value=None):
     """A share of a height nobody named is no height: as a text it made reportlab refuse the page."""
-    return None if str(value).strip().endswith("%") else _xhtml2pdf_height(value)
+    height = None if str(value).strip().endswith("%") else _xhtml2pdf_height(value)
+    return None if height is None else _AtLeast(height)
 
 
 def _keep_with_next(doc, flowables):
@@ -799,6 +845,7 @@ def _keep_with_next(doc, flowables):
 
 # A picture smaller than this is repeated as a bigger one: a dot took hundreds of thousands of steps.
 _TILE_PX = 256
+_TILE_MAX_PX = 4_000_000  # of the bigger one: a strip of 1 x 2 million pixels took 7 GB
 
 
 def _background_reader(source):
@@ -810,7 +857,7 @@ def _draw_background(canvas, reader, *box, natural, repeat="repeat", **place):
     size = reader.getSize()
     times = [max(1, -(-_TILE_PX // max(1, side))) if kind in ("repeat", f"repeat-{axis}") else 1
              for side, axis in zip(size, "xy")]
-    if times != [1, 1]:
+    if times != [1, 1] and size[0] * times[0] * size[1] * times[1] <= _TILE_MAX_PX:
         if not hasattr(reader, "_beleg_tiles"):
             reader._beleg_tiles = {}
         if kind not in reader._beleg_tiles:

@@ -92,6 +92,12 @@ def test_add_folder_into_leaf_or_missing_raises():
         apply(doc(), AddFolder(parent_id="nope"))   # missing
 
 
+@pytest.mark.parametrize("name", [5, None, ["x"], "x" * 1001, "  "])
+def test_add_folder_needs_a_usable_name(name):
+    with pytest.raises(CommandError):
+        apply(doc(), AddFolder(parent_id="root", name=name))
+
+
 # --- Rename ----------------------------------------------------------------
 
 def test_rename():

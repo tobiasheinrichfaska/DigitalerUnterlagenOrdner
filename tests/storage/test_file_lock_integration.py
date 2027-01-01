@@ -80,7 +80,7 @@ def test_locked_inplace_save_through_handle_roundtrips(tmp_path):
         a.dispatch(sid, {"type": "Rename", "node_id": leaf.id, "name": "Umbenannt"})
         res = a.save(sid, p)               # in-place, through the held handle
         assert res["ok"]
-        assert not os.path.exists(p + ".bak")  # .bak removed after a successful flush
+        assert not os.path.exists(p + ".lock.bak")  # .bak removed after a successful flush
     finally:
         a.release(sid)
     # reopen fresh → the rename persisted (the locked write produced correct bytes)
@@ -119,13 +119,13 @@ def test_open_restores_from_bak_when_truncated(tmp_path):
     # simulate an interrupted locked save: file truncated, previous bytes left in .bak
     with open(p, "wb") as f:
         f.write(b"")
-    with open(p + ".bak", "wb") as f:
+    with open(p + ".lock.bak", "wb") as f:
         f.write(good)
     a = _locked_api()
     r = a.open(path=p)
     try:
         assert r["ok"]                     # restored from .bak, then opened
-        assert not os.path.exists(p + ".bak")  # consumed
+        assert not os.path.exists(p + ".lock.bak")  # consumed
         assert "A" in _names(a, r["session"])
     finally:
         a.release(r["session"])
@@ -141,13 +141,13 @@ def test_open_restores_from_bak_when_header_only_but_truncated(tmp_path):
         good = f.read()
     with open(p, "wb") as f:
         f.write(b"%PDF-1.7\n% truncated, no trailer here")  # header present, NO %%EOF
-    with open(p + ".bak", "wb") as f:
+    with open(p + ".lock.bak", "wb") as f:
         f.write(good)
     a = _locked_api()
     r = a.open(path=p)
     try:
         assert r["ok"]                     # restored from .bak despite the %PDF header
-        assert not os.path.exists(p + ".bak")
+        assert not os.path.exists(p + ".lock.bak")
         assert "A" in _names(a, r["session"])
     finally:
         a.release(r["session"])

@@ -1304,7 +1304,6 @@ class Walker:
         self.burned_only_ocgs = frozenset()  # src objgens of OCGs no kept page uses itself but a burned page reaches
         self.stand_ins = {}     # src objgen of such a group -> nameless copy that keeps its place and state
         self._amemo = {}        # (kind, src objgen of a shared array) -> its indirect copy
-        self.ap_dropped = False  # an /AP of a field shared with a burned page was left out
         self.record = None      # dry run: src objgens of the OCGs the copy reaches outside an OCMD
         self._in_ocmd = 0
 
@@ -1528,12 +1527,14 @@ class Walker:
                 for kind in ("/View", "/Print", "/Export") if isinstance(usage, Dictionary) else ():
                     part = usage.get(kind)
                     state = part.get(f"{kind}State") if isinstance(part, Dictionary) else None
-                    if state in (Name.ON, Name.OFF):
-                        states[kind] = Dictionary({f"{kind}State": state})
+                    for known in (Name.ON, Name.OFF):  # a name of our own: the source's may be an indirect object
+                        if state == known:
+                            states[kind] = Dictionary({f"{kind}State": known})
                 if states:
                     stand_in.Usage = Dictionary(states)
-                if obj.get("/Intent") in (Name.View, Name.Design):
-                    stand_in.Intent = obj["/Intent"]
+                for known in (Name.View, Name.Design):
+                    if obj.get("/Intent") == known:
+                        stand_in.Intent = known
                 self.stand_ins[obj.objgen] = self.dst.make_indirect(stand_in)
             return self.stand_ins[obj.objgen]
         return self._typed("ocg", obj, force=force)
@@ -1711,8 +1712,9 @@ class Walker:
                     if spec is None or (key in VALUE_KEYS and stripped and not (symbol and key == "/MK")):
                         continue
                     if key == "/AP" and stripped:
-                        if not symbol:  # the look of the field would carry its value
-                            self.ap_dropped = True
+                        # The look of the field would carry its value. None at all shows the empty field it now is;
+                        # /NeedAppearances would make viewers redraw every other field of the file as well.
+                        if not symbol:
                             continue
                         new[key] = build_look(self.dst, plan)  # rebuilt from parsed operations, never copied
                         continue
@@ -1780,8 +1782,6 @@ def build_acroform(walker: Walker, dst, form: FormPlan):
         x = walker.plain(v)
         if x is not None:
             out[k] = x
-    if walker.ap_dropped:
-        out["/NeedAppearances"] = True
     if form.dr_entries:
         dr = Dictionary()
         for cat, name, obj in form.dr_entries:

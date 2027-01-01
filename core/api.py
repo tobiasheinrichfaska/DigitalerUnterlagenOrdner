@@ -1341,7 +1341,7 @@ class CoreApi:
             folder, base = os.path.dirname(path) or ".", os.path.basename(path)
             try:
                 backups += sorted(n for n in os.listdir(folder)
-                                  if n == base + ".bak" or (n.startswith(base + ".original") and n.endswith(".bak")))
+                                  if n in (base + ".bak", base + ".lock.bak") or (n.startswith(base + ".original") and n.endswith(".bak")))
             except OSError:
                 pass
         own_paths = set(paths)
@@ -1877,11 +1877,8 @@ class CoreApi:
                     # R6-I-2: the target was just written completely (atomic) — a stale
                     # .bak/.wip pair of its PREVIOUS life is obsolete and would make a later
                     # restore_from_bak overwrite this save with the old bytes.
-                    for suffix in (".bak", ".wip"):
-                        try:
-                            os.remove(path + suffix)
-                        except OSError:
-                            pass
+                    from infra.file_lock import forget_interrupted_save
+                    forget_interrupted_save(path)
                 if not self._replaced(session, snap_session):  # never re-lock for another document
                     self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
         except Exception as e:

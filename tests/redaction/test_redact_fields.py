@@ -7,6 +7,7 @@ import random
 
 import pikepdf
 import pytest
+from PIL import Image
 from pikepdf import Array, Dictionary, Name, Stream, String
 
 from core.redaction import RedactionError
@@ -384,7 +385,7 @@ def test_ap_of_a_field_shared_with_a_burned_page_is_not_carried():
         for i in (0, 2):
             for a in o.pages[i].obj.Annots:
                 assert "/AP" not in a and "/V" not in a
-        assert o.Root.AcroForm.get("/NeedAppearances") is True
+        assert "/NeedAppearances" not in o.Root.AcroForm  # it would redraw the other fields, too
         flat = io.BytesIO()
         o.save(flat, object_stream_mode=pikepdf.ObjectStreamMode.disable,
                stream_decode_level=pikepdf.StreamDecodeLevel.generalized, compress_streams=False)
@@ -518,3 +519,24 @@ def test_fields_the_document_never_showed_stay_unseen():
     data = save_pdf(pdf)
     out = redact_corner(data)
     assert render_page(data, 1, 72) == render_page(out, 1, 72)
+
+
+def test_the_other_fields_keep_their_look_beside_a_field_that_lost_its_value():
+    """Audit round 76: /NeedAppearances made viewers draw every field of the file anew, from its raw value."""
+    pdf = blank_pages(2)
+    shared = pdf.make_indirect(Dictionary(FT=Name.Tx, T=String("n"), V=String("GEHEIMWERT")))
+    shared.Kids = Array([_kid_widget(pdf, page, shared, AP=_ap(pdf, "GEHEIMWERT")) for page in pdf.pages])
+    box = Dictionary(N=pdf.make_stream(b"0 0 1 rg 0 0 100 40 re f", Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 100, 40])))
+    amount = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T=String("Betrag"), V=String("1234.5"),
+                                          DA=String("/Helv 12 Tf 0 g"), F=4, Rect=Array([10, 60, 110, 100]), AP=box))
+    for page, kid in zip(pdf.pages, shared.Kids):
+        page.obj.Annots = Array([kid])
+    pdf.pages[1].obj.Annots.append(amount)
+    pdf.Root.AcroForm = pdf.make_indirect(Dictionary(Fields=Array([shared, amount]), DA=String("/Helv 12 Tf 0 g")))
+
+    def blue(data):
+        image = Image.open(io.BytesIO(render_page(data, 1, 72))).convert("RGB").crop((10, 200, 110, 240))
+        return sum(n for n, (r, g, b) in image.getcolors(1 << 24) if b > r + 100)
+    data = save_pdf(pdf)
+    out = redact_pdf(data, [(0, 0.0, 0.0, 1.0, 1.0)])
+    assert blue(out) == blue(data) > 3000

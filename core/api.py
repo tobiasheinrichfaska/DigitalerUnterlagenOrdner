@@ -2249,7 +2249,7 @@ class CoreApi:
         # R9-E2/E3: cap the base name, keeping a short extension, so a huge document/file
         # name can't push a temp path past the OS limit.
         stem, ext = _split_name(safe)
-        if (len(safe) > limit and stem and 1 < len(ext) <= 9 and ext.replace(".", "").isalnum()
+        if (len(safe) > limit and stem and 1 < len(ext) <= len(".belegtool") and ext.replace(".", "").isalnum()
                 and limit > len(ext)):
             safe = stem[:limit - len(ext)].rstrip(". ") + ext
         else:

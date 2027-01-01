@@ -20,6 +20,7 @@
       #pdftoolbar button:hover:not(:disabled) { border-color: #2b6cb0; }
       #pdftoolbar button:disabled { opacity: 0.5; cursor: default; }
       #pdftoolbar button.on { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+      @media (forced-colors: active) { #pdftoolbar button.on { outline: 3px solid Highlight; outline-offset: -3px; } }
       /* the two text spans absorb overflow (ellipsis) so the buttons keep their shape */
       #datev-link { color: #047857; font-weight: 600; line-height: 1.2;
         flex: 0 1 auto; min-width: 0; overflow: hidden; display: -webkit-box;
@@ -43,7 +44,7 @@
   </head>
   <body>
     <div id="pdftoolbar">
-      <button id="btn-text" type="button" data-i18n="✎ Text" data-i18n-title="Textfeld einfügen (Schreibmaschine)" title="Textfeld einfügen (Schreibmaschine)" disabled>✎ Text</button>
+      <button id="btn-text" type="button" aria-pressed="false" data-i18n="✎ Text" data-i18n-title="Textfeld einfügen (Schreibmaschine)" title="Textfeld einfügen (Schreibmaschine)" disabled>✎ Text</button>
       <button id="btn-save" type="button" data-i18n="💾 Speichern" data-i18n-title="Änderungen in den Beleg speichern" title="Änderungen in den Beleg speichern" disabled>💾 Speichern</button>
       <span class="tb-group" id="zoom-group" role="group" data-i18n-aria="Zoom" aria-label="Zoom">
         <button id="btn-zoom-out" type="button" data-i18n-title="Verkleinern (Strg + −)" data-i18n-aria="Verkleinern" title="Verkleinern (Strg + −)" aria-label="Verkleinern">−</button>

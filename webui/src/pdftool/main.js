@@ -171,6 +171,7 @@ eventBus.on('annotationeditoruimanager', () => { if (textBtn) textBtn.disabled =
 textBtn?.addEventListener('click', () => {
   textOn = !textOn
   textBtn.classList.toggle('on', textOn)
+  textBtn.setAttribute('aria-pressed', String(textOn))
   pdfViewer.annotationEditorMode = {
     mode: textOn ? pdfjsLib.AnnotationEditorType.FREETEXT : pdfjsLib.AnnotationEditorType.NONE,
   }
@@ -503,7 +504,7 @@ async function getBridge(timeoutMs = 4000) {
       if (api) return resolve(api)
       if (Date.now() - t0 >= timeoutMs) {
         if (import.meta.env.DEV) return resolve(null)  // no host → sample URL
-        setStatus(noAnswer())
+        if (statusEl?.textContent !== noAnswer()) setStatus(noAnswer()) // once: a screen reader reads every change
       }
       setTimeout(tick, 50)
     }

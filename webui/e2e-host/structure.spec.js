@@ -328,3 +328,18 @@ test('moving over the menu of a low window does not move its items', async ({ ho
   await page.keyboard.press('End') // the grown menu is moved back into the window
   await expect(items.filter({ hasText: 'Löschen' })).toBeInViewport({ ratio: 1 })
 })
+
+test('an entry found by its tag: back in the whole tree its closed folder is chosen and in sight (audit round 74)', async ({ host }) => {
+  const page = await start(host)
+  await page.setViewportSize({ width: 1100, height: 420 })
+  await openSample(host, page, 'Beispielmappe_mit_Tags.belegtool')
+  await menu(page, '01 Eingang', 'Alle zuklappen')
+  await idle(page)
+  const search = page.getByRole('textbox', { name: 'Tags suchen…' })
+  await search.fill('bank')
+  await page.getByRole('treeitem').filter({ hasText: '.pdf' }).first().click()
+  await page.getByRole('button', { name: 'Ansicht zurücksetzen' }).click()
+  await expect(selected(page)).toHaveCount(1)
+  await expect(selected(page)).toContainText('02 Bank')
+  await expect(selected(page)).toBeInViewport()
+})

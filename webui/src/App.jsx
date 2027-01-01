@@ -120,6 +120,10 @@ export default function App() {
       .finally(() => setBusy((n) => Math.max(0, n - 1)))
   }, [setError])
 
+  const clearSeen = useCallback((resp) => {
+    if ((startedAt.current.get(resp) ?? failures.current) === failures.current) setError(null)
+  }, [setError])
+
   // stable identity (only stable state setters inside) so callbacks that depend
   // on it don't get re-created every render.
   const apply = useCallback((resp) => {
@@ -128,10 +132,10 @@ export default function App() {
       if (resp.error !== 'cancelled') setError(resp.error)
       return
     }
-    if ((startedAt.current.get(resp) ?? failures.current) === failures.current) setError(null)
+    clearSeen(resp)
     setNotice(null)
     setState(resp)
-  }, [setError])
+  }, [setError, clearSeen])
 
   // Live-update a leaf's front "undecided" dot once compression options resolve:
   // auto-compute/loadOptions run AFTER the tree response was built, so the engine now
@@ -170,6 +174,11 @@ export default function App() {
     if (!filingRef.current) return false
     setError(t('DATEV-Ablage läuft bereits.'))
     return true
+  }
+  const filingOver = () => {
+    filingRef.current = false
+    const busyText = t('DATEV-Ablage läuft bereits.')
+    setError((cur) => (cur === busyText ? null : cur)) // no longer true
   }
 
   // a (re)opened document replaces what the window shows
@@ -335,12 +344,6 @@ export default function App() {
         // primary selection, not the one captured when the call started (W-3). If it vanished,
         // an entry that is still selected takes over: never a marked row without a preview.
         setSelected((cur) => (cur ? ix.get(cur.id)?.node || heir : cur))
-        // Moved into a closed folder, or the folder closed by undo/redo: the keys must not act on what is not shown.
-        const cur = liveRef.current
-        if (cur.viewActive || redactDraftRef.current || redactWorkingRef.current) return
-        const shown = selectionAfterClosing(resp.tree, next ? [next.id] : cur.selectedIds.filter((id) => ix.has(id)),
-          ix.has(cur.selected?.id) ? cur.selected.id : heir?.id ?? null)
-        if (shown) { setSelectedIds(shown.ids); setAnchorId(shown.primaryId); setSelected(ix.get(shown.primaryId)?.node ?? null) }
       }
     },
     [apply, setSelected, setSelectedIds, setAnchorId],
@@ -615,6 +618,27 @@ export default function App() {
   const draftNodeId = redaction.hasDraft ? redaction.mode.nodeId : null
   useLayoutEffect(() => { redactDraftRef.current = draftNodeId }, [draftNodeId])
   useLayoutEffect(() => { redactWorkingRef.current = redaction.working }, [redaction.working])
+  // The keys must never act on an entry that is not shown: moved into a closed folder, the folder closed by
+  // undo/redo, a tag view left, redaction bars applied or dropped. Then the folder takes its place.
+  const mayBeHidden = viewActive || !!draftNodeId || redaction.working
+  useLayoutEffect(() => {
+    const shown = !mayBeHidden && state?.tree && selectionAfterClosing(state.tree, selectedIds, selected?.id ?? null)
+    if (!shown) return
+    /* eslint-disable react-hooks/set-state-in-effect -- intentional: no render may leave a hidden entry chosen */
+    setSelectedIds(shown.ids)
+    setAnchorId(shown.primaryId)
+    showPrimary(findNode(state.tree, shown.primaryId))
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [mayBeHidden, state, selectedIds, selected, setSelectedIds, setAnchorId, showPrimary])
+  // Back from a tag view the whole tree is there again: bring the chosen entry into sight.
+  const fromView = useRef(false)
+  useEffect(() => {
+    if (viewActive) { fromView.current = true; return }
+    const row = fromView.current && document.querySelector('.tree-pane .row.primary')
+    if (!row) return
+    fromView.current = false
+    row.scrollIntoView?.({ block: 'nearest' })
+  }, [viewActive, selected])
   const redactable = !!(selected && !selected.is_folder && selected.pdf_length > 0 && !viewActive && selectedIds.length <= 1)
   const startRedaction = (node) => {
     if (!node || node.is_folder || viewActive) return
@@ -823,7 +847,7 @@ export default function App() {
       else if (res) setError(res.error || t(datevVerdictKey(res.verdict)))
     } else if (res?.ok) {
       if (res.provenance) patchProvenance(res.provenance)
-      setError(null) // the refusal of an earlier attempt is over
+      clearSeen(res) // the refusal of an earlier attempt is over
       if (res.verdict === 'checked_out_self') {
         // The DATEV doc is checked out by ME → an API write-back is impossible; the local working
         // copy was saved instead and the user checks it in via DATEV.
@@ -908,11 +932,11 @@ export default function App() {
           setError(`${t('In DATEV abgelegt, aber lokal nicht gespeichert.')} ${localizeMessage(t, res.local_error)}`)
         } else {
           setDirty(res.dirty ?? false)
-          setError(null)
+          clearSeen(res)
           setNotice(datevSavedNotice(t('In DATEV abgelegt'), res))
         }
       } else if (res) setError(res.error || t('DATEV-Ablage fehlgeschlagen.'))
-    }).finally(() => { filingRef.current = false })
+    }).finally(filingOver)
   }
 
   // Only OUR failure goes on success. A DATEV refusal stays readable: the failure of the saving offered after
@@ -1013,18 +1037,18 @@ export default function App() {
       if (refuseWhileFiling()) return undefined
       filingRef.current = true
       return run(core.datevExport(session, ids, options)).then((res) => {
-        if (res?.ok) { setError(null); setNotice(t('In DATEV abgelegt ({n} Dokumente)', { n: res.parts })) }
+        if (res?.ok) { clearSeen(res); setNotice(t('In DATEV abgelegt ({n} Dokumente)', { n: res.parts })) }
         else if (res) {
           // name the parts that did NOT land so the user can retry exactly those (R7-D7)
           const failed = (res.filed || []).filter((f) => !f.ok).map((f) => f.name).filter(Boolean)
           const base = res.error ? localizeMessage(t, res.error) : t('DATEV-Ablage fehlgeschlagen.')
           setError(failed.length ? `${base} ${t('Nicht abgelegt: {names}', { names: failed.join(', ') })}` : base)
         }
-      }).finally(() => { filingRef.current = false })
+      }).finally(filingOver)
     }
     return run(core.exportPdf(session, ids, options)).then((resp) => {
       if (resp?.ok) {
-        setError(null)
+        clearSeen(resp)
         const entries = t(resp.count === 1 ? 'Eintrag' : 'Einträge')
         let base = t('PDF exportiert ({count} {entries})', { count: resp.count, entries })
         if (resp.paths && resp.paths.length > 1) base += ` — ${t('{n} Dateien', { n: resp.paths.length })}`

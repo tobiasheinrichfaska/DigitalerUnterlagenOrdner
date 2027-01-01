@@ -72,8 +72,8 @@ _REFUSALS = {
     "pages": "Datei zu groß: Das PDF hat mehr als %d Seiten und kann nicht sicher geschwärzt werden. "
              "Es wurde nichts geschwärzt." % _MAX_PAGES,
     "annots": "Datei zu komplex: Das PDF hat mehr als %d Anmerkungen auf den unveränderten Seiten und kann nicht "
-              "sicher geschwärzt werden. Es wurde nichts geschwärzt; die gesamte Datei zu rastern (alle Seiten) "
-              "oder sie in Teilen zu schwärzen umgeht das." % _MAX_ANNOTS,
+              "sicher geschwärzt werden. Es wurde nichts geschwärzt; mit „Ganze Datei rastern“ oder in Teilen ist "
+              "es möglich." % _MAX_ANNOTS,
 }
 
 
@@ -2133,10 +2133,9 @@ def field_refusal(kind: str) -> str:
     """Refusal text of the field proof: names the kind of object, never its value."""
     if kind == "Formularfeld":
         return ("Selbstprüfung: Dasselbe Formularfeld erscheint auf einer geschwärzten und einer behaltenen Seite "
-                "und hätte seinen Wert behalten. Es wurde nichts geschwärzt; „Alles als Bild“ "
-                "(rasterize_all) ist möglich.")
+                "und hätte seinen Wert behalten. Es wurde nichts geschwärzt; mit „Ganze Datei rastern“ ist es möglich.")
     return ("Selbstprüfung: eine Anmerkung, die auch auf einer geschwärzten Seite steht, behielt ihren Wert oder Text. "
-            "Es wurde nichts geschwärzt; die gesamte Datei zu rastern (alle Seiten) umgeht das.")
+            "Es wurde nichts geschwärzt; mit „Ganze Datei rastern“ ist es möglich.")
 
 
 def _prove_fields(src, burned_pages, nodes) -> None:

@@ -387,6 +387,26 @@ for (const [width, treeWidth] of [[540, 340], [900, 600], [1280, 340]]) {
   })
 }
 
+// audit round 78: a gap of 2 px closed the submenu under a slow mouse
+for (const [side, treeWidth, from] of [['right', 340, 40], ['left', 960, 910]]) {
+  test(`the submenu „Aufteilen“ stays open under a slow mouse (${side})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await installBridge(page)
+    await page.goto('/')
+    await page.locator('.tree-pane').evaluate((el, w) => { el.style.flexBasis = `${w}px` }, treeWidth)
+    await page.locator('.row', { hasText: 'alpha' }).click({ button: 'right', position: { x: from, y: 10 } })
+    const item = await page.getByRole('menuitem', { name: /^Aufteilen/ }).boundingBox()
+    const y = item.y + item.height / 2
+    await page.mouse.move(item.x + item.width / 2, y)
+    const fly = await page.locator('.cm-flyout').boundingBox()
+    expect(fly.x > item.x ? 'right' : 'left').toBe(side)
+    const start = item.x + item.width / 2
+    const way = (side === 'right' ? fly.x + 20 : fly.x + fly.width - 20) - start
+    for (let i = 0; i <= Math.abs(way); i += 1) await page.mouse.move(start + Math.sign(way) * i, y)
+    await expect(page.locator('.cm-flyout')).toBeVisible()
+  })
+}
+
 // audit round 77: at 300 % and more the toolbar left tree and preview 16 px
 test('tree and preview stay usable in a very low window', async ({ page }) => {
   await page.setViewportSize({ width: 427, height: 273 })

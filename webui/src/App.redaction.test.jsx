@@ -185,6 +185,34 @@ describe('drawing bars', () => {
     expect(r[1]).toBeCloseTo(0.2); expect(r[2]).toBeCloseTo(0.2); expect(r[3]).toBeCloseTo(0.6); expect(r[4]).toBeCloseTo(0.3)
   })
 
+  // audit round 78: no test noticed when one of these drew or moved a bar
+  it('the right mouse button, a broken-off drag and a plain click draw and move nothing', async () => {
+    await startMode()
+    const mouse = (el, type, x, y, button = 0) => fireEvent[type](el, { clientX: x, clientY: y, button, pointerId: 1, pointerType: 'mouse' })
+    const drag = (el, end, button) => { mouse(el, 'pointerDown', 100, 100, button); mouse(el, 'pointerMove', 200, 200); mouse(el, end, 200, 200) }
+    drag(overlay(0), 'pointerUp', 2)
+    drag(overlay(0), 'pointerCancel')
+    mouse(overlay(0), 'pointerDown', 100, 100); mouse(overlay(0), 'pointerUp', 100, 100)
+    expect(screen.queryByTestId('redact-bar')).toBeNull()
+    expect(summary()).not.toContain('zu klein')
+    drag(overlay(0), 'pointerUp')
+    const place = () => screen.getByTestId('redact-bar').getAttribute('style')
+    const before = place()
+    drag(screen.getByTestId('redact-bar'), 'pointerUp', 2)
+    drag(screen.getByTestId('redact-bar'), 'pointerCancel')
+    expect(place()).toBe(before)
+    drag(screen.getByTestId('redact-bar'), 'pointerUp')
+    expect(place()).not.toBe(before)
+  })
+
+  it('bars are numbered over all pages', async () => {
+    await startMode()
+    draw(overlay(0), [40, 80], [200, 160])
+    draw(overlay(1), [40, 80], [200, 160])
+    expect(screen.getAllByTestId('redact-bar').map((b) => b.getAttribute('aria-label'))).toEqual(
+      ['Schwärzbalken 1 auf Seite 1', 'Schwärzbalken 2 auf Seite 2'])
+  })
+
   it('rasterize-all is passed on', async () => {
     const calls = await startMode()
     draw(overlay(0), [40, 80], [200, 160])

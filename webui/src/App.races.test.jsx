@@ -283,6 +283,25 @@ describe('App — an answer that comes after a newer one', () => {
     expect(rows()).toEqual(['blattA', 'neu'])
   })
 
+  // audit round 78
+  it('offers „Rückgängig“ when the answer of a save overtook that of the edit', async () => {
+    const deleted = deferred()
+    installApi({
+      open: () => ({ ...state(1, 'blattA', 'zweites'), dirty: false, can_undo: false }), dispatch: () => deleted.promise,
+      save_file: () => ({ ...state(3, 'zweites'), dirty: false, path: '/x/a.belegtool' }),
+    })
+    render(<App />)
+    await screen.findByText(/blattA/, {}, SLOW)
+    fireEvent.click(screen.getByText('blattA'))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(rows()).toEqual(['zweites']), SLOW)
+    expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeEnabled()
+    await act(async () => { deleted.resolve(state(2, 'zweites')) })
+    expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeEnabled()
+    expect(title()).not.toMatch(/•/)
+  })
+
   it('a deletion undone before its answer leaves nothing unsaved', async () => {
     const deleted = deferred()
     installApi({

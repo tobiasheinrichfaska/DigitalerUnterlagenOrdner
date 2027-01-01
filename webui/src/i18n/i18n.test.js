@@ -64,7 +64,7 @@ describe('translate (source-string keys)', () => {
     // failed export slices, preview render error) = 218, PLUS the 2 AGPL §13 licence/source strings of the Help modal = 220, PLUS the 5 PDF-Tool open/lock error strings (W-9) = 225, PLUS the PDF-Tool payload refusal (T-4) = 226, PLUS the 2 load-validation warnings (u4 BP-3/BP-7) = 228, PLUS the IM-1 unreadable-PDF refusal = 229, PLUS the 3 accessibility names (W4 AX-1/2/5: Dokumentstruktur, Komprimierungsmethode, Seitenvorschau) = 232, PLUS the union of the audit r4-r8 keys (PR #14) and the PR #12 keys after the 2026-11-29 merge = 379 (counted); the 14 redaction backend messages (feat/redaction-core) bring the total to 433, PLUS the 9 audit-2 redaction strings (backup_on_save, forgo errors, 5 page-tree reasons, page analysis) = 442, PLUS the audit-9 warning reduced_resolution = 443, PLUS the 53 redaction UI strings (P3: panel, dialogs, bar names, range errors, compressed_source warning) = 496, PLUS the singular-page form of the confirmation sentence (audit of PR #64) = 497, PLUS the pattern search strings = 527, PLUS the filled-field context warning = 528, PLUS the 27 pattern search UI strings and the unreadable-font warning = 555, PLUS the bar-limit message and the notes heading of the confirmation = 557, PLUS the redaction UI audit strings (copy keeps the original, discard-draft question, bars gone under the dialog) = 560, PLUS the content_changed refusal of a token for older content = 561, PLUS the two bridge refusals of PR #81 (wire Redact, foreign session) = 563, PLUS the refusal while a redaction call runs (audit round 6) = 564, PLUS the two overwrite questions without a backup (audit round 22) = 566, PLUS the answer for a replaced document and the refused bar at the limit (audit round 24) = 568, PLUS the question about entries a tag view hides (audit round 28) = 569, PLUS the question before unapplied bars leave the program (audit round 29) = 570, PLUS the refusal to send a document with pages missing to DATEV (audit round 33) = 571, PLUS the three notes about text an import could not show (audit round 37) = 574.
     // If a string is added, bump this deliberately — and add it to every full-coverage language (or PENDING).
     // PLUS audit 42: repair of a cut-off PDF, export over the open document = 576; audit 45: damaged pages missing on import, two reasons for a refused member, the question about PDF-Tool edits before opening = 580
-    expect(Object.keys(en).length).toBe(602) // PDF tool waits for a slow program; audit 58: why writing a file failed; audit 47: embedded files are named, unsupported type inside an archive; 48: PDF tool still open
+    expect(Object.keys(en).length).toBe(638) // audit round 78: the 35 refusals of the redaction, a failed restore; PDF tool waits for a slow program; audit 58: why writing a file failed; audit 47: embedded files are named, unsupported type inside an archive; 48: PDF tool still open
   })
 })
 
@@ -86,6 +86,42 @@ describe('full-coverage languages', () => {
   '{name}: alle Seiten beschädigt – übersprungen',
   'Seiten fehlen, die Zuordnung ist unsicher – bitte jeden Eintrag prüfen',
   'Zu viele Einträge im Dokument (höchstens {max}) – bitte auf mehrere Dokumente verteilen',
+    'Das PDF kann nicht gelesen werden (beschädigt, verschlüsselt oder fehlerhaft aufgebaut). Es wurde nichts geschwärzt.',
+    'Datei nicht unterstützt: Die Sichtbarkeitsbedingung einer Ebene (OCMD /VE) ist ungültig oder zu komplex. Es wurde nichts geschwärzt.',
+    'Datei nicht unterstützt: Die Struktur der Seiten (Ressourcen, Anmerkungen oder Ebenen) ist ungültig oder ungewöhnlich und kann nicht sicher übernommen werden. Es wurde nichts geschwärzt.',
+    'Datei zu groß: Das PDF hat mehr als 20000 Seiten und kann nicht sicher geschwärzt werden. Es wurde nichts geschwärzt.',
+    'Datei zu komplex: Das PDF hat mehr als 50000 Anmerkungen auf den unveränderten Seiten und kann nicht sicher geschwärzt werden. Es wurde nichts geschwärzt; mit „Ganze Datei rastern“ oder in Teilen ist es möglich.',
+    'Datei zu komplex: Der Inhalt der Datei ist entpackt zu groß für die Selbstprüfung. Es wurde nichts geschwärzt.',
+    'Datei zu komplex: Der Inhalt der Datei ist entpackt zu groß, um ihn sicher zu schwärzen. Es wurde nichts geschwärzt.',
+    'Datei zu komplex: Der Inhalt ist zu tief verschachtelt, um ihn sicher zu schwärzen. Es wurde nichts geschwärzt.',
+    'Datei zu komplex: Die Struktur der PDF-Datei ist zu umfangreich oder zu stark verschachtelt, um sie sicher zu schwärzen. Es wurde nichts geschwärzt.',
+    'Die Datei konnte nicht geschwärzt werden (unerwarteter Fehler beim Verarbeiten der PDF-Struktur). Es wurde nichts geschwärzt.',
+    'Die Hinweise zu verbleibenden Kopien konnten nicht ermittelt werden – es wurde nichts geschwärzt.',
+    'Die Seiten des PDFs können nicht dargestellt werden. Es wurde nichts geschwärzt.',
+    'Eine Seite kann nicht dargestellt werden. Es wurde nichts geschwärzt.',
+    'Interner Fehler: PNG nicht einbettbar.',
+    'Keine PDF-Daten.',
+    'Wiederherstellung aus der Sicherungskopie (.bak) fehlgeschlagen – die Datei wird nicht geöffnet.',
+    'Seiten konnten nicht übernommen werden (unerwarteter Fehler in der PDF-Struktur).',
+    'Selbstprüfung: Dasselbe Formularfeld erscheint auf einer geschwärzten und einer behaltenen Seite und hätte seinen Wert behalten. Es wurde nichts geschwärzt; mit „Ganze Datei rastern“ ist es möglich.',
+    'Selbstprüfung: Inhalt eines Formulars nicht auswertbar.',
+    'Selbstprüfung: Seiteninhalt nicht auswertbar.',
+    'Selbstprüfung: Seitenzahl weicht ab.',
+    'Selbstprüfung: ein Datenstrom, den nur eine geschwärzte Seite hatte, ist noch in der Datei.',
+    'Selbstprüfung: ein Lesezeichen trägt eine Aktion.',
+    'Selbstprüfung: ein Lesezeichen verweist auf eine geschwärzte Seite.',
+    'Selbstprüfung: ein Lesezeichen-Titel gehört zu einem entfernten Eintrag.',
+    'Selbstprüfung: ein Objekt, das nur eine geschwärzte Seite erreicht, wurde kopiert.',
+    'Selbstprüfung: ein zu schwärzender Text ist noch in der Datei enthalten.',
+    'Selbstprüfung: eine Anmerkung, die auch auf einer geschwärzten Seite steht, behielt ihren Wert oder Text. Es wurde nichts geschwärzt; mit „Ganze Datei rastern“ ist es möglich.',
+    'Selbstprüfung: eine Ebene (OCG), die nur eine geschwärzte Seite selbst nutzt, wurde mit Namen kopiert.',
+    'Ungültige Schwärzungsfläche (Felder fehlen).',
+    'Ungültige Schwärzungsfläche (Seitennummer).',
+    'Ungültige Schwärzungsfläche (Zahl erwartet).',
+    'Ungültige Schwärzungsfläche (keine endliche Zahl).',
+    'Ungültige oder zu viele Schwärzungsflächen.',
+    'Zeitlimit überschritten: Die Datei ist zu umfangreich, um sie in angemessener Zeit sicher zu schwärzen. Es wurde nichts geschwärzt.',
+    'Zu viele Seiten für eine Schwärzung (mehr als 1000 Seiten oder zu viele Bildpunkte): bitte die Datei in Teilen schwärzen. Es wurde nichts geschwärzt.',
     'Bilder aus eigenen Dateien fehlen – die Seite bei Bedarf im Browser als PDF drucken und importieren',
     'Kein gültiger DATEV-Benutzer gefunden.',
     'Nichts nach DATEV abgelegt: {detail}',

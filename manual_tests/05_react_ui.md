@@ -161,12 +161,12 @@ Start, Öffnen und Speichern, Importieren per Ziehen, Bearbeiten des Baums, mehr
 
 **Schritte:**
 1. Nacheinander ausprobieren: **Strg+Z** / **Strg+Y** (Rückgängig / Wiederholen), **Strg+S** (Speichern), **Strg+O** (Öffnen), **Strg+E** (Export), **Strg+N** (Neues Fenster), **Entf** (markierten Eintrag löschen).
-2. Einen Eintrag mit **F2** umbenennen und **während der Eingabe** `Strg+S` und `Entf` drücken.
+2. Einen Eintrag mit **F2** umbenennen und **während der Eingabe** `Entf` und danach `Strg+S` drücken.
 3. In der Vorschau mit **Strg + Mausrad** zoomen; die Zoom-Leiste **− / ＋ / 100%** benutzen.
 
 **Erwartet:**
 - Schritt 1: Alle Kürzel lösen die genannte Aktion aus. **Entf** löscht den markierten Eintrag (rückgängig machbar).
-- Schritt 2: Solange in einem Textfeld oder Dialog getippt wird, werden die Kürzel **ignoriert** – `Entf` löscht dann ein Zeichen und nicht den Eintrag.
+- Schritt 2: `Entf` löscht beim Tippen ein Zeichen und nicht den Eintrag. **Strg+S** übernimmt den eingegebenen Namen und speichert. Alle anderen Kürzel gehören beim Tippen dem Textfeld. Ist ein Dialog offen, wirkt auch `Strg+S` nicht.
 - Schritt 3: Strg + Mausrad zoomt nur die Vorschau, nicht das ganze Fenster.
 
 ---

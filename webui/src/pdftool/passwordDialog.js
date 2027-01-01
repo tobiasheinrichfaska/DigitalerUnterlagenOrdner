@@ -53,7 +53,7 @@ export function openPasswordDialog({ wrong = false } = {}) {
         items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus()
       }
     })
-    shieldDialog(overlay)
+    shieldDialog(overlay, input)
     document.body.append(overlay)
     input.focus()
   })

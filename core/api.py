@@ -2354,7 +2354,8 @@ class CoreApi:
             ({"method": m, "size": sz} for m, sz in sizes.items()),
             key=lambda o: o["size"],
         )
-        if not options and not token.is_set() and dpi <= DEFAULT_COMPRESSION_DPI:
+        if (not options and not token.is_set() and dpi <= DEFAULT_COMPRESSION_DPI
+                and not self._engine.variants_for(data)):  # a smaller one is known at another DPI (audit 83)
             # R2-C1: only an evaluation at the reference DPI (or lower) may decide
             # 'no gain' — an empty list at 300 says nothing about 150.
             # Genuinely evaluated, nothing smaller -> persist the derived 'no gain'
@@ -2836,12 +2837,10 @@ class CoreApi:
             self._datev_failed = False
             self._datev_connect_error = None
             self._datev_connect_epoch += 1  # supersede any in-flight connect from the previous epoch
-        if not on:
-            # The baselines stay: they say what each open document looked like in DATEV when it was
-            # opened. Rebuilt later from edited bytes they could never match (audit round 52).
-            with self._lock:
-                self._datev_created_unlinked.clear()
-        else:
+        # The baselines stay: they say what each open document looked like in DATEV when it was opened. Rebuilt
+        # later from edited bytes they could never match (audit round 52). So does the note that a filing may
+        # have arrived: switching off and on is how one connects anew, and it was filed twice (audit round 83).
+        if on:
             self._datev_start_connect()  # warm the connection in the background
         return self.datev_status()
 

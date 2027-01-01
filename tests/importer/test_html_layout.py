@@ -822,6 +822,37 @@ def test_what_is_made_visible_again_is_never_lost(html):
     assert "Sichtbar" in visible_text(C.html_to_pdf(html).data.getvalue())
 
 
+@pytest.mark.parametrize("script", [
+    "document.body.style.visibility='visible'", 'b.style.visibility = ""', "b.style['visibility']='inherit'",
+    "$(b).css('visibility','visible')", "$(b).css({visibility:'visible'})", 'b.style.setProperty("visibility", "visible")'])
+def test_what_a_script_makes_visible_is_shown(script):
+    """Audit round 83: such a page hides its text until it is complete; the amounts were missing without a word."""
+    quoted = script.replace('"', "&quot;")
+    for html in (f"<p>Anfang</p><div style='visibility:hidden'>Betrag</div><script>{script}</script>",
+                 f"<body onload=\"{quoted}\"><p>Anfang</p><div style='visibility:hidden'>Betrag</div></body>"):
+        assert visible_text(C.html_to_pdf(html).data.getvalue()) == "AnfangBetrag"
+
+
+@pytest.mark.parametrize("html", [
+    "<main hidden><p>Betrag 4711</p></main><script>m.hidden=false</script>",
+    "<template><p>Betrag 4711</p></template><script>show()</script>",
+    "<body style='visibility:hidden'><p>Betrag 4711</p></body>",
+    "<style>body{display:none;background:#eee}</style><p>Betrag 4711</p>"])
+def test_a_page_that_hides_everything_is_imported_as_text(html):
+    result = C.html_to_pdf(html)
+    assert "Betrag4711" in visible_text(result.data.getvalue())
+    assert "(die Seite blendet ihren ganzen Text aus)" in result.warning
+
+
+def test_a_page_without_text_of_its_own_stays_as_it_is():
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 40), "red").save(picture, "PNG")
+    data = base64.b64encode(picture.getvalue()).decode()
+    for html in ("<p>&nbsp;</p>", f"<div style='display:none'>Vorschau</div><img src='data:image/png;base64,{data}'>"):
+        result = C.html_to_pdf(html)
+        assert visible_text(result.data.getvalue()) == "" and result.warning is None
+
+
 @pytest.mark.parametrize("colour", ["oklch(30% 0.1 250)", "hwb(210 0% 60%)", "color-mix(in srgb, #036, #000)", "lab(20% 0 -30)"])
 def test_white_text_on_a_ground_in_an_unknown_colour_is_announced(colour):
     html = f'<div style="background:{colour};padding:9px"><p style="color:#fff">Betrag 4711</p></div>'

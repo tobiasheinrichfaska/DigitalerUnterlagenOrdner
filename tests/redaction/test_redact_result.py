@@ -205,11 +205,9 @@ def test_pixel_cap_limits_the_burned_image(monkeypatch):
 # --- compress after redact ---------------------------------------------------------
 def test_compress_after_redact_keeps_pages_and_no_markers(out):
     res = ENGINE.compress(out, 100)
-    for blob in ([res] if res else []):
-        assert ENGINE.page_count(blob) == 3
-        assert leaks(blob) == {}
-    for name, size in ENGINE.compress_methods(out, 100).items():
-        assert size > 0
+    assert ENGINE.page_count(res) == 3 and leaks(res) == {}
+    sizes = ENGINE.compress_methods(out, 100)
+    assert sizes and all(0 < size < len(out) for size in sizes.values())
 
 
 def test_redact_is_deterministic_enough_to_cache(src):

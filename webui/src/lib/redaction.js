@@ -164,7 +164,7 @@ export function draftReducer(state, action) {
       // too small to be a bar - unless it was that small before (copy of a tiny hit) and is only moved
       const shrinks = merged.x1 - merged.x0 < old.x1 - old.x0 - 1e-9 || merged.y1 - merged.y0 < old.y1 - old.y0 - 1e-9
       if (!keeps(merged, old.source) && (shrinks || !hasArea(merged))) return state
-      if (['x0', 'y0', 'x1', 'y1'].every((k) => merged[k] === old[k])) return state
+      if (['x0', 'y0', 'x1', 'y1'].every((k) => Math.abs(merged[k] - old[k]) < 1e-9)) return state // rounding
       return commit(state, state.regions.map((r) => (r.id === action.id ? merged : r)))
     }
     case 'remove': {

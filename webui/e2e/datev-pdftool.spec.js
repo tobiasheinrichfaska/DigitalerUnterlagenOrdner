@@ -299,6 +299,19 @@ test.describe('PDF-Tool DATEV', () => {
     })
   }
 
+  for (const verdict of ['declined', 'conflict_changed']) {
+    test(`an edit that went into the local file is saved (${verdict}, audit round 83)`, async ({ page }) => {
+      await installBridge(page, { connected: true, datevMode: true })
+      await page.addInitScript((v) => { window.__sbResult = { ok: false, verdict: v } }, verdict)
+      await page.goto('/pdf-tool.html')
+      await page.locator('.annotationLayer input').first().fill('NEU', { timeout: 20000 })
+      await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(true)
+      await page.locator('#btn-datev').click()
+      await expect(page.locator('#pdf-status')).toHaveText(/lokal ge/, { timeout: 20000 })
+      await expect.poll(() => page.evaluate(() => window.__belegDirty)).toBe(false) // closing the window asks nothing
+    })
+  }
+
   test('file-anew that DATEV rejects surfaces the error', async ({ page }) => {
     // Coverage (round 10, Low): the datev_file error branch in datevFileNew.
     await installBridge(page, { connected: false, datevMode: true })

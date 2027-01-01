@@ -511,6 +511,7 @@ export const en = {
   '{name}: Struktur nicht übernommen ({reason}) – als einzelner Beleg importiert': '{name}: structure not imported ({reason}) – imported as a single document',
   'Inhalt passt nicht auf die Seite': 'content does not fit on the page',
   'Fehler beim Setzen': 'layout error',
+  'die Seite blendet ihren ganzen Text aus': 'the page hides all of its text',
   'Einige Zeichen sind im PDF nicht darstellbar und erscheinen als „?“': 'some characters cannot be shown in the PDF and appear as “?”',
   'Text gekürzt – die Datei ist zu lang für den Import': 'text cut – the file is too long to import',
   'Ein Teil des Textes ist nicht lesbar – bitte mit der Originaldatei vergleichen': 'part of the text cannot be read – please compare with the original file',

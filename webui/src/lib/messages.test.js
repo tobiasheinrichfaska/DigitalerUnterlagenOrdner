@@ -50,6 +50,13 @@ describe('localizeMessage (host-level backend messages)', () => {
       .toBe('brief.docx: document references an external template/source and was not imported for security reasons')
   })
 
+  it('a disguised file is named in the language of the window, alone and in an archive', () => {
+    const de = "'r.pdf' sieht aus wie Windows-Programm (EXE/DLL), nicht wie .pdf – abgelehnt."
+    const us = "'r.pdf' looks like Windows program (EXE/DLL), not like .pdf – rejected."
+    expect(localizeMessage(t, de)).toBe(us)
+    expect(localizeMessage(t, `m.eml: ${de}`)).toBe(`m.eml: ${us}`)
+  })
+
   it('localizes a "; "-joined multi-file warning part by part', () => {
     expect(localizeMessage(t, 'a.pdf: Datei ist passwortgeschützt; b.xyz: Dateityp .xyz wird nicht unterstützt'))
       .toBe('a.pdf: file is password-protected; b.xyz: file type .xyz is not supported')

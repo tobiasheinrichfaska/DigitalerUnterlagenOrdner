@@ -52,7 +52,7 @@ export function openOverwriteDialog({ name, backup }) {
         items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus()
       }
     })
-    shieldDialog(overlay)
+    shieldDialog(overlay, saveAs)
     document.body.append(overlay)
     saveAs.focus()  // the harmless choice: Enter never overwrites by accident
   })

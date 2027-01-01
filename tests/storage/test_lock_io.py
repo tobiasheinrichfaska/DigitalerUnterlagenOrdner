@@ -61,16 +61,76 @@ def test_restore_keeps_complete_file_but_drops_bak(tmp_path):
     assert not (tmp_path / "doc.belegtool.lock.bak").exists()  # stale .bak removed
 
 
-@pytest.mark.parametrize("interrupted", [False, True])
-def test_a_backup_left_by_an_older_version_still_rescues_the_file(tmp_path, interrupted):
-    p, old = tmp_path / "doc.belegtool", tmp_path / "doc.belegtool.bak"
-    p.write_bytes(GOOD + b"half" if interrupted else TRUNC)
-    old.write_bytes(GOOD)
-    if interrupted:
-        (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+def _names(tmp_path):
+    return sorted(f.name for f in tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("own_copy_too", [False, True])
+def test_a_backup_left_by_an_older_version_still_rescues_the_file(tmp_path, own_copy_too):
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(GOOD + b"half")
+    (tmp_path / "doc.belegtool.bak").write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.wip").write_bytes(b"wip")
+    if own_copy_too:  # no marker of ours: nothing was written behind this copy (audit round 78)
+        (tmp_path / "doc.belegtool.lock.bak").write_bytes(GOOD + b"half")
     file_lock.restore_from_bak(str(p))
     assert p.read_bytes() == GOOD
-    assert old.exists() is not interrupted  # without the marker it may be the user's own
+    assert _names(tmp_path) == ["doc.belegtool"]
+
+
+@pytest.mark.parametrize("name, content", [
+    ("Archiv.zip", b"PK\x03\x04 a ZIP archive"),
+    ("doc.belegtool", GOOD + bytes(2000)),  # readable, with something behind the end
+    ("doc.belegtool", TRUNC),  # damaged: opening it says so and offers a repair
+])
+def test_opening_never_puts_the_users_own_backup_in_place(tmp_path, name, content):
+    """Audit round 78: without a marker the copy is not ours, whatever the file looks like."""
+    p, own = tmp_path / name, tmp_path / (name + ".bak")
+    p.write_bytes(content)
+    own.write_bytes(b"%PDF last year\n%%EOF\n")
+    assert file_lock.restore_from_bak(str(p)) is True
+    assert p.read_bytes() == content
+    assert own.read_bytes() == b"%PDF last year\n%%EOF\n"
+
+
+@pytest.mark.parametrize("ours", [[], [".lock.bak"], [".lock.wip"], [".lock.bak", ".lock.wip"]])
+def test_a_finished_save_retires_what_an_older_version_left(tmp_path, ours):
+    """Audit round 78: the old pair stayed and the next opening but one put its old content back."""
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(GOOD)
+    for suffix in (".bak", ".wip", *ours):
+        (tmp_path / f"doc.belegtool{suffix}").write_bytes(GOOD + b"old")
+    file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"%PDF saved\n%%EOF\n")
+    for _ in range(2):
+        file_lock.restore_from_bak(str(p))
+        assert p.read_bytes() == b"%PDF saved\n%%EOF\n"
+    assert _names(tmp_path) == ["doc.belegtool"]
+
+
+@pytest.mark.parametrize("stop", [OSError(28, "no space left"), KeyboardInterrupt()])
+def test_half_a_safety_copy_is_never_put_in_place(tmp_path, monkeypatch, stop):
+    """Audit round 78: the marker of the last save had stayed; the next save broke off while it wrote the copy."""
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
+    monkeypatch.setattr(file_lock.os, "fsync", lambda fd: (_ for _ in ()).throw(stop))
+    with pytest.raises(type(stop)):
+        file_lock.write_through_lock(_FakeLock(str(p)), str(p), b"%PDF new\n%%EOF\n")
+    monkeypatch.undo()
+    file_lock.restore_from_bak(str(p))
+    assert p.read_bytes() == GOOD
+    assert _names(tmp_path) == ["doc.belegtool"]
+
+
+def test_a_marker_left_behind_does_not_switch_the_safety_copy_off(tmp_path):
+    """No test noticed a save without a copy when only the marker was there (audit round 78)."""
+    p = tmp_path / "doc.belegtool"
+    p.write_bytes(GOOD)
+    (tmp_path / "doc.belegtool.lock.wip").write_bytes(b"wip")
+    with pytest.raises(OSError):
+        file_lock.write_through_lock(_FailingLock(str(p)), str(p), b"NEW " * 100)
+    file_lock.restore_from_bak(str(p))
+    assert p.read_bytes() == GOOD
 
 
 def test_the_users_own_backup_survives_opening_and_saving(tmp_path):  # audit round 76

@@ -415,7 +415,8 @@ def test_same_widget_on_burned_and_kept_page_is_refused_with_the_way_out():
     with pytest.raises(RedactionError) as ei:
         redact_pdf(save_pdf(pdf), [(0, 0.0, 0.0, 1.0, 1.0)])
     msg = str(ei.value)
-    assert "Dasselbe Formularfeld" in msg and "rasterize_all" in msg and "GEHEIMWERT" not in msg
+    assert "Dasselbe Formularfeld" in msg and "„Ganze Datei rastern“" in msg and "GEHEIMWERT" not in msg
+    redact_pdf(save_pdf(pdf), [(0, 0.0, 0.0, 1.0, 1.0)], rasterize_all=True)  # and that way is open
 
 
 # --- audit round 11

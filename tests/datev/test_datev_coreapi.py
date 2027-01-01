@@ -428,9 +428,13 @@ def test_save_back_checked_out_self_saves_local_working_copy(tmp_path, monkeypat
     working = tmp_path / "checkout.pdf"
     working.write_bytes(b"%PDF-old")
     monkeypatch.setattr(core, "document_path", lambda s: str(working))
+    lines = []
+    monkeypatch.setattr("core.api.diag", lines.append)
     res = core.datev_save_back(sid, confirmed=True)
     assert res["ok"] and res["verdict"] == "checked_out_self"
     assert res["local_saved"] == str(working)
+    assert any("checkout.pdf" in line for line in lines)  # file names only: the folder holds the login name (audit 78)
+    assert not any(str(tmp_path) in line for line in lines), lines
     assert working.read_bytes().startswith(b"%PDF")   # working copy overwritten with the edit
 
 

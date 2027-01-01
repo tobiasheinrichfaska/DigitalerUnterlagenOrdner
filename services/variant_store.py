@@ -12,7 +12,9 @@ node dropped its source on save and IS its compressed result, so it needs none.
 
 from __future__ import annotations
 
+import hashlib
 import io
+import mmap
 import os
 import zlib
 
@@ -29,6 +31,54 @@ MAX_ATTACHMENTS = 500  # bomb guard: cap variant_* attachments read from an untr
 MAX_ATTACHMENT_BYTES = variant_blobs.MAX_TOTAL_BYTES  # decoded cap per attachment
 MAX_TOTAL_ATTACHMENT_BYTES = variant_blobs.MAX_TOTAL_BYTES  # decoded cap across all attachments
 MAX_TOTAL_DECODED_BYTES = variant_blobs.MAX_TOTAL_BYTES  # SV-3: unpacked variants retained across ALL blobs
+
+
+# Another program may stamp or rotate a page and leave our attachments alone; a variant computed before that
+# would drop the change. So a file with variants carries a checksum of itself: whoever writes it anew breaks it.
+_SEAL = "/BelegToolSeal"
+_SEAL_START = _SEAL.encode() + b" ("
+_BLANK = b"0" * 64
+
+
+def _prepare_seal(pdf) -> None:
+    pdf.Root[_SEAL] = pikepdf.String(_BLANK.decode())
+
+
+def _checksum(buf):
+    """``(offset of the seal, checksum of the file with a blank seal)``, or ``None`` without exactly one seal."""
+    at = buf.find(_SEAL_START)
+    if at < 0 or buf.find(_SEAL_START, at + 1) >= 0:
+        return None
+    at += len(_SEAL_START)
+    digest = hashlib.sha256()
+    with memoryview(buf) as view, view[:at] as head, view[at + len(_BLANK):] as tail:
+        for part in (head, _BLANK, tail):
+            digest.update(part)
+    return at, digest.hexdigest().encode()
+
+
+def _seal_bytes(data: bytes) -> bytes:
+    found = _checksum(data)
+    if found is None:
+        return data  # its variants are computed anew next time
+    at, checksum = found
+    return b"".join((data[:at], checksum, data[at + len(checksum):]))
+
+
+def _seal_file(path) -> None:
+    with open(path, "r+b") as f, mmap.mmap(f.fileno(), 0) as buf:
+        found = _checksum(buf)
+        if found is not None:
+            at, checksum = found
+            buf[at:at + len(checksum)] = checksum
+            buf.flush()
+
+
+def _is_sealed(path) -> bool:
+    """True if the file is byte for byte what our save wrote."""
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+        found = _checksum(buf)
+        return found is not None and buf[found[0]:found[0] + len(found[1])] == found[1]
 
 
 def _read_attachment_capped(filespec, max_bytes: int):
@@ -103,6 +153,7 @@ def _attach_blobs(pdf, blobs: dict) -> None:
     for name, blob in blobs.items():
         pdf.attachments[name] = pikepdf.AttachedFileSpec(
             pdf, blob, filename=name, mime_type="application/zip")
+    _prepare_seal(pdf)
 
 
 def embed_variants(path, doc, engine, budget_bytes: int = DEFAULT_BUDGET) -> int:
@@ -124,6 +175,7 @@ def embed_variants(path, doc, engine, budget_bytes: int = DEFAULT_BUDGET) -> int
             fd = os.open(tmp, os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
             with os.fdopen(fd, "wb") as out:
                 pdf.save(out, linearize=True)  # a file cut off at the end stays repairable
+        _seal_file(tmp)
         with pikepdf.open(tmp):  # verify the finished temp before it may replace anything
             pass
     except Exception as e:  # building the temp failed: file untouched, variants just not embedded
@@ -163,7 +215,7 @@ def embed_variants_bytes(pdf_bytes: bytes, doc, engine,
             _attach_blobs(pdf, blobs)
             out = io.BytesIO()
             pdf.save(out, linearize=True)
-            return out.getvalue(), len(blobs)
+            return _seal_bytes(out.getvalue()), len(blobs)
     except Exception as e:
         logger.warning("[variants] embed (bytes) failed: %s", e)
         return pdf_bytes, 0
@@ -178,9 +230,11 @@ def seed_variants_from_file(path, doc, engine) -> int:
     total = 0
     try:
         with pikepdf.open(path) as pdf:
-            for name in list(pdf.attachments):
-                if not name.startswith(_PREFIX):
-                    continue
+            names = [name for name in pdf.attachments if name.startswith(_PREFIX)]
+            if names and not _is_sealed(path):
+                logger.info("[variants] file changed since our save; its variants are computed anew")
+                return 0
+            for name in names:
                 if len(data_by_id) >= MAX_ATTACHMENTS:
                     logger.warning("[variants] attachment cap reached (%d); rest ignored",
                                    MAX_ATTACHMENTS)

@@ -150,5 +150,5 @@ Die **Statusleiste** am unteren Fensterrand, das Verhalten des **Vorschau-Caches
 **Erwartet:**
 - Schritt 1: Die 24 Text-Belege verlieren ihren roten Ring vorn von selbst (es wurde nichts Kleineres gefunden – die Entscheidung ist damit getroffen).
 - Schritt 2: Das **Verschieben** bringt den roten Ring **nicht** zurück – auch nicht bei den **anderen**, bereits entschiedenen Belegen.
-- Schritt 3: Nach dem erneuten Öffnen sind die 24 Belege **weiterhin ohne Punkt**, ohne neue Wartezeit. Das Ergebnis „nichts Kleineres gefunden“ steht in der Datei.
+- Schritt 3: Nach dem erneuten Öffnen sind die 24 Belege **weiterhin ohne Ring**, ohne neue Wartezeit. Das Ergebnis „nichts Kleineres gefunden“ steht in der Datei.
 - *Gegenprobe:* Die beiden Dokumente im Ordner **Scans** **behalten** ihren roten Ring – für sie gibt es eine kleinere Fassung, über die noch nicht entschieden wurde. Das ist richtig und kein Fehler.

@@ -973,8 +973,8 @@ export default function App() {
     } else if (resp?.ok) {
       noteSaved(resp); setNotice(t('Gespeichert'))
       // AC-3: the first Save-As of an untitled document renames the root; adopt it so the title refreshes.
-      const { tree, rev } = newest(resp)
-      if (tree) setState((prev) => (prev ? { ...prev, tree, rev, ...(resp.name ? { name: resp.name } : {}) } : prev))
+      const { tree, rev, can_undo, can_redo } = newest(resp)
+      if (tree) setState((prev) => (prev ? { ...prev, tree, rev, can_undo, can_redo, ...(resp.name ? { name: resp.name } : {}) } : prev))
       if (mode === 'as') {
         // Save As to another path drops the DATEV link in the backend (the page's own badge state
         // is not part of the tree) — re-read the document state so badge / write-back button follow (R5-D2b).

@@ -148,8 +148,9 @@ def _cut_pages(pdf) -> set:
         content = page.obj.get("/Contents")
         parts = content if isinstance(content, pikepdf.Array) else [content]
         try:
-            if any(isinstance(part, pikepdf.Stream) and int(part.get("/Length", 0)) > empty
-                   and not part.read_raw_bytes() for part in parts):
+            # the bytes first: qpdf also finds them behind a length that cannot be read
+            if any(isinstance(part, pikepdf.Stream) and not part.read_raw_bytes()
+                   and int(part.get("/Length", 0)) > empty for part in parts):
                 cut.add(i)
         except (pikepdf.PdfError, TypeError, ValueError):
             cut.add(i)

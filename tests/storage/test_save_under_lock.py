@@ -58,8 +58,9 @@ def _names(doc):
 
 
 # ---- I-2
+@pytest.mark.parametrize("locking", [True, False])
 @pytest.mark.parametrize("bak, wip", [(".lock.bak", ".lock.wip"), (".bak", ".wip"), (".bak", None)])
-def test_save_as_over_stale_bak_wip_keeps_the_new_content(tmp_path, bak, wip):
+def test_save_as_over_stale_bak_wip_keeps_the_new_content(tmp_path, bak, wip, locking):
     target = str(tmp_path / "t.belegtool")
     save_belegtool(_doc("OLD"), target)
     stale = open(target, "rb").read()
@@ -67,7 +68,7 @@ def test_save_as_over_stale_bak_wip_keeps_the_new_content(tmp_path, bak, wip):
     if wip:
         open(target + wip, "wb").write(b"wip")
     api = CoreApi()
-    api._file_lock_enabled = True
+    api._file_lock_enabled = locking
     sid = api.open()["session"]
     from core.session import DocumentSession  # replace the doc with a NEW one
     api._sessions[sid] = DocumentSession(_doc("NEW"))

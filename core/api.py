@@ -1873,12 +1873,11 @@ class CoreApi:
                 if store_alternatives:
                     from services.variant_store import embed_variants
                     embed_variants(path, document, self._engine)  # persist computed variants
-                if self._file_lock_enabled:
-                    # R6-I-2: the target was just written completely (atomic) — a stale
-                    # .bak/.wip pair of its PREVIOUS life is obsolete and would make a later
-                    # restore_from_bak overwrite this save with the old bytes.
-                    from infra.file_lock import forget_interrupted_save
-                    forget_interrupted_save(path)
+                # R6-I-2: the target was just written completely (atomic) — a stale copy and marker of
+                # its PREVIOUS life would make a later restore_from_bak overwrite this save with the
+                # old bytes, also when the lock is off now and on again later (audit round 78).
+                from infra.file_lock import forget_interrupted_save
+                forget_interrupted_save(path)
                 if not self._replaced(session, snap_session):  # never re-lock for another document
                     self._relock_after_save_as(session, path)  # save-as under lock → lock the new file
         except Exception as e:
@@ -3179,7 +3178,7 @@ class CoreApi:
             # native DokOrg flow and the only thing that works for a checked-out doc.
             local = self._datev_local_persist(session, edited, doc_session, snapshot)
             diag(f"[datev] save_back checked_out_self → local save: "
-                 f"saved={local.get('local_saved')!r} error={local.get('local_error')!r}")
+                 f"saved={os.path.basename(local.get('local_saved') or '')!r} error={local.get('local_error')!r}")
             if local.get("local_saved"):
                 return {"ok": True, "verdict": "checked_out_self", **local,
                         **self._dirty_state(session)}
@@ -3762,7 +3761,8 @@ class CoreApi:
         # R4-BI-2: keep only the last path component (sanitize_node_name), then neutralise
         # ADS/reserved/illegal names; WP-1: never a leading dot / drive / stream name.
         leaf = sanitize_node_name(name, max_len=1000)  # shortened below, with its ending
-        safe = self._safe_filename(leaf.lstrip(". "), "import.bin")
+        safe = leaf.lstrip(". ")
+        safe = self._safe_filename("_" + safe if self._is_reserved_name(safe) else safe, "import.bin")
         safe = self._safe_import_name(safe) if safe != "import.bin" else safe
         if len(safe) > 100:  # keep the temp path under MAX_PATH; keep the extension
             stem, ext = _split_name(safe)

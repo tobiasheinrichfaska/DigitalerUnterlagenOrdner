@@ -87,6 +87,15 @@ def _owner_and_tool(core):
     return owner, tool, pt
 
 
+def test_closing_the_tool_window_frees_the_entry():  # audit round 78: no test noticed when it stayed locked
+    core = CoreApi()
+    owner, tool, _pt = _owner_and_tool(core)
+    delete = {"type": "Delete", "node_id": "L"}
+    assert core.dispatch(owner._session, delete)["code"] == "node_locked"
+    assert _bind(core, _W("t"), tool)() is True
+    assert core.dispatch(owner._session, delete)["ok"]
+
+
 def test_pt5_organizer_close_asks_when_a_tool_window_is_dirty(monkeypatch):
     core = CoreApi()
     owner, tool, pt = _owner_and_tool(core)

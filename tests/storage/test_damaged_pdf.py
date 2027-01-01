@@ -379,6 +379,22 @@ def test_a_page_whose_content_is_cut_by_a_hole_is_reported():
     assert tools.prepare_import(data).lost_pages >= 1
 
 
+@pytest.mark.parametrize("hole, lost", [(False, set()), (True, {1})])
+def test_a_page_with_an_unreadable_length_counts_only_if_its_content_is_gone(hole, lost):
+    """Audit round 78: qpdf finds the content without the length; the page was named as lost all the same."""
+    data = _lines_pdf()
+    with pikepdf.open(io.BytesIO(data)) as pdf:
+        raw = pdf.pages[1].Contents.read_raw_bytes()
+        length = str(len(raw)).encode()
+    at = data.index(raw)
+    stated = data.rindex(b"/Length " + length, 0, at) + len(b"/Length ")
+    data = data[:stated] + b"/x".ljust(len(length)) + data[stated + len(length):]
+    if hole:
+        end = data.index(b"endstream", at)  # with "endobj" behind it: nothing tells where the content ends
+        data = data[:end] + bytes(17) + data[end + 17:]
+    assert tools.cut_pages(data) == lost
+
+
 def test_healthy_files_stay_byte_for_byte_and_without_notice():
     data = _lines_pdf()
     assert tools.prepare_import(data)[:3] == (data, False, 0)

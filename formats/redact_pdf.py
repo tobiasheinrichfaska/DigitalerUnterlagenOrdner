@@ -31,6 +31,8 @@ from core.redaction import REDACT_DPI, RedactionError, affected_pages, normalize
 
 _JPEG_QUALITY = 88
 _MAX_BURNED_PAGES = 1000          # rendered pages per operation
+_TOO_MANY_PAGES = ("Zu viele Seiten für eine Schwärzung (mehr als %d Seiten oder zu viele Bildpunkte): "
+                   "bitte die Datei in Teilen schwärzen. Es wurde nichts geschwärzt." % _MAX_BURNED_PAGES)
 _MAX_BURN_PIXELS = 2_000_000_000  # rendered pixels per operation (one A4 page at 200 DPI = 3.9 Mpx)
 
 
@@ -113,8 +115,7 @@ def _burn_page(doc, index: int, regions) -> tuple:
 def _check_burn_budget(doc, burned_idx) -> None:
     """Refuse a job that would render too many pages / pixels (before anything is rendered)."""
     from belegtool_compress import pixels
-    refusal = RedactionError("Zu viele Seiten für eine Schwärzung (mehr als %d Seiten oder zu viele Bildpunkte): "
-                             "bitte die Datei in Teilen schwärzen. Es wurde nichts geschwärzt." % _MAX_BURNED_PAGES)
+    refusal = RedactionError(_TOO_MANY_PAGES)
     if len(burned_idx) > _MAX_BURNED_PAGES:
         raise refusal
     total = 0

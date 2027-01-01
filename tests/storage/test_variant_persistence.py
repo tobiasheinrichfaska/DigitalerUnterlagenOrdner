@@ -8,6 +8,7 @@ import io
 import os
 import zipfile
 import fitz
+import pytest
 
 from core.api import CoreApi
 from core.engine import RealEngine
@@ -269,7 +270,9 @@ def _attach_blob(bel, name, blob):
     with pikepdf.open(bel, allow_overwriting_input=True) as pdf:
         pdf.attachments[name] = pikepdf.AttachedFileSpec(
             pdf, blob, filename=name, mime_type="application/zip")
+        variant_store._prepare_seal(pdf)
         pdf.save(bel)
+    variant_store._seal_file(bel)  # as if our own save had written it
 
 
 def test_seed_skips_flatedecode_bomb_attachment(tmp_path, monkeypatch):
@@ -450,7 +453,9 @@ def test_sv3_decoded_total_is_shared_across_attachments(tmp_path, monkeypatch):
         for i in range(8):
             pdf.attachments[f"variant_n{i}"] = pikepdf.AttachedFileSpec(
                 pdf, _deflate_blob(100_000), mime_type="application/zip")
+        variant_store._prepare_seal(pdf)
         pdf.save(path)
+    variant_store._seal_file(path)
     nodes = [SimpleNamespace(id=f"n{i}", is_folder=False, original_data=b"src%d" % i)
              for i in range(8)]
     doc = SimpleNamespace(root=SimpleNamespace(iter=lambda: iter(nodes)))
@@ -458,7 +463,7 @@ def test_sv3_decoded_total_is_shared_across_attachments(tmp_path, monkeypatch):
     engine = SimpleNamespace(seed_variants=lambda src, v: retained.append(
         sum(len(b) for m in v.values() for b in m.values())))
     variant_store.seed_variants_from_file(path, doc, engine)
-    assert sum(retained) <= 250_000
+    assert 0 < sum(retained) <= 250_000
 
 
 # --- audit v3 (S)
@@ -486,3 +491,61 @@ def test_r10_embed_falls_back_in_place_when_replace_denied(tmp_path, monkeypatch
     with pikepdf.open(p) as q:
         assert "variant_x" in q.attachments
     assert not [f for f in os.listdir(tmp_path) if ".tmp-" in f]
+
+
+# --- audit round 78: a stamp another program put on a page vanished when a stored variant was applied
+def _saved_with_variant(tmp_path, through_lock):
+    """A saved document with one entry and one stored variant; written the two ways a save can take."""
+    pdf = tmp_path / "scan.pdf"
+    pdf.write_bytes(_make_pdf(1))
+    api = CoreApi()
+    sid = api.open()["session"]
+    api.import_paths(sid, [str(pdf)])
+    document = api._sessions[sid].document
+    leaf = next(n for n in document.root.iter() if not n.is_folder)
+    api._engine.seed_variants(leaf.original_data, {150: {"jpg": _make_pdf(1)[:200]}})
+    bel = str(tmp_path / "a.belegtool")
+    if through_lock:
+        class Lock:
+            path = bel
+            read_all = staticmethod(lambda: b"")
+            overwrite = staticmethod(lambda data: (tmp_path / "a.belegtool").write_bytes(data))
+        api._save_through_lock(Lock, bel, document, True)
+    else:
+        assert api.save(sid, bel)["ok"]
+    return bel
+
+
+def _seeded(bel):
+    from core.bridge import load_belegtool
+    return variant_store.seed_variants_from_file(bel, load_belegtool(bel), RealEngine())
+
+
+def _rewritten(pdf, bel):
+    pdf.save(bel)
+
+
+def _appended(pdf, bel):
+    """An incremental update: our bytes stay, the change stands behind them."""
+    with open(bel, "r+b") as f:
+        data = f.read()
+        f.write(data[data.rindex(b"startxref"):])
+
+
+@pytest.mark.parametrize("through_lock", [False, True])
+@pytest.mark.parametrize("change", [_rewritten, _appended])
+def test_variants_of_a_file_another_program_changed_are_not_used(tmp_path, through_lock, change):
+    bel = _saved_with_variant(tmp_path, through_lock)
+    assert _seeded(bel) == 1  # untouched: no recomputing
+    with pikepdf.open(bel, allow_overwriting_input=True) as pdf:
+        pdf.pages[0].obj.Annots = pikepdf.Array([])
+        change(pdf, bel)
+    with pikepdf.open(bel) as pdf:
+        assert any(n.startswith("variant_") for n in pdf.attachments)  # still there, but of older pages
+    assert _seeded(bel) == 0
+
+
+def test_the_seal_leaves_the_file_intact(tmp_path):
+    bel = _saved_with_variant(tmp_path, False)
+    with pikepdf.open(bel) as pdf:
+        assert not pdf.check_pdf_syntax() and pdf.is_linearized

@@ -178,6 +178,23 @@ test.describe('windowed preview virtualization', () => {
     expect(Math.abs(await middle() - before)).toBeLessThan(0.02)
   })
 
+  test('zooming keeps the place from top to bottom (audit round 87)', async ({ page }) => {
+    await installBridge(page, { pageCount: 20 })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    const scroller = page.locator('.win-preview')
+    await expect(scroller.locator('.win-page')).toHaveCount(20)
+    await scroller.locator('[data-page="7"]').evaluate((el) => { el.parentElement.scrollTop = el.offsetTop + el.offsetHeight / 3 })
+    await expect(scroller.locator('[data-page="7"] img')).toBeVisible()
+    await page.waitForTimeout(100)
+    const place = () => scroller.evaluate((el) => { const p = el.querySelector('[data-page="7"]'); return (el.scrollTop - p.offsetTop) / p.offsetHeight })
+    const before = await place()
+    for (const name of [/^(größer|larger|zoom in)$/i, /^(größer|larger|zoom in)$/i, /^(kleiner|smaller|zoom out)$/i]) {
+      await page.getByRole('button', { name }).click()
+      expect(Math.abs(await place() - before)).toBeLessThan(0.02)
+    }
+  })
+
   // Audit round 59: the place was kept in pixels, so it was another page once the zoom had changed.
   test('the place in a document survives a zoom change made elsewhere', async ({ page }) => {
     await installBridge(page, { pageCount: 60, pageCounts: { B: 3 } })

@@ -221,6 +221,17 @@ describe('drawing bars', () => {
     await waitFor(() => expect(callsOf(calls, 'redact')).toHaveLength(1))
     expect(callsOf(calls, 'redact')[0].args[4]).toBe(true)
   })
+
+  it.each([[false, /^Nur die Seiten mit Balken werden zu Bildern/], [true, /^Die ganze Datei wird in Bilder umgewandelt/]])(
+    'the question says which pages become pictures (rasterize all: %s)', async (all, says) => { // audit round 87
+      await startMode()
+      draw(overlay(0), [40, 80], [200, 160])
+      if (all) fireEvent.click(screen.getByRole('checkbox', { name: /Ganze Datei rastern/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getAllByText(/Bildern?( |$)/).filter((el) => says.test(el.textContent))).toHaveLength(1)
+      expect(within(dialog).queryAllByText(/^(Nur die Seiten mit Balken|Die ganze Datei wird)/)).toHaveLength(1)
+    })
 })
 
 describe('what the mode works on (audit round 84)', () => {
@@ -308,6 +319,14 @@ describe('keyboard operation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Übertragen' }))
     expect(summary()).toContain('Seite außerhalb des Belegs.')
     expect(summary()).toContain('3 Balken')
+  })
+
+  it('Enter in the page field copies as well (audit round 87)', async () => {
+    await startMode()
+    fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '2' } })
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    expect(summary()).toContain('2 Balken, Seiten: 1–2')
   })
 })
 
@@ -422,6 +441,18 @@ describe('applying to the original', () => {
     expect(callsOf(calls, 'forgo_original_backup')[0].args).toEqual(['s', true])
     expect(confirm).toHaveBeenCalled()
     confirm.mockRestore()
+  })
+
+  it('offers nothing about a backup copy where none would be made (audit round 87)', async () => {
+    await startMode({ redact: (s, id, regions, mode, all, tok) => (tok
+      ? { ok: true, session: 's', tree: TREE, mode, node_id: id, warnings: WARN.slice(0, 1), can_undo: false, can_redo: false }
+      : { ok: false, code: 'needs_confirmation', confirmation: 'tok1', error: 'x', warnings: WARN.slice(0, 1) }) })
+    draw(overlay(0), [40, 80], [200, 160])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Unwiderruflich schwärzen' }))
+    await screen.findByRole('dialog', { name: 'Geschwärzt' })
+    expect(screen.queryByRole('button', { name: /Sicherungskopie/ })).toBeNull()
   })
 
   it('declining the backup question calls nothing', async () => {
@@ -1149,6 +1180,7 @@ describe('audit round 29: a file is never written unredacted without a word whil
   it.each([
     ['export', () => fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))],
     ['save', () => fireEvent.keyDown(window, { key: 's', ctrlKey: true })],
+    ['save as', () => { fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen')); fireEvent.click(screen.getByRole('menuitem', { name: /Speichern unter/ })) }],
   ])('%s asks; „Abbrechen“ writes nothing and keeps the bar', async (_name, act) => {
     const { calls, confirm } = await withBar(false)
     act()

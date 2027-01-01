@@ -19,8 +19,6 @@ export function useKeyboard({
   // redaction mode: Delete/arrows/Insert never act on the tree (a stray Delete would remove the very
   // entry being redacted, an arrow would switch the entry and drop the draft)
   redactionActive = false, redactionUndo = null, redactionRedo = null,
-  // modal/menu flags: shortcuts must be OFF while any overlay is open
-  saveAskOpen = false, exportAskOpen = false, helpOpen = false, menuOpen = false, datevFileOpen = false, overwriteAskOpen = false, redactDialogOpen = false,
 }) {
   // Row the last arrow step landed on: a leaf listed under several groups has one id but
   // several rows, so the id alone can't say which one we are on (would ping-pong).
@@ -39,9 +37,7 @@ export function useKeyboard({
   // layout effect: bound together with the paint, so a key pressed right then is not lost
   useLayoutEffect(() => {
     dropNow.current = null
-    // Disable all shortcuts while any modal dialog or context menu is open so that
-    // e.g. pressing Delete or Ctrl+S inside a dialog does not trigger tree actions.
-    if (!enabled || saveAskOpen || exportAskOpen || helpOpen || menuOpen || datevFileOpen || overwriteAskOpen || redactDialogOpen) return undefined
+    if (!enabled) return undefined // no document, or a dialog / menu lies over it
     // `next` runs once the window shows the new order.
     const drop = (next = null) => {
       // A multi-selection carries the whole block: the primary moved optically,

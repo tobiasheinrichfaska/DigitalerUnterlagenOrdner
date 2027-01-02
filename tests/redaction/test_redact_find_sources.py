@@ -111,6 +111,38 @@ def test_a_stamp_is_named_as_not_searchable():
 
 
 # --- scans, budgets, limits ------------------------------------------------------------------------
+def test_an_annotation_without_a_place_is_named_and_does_not_stop_the_search():
+    """Audit round 92: unnoticed; the note behind it would have been put at a wrong place or stopped the search."""
+    for places in ((None, [50, 600, 150, 620]), ([50, 600, 150, 620], None)):
+        pdf = pikepdf.Pdf.new()
+        pg, _ = a4_page(pdf, text_op("Notiz"))
+        pg.obj.Annots = Array([pdf.make_indirect(Dictionary(
+            Type=Name.Annot, Subtype=Name.Text, Contents=String(text), **({"Rect": Array(place)} if place else {})))
+            for text, place in zip(("max@muster.de", "eva@muster.de"), places)])
+        found = find_matches(save_undecoded(pdf))
+        assert found["unsearched_annotations"] == [0]
+        assert [m["text"] for m in found["matches"]] == ["eva@muster.de" if places[1] else "max@muster.de"]
+
+
+def test_signs_pdfium_drops_do_not_move_the_bar():
+    """Audit round 92: a font that maps a sign to U+FFFE makes the text shorter than its number of signs; the bar
+    slipped to the left and the last digits of the IBAN stayed open."""
+    pdf = pikepdf.Pdf.new()
+    cmap = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def "
+            b"1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <20> <7E> <0020> endbfrange "
+            b"1 beginbfchar <80> <FFFE> endbfchar endcmap end end")
+    font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Courier, FirstChar=0, LastChar=255,
+                      Widths=Array([600] * 256), ToUnicode=pdf.make_stream(cmap))
+    pdf.add_blank_page(page_size=(595, 842))
+    pdf.pages[0].Resources = Dictionary(Font=Dictionary(F1=font))
+    pdf.pages[0].Contents = pdf.make_stream(b"BT /F1 10 Tf 50 700 Td (\x80\x80\x80 " + IBAN.encode() + b") Tj ET")
+    pdf.save(out := io.BytesIO())
+    (hit,) = (m for m in find_matches(out.getvalue())["matches"] if m["pattern"] == "iban")
+    left = (50 + 4 * 6) / 595
+    assert hit["region"]["x0"] == pytest.approx(left, abs=0.01)
+    assert hit["region"]["x1"] == pytest.approx(left + len(IBAN) * 6 / 595, abs=0.01)
+
+
 def test_a_scan_with_only_a_page_number_is_named():
     from PIL import Image
     from reportlab.lib.utils import ImageReader

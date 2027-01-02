@@ -107,7 +107,6 @@ def media_applies(query: str) -> bool:
 def _without_other_media(sheet: str) -> str:
     if not _MEDIA_HEAD.search(sheet):
         return sheet
-    sheet = _COMMENT.sub("", sheet)
     parts, at = [], 0
     while match := _MEDIA_HEAD.search(sheet, at):
         parts.append(sheet[at:match.start()])
@@ -280,7 +279,8 @@ def _body_colours(html: str) -> str:
 def printed_styles(html: str) -> str:
     """``html`` with only those ``@media`` rules that apply, and colours and surfaces xhtml2pdf can draw."""
     def sheet(match) -> str:
-        return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_old_lengths(_without_other_media(match[1]))))))
+        rules = _without_other_media(_COMMENT.sub("", match[1]))  # first: a rule inside a remark took its end along
+        return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_old_lengths(rules)))))
     html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
     html = _body_colours(_TAG.sub(_printed_tag, html))
     # only what a tag hides, and only if nothing is shown again: a lost value would be worse than one too many

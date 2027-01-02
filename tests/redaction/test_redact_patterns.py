@@ -4,6 +4,7 @@
 ``redaction_cases.json``), overlaps between patterns, spellings, bad selections, data validation, bounded runtime."""
 import copy
 import json
+import random
 import time
 from pathlib import Path
 
@@ -415,10 +416,21 @@ def test_strokes_between_an_address_and_another_value_part_them(text, values):
     ("Tel. 0721 12345 (0721) 654321 99", "0721 12345"),
     ("Tel. +49 721 1234567890 12345", "+49 721 1234567890"),
     ("Tel. +49 7212 345678 901 12345", "+49 7212 345678 901"),
+    ("Tel. 0721 1234567 ( 0171 7654321 )", "0721 1234567"),  # round 96: a bracket of its own ended the whole search
+    ("Tel. +49 721 1234567 ( 12345678 )", "+49 721 1234567"),
 ])
 def test_a_number_of_the_next_column_does_not_hide_the_phone_number(text, number):
     """Audit round 95: together they had too many digits, and the phone number was not offered at all."""
     assert [hit.text for hit in PS.find(text, year_max=2026)][0] == number
+
+
+def test_no_mix_of_digits_and_signs_ends_the_search():
+    """Audit round 96: one line like "0721 1234567 ( 0171 7654321 )" took every hit of the document."""
+    rng = random.Random(96)
+    signs = ["0", "1", "49", "171", "1234567", "(", ")", "+", "-", "/", ".", " ", " ", "\n", "\r\n", "DE", "@", "geb. ", "Tel. "]
+    for _ in range(4000):
+        text = "".join(rng.choice(signs) for _ in range(rng.randint(5, 40)))
+        PS.find(text, year_max=2026)
 
 
 @pytest.mark.parametrize("first, pattern", [("geb. 12.03.1980", "geburtsdatum"), ("Kunde 47.11", None)])

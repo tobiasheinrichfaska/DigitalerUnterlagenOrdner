@@ -86,6 +86,7 @@ def reset_work() -> None:
     _work.n = 0
     _work.annots = 0
     _work.tokenised = 0
+    _work.drawings = {}
     rb.start()
 
 
@@ -397,7 +398,8 @@ def _inherit_usage(cat, obj) -> dict:
 def content_of(owner) -> bytes:
     """The decoded content an object with its own ``/Resources`` looks them up with: a form / tiling pattern stream,
     or the glyph procedures of a Type3 font. Anything else has no content (nothing is looked up)."""
-    if isinstance(owner, Stream) and (owner.get("/Subtype") == Name.Form or owner.get("/PatternType") == 1):
+    if isinstance(owner, Stream) and (owner.get("/PatternType") == 1 or "/PatternType" not in owner
+                                      and owner.get("/Subtype", Name.Form) == Name.Form):  # an appearance may name none
         return _decoded(owner)
     if isinstance(owner, Dictionary) and owner.get("/Subtype") == Name.Type3:
         procs = owner.get("/CharProcs")
@@ -409,8 +411,10 @@ def content_of(owner) -> bytes:
 def usage(res, data: bytes) -> dict:
     """``{category: names}`` a page's content ``data`` looks up in ``res``, tokenised (never a name in a string
     or comment, never a name of another category), plus - transitively - what its forms, patterns, soft
-    masks and Type3 fonts without own ``/Resources`` look up in the same dictionary."""
+    masks and Type3 fonts without own ``/Resources`` look up in the same dictionary, plus what the dictionary sets
+    for DeviceRGB and its kin, which no operator names (audit round 96)."""
     used = _content_usage(data)
+    used["/ColorSpace"] |= {"/DefaultGray", "/DefaultRGB", "/DefaultCMYK"}
     seen, changed = set(), True
     while changed and isinstance(res, Dictionary):
         changed = False
@@ -426,6 +430,62 @@ def usage(res, data: bytes) -> dict:
                             used[c] |= names
                             changed = True
     return used
+
+
+def _drawing(entry):
+    """What a resource object or an appearance draws itself: (the owner of its resources, the names it looks up); None
+    for a picture, a shading ... Read once per redaction: pages that share a form must not use up the budget."""
+    if isinstance(entry, Dictionary) and isinstance(entry.get("/SMask"), Dictionary):
+        entry = entry["/SMask"].get("/G")
+        if not isinstance(entry, Stream):
+            return None
+    if not entry.is_indirect:
+        return entry, _content_usage(content_of(entry))
+    known = _work.__dict__.setdefault("drawings", {})
+    if entry.objgen not in known:
+        known[entry.objgen] = _content_usage(content_of(entry))
+    return entry, known[entry.objgen]
+
+
+def check_own_resources(page, res, data) -> None:
+    """A viewer looks a name up in the list of the form (pattern, appearance) that draws, and if it is missing there in
+    the list of the PAGE. The copy of a form takes only its own list along, so what it found in that of the page would
+    be gone without a word (audit round 96): ``Doubt``, such a page is rasterised."""
+    if not isinstance(res, Dictionary):
+        return
+    todo, seen = [(page, res, _content_usage(data))], set()
+    annots = page.get("/Annots")
+    for a in annots if isinstance(annots, Array) else ():
+        look = a.get("/AP") if isinstance(a, Dictionary) else None
+        for v in [look[k] for k in look.keys()] if isinstance(look, Dictionary) else ():
+            for s in [v] if isinstance(v, Stream) else [v[k] for k in v.keys()] if isinstance(v, Dictionary) else ():
+                if isinstance(s, Stream):
+                    try:
+                        its = s.get("/Resources")
+                        todo.append((s, its if isinstance(its, Dictionary) else Dictionary(), _drawing(s)[1]))
+                    except Doubt:
+                        pass  # a damaged look is left to the copy of the annotations, as before
+    while todo:
+        owner, own, used = todo.pop()
+        for cat, names in used.items():
+            here, there = own.get(cat), res.get(cat)
+            for name in names:
+                if not isinstance(here, Dictionary) or name not in here:
+                    if isinstance(there, Dictionary) and name in there:
+                        raise Doubt("a form draws with the resources of the page")
+                    continue
+                entry = here[name]
+                if not isinstance(entry, (Dictionary, Stream)):
+                    continue
+                _tick()
+                mark = (entry.objgen, owner.objgen)
+                if entry.is_indirect and mark in seen:
+                    continue
+                seen.add(mark)
+                drawing = _drawing(entry)
+                if drawing:
+                    its = drawing[0].get("/Resources")
+                    todo.append((drawing[0], its, drawing[1]) if isinstance(its, Dictionary) else (owner, own, drawing[1]))
 
 
 _PLAN_USAGE = usage  # the planner's seam; ``prove`` always calls ``usage`` itself
@@ -455,6 +515,7 @@ def plan_page(src, index, verified=None) -> PagePlan:
     data = b"\n".join(_decoded(s) for s in plan.contents)
     res = _inherited(page, "/Resources")
     used = _PLAN_USAGE(res, data)
+    check_own_resources(page, res, data)
     if isinstance(res, Dictionary):
         if "/ProcSet" in res:
             plan.resources.append(("/ProcSet", res["/ProcSet"]))
@@ -1172,7 +1233,7 @@ def _reach_used(roots, stop=frozenset()) -> dict:
                 seen[k] = o
             own = o.get("/Resources") if isinstance(o.get("/Resources"), Dictionary) else None
             reduce = own is not None and (isinstance(o, Stream) or o.get("/Subtype") == Name.Type3) \
-                and (isinstance(o, Dictionary) or o.get("/Subtype") == Name.Form or o.get("/PatternType") == 1)
+                and (isinstance(o, Dictionary) or o.get("/Subtype", Name.Form) == Name.Form or o.get("/PatternType") == 1)
             for key in o.keys():
                 if key == "/Resources" and reduce:
                     try:

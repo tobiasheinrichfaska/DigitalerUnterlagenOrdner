@@ -254,7 +254,7 @@ def _v_phone(raw, compact, tables, ymax, ymin):
         n = 0
         for group in re.finditer(r"(?<!\S)\S+", raw):
             digits = sum(c.isdigit() for c in group.group())
-            if n + digits > hi or (n >= lo and group.group().lstrip("(")[0] in "0+"):  # the next number begins
+            if n + digits > hi or (n >= lo and group.group().lstrip("(").startswith(("0", "+"))):  # the next number begins
                 raw = raw[:group.start()]
                 break
             n += digits

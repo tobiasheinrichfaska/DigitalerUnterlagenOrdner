@@ -66,6 +66,20 @@ def _plain(ch: str) -> str:
 
 # the line of dots, strokes or hyphens a form prints between a label and its value
 _LEADER = re.compile(r"(?:[._\u00b7\u2022\u2024\u2025\u2026\-] {0,2}){4,}")
+# strokes inside a mail address are none: "lisa____@web.de", "max@firma----nord.de"; those behind a whole one
+# are: "max@web.de____0721 123456"
+_TO_AT, _FROM_AT = re.compile(r"[\w.%+\-]{0,64}@"), re.compile(r"@[\w\-]{1,64}$")
+_NUMBER = re.compile(r"(?:^|[^\w.%+\-])[\d.\-]{1,64}$|\d{4}$")
+
+
+def _in_address(text: str, leader) -> bool:
+    start, end = leader.span()
+    if leader[0].strip("_-") or not text[max(0, start - 1):start].isalnum():
+        return False
+    rest = _TO_AT.match(text, end)
+    if rest and len(rest[0]) > 1 and _NUMBER.search(text[max(0, start - 65):start]):
+        return False  # "0721 123456____max@web.de"
+    return bool(rest or _FROM_AT.search(text[max(0, start - 65):start]))
 
 
 def normalize(text: str) -> Tuple[str, Optional[List[int]]]:
@@ -82,6 +96,8 @@ def normalize(text: str) -> Tuple[str, Optional[List[int]]]:
             index.append(i)
     plain, pieces, kept, at = "".join(out), [], [], 0
     for m in _LEADER.finditer(plain):
+        if _in_address(plain, m):
+            continue
         pieces += plain[at:m.start()], ":"
         kept += index[at:m.start() + 1]
         at = m.end()

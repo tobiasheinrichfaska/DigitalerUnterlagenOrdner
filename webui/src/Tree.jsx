@@ -344,7 +344,7 @@ export function Tree({ node, selectedIds, primaryId, grabbedId, forceExpand, reo
     const onKey = (e) => {
       if (e.key !== 'F2' || !primaryId || renameDisabled) return
       const tag = e.target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.closest?.('[role="menu"]')) return
       e.preventDefault()
       const rows = [...document.querySelectorAll('.tree [data-row]')].filter((el) => el.dataset.node === primaryId)
       const row = rows.find((el) => el.contains(document.activeElement)) ?? rows[0]

@@ -955,3 +955,172 @@ def test_a_card_stays_on_the_line_it_stands_in():
     data = html_to_pdf('Betrag <div style="display:inline-block;padding:6px"><div style="position:relative">12,50</div></div> EUR')
     data = data.data.getvalue()
     assert _position(data, "Betrag")[1] == pytest.approx(_position(data, "12,50")[1], abs=0.5)
+
+
+# --- audit round 88
+@pdfium_locked
+def _left(data: bytes, text: str) -> float:
+    """Where the first place `text` stands at begins, counted from the left edge of its page."""
+    for page in pdfium.PdfDocument(data):
+        found = page.get_textpage().search(text).get_next()
+        if found:
+            return page.get_textpage().get_charbox(found[0])[0]
+
+
+def _same_line(data: bytes, *texts) -> list:
+    """Where each text begins; all have to stand on one line, in this order and inside the sheet."""
+    heights = [_position(data, text)[1] for text in texts]
+    xs = [_left(data, text) for text in texts]
+    assert max(heights) - min(heights) < 2 and xs == sorted(xs) and 0 < xs[0] and xs[-1] < 595
+    return xs
+
+
+def test_the_foot_of_an_invoice_keeps_its_columns():
+    """The look whether a placed box needs a page of its own fixed the columns of the table in it at another width."""
+    cells = "<td>Bank</td><td>Steuer</td><td>HRB</td>"
+    foot = f'<div style="position:absolute;bottom:0;left:0;right:0"><table style="width:100%"><tr>{cells}</tr></table></div>'
+    xs = _same_line(html_to_pdf(f"<p>Rechnung</p>{foot}").data.getvalue(), "Bank", "Steuer", "HRB")
+    assert xs[1] - xs[0] > 150 and xs[2] - xs[1] > 150
+
+
+@pytest.mark.parametrize("top, page", [("200px", 0), ("1300px", 1)])
+@pytest.mark.parametrize("side", ["left:400px", "right:0;width:250px", "left:300px;right:20px"])
+def test_a_table_in_a_placed_box_stays_on_the_sheet(top, page, side):
+    rows = f"<tr><td>{'Beschreibung der Leistung im Einzelnen ' * 4}</td><td>3 Stk</td><td>1.234,56</td></tr>"
+    result = html_to_pdf(f'<p>Rechnung</p><div style="position:absolute;top:{top};{side}">'
+                         f'<table style="width:100%">{rows}</table></div>')
+    assert result.warning is None
+    data = result.data.getvalue()
+    assert _position(data, "1.234,56")[0] == page and 300 < _left(data, "1.234,56") < 560
+
+
+@pytest.mark.parametrize("rows, row", [
+    ("<tr><td>Position 1</td><td>2 Stk</td><td rowspan=2>inkl. 19%</td><td>100,00</td></tr>"
+     "<tr><td colspan=2>Gesamt</td><td>119,00</td></tr>", ("Gesamt", "119,00")),
+    ("<tr><td rowspan=2>A</td><td>B</td><td rowspan=3>C</td><td>D</td></tr><tr><td>Summe</td><td>119,00</td></tr>"
+     "<tr><td colspan=2>Rest</td><td>7,00</td></tr>", ("Rest", "7,00")),
+    # two that cross: a browser lays them over each other and counts the place once
+    ("<tr><td>A</td><td rowspan=2>B</td><td>C</td><td>D</td></tr><tr><td colspan=3>Summe</td><td>119,00</td></tr>",
+     ("Summe", "119,00")),
+])
+def test_no_amount_falls_out_of_a_table_with_rowspan_and_colspan(rows, row):
+    result = html_to_pdf(f"<table border=1>{rows}</table>")
+    xs = _same_line(result.data.getvalue(), *row)
+    assert result.warning is None and xs[1] > 400  # in the last column
+
+
+@pytest.mark.parametrize("html", [
+    '<div style="display:flex;justify-content:{}"><table><tr><td><a style="display:inline-block;width:100%">12,00</a>'
+    '</td></tr></table></div>',
+    '<div style="display:flex;justify-content:{}"><div><div style="display:flex"><div style="width:50%">12,00</div>'
+    '<div style="width:50%">13,00</div></div></div></div>',
+    '<div style="position:absolute;top:0;right:0"><div style="display:inline-block;width:49%">12,00</div>'
+    '<div style="display:inline-block;width:49%">13,00</div></div>',
+    '<div style="display:inline-block"><div style="display:inline-block;width:100%">12,00</div></div>',
+], ids=["button", "flex in flex", "two columns", "inline-block"])
+@pytest.mark.parametrize("justify", ["flex-end", "center", "flex-start"])
+def test_a_share_of_a_width_nobody_named_stays_on_the_sheet(html, justify):
+    result = html_to_pdf("<p>Rechnung</p>" + html.format(justify))
+    assert result.warning is None and 0 < _left(result.data.getvalue(), "12,00") < 570
+
+
+@pytest.mark.parametrize("around", [
+    '<div style="display:flex"><div>{}</div><div>B</div></div>',
+    '<div style="display:flex">{}<div>B</div></div>',
+    '<div style="display:inline-block">{}</div>',
+    '<div style="position:absolute;top:90px">{}</div>',
+    '<div style="position:relative">{}</div>',
+], ids=["flex", "flex item itself", "inline-block", "absolute", "relative"])
+@pytest.mark.parametrize("part", [
+    '<table style="page-break-inside:avoid"><tr><td>Betrag</td><td>12,00</td></tr></table>',
+    '<div style="page-break-inside:avoid"><p>Betrag</p><div style="page-break-inside:avoid">12,00</div></div>',
+    '<h2 style="page-break-after:avoid">Betrag</h2><p>12,00</p>',
+    '<p>Betrag</p><div style="page-break-before:always">12,00</div>',
+], ids=["table", "nested", "heading", "break"])
+def test_what_is_to_be_kept_together_does_not_cost_the_layout(around, part):
+    result = html_to_pdf("<h1>Rechnung</h1>" + around.format(part))
+    text = "".join(pdfium_page_texts(result.data.getvalue()))
+    assert result.warning is None and "Betrag" in text and "12,00" in text
+
+
+@pytest.mark.parametrize("around", ["{}", '<div style="display:inline-block">{}</div>', '<div style="display:flex">{}</div>',
+                                    '<div style="position:absolute;top:90px;left:300px">{}</div>'],
+                         ids=["page", "inline-block", "flex", "absolute"])
+@pytest.mark.parametrize("width", ["", 'width="100%"', 'style="width:400px"'])
+@pytest.mark.parametrize("cells", [("Betrag", "12,00"), (*"123456789", "10", "Grundstücksverkehrsgenehmigung", "1.234.567,89")],
+                         ids=["two", "twelve"])
+def test_no_word_is_broken_while_there_is_room(around, width, cells):
+    """All columns without a width of their own were equally wide, whatever stood in them."""
+    row = "".join(f"<td>{cell}</td>" for cell in cells)
+    data = html_to_pdf(around.format(f"<table {width}><tr>{row}</tr></table>")).data.getvalue()
+    _same_line(data, *cells[-2:])
+
+
+def test_a_share_of_its_own_words_does_not_break_them():
+    """"width:45%" in a box that follows its content: 45 % of the two words together held one letter a line."""
+    inner = "".join(f'<div style="display:inline-block;width:45%">{word}</div>' for word in ("Kunde", "Nummer"))
+    data = html_to_pdf(f'<p>Anfang</p><div style="position:absolute;top:10px;left:20px">{inner}</div>').data.getvalue()
+    _same_line(data, "Kunde", "Nummer")
+
+
+@pytest.mark.parametrize("letters", range(4, 16))
+@pytest.mark.parametrize("columns", [3, 4, 5, 6])
+@pytest.mark.parametrize("beside", [1, 3])
+def test_a_table_beside_text_gets_the_room_of_its_words(letters, columns, beside):
+    """The frame gave way by half a point, the table in it asked for that much per column: every word broke."""
+    words = ["n" * letters + str(number) for number in range(columns)]
+    inner = "<table><tr>" + "".join(f"<td>{word}</td>" for word in words) + "</tr></table>"
+    data = html_to_pdf(f'<table width="100%"><tr>{"<td>Text</td>" * beside}<td>{inner}</td></tr></table>').data.getvalue()
+    _same_line(data, *words)
+
+
+@pdfium_locked
+def _right(data: bytes, text: str) -> float:
+    pdf = pdfium.PdfDocument(data)
+    page = pdf[0].get_textpage()
+    return page.get_charbox(page.get_text_range().index(text) + len(text) - 1)[2]
+
+
+@pytest.mark.parametrize("width", ["", 'width="50%"', 'width="200"', 'width="2%"'])
+@pytest.mark.parametrize("box", ['<div style="padding:10px">{}</div>', '<div style="display:inline-block;width:100%">{}</div>',
+                                 '<div style="padding:5px"><div style="border:1px solid">{}</div></div>',
+                                 '<div style="display:inline-block"><div style="padding:3px">{}</div></div>',
+                                 '<div style="display:flex"><div style="padding:3px">{}</div></div>'],
+                         ids=["padding", "inline-block", "two boxes", "box in inline-block", "flex"])
+def test_a_table_in_a_box_in_a_table_stands_in_its_column(box, width):
+    """The usual build of a newsletter. Measured "without an end", the inner table kept its columns of that
+    time: the amount lay millions of points beside the sheet, or in the middle of its column."""
+    inner = '<table width="100%"><tr><td>Summe</td><td align="right">1.234,56</td></tr></table>'
+    result = html_to_pdf(f'<table width="100%"><tr><td {width}>Kunde</td><td {width}>{box.format(inner)}</td></tr></table>')
+    data = result.data.getvalue()
+    _same_line(data, "Kunde", "Summe", "1.234,56")
+    assert result.warning is None and _right(data, "1.234,56") < 568
+    if width == 'width="50%"' and ("width:100%" in box or "display" not in box):  # as wide as its cell, not as its words
+        assert _right(data, "1.234,56") > 550
+
+
+def test_a_cell_over_three_rows_too_tall_for_the_page_stays_on_the_sheet():
+    """Laid out again smaller, the table was drawn at the places of its first height: above the upper edge."""
+    tall = "Lange Beschreibung der Leistung mit vielen Worten " * 70
+    data = html_to_pdf(f'<table width="100%"><tr><td>Kopf</td><td rowspan="3">{tall}</td><td>Menge</td><td>x</td></tr>'
+                       "<tr><td>Mitte</td><td>2</td></tr><tr><td>Fuß</td><td>12,00</td></tr></table>").data.getvalue()
+    heights = [_position(data, text)[1] for text in ("Kopf", "Mitte", "Fuß")]
+    assert 842 > heights[0] > heights[1] > heights[2] > 0
+
+
+@pytest.mark.parametrize("empty", ["<td></td>", '<td style="padding:0"></td>', '<td style="padding:0"><p></p></td>'])
+def test_an_empty_column_takes_no_room_from_the_words(empty):
+    """It was given a hundredth of the table, and every word beside it broke."""
+    words = [f"N{number}x{number:02}" for number in range(1, 7)]
+    inner = "<table><tr>" + "".join(f"<td>{word}</td>" for word in words) + f"{empty}</tr></table>"
+    data = html_to_pdf(f'<table width="100%"><tr>{"<td>Grundstück</td>" * 5}<td>{inner}</td></tr></table>').data.getvalue()
+    _same_line(data, *words)
+
+
+def test_an_empty_column_beside_wide_spans_does_not_cost_the_layout():
+    """A column without any width was refused, and the whole page came as plain text."""
+    inner = ('<table width="100%"><tr><th colspan="2"></th><th></th><th>fett</th><th width="33%"></th>'
+             '<th>N3x09N3x10 Text</th><th colspan="20">N3x11 laengerer Text der umbricht und weiter geht</th></tr></table>')
+    page = ('<table style="width:100%;border-collapse:collapse"><tr><th colspan="3"></th>'
+            f'<th colspan="2">{inner}</th></tr></table>')
+    assert html_to_pdf(page).warning is None

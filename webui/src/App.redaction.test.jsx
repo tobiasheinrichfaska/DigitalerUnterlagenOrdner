@@ -378,6 +378,8 @@ describe('applying to the original', () => {
     expect(callsOf(calls, 'redact')[1].args[5]).toBe('tok1')
     expect(res.textContent).toContain('Hier können noch ungeschwärzte Kopien liegen')
     expect(res.textContent).toContain(WARN[0].text)
+    fireEvent.keyDown(document.body, { key: 'F2' }) // audit round 88: never renames behind the dialog
+    expect(screen.queryByLabelText('Umbenennen')).toBeNull()
     fireEvent.click(within(res).getByRole('button', { name: 'Schließen' }))
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })

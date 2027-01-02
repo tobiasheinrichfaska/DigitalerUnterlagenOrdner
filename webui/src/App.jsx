@@ -483,8 +483,8 @@ export default function App() {
             core.importBytes(session, it.name, data, parentId, index, after, before)
               .then((resp) => { after = resp?.imported_last ?? after; return resp })
               .catch((err) => ({ ok: false, error: `${it.name}: ${err?.message || err}` })), it.name, batch)
-      } catch (err) { // the file itself could not be read
-        batch.push({ name: it.name, resp: { ok: false, error: `${it.name}: ${err?.message || err}` } })
+      } catch { // the file itself could not be read: nearly always a folder (the browser's reason is English)
+        batch.push({ name: it.name, resp: { ok: false, error: `${it.name}: nicht lesbar – bei einem Ordner bitte die Dateien darin ablegen` } })
       } finally {
         setPending((p) => p.filter((x) => x.key !== it.key))
       }

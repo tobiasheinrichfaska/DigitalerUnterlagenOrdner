@@ -450,9 +450,11 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
 .tag-editor {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   padding: 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px;
+  max-width: 100%; box-sizing: border-box;
 }
 .tag-editor .te-label { opacity: 0.7; }
 .te-chip {
+  max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; /* a long tag pushed the field out of reach */
   display: inline-flex; align-items: center; gap: 2px;
   background: var(--accent, #2b6cb0); color: #fff;
   border-radius: 999px; padding: 1px 4px 1px 9px; font-size: 0.85em;

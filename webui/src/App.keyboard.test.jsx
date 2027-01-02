@@ -258,6 +258,17 @@ describe('App keyboard: F2 (audit round 87)', () => {
     expect(await screen.findByLabelText('Umbenennen')).toBeInTheDocument()
   })
 
+  it('neither F2 nor Insert reaches the tree from the open save menu (audit round 88)', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByText(/beta/))
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere Speicheroptionen' }))
+    const item = screen.getByRole('menuitem', { name: /Speichern unter/ })
+    expect(item).toHaveFocus()
+    for (const key of ['F2', 'Insert']) fireEvent.keyDown(item, { key })
+    expect(screen.queryByLabelText('Umbenennen')).toBeNull()
+    expect(document.querySelector('.grabbed')).toBeNull()
+  })
+
   it('a name left as it was is no change', async () => {
     const calls = await renderApp()
     fireEvent.click(screen.getByText(/beta/))

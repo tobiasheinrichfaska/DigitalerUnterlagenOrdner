@@ -402,8 +402,13 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   most 50 more, beyond that the notice „nicht lesbar“), and one inside flex / inline-block / another placed box is drawn at all
   (`_stack_flowables`); a `colspan` beyond the table takes no room (`_TableTag`); `<li>` in a row count their marker
   (`_paragraph_widths`), so no amount breaks. Accepted: a box whose parent is `position:relative` over several pages is only announced.
-  No column is narrower than its longest word if there is room for all (`_Table._widen_narrow_columns`); a table with a
-  dozen columns of amounts still breaks them. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
+  *Tables in boxes* (audit 88): xhtml2pdf and reportlab keep the column places of the FIRST layout, often a trial "without an end" (also those of spanned cells, `_spanRects`). So a table
+  starts from the widths of the page again at every new width (`_Table._wrapInside`), and a box is measured by reading, never by laying it out
+  (`_content_widths`); before, the amount of a table in a padded box in a table cell lay beside the sheet. A box is laid out on trial only at the
+  width it is painted at (`_shows_something`); `width:%` in a box without a width counts as `auto` (`_inline_box_wrap`); places taken by a span are kept in
+  column order (`_add_empty`, an amount was lost without a word); `page-break-inside:avoid` is unpacked in flex items and inline blocks too.
+  No column is narrower than its longest word if there is room for all (`_Table._widen_narrow_columns`, since audit 88 also in tables
+  without any named width); a table with more than about 13 columns of amounts still breaks them. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)
@@ -456,7 +461,7 @@ UI-free and tested in [`webui/src/lib/tags.js`](webui/src/lib/tags.js):
   pikepdf (structural, color preserved) in parallel → pick smallest; methods larger
   than original are hidden from the dropdown. `jpg_color` keeps color so color
   documents aren't silently desaturated; readable labels live in `PreviewControls.jsx`
-  (`METHOD_LABELS`).
+  (`METHOD_DE`).
 - Original file size shown in labels for comparison — incl. the size of the
   "unkomprimierte Fassung" entry itself (from `compress_options.original_size`)
 - Commit button (replace original), reset button
@@ -838,7 +843,7 @@ request's CI (windows-latest) decides.
 
 ### What each layer covers
 
-Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_storage`, the `pdf_node` round-trip), compression/import (incl. `test_compress_parallel` — content+order match of the multi-worker path), the data-driven `core/` (model, commands, engine, session, bridge, api, ipc, **render_policy**), the render helpers, the CPU-fairness primitives (`test_cpu`), and the pywebview host glue (`test_host.py`). A real-Office COM round-trip is in `test_office_golden.py` (marked `office`; runs by default, auto-skips without Office; fixtures from `make_office_fixtures.py`). The legacy PDFNode-operation/eager-preview unit tests were removed — those operations now live in and are tested through `core/engine`/`core/commands` (`test_split_merge`, `test_engine_commands`, …). Run `pytest` for the current pass count.
+Framework: `pytest`. Tests in `tests/` cover the `.belegtool` carrier (`pdf_storage`, the `pdf_node` round-trip), import and the host side of compression (the compressor and the CPU-fairness primitives are tested in `belegtool-compress`), the data-driven `core/` (model, commands, engine, session, bridge, api, ipc, **render_policy**), the render helpers and the pywebview host glue (`test_host.py`). A real-Office COM round-trip is in `test_office_golden.py` (marked `office`; runs by default, auto-skips without Office; fixtures from `make_office_fixtures.py`). The legacy PDFNode-operation/eager-preview unit tests were removed — those operations now live in and are tested through `core/engine`/`core/commands` (`test_split_merge`, `test_engine_commands`, …). Run `pytest` for the current pass count.
 
 ```powershell
 pytest
@@ -1666,11 +1671,11 @@ embedded version). Low effort; do it on the next build bump.
 ### Internationalization (i18n)
 
 Source-string i18n in [`webui/src/i18n/`](webui/src/i18n/): German is the source (the literal
-`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**640 keys** —
+`t('…')` key), [`en.js`](webui/src/i18n/en.js) is the **canonical full key set** (**641 keys** —
 the v3.9 base of 163 strings plus the DATEV v3.10/v3.11 additions: mode toggle, no-connection guard,
 filing dialog, Bezeichnung, checked-out-self notice, the 12 load/export integrity warnings, the 2
-AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing and the notice about pictures of an HTML page that are files of their own (2026-12-25) and the 35 refusals of the redaction and a failed restore (2027-01-01); the exact count is asserted by `i18n.test.js`
-(`Object.keys(en).length === 640`), which also asserts every full-coverage language's
+AGPL §13 licence/source-offer strings of the Help modal, and the audit r4–r8 / PR #12 backend-message, PDF-Tool and native-dialog strings (union after the 2026-11-29 merge), and the redaction audit strings of 2026-12-21…24 (copy keeps the original, the discard question, `content_changed`, `draft_gone`, the two PR #81 bridge refusals, „Schwärzen läuft – bitte warten.“, the two overwrite questions without a backup, the redaction answer after a document change, the bar limit) and the questions about entries a tag view hides and about bars drawn but not applied when saving / exporting / filing, the refusal to send an incomplete document to DATEV, the two audit-42 strings (repair of a cut-off PDF, export over the open document) and the three notes about text an import could not show and the three about damaged PDFs in an import and the question about PDF-Tool edits before another file is opened and the reasons why a file could not be written, one of them another window, and the notice that a file is open in two windows and the reason of a DATEV export that filed nothing and the notice about pictures of an HTML page that are files of their own and the one about a dropped folder (2026-12-25) and the 35 refusals of the redaction and a failed restore (2027-01-01); the exact count is asserted by `i18n.test.js`
+(`Object.keys(en).length === 641`), which also asserts every full-coverage language's
 key set == `en`'s), every other
 language maps German→target and **falls back to the German source** for any missing key.
 `translate()`/`resolveInitialLang()` in [`index.js`](webui/src/i18n/index.js); the picker

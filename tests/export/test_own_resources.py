@@ -250,3 +250,19 @@ def test_a_page_that_unpacks_too_large_is_not_read(monkeypatch):
     monkeypatch.setattr(own, "_MAX_CONTENT", 50)
     parts = RealEngine().split(shared_list(2))
     assert [secrets_in(part) for part in parts] == [only(0, 1)] * 2
+
+
+def test_a_form_that_cannot_be_read_keeps_its_own_list(monkeypatch):
+    """Audit round 88: only the page's list was known to stay whole."""
+    pdf = pikepdf.open(io.BytesIO(shared_list(2)))
+    pictures = pdf.pages[0].obj.Resources.XObject
+    pictures["/X"] = pdf.make_stream(b"/I Do".ljust(200), Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 9, 9]),
+                                     Resources=Dictionary(XObject=Dictionary(I=pdf.make_stream(b"PICTURE-7-", Type=Name.XObject))))
+    pdf.pages[0].Contents = pdf.make_stream(b"/X Do")
+    monkeypatch.setattr(own, "_MAX_CONTENT", 100)
+    assert 7 in secrets_in(RealEngine().split(saved(pdf))[0])["PICTURE"]
+
+
+@pytest.mark.parametrize("data", [b"%PDF-1.4 kaputt", b""])
+def test_what_cannot_be_opened_comes_back_as_it_is(data):
+    assert own.without_foreign_resources(data) == data

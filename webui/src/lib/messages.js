@@ -43,6 +43,7 @@ export const MESSAGE_TEMPLATES = [
   { tpl: '{name}: verschlüsseltes PDF – Einschränkungen des Eigentümers (Drucken/Kopieren) gehen beim Bearbeiten verloren' },
   { tpl: '{name}: Datei enthält keine lesbaren Seiten' },
   // content check + repair (core/sniff.py via core/api.py)
+  { tpl: '{name}: nicht lesbar – bei einem Ordner bitte die Dateien darin ablegen' },
   { tpl: '{name}: Datei ist leer' },
   { tpl: '{name}: Datei ist zugleich PDF und ZIP-Archiv' },
   { tpl: '{name}: zusätzliche Daten vor dem PDF-Anfang' },

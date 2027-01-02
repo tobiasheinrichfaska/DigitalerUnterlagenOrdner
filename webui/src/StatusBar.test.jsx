@@ -75,6 +75,7 @@ describe('StatusBar — cache readout', () => {
   it('shows the polled cache occupancy in MB and the document page total', async () => {
     render(<StatusBar docPages={20} />)
     await waitFor(() => expect(screen.getByText(/Cache 30\/200 MB · 12\/20 Seiten/)).toBeInTheDocument())
+    expect(screen.getByTitle(/170 MB frei/)).toBeInTheDocument()
   })
 
   it('surfaces the prefetch-active hint', async () => {

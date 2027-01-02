@@ -140,6 +140,14 @@ describe('TagEditor — favourites (localStorage)', () => {
     expect(sent(dispatch)).toEqual(['TagMany N1 +wichtig'])
   })
 
+  it('eight favourites have a button, all are suggested', () => {
+    const favs = Array.from({ length: 10 }, (_, i) => `F${i}`)
+    localStorage.setItem(FAV_KEY, JSON.stringify(favs))
+    renderEditor({ tags: [] })
+    expect(screen.getAllByTitle('Favorit hinzufügen').map((b) => b.textContent)).toEqual(favs.slice(0, 8).map((f) => `+ ${f}`))
+    expect([...document.querySelectorAll('#te-suggest option')].map((o) => o.value)).toEqual(expect.arrayContaining(favs))
+  })
+
   it('starring a tag persists it to localStorage favourites', () => {
     renderEditor({ tags: ['neu'] })
     fireEvent.click(screen.getByTitle('Zu Favoriten'))

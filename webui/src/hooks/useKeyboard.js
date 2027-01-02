@@ -81,12 +81,11 @@ export function useKeyboard({
       // R6-A3: a key already handled by a widget (roving menu focus) is not ours; Delete/arrows
       // typed on a button or inside a menu belong to that control (tree rows/chevrons excepted).
       if (e.defaultPrevented) return
-      if (/^(Delete|Arrow(Up|Down|Left|Right))$/.test(e.key)) {
-        const el = e.target
-        if (el?.closest?.('[role="menu"], [role="menuitem"]')) return
-        if (el?.closest?.('button') && !el.closest('[role="tree"]')) return
-      }
       const mod = e.ctrlKey || e.metaKey
+      const el = e.target
+      const steers = /^(Delete|Arrow(Up|Down|Left|Right))$/.test(e.key)
+      if ((steers || !mod) && el?.closest?.('[role="menu"], [role="menuitem"]')) return // also Insert (audit 88)
+      if (steers && el?.closest?.('button') && !el.closest('[role="tree"]')) return
       const k = e.key.toLowerCase()
       if (redactionActive && (e.key === 'Insert' || e.key === 'Delete' || NAV_KEYS.has(e.key))) return
       // Ctrl+Z / Ctrl+Y in redaction mode belong to the bars: a document undo there would turn or

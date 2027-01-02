@@ -9,6 +9,7 @@ import {
   rectFromPoints, rectStyle, shiftRect, growRect, isUsable, STEP, FINE_STEP,
 } from './lib/redaction'
 
+const show = (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 const KEY_DELTA = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 function Bar({ region, index, rect, selected, focus, onFocused, ops }) {
@@ -18,9 +19,14 @@ function Bar({ region, index, rect, selected, focus, onFocused, ops }) {
     if (!focus) return
     const el = ref.current
     el?.focus()
-    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) // focus() leaves a bar cut off at the side
+    show(el) // focus() leaves a bar cut off at the side
     onFocused?.()
   }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keyed = useRef(false) // the view follows a bar moved with the keys
+  useEffect(() => {
+    if (keyed.current) show(ref.current)
+    keyed.current = false
+  }, [region])
 
   const onKeyDown = (e) => {
     const mod = e.ctrlKey || e.metaKey
@@ -32,6 +38,7 @@ function Bar({ region, index, rect, selected, focus, onFocused, ops }) {
       const step = e.altKey ? FINE_STEP : STEP
       const [dx, dy] = KEY_DELTA[k]
       const next = e.shiftKey ? growRect(region, dx * step, dy * step) : shiftRect(region, dx * step, dy * step)
+      keyed.current = true
       ops.update(region.id, { x0: next.x0, y0: next.y0, x1: next.x1, y1: next.y1 })
       return
     }

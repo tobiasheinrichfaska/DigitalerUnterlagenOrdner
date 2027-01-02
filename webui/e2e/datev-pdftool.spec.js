@@ -130,6 +130,15 @@ test.describe('PDF-Tool DATEV', () => {
     expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual([])
   })
 
+  test('nothing is written back when the edits could not be taken over (audit round 97)', async ({ page }) => {
+    await installBridge(page, { connected: true, datevMode: true })
+    await page.addInitScript(() => { window.pywebview.api.update_pdf_bytes = () => ({ ok: false, error: 'Übernahme gescheitert' }) })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    await expect(page.locator('#pdf-status')).toHaveText(/Übernahme gescheitert/)
+    expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual([])
+  })
+
   test('without clients the reason is said, and leaving the dialog ends the waiting (audit round 92)', async ({ page }) => {
     await installBridge(page, { connected: false, datevMode: true })
     await page.goto('/pdf-tool.html')

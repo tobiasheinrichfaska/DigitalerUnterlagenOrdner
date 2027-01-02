@@ -94,6 +94,7 @@ test('PgDn/PgUp and the jump box navigate pages; zooming never marks the documen
   const input = page.locator('#page-input')
   await expect(input).toHaveValue('1')
   await page.locator('#viewerContainer').click({ position: { x: 5, y: 5 } })
+  for (const held of ['Shift', 'Control', 'Alt']) await page.keyboard.press(`${held}+PageDown`) // not ours
   await page.keyboard.press('PageDown')
   await expect(input).toHaveValue('2')
   await page.keyboard.press('PageUp')

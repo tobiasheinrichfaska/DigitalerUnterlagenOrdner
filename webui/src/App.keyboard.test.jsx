@@ -129,6 +129,13 @@ describe('App keyboard — navigation', () => {
       expect(document.querySelector('.row.primary')?.textContent).toMatch(/alpha/))
   })
 
+  it.each(['ArrowDown', 'ArrowUp'])('%s with nothing chosen begins at the first row', async (key) => {
+    await renderApp()
+    expect(document.querySelector('.row.primary')).toBeNull()
+    fireEvent.keyDown(window, { key })
+    await waitFor(() => expect(document.querySelector('.row.primary')).toBe(document.querySelector('.row')))
+  })
+
   it('an undo that closes the folder over the chosen entry: the folder is chosen, the arrows go on there (audit round 79)', async () => {
     const closed = { ...TREE, children: [TREE.children[1], { ...TREE.children[0], collapsed: true }] }
     await renderApp({ open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false }),

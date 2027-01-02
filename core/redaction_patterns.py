@@ -264,6 +264,11 @@ def _v_phone(raw, compact, tables, ymax, ymin):
     return (len(keep), False)
 
 
+_GOES_ON = re.compile(r"[ \t\u00a0/()\-]{0,5}(\d+)(?!\d|[.,:]\d)")   # not a date, an amount or a time
+_NEXT_NUMBER = re.compile(r"(?<![\d+.,])\(?(?:\+|00|0)[1-9]")
+_TRUNK = re.compile(r"^\(?00|\(0\)")   # not part of the 15 digits a number has at most
+
+
 def _v_date(raw, compact, tables, ymax, ymin):
     s = raw.strip()
     try:
@@ -368,6 +373,8 @@ class PatternSet:
         for p in self.patterns:
             if p.union_forms:
                 self._unite(text, p, starts, ends, taken, shaded.get(p.id), ymax, deadline)
+            if p.validator == "phone":
+                self._grow(text, p, starts, ends, taken)
         out: List[TextMatch] = []
         for start, end in zip(starts, ends):
             pid, confidence = taken[start]
@@ -403,6 +410,31 @@ class PatternSet:
             starts[lo:hi] = [start]
             ends[lo:hi] = [end]
             taken[start] = (p.id, "format")
+
+    def _grow(self, text, p: Pattern, starts: list, ends: list, taken: dict) -> None:
+        """A form takes a limited number of characters, so a phone hit can end inside a number: in the second one of
+        a line ("0721 / 33 44 55 0171 / 9876543") or in a widely written one. Its rest stood readable beside the bar
+        (audit round 97). Such a hit grows group by group to the end of the number, never into another hit."""
+        lo, hi = self.tables["phone_digits"]["min"], self.tables["phone_digits"]["max"]
+        masked = _masked(text, zip(starts, ends))
+        for i, start in enumerate(starts):
+            if taken[start][0] != p.id:
+                continue
+            begin, end = start, ends[i]   # ``begin``: where the last number of the hit begins
+            for m in _NEXT_NUMBER.finditer(text, start + 1, end + 3):
+                if m.start() < end and _count_digits(text[begin:m.start()]) >= lo:
+                    begin = m.start()
+            rest = _GOES_ON.match(masked, end)
+            while rest:
+                if _NEXT_NUMBER.match(text, rest.start(1)) and _count_digits(text[begin:end]) >= lo:
+                    if text[end:rest.start(1)] not in ("/", "-"):
+                        break   # a number of its own
+                    begin = rest.start(1)   # no form begins behind a mere stroke
+                if _count_digits(_TRUNK.sub("", text[begin:rest.end()])) > hi:
+                    break
+                end = rest.end()
+                rest = _GOES_ON.match(masked, end)
+            ends[i] = end
 
     def _shaded(self, cands) -> dict:
         """``{pattern id: (starts, ends)}``: the merged intervals the shadows keep from that pattern. A shadow
@@ -479,6 +511,10 @@ class PatternSet:
                                        "Muster einschränken.")
             yield (p.priority, start, TextMatch(p.id, start, end, text[start:end],
                                                 "validated" if strong else "format"), strong is None)
+
+
+def _count_digits(text: str) -> int:
+    return sum(c.isdigit() for c in text)
 
 
 def _masked(text: str, spans) -> str:

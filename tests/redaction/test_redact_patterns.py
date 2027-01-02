@@ -424,6 +424,45 @@ def test_a_number_of_the_next_column_does_not_hide_the_phone_number(text, number
     assert [hit.text for hit in PS.find(text, year_max=2026)][0] == number
 
 
+@pytest.mark.parametrize("text, hits", [
+    ("Meier 07 21 / 12 34 56 0171 7654321", ["07 21 / 12 34 56 0171 7654321"]),
+    ("Kunz 0721 / 33 44 55 0171 / 9876543 76133 Karlsruhe", ["0721 / 33 44 55 0171 / 9876543"]),
+    ("Huber (07 21) 22 33 44 (0171) 8765432", ["07 21) 22 33 44 (0171) 8765432"]),
+    ("Wolf 0721 445566/0721 445577/0721 445588", ["0721 445566/0721 445577/0721 445588"]),
+    ("Wolf 0721 / 33 44 55 66-0171 / 98 76 54 3", ["0721 / 33 44 55 66-0171 / 98 76 54 3"]),
+    ("Tel. 0049 (0) 7221 / 12 34 56 - 12", ["0049 (0) 7221 / 12 34 56 - 12"]),
+    ("07 21 / 12 34 56 0171 7654321 12.03.2026", ["07 21 / 12 34 56 0171 7654321"]),
+    ("07 21 / 12 34 56 0171 7654321 0160 1234567", ["07 21 / 12 34 56 0171 7654321", "0160 1234567"]),
+    ("0721 19571318/(07 21) / 94423 / 76133", ["0721 19571318/(07 21", "94423 / 76133"]),  # a tax number behind it
+    ("0721 1957131/(0721) / 94423 / 76133", ["0721 1957131/(0721", "94423 / 76133"]),
+    ("Tel. 0721 12345678 0815", ["0721 12345678"]),
+    ("Tel. +49-0721 123456 12345", ["+49-0721 123456"]),
+    ("07 21 / 12 34 56 0171 7654321 DE89 3704 0044 0532 0130 00",
+     ["07 21 / 12 34 56 0171 7654321", "DE89 3704 0044 0532 0130 00"]),
+])
+def test_no_half_of_a_second_number_stays_readable(text, hits):
+    """Audit round 97: the hit ended inside the second number of a line, its rest stood beside the bar."""
+    assert [hit.text for hit in PS.find(text, year_max=2026)] == hits
+
+
+def test_rows_of_numbers_are_covered_completely():
+    rnd = random.Random(97)
+    for _ in range(1500):
+        row, places = "Meier ", []
+        for _n in range(rnd.randint(2, 3)):
+            number = "".join(rnd.choice("123456789") for _ in range(rnd.randint(5, 8)))
+            if rnd.random() < .5:
+                number = " ".join(number[i:i + 2] for i in range(0, len(number), 2))
+            number = rnd.choice(["0721", "07 21", "(07 21)", "0171", "+49 721", "0049 721"]) + \
+                rnd.choice([" ", " / ", "/", "-", " - "]) + number
+            places.append((len(row), len(row) + len(number)))
+            row += number + rnd.choice([" ", "  ", "/", " / ", " - ", "-", ", ", " | "])
+        covered = {i for hit in PS.find(row, year_max=2026) for i in range(hit.start, hit.end)}
+        for start, end in places:
+            inside = [i in covered for i in range(start, end) if row[i].isdigit()]
+            assert all(inside) or not any(inside), row
+
+
 def test_no_mix_of_digits_and_signs_ends_the_search():
     """Audit round 96: one line like "0721 1234567 ( 0171 7654321 )" took every hit of the document."""
     rng = random.Random(96)

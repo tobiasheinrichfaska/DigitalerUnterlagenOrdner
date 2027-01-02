@@ -453,7 +453,8 @@ def check_own_resources(page, res, data) -> None:
     be gone without a word (audit round 96): ``Doubt``, such a page is rasterised."""
     if not isinstance(res, Dictionary):
         return
-    todo, seen = [(page, res, _content_usage(data))], set()
+    # (which list: the number of its owner, or the way to an owner without one; the list; the names looked up in it)
+    todo, seen = [(page.objgen, res, _content_usage(data))], set()
     annots = page.get("/Annots")
     for a in annots if isinstance(annots, Array) else ():
         look = a.get("/AP") if isinstance(a, Dictionary) else None
@@ -462,14 +463,18 @@ def check_own_resources(page, res, data) -> None:
                 if isinstance(s, Stream):
                     try:
                         its = s.get("/Resources")
-                        todo.append((s, its if isinstance(its, Dictionary) else Dictionary(), _drawing(s)[1]))
+                        todo.append((s.objgen, its if isinstance(its, Dictionary) else Dictionary(), _drawing(s)[1]))
                     except Doubt:
                         pass  # a damaged look is left to the copy of the annotations, as before
     while todo:
-        owner, own, used = todo.pop()
+        where, own, used = todo.pop()
         for cat, names in used.items():
             here, there = own.get(cat), res.get(cat)
             for name in names:
+                # each name of a list once (audit round 97: a mask that names the state leading to it went round for 100 s)
+                if (where, cat, name) in seen:
+                    continue
+                seen.add((where, cat, name))
                 if not isinstance(here, Dictionary) or name not in here:
                     if isinstance(there, Dictionary) and name in there:
                         raise Doubt("a form draws with the resources of the page")
@@ -478,14 +483,13 @@ def check_own_resources(page, res, data) -> None:
                 if not isinstance(entry, (Dictionary, Stream)):
                     continue
                 _tick()
-                mark = (entry.objgen, owner.objgen)
-                if entry.is_indirect and mark in seen:
-                    continue
-                seen.add(mark)
                 drawing = _drawing(entry)
                 if drawing:
                     its = drawing[0].get("/Resources")
-                    todo.append((drawing[0], its, drawing[1]) if isinstance(its, Dictionary) else (owner, own, drawing[1]))
+                    if isinstance(its, Dictionary):
+                        todo.append((drawing[0].objgen if drawing[0].is_indirect else (where, cat, name), its, drawing[1]))
+                    else:
+                        todo.append((where, own, drawing[1]))
 
 
 _PLAN_USAGE = usage  # the planner's seam; ``prove`` always calls ``usage`` itself

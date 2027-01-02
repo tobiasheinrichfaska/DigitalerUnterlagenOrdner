@@ -201,6 +201,18 @@ def test_r3n_2_undo_keeps_a_new_verdict_and_saved_marker():
     assert not s.dirty  # back at the saved state, verdict is not a user edit
 
 
+def test_a_verdict_does_not_turn_an_unsaved_state_into_the_saved_one():
+    """Audit round 99: no test noticed it; the window would have closed without asking."""
+    s = DocumentSession(doc())
+    s.mark_saved()
+    s.dispatch(Rename("a", "b"))
+    s.dispatch(Rename("a", "c"))
+    s.apply_silent(_set_no_gain("a"))
+    s.undo()
+    assert s.document.find("a").name == "b" and s.document.find("a").compression_no_gain
+    assert s.dirty
+
+
 def test_r3n_2_verdict_not_carried_over_when_bytes_differ():
     s = DocumentSession(doc())
     s.apply_silent(_set_no_gain("a"))

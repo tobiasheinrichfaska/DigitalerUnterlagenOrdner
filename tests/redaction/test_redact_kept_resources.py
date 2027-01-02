@@ -733,11 +733,18 @@ def test_what_names_itself_is_looked_at_once(kind, monkeypatch):
     assert _looks_alike(data, redact_corner(data))
 
 
-def test_a_font_in_the_list_it_names_itself_comes_to_an_end(monkeypatch):
-    """Audit round 98: the way to the list grew by one at every turn, until the program crashed."""
+@pytest.mark.parametrize("numbered", ["the whole list", "only its fonts"])
+def test_a_font_in_the_list_it_names_itself_comes_to_an_end(monkeypatch, numbered):
+    """Audit rounds 98, 99: the way to the list grew by one at every turn, until the program crashed or its time was up."""
     pdf = two_pages_with_text()
-    page, resources = pdf.pages[1].obj, pdf.make_indirect(Dictionary(Font=Dictionary()))
-    resources.Font.T3 = _letter_font(b"1000 0 d0 BT /T3 1 Tf (a) Tj ET 0 0 400 400 re f", pdf, Resources=resources)
+    page, fonts = pdf.pages[1].obj, Dictionary()
+    if numbered == "the whole list":
+        resources = pdf.make_indirect(Dictionary(Font=fonts))
+        fonts = resources.Font
+    else:
+        fonts = pdf.make_indirect(fonts)
+        resources = Dictionary(Font=fonts)
+    fonts.T3 = _letter_font(b"1000 0 d0 BT /T3 1 Tf (a) Tj ET 0 0 400 400 re f", pdf, Resources=resources)
     data = b"BT /T3 200 Tf 300 100 Td (a) Tj ET"
     rc.reset_work()
     monkeypatch.setattr(rc, "_WORK_LIMIT", 2_000)

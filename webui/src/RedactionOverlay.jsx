@@ -15,7 +15,11 @@ function Bar({ region, index, rect, selected, focus, onFocused, ops }) {
   const { t } = useT()
   const ref = useRef(null)
   useEffect(() => {
-    if (focus) { ref.current?.focus(); onFocused?.() }
+    if (!focus) return
+    const el = ref.current
+    el?.focus()
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) // focus() leaves a bar cut off at the side
+    onFocused?.()
   }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onKeyDown = (e) => {

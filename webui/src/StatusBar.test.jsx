@@ -76,6 +76,24 @@ describe('StatusBar — activity text', () => {
     core.renderWindow('s', 'n1'); core.renderWindow('s', 'n2'); core.renderWindow('s', 'n3')
     await waitFor(() => expect(screen.getByText(/Vorschau lädt 3/)).toBeInTheDocument())
   })
+
+  // Audit round 99: nothing noticed a bar that went on naming what had long ended.
+  it.each([
+    ['compression', 'compress_options', () => core.compressOptions('s', 'n1', 150), 'Komprimiere 1'],
+    ['preview', 'render_window', () => core.renderWindow('s', 'n1'), 'Vorschau lädt 1'],
+  ])('is ready again after the %s, also after a failed one', async (_name, method, start, text) => {
+    for (const end of ['resolve', 'reject']) {
+      let call
+      installApi({ [method]: () => new Promise((resolve, reject) => { call = { resolve, reject } }) })
+      render(<StatusBar docPages={20} />)
+      const running = start().catch(() => {})
+      await waitFor(() => expect(screen.getByText(text)).toBeInTheDocument())
+      call[end]({ ok: true })
+      await running
+      await waitFor(() => expect(screen.getByText('Bereit')).toBeInTheDocument())
+      cleanup()
+    }
+  })
 })
 
 describe('StatusBar — cache readout', () => {

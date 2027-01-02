@@ -242,6 +242,16 @@ def test_limited_decode_handles_plain_and_chained_filters():
         rb.decode_limited(pdf.make_indirect(d))
 
 
+def test_a_bomb_packed_twice_is_measured_before_it_is_unpacked():
+    """Audit round 101: the outer layer looks small, only what the inner one unpacks to counts."""
+    pdf = pikepdf.Pdf.new()
+    size = rb.STREAM_LIMIT + 2 ** 20
+    chained = Stream(pdf, b"")
+    chained.write(zlib.compress(zlib.compress(bytes(size))), filter=Array([Name.FlateDecode, Name.FlateDecode]))
+    rb.start()
+    assert not rb.fits(pdf.make_indirect(chained))
+
+
 def _lzw(data, early):
     """LZW as the standard describes it, with a growing table."""
     table, bits, out, word = {bytes([i]): i for i in range(256)}, [], bytearray(), b""

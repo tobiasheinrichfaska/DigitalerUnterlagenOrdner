@@ -13,6 +13,7 @@ import ctypes
 import gc
 import html as html_entities
 import io
+import math
 import os
 import re
 import struct
@@ -47,6 +48,7 @@ from xhtml2pdf.builders import block as pisa_block
 from xhtml2pdf.builders import flex as pisa_flex
 from xhtml2pdf.builders.flex import table_column_widths
 from xhtml2pdf.builders.position import PageArea, PositionAnchor
+from xhtml2pdf.builders.printmarks import MarkedCanvas
 from xhtml2pdf.util import _coverage as font_coverage
 from xhtml2pdf.default import DEFAULT_CSS
 from xhtml2pdf.reportlab_paragraph import Paragraph, _handleBulletWidth
@@ -802,6 +804,13 @@ def _only_text(content) -> bool:
     return isinstance(content, (str, Spacer, HRFlowable)) or content is None
 
 
+def _has_table(content) -> bool:
+    """Unlike a picture, a table in a cell does not give way: its columns would stand beside the sheet."""
+    if isinstance(content, (list, tuple)):
+        return any(_has_table(part) for part in content)
+    return isinstance(content, Table) or _has_table(getattr(content, "_content", ()))
+
+
 class _Table(PmlTable):
     """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are.
 
@@ -865,6 +874,7 @@ class _Table(PmlTable):
 
         wide = crushed(declared)
         needed = table_column_widths(self, self.canv, [w if isinstance(w, str) else None for w in widths], spans=True)[0]
+        self._make_room_beside_pictures(needed, total)
         left = total - sum(needed)  # a table in a table was given half a point for all of its columns
         spare = min(0.5, left / len(needed)) if left > 0 else 0.5  # against rounding
         # as in a browser, no column is narrower than its longest word, if there is room for all of them
@@ -874,7 +884,8 @@ class _Table(PmlTable):
             points = widened(words)
             more = below(points, needed) - words
         if words and sum(w or 0 for w in points) <= total + 0.01 and all(
-                needed[i] < total / 2 or all(_only_text(row[i]) for row in self._cellvalues) for i in words):
+                needed[i] < total / 2 or self._text_column(i) or any(_has_table(row[i]) for row in self._cellvalues)
+                for i in words):
             share = (total - sum(w or 0 for w in points)) / max(1, points.count(None))
             # an empty column would be given a hundredth of the table, for which the words had to give way
             widths[:] = [max(0.01, share) if w is None and share < total / 100 else w for w in points]
@@ -891,6 +902,19 @@ class _Table(PmlTable):
                 return max(available, taken)
             wide |= crushed(points)
         return available
+
+    def _text_column(self, i) -> bool:
+        return all(_only_text(row[i]) for row in self._cellvalues)
+
+    def _make_room_beside_pictures(self, needed, total) -> None:
+        """Columns with pictures take less than asked for (changed in `needed`) if the words of the others do not
+        fit beside them: a letterhead beside a picture as wide as the page had one letter a line."""
+        pictures = {i for i in range(len(needed)) if not self._text_column(i)}
+        wanted = sum(needed[i] for i in pictures)
+        room = total - sum(needed) + wanted - len(needed) / 2
+        if total / 2 <= room < wanted:
+            for i in pictures:
+                needed[i] *= room / wanted
 
     def _flowsAt(self, availHeight) -> bool:  # noqa: N802,N803 - xhtml2pdf's names
         if not super()._flowsAt(availHeight):
@@ -930,6 +954,12 @@ def _table_cell(maxWidth=0, maxHeight=0, mode="shrink", content=()):  # noqa: N8
     if getattr(_cells, "flowing", False):
         return _TallCell(content)
     return PmlKeepInFrame(maxWidth=maxWidth, maxHeight=maxHeight, mode=mode, content=content)
+
+
+def _table_in_cell(content):
+    """What xhtml2pdf puts a cell in that holds a table: this way the page breaks beside it stayed, and with a
+    `rowspan` the whole cell was gone (audit round 101)."""
+    return PmlFlowingCell(_cell_content(content))
 
 
 # The page is 785 pt high inside its margins; a taller picture cannot be cut, so its cell with all
@@ -1166,6 +1196,14 @@ class _ObjectWord(str):
         return True
 
 
+def _bookmark_page(canvas, *args, **more) -> None:
+    """What shows through (or lies under the text) is drawn as a form, in which reportlab sets no bookmark: a
+    faded heading cost the whole page its layout (audit round 101). The place meant is the page in either case."""
+    if canvas._formData:
+        canvas._doc.inObject = None
+    _xhtml2pdf_bookmark_page(canvas, *args, **more)
+
+
 def _line_words(frags) -> list:
     """Only text counted as a word, and a line is broken behind a word: pictures and the columns of a newsletter
     (inline-block) went on beside the sheet; in a centred block the first of them was gone (audit round 89)."""
@@ -1182,6 +1220,7 @@ def _line_words(frags) -> list:
     return words
 
 
+_xhtml2pdf_bookmark_page = MarkedCanvas.bookmarkPage
 _xhtml2pdf_line_words = pisa_paragraph._getFragWords
 _xhtml2pdf_height = pisa_tables._height
 _xhtml2pdf_paragraph_widths = pisa_flex._paragraph_widths
@@ -1199,6 +1238,7 @@ pisa_tags.HRFlowable = _Rule
 pisa_parser.pisaTagIMG = _PictureTag
 pisa_parser.pisaTagTABLE = _TableTag
 pisa_tables.PmlKeepInFrame = _table_cell
+pisa_tables.PmlFlowingCell = _table_in_cell
 pisa_tables.PmlTable = _Table
 pisa_tables._height = _row_height
 pisa_util.getBackgroundImageReader = _background_reader
@@ -1212,6 +1252,7 @@ pisa_flex.InlineBox.wrap = _inline_box_wrap
 pisa_tables.TableData.add_empty = _add_empty
 PmlBaseDoc.handle_keepWithNext = _keep_with_next
 PmlBaseDoc._endBuild = _end_build
+MarkedCanvas.bookmarkPage = _bookmark_page
 
 
 def _overprinted(boxes) -> bool:
@@ -1246,11 +1287,12 @@ def _text_state(data: bytes, shown_html: str) -> int:
 
     def unreadable(obj, width) -> bool:
         left, bottom, right, top = obj.get_bounds()
+        matrix = obj.get_matrix()
+        scale = math.hypot(matrix.c, matrix.d)  # 1 unless xhtml2pdf shrank the text to fit
         if top - bottom <= 0.1 or right <= left:
-            return False  # nothing but spaces
+            return scale < 0.01  # shrunk until nothing was left; else nothing but spaces
         if right > width + 2 or bottom < -2 or -width < left < -2:
             return True
-        scale = abs(obj.get_matrix().d)  # 1 unless xhtml2pdf shrank the text to fit
         size = ctypes.c_float()
         pdfium_c.FPDFTextObj_GetFontSize(obj, size)
         return 0 < scale < 0.9 and size.value * scale < _READABLE_PT

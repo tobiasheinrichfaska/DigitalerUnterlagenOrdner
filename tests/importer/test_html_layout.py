@@ -101,11 +101,52 @@ def test_a_long_table_cell_goes_on_over_pages_in_the_same_size(frame):
     '<p>Anfang</p><div style="border:1px solid"><p>Rechnung</p>'
     '<p style="page-break-before:always">Seite</p><p>Summe</p></div><p>Ende</p>',
     '<p>Anfang</p><p>Rechnung</p><p style="page-break-before:always">Seite</p><p>Summe</p><p>Ende</p>',
+    # beside a table in the cell (audit round 101: with the rowspan all of it was gone without a word)
+    '<p>Anfang</p><table><tr><td rowspan="2"><table><tr><td>Rechnung</td></tr></table>'
+    '<div style="page-break-after:always"></div><table><tr><td>Seite</td></tr></table></td><td>Summe</td></tr>'
+    "<tr><td></td></tr></table><p>Ende</p>",
+    '<p>Anfang</p><table><tr><td><table><tr><td>Rechnung</td></tr></table><h2 style="page-break-before:always">'
+    "Seite</h2><table><tr><td>Summe</td></tr></table></td></tr></table><p>Ende</p>",
 ])
 def test_a_page_break_never_removes_text(html):
     result = C.html_to_pdf(html)
     assert visible_text(result.data.getvalue()) == "AnfangRechnungSeiteSummeEnde"
     assert result.warning is None
+
+
+def test_text_shrunk_to_nothing_is_announced(monkeypatch):
+    """Audit round 101: letters without any height were taken for spaces. Text of size 0 is hidden on purpose."""
+    monkeypatch.setattr(C.pisa_tables, "PmlFlowingCell", C.PmlFlowingCell)  # the way the table was lost
+    amounts = "".join(f"<tr><td>Posten {i}</td><td>1.234,{i}</td></tr>" for i in range(10, 13))
+    result = C.html_to_pdf("<p>Sehr geehrte Damen und Herren, wir berechnen wie folgt</p>" * 9 +
+                           f'<table><tr><td rowspan="2"><table>{amounts}</table><div style="page-break-after:always">'
+                           "</div><table><tr><td>Summe</td></tr></table></td><td>x</td></tr><tr><td>y</td></tr></table>")
+    assert result.warning
+    hidden = C.html_to_pdf('<div style="font-size:0">Vorschau auf die Mail</div><p>Rechnung</p>')
+    assert hidden.warning is None
+
+
+@pytest.mark.parametrize("html", [
+    '<h1 style="opacity:.85">Rechnung</h1><p>Summe</p>',
+    '<div style="opacity:.8"><p>Rechnung</p><div style="opacity:.5"><h2>Nr. 7</h2></div><h3>Summe</h3></div>',
+    '<div style="position:absolute;z-index:-1;top:200px"><h2>Entwurf</h2></div><p>Rechnung</p>',
+])
+def test_a_faded_heading_keeps_the_layout(html):
+    """Audit round 101: reportlab sets no bookmark in a form, the page came as plain text."""
+    assert C.html_to_pdf(html).warning is None
+
+
+def test_a_picture_gives_way_to_the_words_beside_it():
+    """Audit round 101: beside a picture as wide as the page a letterhead stood one letter a line."""
+    result = C.html_to_pdf('<table width="100%"><tr><td>Musterfirma GmbH, Musterstr. 12, 89073 Ulm</td>'
+                           f'<td width="100%"><img src="{_screenshot(1400, 200)}" width="700"></td></tr></table>')
+    assert result.warning is None
+    assert "Musterfirma" in pdfium_page_texts(result.data.getvalue())[0]
+    # a table does not give way like a picture: its amount was broken
+    result = C.html_to_pdf('<table width="100%"><tr><td>Musterfirma GmbH</td><td width="30%"><table><tr>'
+                           f'<td><img src="{_screenshot(300, 60)}" width="300"></td><td>Telekommunikation</td>'
+                           "<td>1.234,56 EUR</td></tr></table></td></tr></table>")
+    assert "1.234,56 EUR" in pdfium_page_texts(result.data.getvalue())[0]
 
 
 def _screenshot(width=1170, height=2532):

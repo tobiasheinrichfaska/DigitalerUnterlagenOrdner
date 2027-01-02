@@ -376,7 +376,7 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   (`infra/latin_text.py`, used by text, HTML and the table of contents).
 - *HTML layout* (audit rounds 37/38, `tests/importer/test_html_layout.py`): lines that cannot be broken (`<pre>`, `nowrap`,
   long links) are broken instead of leaving the page; a table cell taller than a page goes on over pages instead of
-  being shrunk (`converters._Table` cuts only a row that fits no page and leaves the other rows' alignment alone); a page break inside a cell is dropped (it removed the whole cell); a picture is at most 700 pt high.
+  being shrunk (`converters._Table` cuts only a row that fits no page and leaves the other rows' alignment alone); a page break inside a cell is dropped (it removed the whole cell; also beside a table in the cell, `_table_in_cell`, audit 101); a picture is at most 700 pt high.
   Names inside the pinned xhtml2pdf are replaced for this (the list stands below `converters._draw_background`; audit 75 added
   the last part of a page that is to stay with the next one, which was laid out for ever, percent heights, `<hr width="600px">`,
   columns no wider than their padding and small ground pictures, now repeated as a bigger tile of at most 4 MP). A row
@@ -412,6 +412,8 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   *Boxes and pictures in a line* (audit 89): xhtml2pdf broke a line only behind a word of text, so columns of a newsletter (`inline-block`)
   and pictures went on beside the sheet, in a centred block also to the left (`_line_words`); text cut off at the left edge is announced too. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
   `letter-spacing` and `word-spacing` are set to 0 (audit 90): xhtml2pdf draws them but does not measure them, so the text ran over the amount beside it.
+  *Pictures, faded boxes* (audit 101): a picture gives way to the longest words of the columns beside it (`_make_room_beside_pictures`; a table in a cell does not,
+  `_has_table`); a heading in a faded box gets its bookmark on the page (`_bookmark_page`, before the whole page came as plain text); text shrunk to nothing is announced.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)

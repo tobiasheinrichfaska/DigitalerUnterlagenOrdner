@@ -580,6 +580,37 @@ def test_usual_spellings_that_were_missed(text, pattern, hit):
     assert [(h.pattern, h.text) for h in PS.find(text, year_max=2026)] == [(pattern, hit)]
 
 
+@pytest.mark.parametrize("text, hits", [
+    ("Telefon E-Mail Steuernummer\r\n0721 123456-0 info@firma.de 35/123/45678",
+     ["0721 123456-0", "info@firma.de", "35/123/45678"]),
+    ("Telefon Steuernummer\r\n07243/12193-15 22760/04492", ["07243/12193-15", "22760/04492"]),
+    ("Mobil St.-Nr.\r\n+49 721 123456 info@firma.de", ["+49 721 123456", "info@firma.de"]),
+    ("Telefon Steuernummer\r\n2181508150", ["2181508150"]),
+    ("Datum Telefon\r\n06.03.26  0 30/29996671", ["0 30/29996671"]),
+    ("Datum Telefon\r\n03.11.2025 0 72 43 57 95-0", ["0 72 43 57 95-0"]),
+    ("Datum Telefon\r\n03.02.26 0721 123456", ["0721 123456"]),
+    ("Mobil 01.02.26 28.02.26 19,95", []), ("Mobil 01.02. 28.02. 19,95", []), ("Fax 03.02.26 14.30 Uhr", []),
+    ("info@firma.de 0721 72227-0 0721 20178-20", ["info@firma.de", "0721 72227-0", "0721 20178-20"]),
+    ("www.firma.de 0721 72227-0 0721 20178-20", ["0721 72227-0", "0721 20178-20"]),
+    ("Konto.DE89 3704 0044 0532 0130 00", ["DE89 3704 0044 0532 0130 00"]),
+    ("Tel. 0721/12.34.56", ["0721/12.34.56"]), ("Tel. (0721) 12.34.56", ["0721) 12.34.56"]),
+    ("Tel. 044/123.45.67", ["044/123.45.67"]), ("geb. den 12.03.1980", ["12.03.1980"]),
+])
+def test_values_of_a_row_are_told_apart(text, hits):
+    """Audit round 100: a phone number below "Telefon Steuernummer" was called a tax number (and missed by who searched for
+    phone numbers only), a date in front of a number was covered instead of it, "de" of an address began an IBAN."""
+    assert [h.text for h in PS.find(text, year_max=2027)] == hits
+
+
+@pytest.mark.parametrize("label, known", [
+    ("Best.-Nr.", False), ("Bestnr.", False), ("Kst.-Nr.", False), ("Postnr.", False),
+    ("USt-Nr.", True), ("ESt.-Nr.", True), ("KSt-Nr.", True), ("UlmSt.-Nr.", True), ("Steuernr.", True),
+])
+def test_an_order_number_is_no_tax_number(label, known):
+    """Audit round 100: "st.-Nr." at the end of "Best.-Nr." counted as its label."""
+    assert len(PS.find(label + " 2181508150", ["steuernummer"])) == known
+
+
 @pytest.mark.parametrize("text", [
     "Summe 86 095 742719 12", "Nr. 5 86 095 742719", "Tel. 0711 86 095 742719", "Tel. (0711) 86095 742719",
     "Steuernummer 533 0172 4699", "Steuernummer 5 3 3 0 1 7 2 4 6 9 9",

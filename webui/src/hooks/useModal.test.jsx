@@ -53,6 +53,25 @@ describe('useModal — Tab trap', () => {
     expect(document.activeElement).toBe(screen.getByTestId('btn3'))
   })
 
+  // Audit round 96: without the input in the list the boxes of the export dialog were out of reach for the keyboard.
+  it.each([
+    ['a box', <input type="checkbox" data-testid="field" />],
+    ['a choice', <select data-testid="field" />],
+    ['a text', <textarea data-testid="field" />],
+    ['a link', <a href="#x" data-testid="field">x</a>],
+    ['an area', <div tabIndex={0} data-testid="field" />],
+  ])('%s at the beginning is part of the round', (_name, field) => {
+    function Dialog() {
+      return <div ref={useModal({ onClose: () => {} })} role="dialog">{field}<button data-testid="last">OK</button></div>
+    }
+    render(<Dialog />)
+    expect(document.activeElement).toBe(screen.getByTestId('field'))
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(screen.getByTestId('last'))
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByTestId('field'))
+  })
+
   it('a dialog that lost the focus (click on its text) takes it back (audit round 90)', () => {
     render(<TestDialog onClose={vi.fn()} />)
     for (const [shiftKey, id] of [[true, 'btn3'], [false, 'btn1']]) {

@@ -31,6 +31,12 @@ afterEach(() => {
 })
 
 describe('Preview — page boxes', () => {
+  it('a page is as wide as the zoom says, also far above 200 %', async () => {
+    installApi([])
+    render(<Preview session="s1" node={node} zoom={3.5} previewReq={null} onPage={null} />)
+    await waitFor(() => expect(document.querySelector('.win-page')).toHaveStyle({ width: '1960px' }))
+  })
+
   it('shows one box per page before images load', async () => {
     installApi([])
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)

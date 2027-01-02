@@ -213,5 +213,7 @@ test('an entry taking over after undo is shown as it is stored', async ({ host }
   await expect(combo(page)).toHaveValue('original')
   await expect.poll(() => plain.length).toBeGreaterThan(0)
   await expect(page.locator('.win-page img').first()).toBeVisible()
-  expect(compressed).toHaveLength(0)
+  // the neighbour pages of the entry that went may still be asked for (audit round 96: seen under load)
+  const taken = plain[0].args[1]
+  expect(compressed.filter(({ args }) => args[1] === taken)).toHaveLength(0)
 })

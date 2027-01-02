@@ -202,6 +202,14 @@ describe('copy, summary, wire', () => {
     const s = run([{ type: 'add', rect: rect(2, 0.1, 0.2, 0.3, 0.4) }])
     expect(toWire(s.regions)).toEqual([[2, 0.1, 0.2, 0.3, 0.4]])
   })
+  it('the pages are named in order, whatever the order of drawing', () => {
+    const s = run([{ type: 'add', rect: rect(4) }, { type: 'add', rect: rect(0) }, { type: 'add', rect: rect(1) }])
+    expect(summarize(s.regions)).toMatchObject({ pages: [0, 1, 4], pageLabel: '1–2, 5' })
+  })
+  it('a bar over one line of print or one word is a bar, not a click', () => {
+    expect(isUsable({ x0: 0.1, y0: 0.5, x1: 0.9, y1: 0.51 })).toBe(true) // 8 pt on A4
+    expect(isUsable({ x0: 0.1, y0: 0.5, x1: 0.115, y1: 0.52 })).toBe(true)
+  })
   it('isUsable', () => {
     expect(isUsable({ x0: 0, y0: 0, x1: 0.5, y1: 0.5 })).toBe(true)
     expect(isUsable({ x0: 0, y0: 0, x1: 0.001, y1: 0.5 })).toBe(false)

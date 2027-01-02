@@ -112,3 +112,17 @@ for (const unit of [1, 2]) {
     expect(Math.abs((bottom + top) / 2 - 210)).toBeLessThan(15)
   })
 }
+
+test('fit-width fits the page one is on, not the first one (audit round 97)', async ({ page }) => {
+  await openEntry(page, Buffer.from(`%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/Resources<<>>/MediaBox[0 0 300 900]>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/Resources<<>>/MediaBox[0 0 900 900]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF`))
+  const left = (n) => page.evaluate((i) => document.querySelector('#viewerContainer').clientWidth
+    - document.querySelectorAll('.page')[i].getBoundingClientRect().width, n)
+  await page.locator('#btn-page-next').click()
+  await expect(page.locator('#page-input')).toHaveValue('2')
+  await page.locator('#btn-zoom-fit').click()
+  await expect.poll(() => left(1)).toBeLessThan(60)
+  expect(await left(1)).toBeGreaterThanOrEqual(0)
+})

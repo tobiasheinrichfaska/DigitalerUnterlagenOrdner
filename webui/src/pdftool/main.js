@@ -21,6 +21,7 @@ import { localizeMessage } from '../lib/messages.js'
 import {
   clampZoom, zoomIn, zoomOut, zoomLabel, wheelFactor, fitWidthScale, parsePageInput, pageForKey, zoomForKey,
 } from './zoom.js'
+import { correctNotePosition } from './notePosition.js'
 
 applyStaticText()   // static toolbar text + <html lang> + text-only RTL hook (same language as the organizer)
 // Backend/bridge error text is German source text → localize it like the organizer does.
@@ -622,7 +623,13 @@ function loadDocument(args) {
  *  only starts out smaller, the zoom does the rest. */
 function showInPageUnits(pdfDocument) {
   const getPage = pdfDocument.getPage.bind(pdfDocument)
-  pdfDocument.getPage = async (number) => Object.defineProperty(await getPage(number), 'userUnit', { value: 1, configurable: true })
+  pdfDocument.getPage = async (number) => {
+    const page = await getPage(number)
+    if (Object.hasOwn(page, 'getAnnotations')) return page // one object per page, already set up
+    page.getAnnotations = async (...args) =>
+      (await Object.getPrototypeOf(page).getAnnotations.apply(page, args)).map((data) => correctNotePosition(data, page.view[1]))
+    return Object.defineProperty(page, 'userUnit', { value: 1, configurable: true })
+  }
 }
 
 resolveDocumentArgs()

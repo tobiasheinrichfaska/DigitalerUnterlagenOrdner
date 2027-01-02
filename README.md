@@ -36,7 +36,7 @@ The interface is available in 22 languages (German and English fully native; see
 - Export your selection or the whole tree to one PDF (or, above a page limit, several PDFs) with a printed, clickable table of contents, optional tag index and sidebar bookmarks.
 - Save as `.belegtool`: a real PDF that any viewer can open, with your tree structure stored inside so it re-imports losslessly.
 - Open multiple documents at once, each in its own window.
-- The interface is available in German and English, plus 20 further languages (best effort, falling back to German).
+- The interface is available in German and English, plus 19 further languages (best effort, falling back to German).
 
 ## Requirements
 

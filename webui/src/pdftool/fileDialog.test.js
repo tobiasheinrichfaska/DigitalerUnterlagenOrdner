@@ -71,7 +71,7 @@ describe('openFileDialog (vanilla PDF-Tool dialog)', () => {
     search.dispatchEvent(new Event('input'))
     const opts = q('select[aria-label="Mandant"]').querySelectorAll('option')
     expect(opts).toHaveLength(1)
-    expect(opts[0].textContent).toMatch(/Beta GmbH/)
+    expect(opts[0].textContent).toBe('10002 — Beta GmbH') // two clients may share a name
   })
 
   it('register stays disabled until a folder with registers is chosen, and resets on folder change', () => {

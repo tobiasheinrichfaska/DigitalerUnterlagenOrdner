@@ -169,7 +169,9 @@ jobs:
           cache: npm
           cache-dependency-path: webui/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Ohne --with-deps: das Runner-Image bringt alle Bibliotheken mit, es holte nur 22 MB asiatische Schriften per apt
+      # (2027-01-02: Spiegelserver so langsam, dass die 5 Minuten nicht reichten).
+      - run: npx playwright install chromium
         timeout-minutes: 5 # haengt der Download, soll nicht der ganze Job warten
       - run: npm run test:e2e
       - run: npm run test:csp
@@ -217,7 +219,7 @@ jobs:
         working-directory: webui
       - name: Browser installieren (Windows nimmt das vorhandene Edge)
         if: runner.os != 'Windows'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium # ohne --with-deps, siehe Job e2e
         working-directory: webui
         timeout-minutes: 5
       - run: npm run test:host

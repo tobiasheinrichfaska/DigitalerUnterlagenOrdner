@@ -252,6 +252,51 @@ def test_16_bit_grey_in_which_zero_is_white_is_no_negative(tmp_path):
     assert page.getpixel((page.width // 2, page.height // 2))[0] == pytest.approx(255 - 60000 // 256, abs=2)
 
 
+def _raw_tiff(path, order, tags, strips):
+    """An uncompressed TIFF as no writer of Pillow makes it; ``tags`` of type SHORT."""
+    mark, number = {"<": (b"II*\0", "little"), ">": (b"MM\0*", "big")}[order]
+    tags = {256: [4], 257: [4], 259: [1], 278: [4], **tags, 273: [0] * len(strips), 279: [len(s) for s in strips]}
+    start = 8 + 2 + 12 * len(tags) + 4
+    body = sum(2 * len(v) for v in tags.values() if len(v) > 2)
+    at = start + body
+    for i, strip in enumerate(strips):
+        tags[273][i], at = at, at + len(strip)
+    entries = values = b""
+    for tag in sorted(tags):
+        raw = b"".join(v.to_bytes(2, number) for v in tags[tag])
+        if len(raw) > 4:
+            raw, values = (start + len(values)).to_bytes(4, number), values + raw
+        entries += tag.to_bytes(2, number) + (3).to_bytes(2, number) + len(tags[tag]).to_bytes(4, number) + raw.ljust(4, b"\0")
+    path.write_bytes(mark + (8).to_bytes(4, number) + len(tags).to_bytes(2, number) + entries + bytes(4) + values + b"".join(strips))
+    return str(path)
+
+
+@pytest.mark.parametrize("order", "<>")
+def test_16_bit_colours_in_planes_of_their_own(tmp_path, order):
+    """Audit round 95: Pillow reads them as 8 bit; the picture came striped and shifted, without a word."""
+    planes = [b"".join(v.to_bytes(2, {"<": "little", ">": "big"}[order]) for v in [left, left, right, right] * 4)
+              for left, right in ((0xC810, 0x0A20), (0x3220, 0x6430), (0x0030, 0xFA40))]
+    path = _raw_tiff(tmp_path / "scan.tif", order, {258: [16] * 3, 262: [2], 277: [3], 284: [2]}, planes)
+    with Image.open(path) as img:
+        shown = converters._to_rgb(img)
+    assert [shown.getpixel((x, y)) for y in (0, 3) for x in (0, 3)] == [(200, 50, 0), (10, 100, 250)] * 2
+
+
+def test_16_bit_cmyk_in_planes_is_refused_not_shown_wrong(tmp_path):
+    path = _raw_tiff(tmp_path / "scan.tif", "<", {258: [16] * 4, 262: [5], 277: [4], 284: [2]}, [bytes(32)] * 4)
+    with pytest.raises(ValueError, match="beschädigte oder ungültige Datei"):
+        standard_image(path)
+
+
+def test_grey_with_premultiplied_transparency_is_imported(tmp_path):
+    """Audit round 95: refused with an English message about modes."""
+    path = _raw_tiff(tmp_path / "scan.tif", "<", {258: [8, 8], 262: [1], 277: [2], 338: [1]}, [bytes((60, 255, 0, 0)) * 8])
+    with Image.open(path) as img:
+        assert img.mode == "La"
+        shown = converters._to_rgb(img)
+    assert [shown.getpixel((x, 0))[0] for x in (0, 1)] == [60, 255]
+
+
 # --- security audit R20
 # S-2 ------------------------------------------------------------------------
 def test_s2_image_pixel_cap_checked_before_decode(tmp_path, monkeypatch):

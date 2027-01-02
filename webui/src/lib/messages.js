@@ -153,7 +153,8 @@ function matchTemplates(t, msg, wholeOnly, genericPass = false) {
     if (generic !== genericPass) continue
     if (!genericPass && whole !== wholeOnly) continue
     const m = matchLiterals(msg, lits)
-    if (m) {
+    // a list: the message about another file before it is no part of this file's name
+    if (m && !(whole && names[0] === 'name' && m[0].includes('; '))) {
       const vars = {}
       names.forEach((n, i) => { vars[n] = nested.includes(n) ? localizeMessage(t, m[i]) : m[i] })
       return t(tpl, vars)
@@ -175,4 +176,18 @@ export function localizeMessage(t, msg) {
   const specific = matchTemplates(t, msg, false)
   if (specific !== null) return specific
   return matchTemplates(t, msg, false, true) ?? msg
+}
+
+/** `message` is a '; '-joined list of reasons: the same with `next` in place of `reason` (without it if `next` is empty);
+ *  null if that reason does not stand in it. A file name may contain '; ' itself, so the list is never taken apart. */
+export function replaceReason(message, reason, next = '') {
+  const list = `; ${message}; `
+  for (const before of ['; ', ' — ']) { // the second one: "Teilweise importiert — …"
+    const at = list.indexOf(`${before}${reason}; `)
+    if (reason && at >= 0) {
+      const from = at + before.length
+      return (list.slice(0, from) + (next && `${next}; `) + list.slice(from + reason.length + 2)).slice(2, -2)
+    }
+  }
+  return null
 }

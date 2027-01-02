@@ -67,6 +67,31 @@ def make_turned_pdf(lines, text=0, rotate=0, size=10) -> bytes:
     return buf.getvalue()
 
 
+def make_letter_pdf(lines, text=0, rotate=0, size=10, pitch=13) -> bytes:
+    """Every letter a text object of its own (as some programs write), on A4, turned by ``text`` degrees.
+    A tab begins the column at the right; with one, pdfium takes the page for vertical text."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfgen import canvas
+    page = canvas.Canvas(out := io.BytesIO(), pagesize=(595, 842))
+    if text:
+        page.translate(*{90: (595, 0), 180: (595, 842), 270: (0, 842)}[text])
+        page.rotate(text)
+    page.setFont("Helvetica", size)
+    for row, line in enumerate(lines):
+        x = 50
+        for letter in line:
+            if letter == "\t":
+                x = 480
+            elif letter != " ":
+                page.drawString(x, (595 if text in (90, 270) else 842) - 60 - row * pitch, letter)
+            x += stringWidth(letter, "Helvetica", size) if letter != "\t" else 0
+    page.save()
+    with pikepdf.open(io.BytesIO(out.getvalue())) as pdf:
+        pdf.pages[0].Rotate = rotate
+        pdf.save(out := io.BytesIO())
+    return out.getvalue()
+
+
 def ink_bbox(pdf_bytes: bytes, page: int = 0, dpi: int = 100):
     """Bounding box of the dark pixels of a rendered page as fractions (x0, y0, x1, y1), or None if blank."""
     img = render(pdf_bytes, page, dpi).convert("L")

@@ -88,10 +88,24 @@ def _clear_pixels_16(img: Image.Image) -> Optional[Image.Image]:
     return ImageChops.darker(low, high)
 
 
+def _read_16_bit_planes(img: Image.Image) -> None:
+    """Pillow reads the colours of an uncompressed TIFF that keeps them in separate planes ("R", "G", "B") as 8 bit
+    even if they have 16: the picture came striped and shifted, without a word (audit 95). Before the first load."""
+    if img.format != "TIFF" or set(img.tag_v2.get(258) or ()) != {16}:
+        return
+    order = "B" if img.tag_v2.prefix == b"MM" else "L"
+    planes = [tile for tile in img.tile if tile.codec_name == "raw" and tile.args[0] in tuple("RGBCMYK")]
+    if planes and img.mode == "CMYK":
+        raise SyntaxError("no 16-bit reader for planes of CMYK")
+    img.tile = [tile._replace(args=(f"{tile.args[0]};16{order}", *tile.args[1:])) if tile in planes else tile
+                for tile in img.tile]
+
+
 def _to_rgb(img: Image.Image) -> Image.Image:
     """Apply EXIF orientation and flatten transparency onto WHITE (a plain
     convert("RGB") shows the colour stored under alpha=0, often black)."""
     negative = img.format == "TIFF" and img.mode == "I;16" and img.tag_v2.get(262) == 0  # zero is white
+    _read_16_bit_planes(img)
     img = ImageOps.exif_transpose(img)
     if img.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
         # R3N-5 / Y-3: 16-bit grey (scanner PNG/TIFF) must be SCALED to 8 bit; convert("RGB")
@@ -109,7 +123,7 @@ def _to_rgb(img: Image.Image) -> Image.Image:
             img.paste((255, 255, 255), mask=clear)
         return img
     if img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in img.info:
-        rgba = img.convert("RGBA")
+        rgba = (img.convert("LA") if img.mode == "La" else img).convert("RGBA")  # Pillow knows no direct way
         bg = Image.new("RGB", rgba.size, (255, 255, 255))
         bg.paste(rgba, mask=rgba.getchannel("A"))
         return bg

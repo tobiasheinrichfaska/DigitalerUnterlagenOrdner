@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import App from './App'
+import { LanguageProvider } from './i18n/LanguageProvider'
 
 const leaf = { id: 'L', name: 'beleg', is_folder: false, pdf_length: 1, has_source: true, children: [] }
 const repairedLeaf = { ...leaf, id: 'R', name: 'repariertes Blatt' }
@@ -109,11 +110,37 @@ describe('repair offer for refused files', () => {
       expect(message()).not.toContain('unvollständig')
     })
 
+    it('a repair that fails in another language: each file is named once (audit round 95)', async () => {
+      localStorage.setItem('beleg.lang', 'en-US')
+      const late = { ...answer, error: `${CUT}; kaputt.belegtool: Datei beschädigt – nicht importiert: Dokumentstruktur fehlt` }
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      installApi({ import_dialog: () => late, repair_file: () => ({ ok: false, error: 'halb.pdf: Reparatur fehlgeschlagen (Datei ist zu stark beschädigt)' }) })
+      render(<LanguageProvider><App /></LanguageProvider>)
+      await screen.findByText(/beleg/)
+      fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+      await waitFor(() => expect(message()).toMatch(/^⚠ halb\.pdf: repair failed .*; kaputt\.belegtool: file damaged/))
+      expect(message().split('halb.pdf')).toHaveLength(2)
+      localStorage.removeItem('beleg.lang')
+    })
+
     it('a repair that breaks off repeats nothing', async () => {
       await run({ ok: false, error: 'cancelled' })
       await waitFor(() => expect(message()).toContain(CUT))
       expect(message().split('leer.pdf')).toHaveLength(2)
     })
+  })
+
+  it('a file name with „; “ in it: nothing of its refusal stays after the repair (audit round 95)', async () => {
+    const reason = 'a; b.pdf: Datei ist unvollständig (PDF-Ende fehlt)'
+    installApi({
+      open_file: () => ({ ok: false, error: reason, repair: [{ token: 'tok', name: 'a; b.pdf', reason }] }),
+      repair_file: () => doc([repairedLeaf], { dirty: true, warning: '1 Seite fehlt' }),
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Öffnen' }))
+    await screen.findByText(/repariertes Blatt/)
+    await waitFor(() => expect(document.querySelector('p.error').textContent).toMatch(/^⚠ Datei beschädigt geladen: 1 Seite fehlt — [^;]*$/))
   })
 
   it('offers the repair for a damaged startup file in an otherwise empty window', async () => {

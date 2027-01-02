@@ -122,7 +122,7 @@ describe('result', () => {
     expect(notes).toHaveTextContent('Seiten: 2')
     expect(notes).toHaveTextContent('Zeichenzuordnung')
     expect(notes).toHaveTextContent('Seiten: 1–2')
-    expect(screen.getByTestId('search-outside')).toHaveTextContent('DE00 OUTSIDE')
+    expect(screen.getByTestId('search-outside')).toHaveTextContent('Seite 1 · IBAN: DE00 OUTSIDE')
     expect(screen.getByTestId('redact-search')).toHaveTextContent('ohne Gewähr auf Vollständigkeit')
   })
 

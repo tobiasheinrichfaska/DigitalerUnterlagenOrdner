@@ -27,7 +27,7 @@ import { useDialogs } from './hooks/useDialogs'
 import { useTagView } from './hooks/useTagView'
 import { visibleOrder, rangeIds, selectionAfterClosing } from './lib/treeNav'
 import { resolveSelection, mergeableIds } from './lib/selection'
-import { localizeMessage } from './lib/messages'
+import { localizeMessage, replaceReason } from './lib/messages'
 import { useT } from './i18n/LanguageProvider'
 import './App.css'
 
@@ -226,9 +226,9 @@ export default function App() {
   // Damaged/ambiguous files are refused, never opened silently; repairing one is the
   // user's decision and yields an unsaved copy (the original is not written).
   const offerRepair = async (refusal, sid) => {
-    const all = (refusal?.error || refusal?.warning || '').split('; ')
+    const all = refusal?.error || refusal?.warning || ''
     for (const item of refusal?.repair || []) {
-      const reason = localizeMessage(t, item.reason || all.join('; '))
+      const reason = localizeMessage(t, item.reason || all)
       const question = t('„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?', { name: item.name })
       if (!window.confirm(`${reason}\n\n${question}`)) continue
       const resp = await run(core.repairFile(item.token, sid))
@@ -237,11 +237,11 @@ export default function App() {
         const failed = localizeMessage(t, resp.error)
         setError(failed, (cur) => {
           const now = localizeMessage(t, cur || reason)
-          return now.includes(reason) ? now.replace(reason, () => failed) : `${now}; ${failed}`
+          return replaceReason(now, reason, failed) ?? `${now}; ${failed}`
         })
       } else {
         adoptOpened(resp)
-        if (resp?.ok) alsoRefused(all.filter((m) => item.reason && m !== item.reason))
+        if (resp?.ok) alsoRefused([replaceReason(all, item.reason) || ''])
       }
     }
   }

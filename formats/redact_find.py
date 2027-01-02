@@ -129,6 +129,55 @@ def _turns(tp, deadline: float) -> set:
     return turns - {None}
 
 
+def _place(tp, k: int):
+    """``(turn, start, line, end, size)`` of character ``k`` seen along its own writing direction (``line`` grows
+    downwards); None for a character pdfium added or that has no extent. Caller holds the pdfium lock."""
+    import ctypes
+    import pypdfium2.raw as pdfium_c
+    way = _upright(tp, k)
+    x, y = ctypes.c_double(), ctypes.c_double()
+    if way is None or not pdfium_c.FPDFText_GetCharOrigin(tp.raw, k, x, y):
+        return None
+    l, b, r, t = tp.get_charbox(k, loose=True)
+    x, y = x.value, y.value
+    start, line, end, size = {0: (x, -y, r, t - b), 90: (y, x, t, r - l),
+                              180: (-x, y, -l, t - b), 270: (-y, -x, -b, r - l)}[way]
+    return (way, start, line, end, size) if size > 0 else None
+
+
+def _rejoined(tp, text: str, idx_map: List[int], deadline: float):
+    """``(text, index map)`` without the line ends pdfium put INTO a line, None if there are none. Where every letter
+    is a text object of its own, pdfium may take a narrow page for vertical text and end the line behind each letter:
+    nothing at all was found there, without a word (audit 95). Caller holds the pdfium lock."""
+    out, index, last, tight, k = [], [], None, 0, 0
+    while k < len(text):
+        if not k % 1000:
+            _check_deadline(deadline)
+        stop = k
+        while stop < len(text) and text[stop] in "\r\n ":
+            stop += 1
+        if last is not None and "\n" in text[k:stop] and stop < len(text):
+            a, b = _place(tp, idx_map[last]), _place(tp, idx_map[stop])
+            if a and b and a[0] == b[0]:
+                size, gap = max(a[4], b[4]), b[1] - a[3]
+                if abs(b[2] - a[2]) < 0.3 * size and gap > -0.2 * size:
+                    if gap > 0.12 * size:
+                        out.append(" ")
+                        index.append(idx_map[k])
+                    else:
+                        tight += 1
+                    k = stop
+        if k < stop:
+            stop = k + 1
+            last = last if text[k] in "\r\n " else k
+        else:
+            last, stop = k, k + 1
+        out.append(text[k])
+        index.append(idx_map[k])
+        k = stop
+    return ("".join(out), index) if tight >= 3 else None
+
+
 def _resources(page_obj):
     node = page_obj
     for _ in range(64):
@@ -638,8 +687,17 @@ def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry, turn=None
             raise RedactionError("Eine Seite enthält zu viel Text für die Mustersuche.")
         text, idx_map = _read_text(tp, n)
         unmapped = _unmapped(tp, n, deadline)
+        rejoined = _rejoined(tp, text, idx_map, deadline)
     if not text.strip():
         return False, [], unmapped
+    out = _placed(tp, bg, text, idx_map, patterns, wanted, year_max, deadline, geometry, turn)
+    if rejoined is not None:  # can only add
+        _add_new(out, _placed(tp, bg, *rejoined, patterns, wanted, year_max, deadline, geometry, turn))
+    return True, out, unmapped
+
+
+def _placed(tp, bg, text, idx_map, patterns, wanted, year_max, deadline, geometry, turn) -> list:
+    """``[(hit, rectangles)]`` of one reading of a text page."""
     found = patterns.find(text, wanted, year_max, deadline=deadline)
     bbox, rotation, w_pt, h_pt = geometry
     out = []
@@ -665,7 +723,7 @@ def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry, turn=None
                 rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
                                      for line in geo.group_lines(boxes)) if r is not None]
                 out.append((hit, rects))
-    return True, out, unmapped
+    return out
 
 
 def _key(hit) -> tuple:

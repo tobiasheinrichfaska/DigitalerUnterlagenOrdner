@@ -103,6 +103,18 @@ describe('entering and leaving the mode', () => {
     expect(summary()).toContain('Noch kein Balken gezogen.')
   })
 
+  it('a button of the panel can be pressed when it has something to do (audit round 95)', async () => {
+    await startMode()
+    const button = (name) => within(screen.getByTestId('redact-panel')).getByRole('button', { name })
+    const needBar = ['Als Kopie schwärzen', 'Alle Balken löschen', 'Ausgewählten Balken löschen', 'Übertragen', 'Balken rückgängig']
+    for (const name of [...needBar, 'Balken wiederholen']) expect(button(name), name).toBeDisabled()
+    fireEvent.click(button('Balken hinzufügen'))
+    for (const name of needBar) expect(button(name), name).toBeEnabled()
+    expect(button('Balken wiederholen')).toBeDisabled()
+    fireEvent.click(button('Balken rückgängig'))
+    expect(button('Balken wiederholen')).toBeEnabled()
+  })
+
   it('closing the folder of the entry keeps the mode and the bars (audit round 75)', async () => {
     const tree = (collapsed) => ({ ...TREE, children: [{ id: 'F', name: 'Ordner', is_folder: true, collapsed, children: TREE.children }] })
     const answer = (collapsed) => ({ ok: true, session: 's', tree: tree(collapsed), can_undo: true, can_redo: false })

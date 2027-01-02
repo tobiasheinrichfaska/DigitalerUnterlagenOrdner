@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { localizeMessage, MAX_LOCALIZE_LEN, MESSAGE_TEMPLATES } from './messages'
+import { localizeMessage, replaceReason, MAX_LOCALIZE_LEN, MESSAGE_TEMPLATES } from './messages'
 import { translate } from '../i18n/index'
 import { en } from '../i18n/en'
 
@@ -329,5 +329,28 @@ describe('whole strings first (audit round 79)', () => {
     const plain = Object.keys(en).filter((k) => !/\{\w+\}/.test(k))
     expect(plain.filter((k) => k.includes('; ')).length).toBeGreaterThan(3)
     for (const k of plain) expect(localizeMessage(t, k), k).toBe(t(k))
+  })
+})
+
+describe('a list of reasons, one for each file (audit round 95)', () => {
+  const CUT = 'h1.pdf: Datei ist unvollständig (PDF-Ende fehlt)'
+  const BAD = 'k.belegtool: Datei beschädigt – nicht importiert: Dokumentstruktur fehlt'
+
+  it('the message of the file before is translated on its own', () => {
+    expect(localizeMessage(t, `${CUT}; ${BAD}`)).toBe(`${localizeMessage(t, CUT)}; ${localizeMessage(t, BAD)}`)
+    expect(localizeMessage(t, CUT)).not.toBe(CUT)
+  })
+
+  it.each([
+    [CUT, CUT, '', ''],
+    [`x: 1; ${CUT}; y: 2`, CUT, '', 'x: 1; y: 2'],
+    [`${CUT}; y: 2`, CUT, 'neu $&', 'neu $&; y: 2'],
+    [`Teilweise importiert — ${CUT}; y: 2`, CUT, 'neu', 'Teilweise importiert — neu; y: 2'],
+    [`gr${CUT}; ${CUT}`, CUT, 'neu', `gr${CUT}; neu`], // the end of another name
+    ['x; a; b: 1', 'a; b: 1', '', 'x'],
+    ['x: 1', CUT, 'neu', null],
+    ['x: 1', undefined, 'neu', null],
+  ])('replaceReason(%j, %j, %j) is %j', (message, reason, next, result) => {
+    expect(replaceReason(message, reason, next)).toBe(result)
   })
 })

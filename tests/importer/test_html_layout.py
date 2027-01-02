@@ -407,10 +407,15 @@ def test_spaced_letters_do_not_run_over_the_amount_beside_them(sheet, spacing):
     "@supports (letter-spacing:1px){h1{color:red}} .weg{display:none}",
     ".letter-spacing:hover{color:red} .weg{display:none}",
     "letter-spacing:hover{color:red} .weg{display:none}",
+    "h1{letter-spacing:1px /* can't */;} .weg{display:none}",
+    "/* background: url(x.png) */ .weg{display:none} /* Ende */",
+    "/* background: linear-gradient(#fff,#eee) */ .weg{display:none} /* Ende */",
+    "/* width:100%; margin:0 auto */ .weg{display:none} /* Ende */",
+    ".da{display:none} /* background: url(x.png) */ .da{display:block} .weg{display:none} /* Ende */",
 ])
-def test_a_spacing_rule_leaves_the_rules_behind_it_alone(sheet):
-    """Audit round 91: in a remark it took the end of the remark along, and hidden text was printed."""
-    data = html_to_pdf(f'<style>{sheet}</style><p>Hallo</p><p class="weg">VERSTECKT</p>').data.getvalue()
+def test_a_remark_or_a_spacing_rule_leaves_the_rules_behind_it_alone(sheet):
+    """Audit rounds 91 and 92: the end of a remark was taken along; hidden text was printed or shown text was missing."""
+    data = html_to_pdf(f'<style>{sheet}</style><p class="da">Hallo</p><p class="weg">VERSTECKT</p>').data.getvalue()
     assert [text for text, _end in _line_ends(data)] == ["Hallo"]
 
 

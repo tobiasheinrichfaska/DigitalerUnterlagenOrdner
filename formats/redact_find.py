@@ -108,17 +108,23 @@ def _unmapped(tp, n: int, deadline: float) -> bool:
     return False
 
 
-def _upright(tp, n: int, deadline: float) -> set:
-    """The turns of the page (degrees) at which some of its text stands upright; text that leans counts for the
-    nearest one. Caller holds the pdfium lock."""
+def _upright(tp, k: int):
+    """The turn of the page (degrees) at which character ``k`` stands upright, leaning ones the nearest; None for a
+    blank or line end pdfium added. Caller holds the pdfium lock."""
     import pypdfium2.raw as pdfium_c
+    if pdfium_c.FPDFText_IsGenerated(tp.raw, k) == 1:
+        return None
+    return round(-math.degrees(pdfium_c.FPDFText_GetCharAngle(tp.raw, k)) / 90) * 90 % 360
+
+
+def _turns(tp, deadline: float) -> set:
+    """All of them on one text page. Caller holds the pdfium lock."""
     turns = set()
-    for k in range(n):
+    for k in range(min(tp.count_chars(), MAX_CHARS_PER_PAGE)):
         if not k % 1000:
             _check_deadline(deadline)
-        if pdfium_c.FPDFText_IsGenerated(tp.raw, k) != 1:
-            turns.add(round(-math.degrees(pdfium_c.FPDFText_GetCharAngle(tp.raw, k)) / 90) * 90 % 360)
-    return turns
+        turns.add(_upright(tp, k))
+    return turns - {None}
 
 
 def _resources(page_obj):
@@ -563,8 +569,7 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
             geometry = (tuple(page.get_bbox()), page.get_rotation(), *page.get_size())
             image = _large_image(page, geometry[0])
             tp = page.get_textpage()
-        has_text, out, unmapped = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry)
-        _add_upright(out, page, tp, bg, patterns, wanted, year_max, deadline, geometry)
+        has_text, out, unmapped = _every_way_up(page, tp, bg, patterns, wanted, year_max, deadline, geometry)
         if facts["present"]:
             with _lock(bg):
                 flat_page = flat[i]
@@ -576,11 +581,10 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
                     flat_page = flat[i]
                     flat_tp = flat_page.get_textpage()
             if flat_tp is not None:
-                flat_has_text, more, flat_unmapped = _text_hits(flat_tp, bg, patterns, wanted, year_max, deadline,
-                                                                geometry)
+                flat_has_text, more, flat_unmapped = _every_way_up(flat_page, flat_tp, bg, patterns, wanted, year_max,
+                                                                   deadline, geometry)
                 has_text = has_text or flat_has_text
                 unmapped = unmapped or flat_unmapped
-                _add_upright(more, flat_page, flat_tp, bg, patterns, wanted, year_max, deadline, geometry)
                 _add_new(out, more)
         with _lock(bg):
             texts = [(_labels(tp, name, rect, field), value, rect)
@@ -599,27 +603,32 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
                         pass
 
 
-def _add_upright(out, page, tp, bg, patterns, wanted, year_max, deadline, geometry) -> None:
-    """pdfium puts the words of a page in the order of the page AS DISPLAYED: on a sheet that lies upside down
-    the groups of an IBAN came backwards and nothing was found. Such text is read once more with the page turned
-    so that it stands upright (the character boxes do not depend on the turn), and what is new is added."""
+def _every_way_up(page, tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
+    """``_text_hits`` of a page whatever way up its text stands. pdfium puts the words in the order of the page AS
+    DISPLAYED: on a sheet upside down the groups of an IBAN came backwards, were not found and looked like phone
+    numbers. So such text is read with the page turned upright (the character boxes do not depend on the turn), and
+    each reading answers only for the text that stands upright in it."""
     with _lock(bg):
-        turns = sorted(_upright(tp, tp.count_chars(), deadline) - {geometry[1]})
+        turns = sorted(_turns(tp, deadline) - {geometry[1]})
+    has_text, out, unmapped = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry,
+                                         geometry[1] if turns else None)
     for turn in turns:
         turned = None
         try:
             with _lock(bg):
                 page.set_rotation(turn)
                 turned = page.get_textpage()
-            _add_new(out, _text_hits(turned, bg, patterns, wanted, year_max, deadline, geometry)[1])
+            out += _text_hits(turned, bg, patterns, wanted, year_max, deadline, geometry, turn)[1]
         finally:
             if turned is not None:
                 with _lock(bg):
                     turned.close()
+    return has_text, out, unmapped
 
 
-def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
-    """``(has text, [(hit, rectangles)], has unmapped characters)`` of one text page."""
+def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry, turn=None) -> tuple:
+    """``(has text, [(hit, rectangles)], has unmapped characters)`` of one text page; with ``turn`` only the hits
+    that stand upright at this turn of the page."""
     with _lock(bg):
         n = tp.count_chars()
         if n > MAX_CHARS_PER_PAGE:
@@ -634,7 +643,7 @@ def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
     if found:
         with _lock(bg):
             for hit in found:
-                boxes = []
+                boxes, upright, askew = [], 0, 0
                 for k in range(hit.start, hit.end):
                     if not (k - hit.start) % 1000:
                         _check_deadline(deadline)
@@ -643,6 +652,12 @@ def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:
                     l, b, r, t = tp.get_charbox(idx_map[k])
                     if r > l and t > b:  # a generated or invisible character has no box
                         boxes.append((l, b, r, t))
+                    if turn is not None:
+                        way = _upright(tp, idx_map[k])
+                        upright += way == turn
+                        askew += way not in (turn, None)
+                if askew > upright:
+                    continue
                 # per line in user space, then to the visible page
                 rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)
                                      for line in geo.group_lines(boxes)) if r is not None]

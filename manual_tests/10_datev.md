@@ -41,7 +41,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Erwartet:**
 - Es erscheint das Kennzeichen **🔗 Mit DATEV verknüpft** mit dem Namen der Quelldatei.
-- War das Dokument beim Öffnen bereits **von jemand anderem ausgecheckt**, steht der Zusatz **· in DATEV ausgecheckt** **sofort** dabei – Sie erfahren die Einschränkung gleich und nicht erst beim Speichern.
+- War das Dokument beim Öffnen bereits **ausgecheckt** (von jemand anderem oder von Ihnen selbst), steht der Zusatz **· in DATEV ausgecheckt** **sofort** dabei – Sie erfahren die Einschränkung gleich und nicht erst beim Speichern.
 - Neben dem Kennzeichen steht die Schaltfläche **Nach DATEV zurückschreiben**.
 
 ---
@@ -66,7 +66,7 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Hinweis:** Ist das Dokument von **Ihnen selbst ausgecheckt**, nimmt DATEV das Zurückschreiben nicht an. BelegTool speichert dann nur die ausgecheckte Datei und meldet „In die ausgecheckte Datei gespeichert — bitte in DATEV einchecken“; eine Sicherung entsteht dabei nicht.
 
-**Hinweis:** Sonderfall „DATEV gelingt, lokales Speichern scheitert“ (z. B. die lokale Datei liegt auf einem schreibgeschützten Laufwerk): Die Meldung „Nach DATEV zurückgeschrieben“ erscheint trotzdem, **zusätzlich** nennt eine Fehlermeldung das gescheiterte lokale Speichern. Die Änderung geht nicht stillschweigend verloren.
+**Hinweis:** Sonderfall „DATEV gelingt, lokales Speichern scheitert“ (z. B. die lokale Datei liegt auf einem schreibgeschützten Laufwerk): Es erscheint **eine** Fehlermeldung, die beides sagt: „Nach DATEV zurückgeschrieben, aber lokal nicht gespeichert.“ und dahinter den Grund. Das **„•“** bleibt stehen. Die Änderung geht nicht stillschweigend verloren.
 
 ---
 
@@ -87,8 +87,8 @@ Der DATEV-Modus legt Dokumente in der lokalen **DATEV Dokumentenablage** ab und 
 
 **Erwartet:**
 - In **jedem** Fall bleibt das Dokument in DATEV **unverändert** – es wird nie stillschweigend überschrieben.
-- Die Meldung nennt den Grund.
-- Ein normales lokales **💾 Speichern** bleibt möglich.
+- Die Meldung nennt den Grund. Ist das Dokument ausgecheckt, steht dahinter in Klammern, von wem (sofern DATEV es mitteilt).
+- BelegTool speichert danach **von selbst lokal**: Die Meldung bleibt stehen, und zusätzlich erscheint **„✓ Gespeichert“**. Hat das Dokument noch keine Datei, öffnet sich „Speichern unter…“; bei einer einfachen PDF fragt BelegTool vorher, ob das Original überschrieben werden soll.
 
 ---
 

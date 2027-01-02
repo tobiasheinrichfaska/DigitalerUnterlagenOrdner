@@ -33,6 +33,30 @@ test.describe('tree drag-and-drop', () => {
     expect(move.node_id ?? move.node_ids).toBeTruthy() // a single Move (node_id) here
   })
 
+  for (const [collapsed, to] of [[true, { new_parent_id: 'root', index: 1 }], [false, { new_parent_id: 'F', index: 0 }]]) {
+    test(`letting go below ${collapsed ? 'a closed' : 'an open'} folder puts the entry ${collapsed ? 'behind' : 'into'} it (audit round 92)`, async ({ page }) => {
+      await installBridge(page)
+      await page.addInitScript((collapsed) => {
+        const api = window.pywebview.api
+        const leaf = (id, name) => ({ id, name, is_folder: false, pdf_length: 1, children: [] })
+        const tree = { id: 'root', name: 'D', is_folder: true, children: [
+          { id: 'F', name: 'mappe', is_folder: true, collapsed, children: [leaf('X', 'innen')] }, leaf('B', 'beta'), leaf('C', 'gamma')] }
+        const open = async () => ({ ok: true, session: 's', tree, can_undo: false, can_redo: false })
+        window.pywebview = { api: new Proxy({}, { get: (_t, p) => (p === 'open' ? open : api[p]) }) }
+      }, collapsed)
+      await page.goto('/')
+      await expect(row(page, 'gamma')).toBeVisible()
+      const box = await row(page, 'mappe').boundingBox()
+      const opts = { clientX: box.x + 60, clientY: box.y + box.height - 3 }
+      const dt = await page.evaluateHandle(() => new DataTransfer())
+      await row(page, 'gamma').dispatchEvent('dragstart', { dataTransfer: dt })
+      await row(page, 'mappe').dispatchEvent('dragover', { dataTransfer: dt, ...opts })
+      await row(page, 'mappe').dispatchEvent('drop', { dataTransfer: dt, ...opts })
+      await expect.poll(() => movesDispatched(page)).toHaveLength(1)
+      expect((await movesDispatched(page))[0]).toMatchObject({ node_id: 'C', ...to })
+    })
+  }
+
   // Audit round 55: the marker below the last row made the list longer; the browser scrolled, the
   // row slid away under the pointer and letting go did nothing.
   test('the marker below the last row does not change the length of the list', async ({ page }) => {

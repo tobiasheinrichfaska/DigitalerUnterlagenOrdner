@@ -120,6 +120,29 @@ test.describe('PDF-Tool DATEV', () => {
     expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual(['update_pdf_bytes', 'save_pdf_bytes', 'save_pdf_bytes'])
   })
 
+  test('nothing is filed when the edits could not be taken over (audit round 92)', async ({ page }) => {
+    await installBridge(page, { connected: false, datevMode: true })
+    await page.addInitScript(() => { window.pywebview.api.update_pdf_bytes = () => ({ ok: false, error: 'Übernahme gescheitert' }) })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    await page.locator('[role="dialog"]').getByRole('button', { name: 'Ablegen' }).click()
+    await expect(page.locator('#pdf-status')).toHaveText(/Übernahme gescheitert/)
+    expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual([])
+  })
+
+  test('without clients the reason is said, and leaving the dialog ends the waiting (audit round 92)', async ({ page }) => {
+    await installBridge(page, { connected: false, datevMode: true })
+    await page.goto('/pdf-tool.html')
+    const status = page.locator('#pdf-status')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    await page.locator('[role="dialog"]').getByRole('button', { name: 'Abbrechen' }).click()
+    await expect(status).toHaveText('')
+    await page.evaluate(() => { window.__clientsResult = { ok: true, clients: [] } })
+    await page.locator('#btn-datev').click()
+    await expect(status).toHaveText(/Keine Mandanten gefunden/)
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  })
+
   test('filing an unedited file says nothing about a local file that needs no saving', async ({ page }) => {
     await installBridge(page, { connected: false, datevMode: true })
     await page.addInitScript(() => { window.__fileResult = { ok: true, provenance: {}, local_error: 'Die Originaldatei wurde nicht überschrieben – zum Überschreiben bitte speichern.', local_kind: 'pdf' } })

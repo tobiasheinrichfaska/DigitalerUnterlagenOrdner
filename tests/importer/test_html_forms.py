@@ -86,6 +86,12 @@ def test_a_hidden_menu_switch_is_no_field(style, tag):
     assert _shown(f"<style>{style}</style><p>{tag}Neues im Mai</p>") == "Neues im Mai"
 
 
+def test_an_empty_box_with_an_ordinary_rule_is_shown_and_a_hidden_list_is_not():
+    """Audit round 92: both unnoticed."""
+    assert _shown('<style>.c{color:red}</style><p><input type="checkbox" class="c">Neu</p>') == "[ ] Neu"
+    assert _shown('<p>Land <select style="display:none"><option>AT</select> Ende</p>') == "Land Ende"
+
+
 @pytest.mark.parametrize("style", [
     ".c{position:absolute;left:0;z-index:-1;opacity:0}", "@media print{.c{display:none}}", ".c:focus{display:none}",
     ".c{display:none}",  # drawn by the page itself: what was ticked must stay visible

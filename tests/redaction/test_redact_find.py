@@ -6,11 +6,13 @@ neighbouring numbers in one line, failures, bridge exposure."""
 import io
 import itertools
 import json
+import math
 import random
 import time
 
 import pikepdf
 import pytest
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from core.api import CoreApi
 from core.redaction import normalize_regions, RedactionError
@@ -74,7 +76,8 @@ def test_a_page_lying_the_wrong_way_round_is_read_like_an_upright_one(text, rota
              "Steuer-ID 86 095 742 719 geb. 01.02.1980"]
     pdf = make_turned_pdf(lines, text, rotate)
     matches = find_matches(pdf, year_max=2027)["matches"]
-    assert {IBAN, "0721 123456", "max@muster.de", "86 095 742 719", "01.02.1980"} <= {m["text"] for m in matches}
+    # exactly these: read backwards, the groups of the IBAN look like a phone number (audit round 92)
+    assert {IBAN, "0721 123456", "max@muster.de", "86 095 742 719", "01.02.1980"} == {m["text"] for m in matches}
     (iban,) = {m["match"] for m in matches if m["text"] == IBAN}  # once, however often the page is read
     api, sid, nid = _open(tmp_path, pdf)
     assert rd(api, sid, nid, [m["region"] for m in matches if m["match"] == iban], confirmed=True)["ok"]
@@ -83,14 +86,29 @@ def test_a_page_lying_the_wrong_way_round_is_read_like_an_upright_one(text, rota
         assert dark_fraction(image, region) > 0.95
 
 
-def test_a_stamp_across_an_upright_page_is_read_too():
-    """Audit round 91: one page, two directions."""
-    both = make_turned_pdf([f"Konto {IBAN}"]), make_turned_pdf(["Steuer-ID 86 095 742 719"], 180)
-    with pikepdf.open(io.BytesIO(both[0])) as page, pikepdf.open(io.BytesIO(both[1])) as stamp:
-        ops = page.pages[0].Contents.read_bytes() + b"\n" + stamp.pages[0].Contents.read_bytes().replace(b" 421 ", b" 200 ")
+@pytest.mark.parametrize("stamp", [90, 180, 270])
+def test_a_stamp_across_an_upright_page_is_read_too(stamp):
+    """Audit round 91: one page, two directions. Round 92: each read for itself, nothing is found backwards."""
+    both = make_turned_pdf([f"Konto {IBAN}"]), make_turned_pdf(["Steuer-ID 86 095 742 719"], stamp)
+    with pikepdf.open(io.BytesIO(both[0])) as page, pikepdf.open(io.BytesIO(both[1])) as turned:
+        ops = page.pages[0].Contents.read_bytes() + b"\n" + b"1 0 0 1 0 -200 cm " + turned.pages[0].Contents.read_bytes()
         page.pages[0].Contents = page.make_stream(ops)
         page.save(out := io.BytesIO())
-    assert {m["text"] for m in find_matches(out.getvalue())["matches"]} >= {IBAN, "86 095 742 719"}
+    assert {m["text"] for m in find_matches(out.getvalue())["matches"]} == {IBAN, "86 095 742 719"}
+
+
+def test_a_hit_that_leans_between_two_directions_is_kept():
+    """Audit round 92: text that leans by about 45 degrees; the way most of its letters stand decides."""
+    ops, at = [], 0.0
+    for part, angle in (("max@muster", 44), (".de", 46)):
+        c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        x, y = 200 + 0.7071 * at, 300 + 0.7071 * at
+        ops.append(f"BT /F1 10 Tf {c:.4f} {s:.4f} {-s:.4f} {c:.4f} {x:.2f} {y:.2f} Tm ({part}) Tj ET")
+        at += stringWidth(part, "Helvetica", 10)
+    with pikepdf.open(io.BytesIO(make_turned_pdf(["x"]))) as page:
+        page.pages[0].Contents = page.make_stream("\n".join(ops).encode())
+        page.save(out := io.BytesIO())
+    assert {m["text"] for m in find_matches(out.getvalue())["matches"]} == {"max@muster.de"}
 
 
 def test_a_stamp_annotation_upside_down_is_read_too():

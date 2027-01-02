@@ -70,7 +70,52 @@ def test_cache_invalidate_node():
     assert c.size == 1000
 
 
+# Audit round 88: a wrong count of the bytes held let the cache grow without an end, or kept nothing any more.
+def test_cache_counts_an_overwritten_page_once():
+    c = RenderCache(budget_bytes=10_000)
+    for size in (1000, 300, 700):
+        c.put(("a", 1, 0, 100), bytes(size))
+        assert (c.size, len(c)) == (size, 1)
+
+
+def test_cache_that_shrinks_drops_the_least_used_pages_and_counts_on():
+    c = RenderCache(budget_bytes=10_000)
+    for page in range(4):
+        c.put(("a", 1, page, 100), bytes(1000))
+    c.get(("a", 1, 0, 100))
+    c.set_budget(2500)
+    assert [page for page in range(4) if ("a", 1, page, 100) in c] == [0, 3]
+    assert (c.size, c.free()) == (2000, 500)
+
+
 # --- RenderService foreground ---------------------------------------------
+
+def test_a_full_cache_takes_the_page_the_user_looks_at():
+    svc = RenderService(FakeRenderer(), budget_bytes=2500)
+    svc.render_window("a", 1, b"x", 0, 5, 100)
+    assert [page for page in range(5) if ("a", 1, page, 100) in svc.cache] == [3, 4]
+
+
+def test_looking_at_a_page_ends_the_work_ahead_for_the_one_before():
+    """Audit round 88."""
+    def render(data, page, dpi):
+        if data == b"ahead":
+            svc.render_window("b", 1, b"now", 0, 1, 100)
+        return b"page"
+    svc = RenderService(render, budget_bytes=10**7, cpu_load=lambda: 0.0, max_workers=1)
+    assert svc.fill_until_idle([("a", 1, 50)], "a", 0, lambda nid: b"ahead", 100) < 5
+    assert svc.predicted("b", total=9)[0] == 0
+
+
+def test_an_entry_that_is_gone_leaves_no_failed_page_behind():
+    """Audit round 88: undo brings it back, and its page is tried anew."""
+    answers = [b"", b"", b"page"]
+    svc = RenderService(lambda *_a: answers.pop(0), budget_bytes=10**7)
+    for _ in range(2):
+        assert svc.render_window("a", 1, b"x", 0, 1, 100) == [b""]
+    svc.prune(["b"])
+    assert svc.render_window("a", 1, b"x", 0, 1, 100) == [b"page"]
+
 
 def test_render_window_caches_pages():
     fake = FakeRenderer()

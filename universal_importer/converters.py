@@ -6,6 +6,7 @@ into a single PDF (`ConvertedPDF`). No detection/dispatch logic lives here — t
 """
 
 import base64
+import bisect
 import codecs
 import ctypes
 import gc
@@ -40,6 +41,7 @@ from xhtml2pdf import parser as pisa_parser
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
 from xhtml2pdf import util as pisa_util
+from xhtml2pdf.builders import block as pisa_block
 from xhtml2pdf.builders import flex as pisa_flex
 from xhtml2pdf.builders.flex import table_column_widths
 from xhtml2pdf.builders.position import PageArea, PositionAnchor
@@ -758,6 +760,19 @@ def _needs_more(content, height) -> bool:
     return not isinstance(content, (HRFlowable, Spacer))
 
 
+def _only_text(content) -> bool:
+    """No picture, which gives way if it takes half of the table: it can be drawn smaller."""
+    if isinstance(content, (list, tuple)):
+        return all(_only_text(part) for part in content)
+    if isinstance(content, Table):
+        return _only_text(content._cellvalues)
+    if hasattr(content, "_content"):
+        return _only_text(content._content)
+    if isinstance(content, Paragraph):
+        return not any(getattr(getattr(frag, "cbDefn", None), "width", None) for frag in content.frags)
+    return isinstance(content, (str, Spacer, HRFlowable)) or content is None
+
+
 class _Table(PmlTable):
     """xhtml2pdf's table, with only the row cut that has to be, and the other rows left as they are.
 
@@ -782,6 +797,14 @@ class _Table(PmlTable):
         self._rowHeights = [asked[i] if h is None else h for i, h in enumerate(self._rowHeights)]
 
     def _wrapInside(self, availWidth, availHeight):  # noqa: N802,N803
+        if not hasattr(self, "_asked"):
+            self._asked = list(self._colWidths), getattr(self, "totalWidth", availWidth)
+        elif availWidth != self._laid_out_at:
+            # reportlab computes the places of the columns once, xhtml2pdf keeps the widths of the first time,
+            # and that is often a trial at another width: amounts stood beside their column or the sheet
+            self._argW[:], self.totalWidth = self._asked
+            self._colWidths, self._width_calculated_once = self._argW, None
+        self._laid_out_at = availWidth
         return super()._wrapInside(self._widen_narrow_columns(availWidth), availHeight)
 
     def _widen_narrow_columns(self, available) -> float:
@@ -803,7 +826,7 @@ class _Table(PmlTable):
             return below(points, [each + 0.02 for each in padding])
 
         def widened(wide) -> list:
-            points = [needed[i] + 1 if i in wide else w for i, w in enumerate(declared)]  # 1: rounding
+            points = [needed[i] + spare if i in wide else w for i, w in enumerate(declared)]
             rest = sum(w for i, w in enumerate(points) if w is not None and i not in wide)
             room = total - sum(points[i] for i in wide)
             if rest > room > 0:  # the others give way
@@ -811,17 +834,17 @@ class _Table(PmlTable):
             return points
 
         wide = crushed(declared)
-        if not wide and all(w is None for w in widths):
-            return available
         needed = table_column_widths(self, self.canv, [w if isinstance(w, str) else None for w in widths], spans=True)[0]
+        left = total - sum(needed)  # a table in a table was given half a point for all of its columns
+        spare = min(0.5, left / len(needed)) if left > 0 else 0.5  # against rounding
         # as in a browser, no column is narrower than its longest word, if there is room for all of them
         words, more = set(), below(declared, needed)
         while more:
             words |= more
             points = widened(words)
             more = below(points, needed) - words
-        # half the table is no word but a picture or another table
-        if words and sum(w or 0 for w in points) <= total + 0.01 and max(needed[i] for i in words) < total / 2:
+        if words and sum(w or 0 for w in points) <= total + 0.01 and all(
+                needed[i] < total / 2 or all(_only_text(row[i]) for row in self._cellvalues) for i in words):
             widths[:] = points
             return available
         wide.update(i for i in narrow if declared[i] < needed[i] < total / 2)
@@ -970,6 +993,15 @@ def _paragraph_widths(paragraph, style) -> tuple:
     return tuple(width + more for width in _xhtml2pdf_paragraph_widths(paragraph, style))
 
 
+def _content_widths(content, canv) -> tuple:
+    """Least and best width of what stands below each other. xhtml2pdf laid a box with a padding out "without
+    an end" for it, and the table in the box kept that: its amounts were drawn millions of points aside."""
+    sizes = [item.content_widths(canv) if hasattr(item, "content_widths") else
+             _xhtml2pdf_content_widths([item], canv) for item in content] or [(0, 0)]
+    low, high = map(max, zip(*sizes))
+    return min(low, high), high
+
+
 def _stack_flowables(content, width, canv, *height) -> tuple:
     """With the marks that say where a "position:absolute" or "relative" box stands: they have no height
     and were left out, and a label in the corner of a card (flex, inline-block) was never painted."""
@@ -989,25 +1021,62 @@ def _last_baseline(flowable):
     return _xhtml2pdf_last_baseline(getattr(flowable, "above", flowable))
 
 
+def _flex_item_content(item):
+    """What is to be kept together has no width of its own here and cost the whole page its layout."""
+    item.content = _cell_content(item.content)
+    _xhtml2pdf_flex_item(item)
+
+
+def _inline_box_wrap(box, width, height):
+    """Asked for its best width ("without an end"), a box of "width:100%" took that as its basis and lay
+    millions of points beside the sheet. A browser takes such a percentage as "auto"; laid out, the box then is
+    a share of its own words, which stand out of it there. Here it gets the room of the longest one."""
+    box.content = _cell_content(box.content)
+    named = box.css_width
+    if width > pisa_flex.LARGE / 2 and named.kind == "percent":
+        box.css_width, box.follows_content = pisa_flex.AUTO, True
+    elif named.kind == "percent" and getattr(box, "follows_content", False) and _only_text(box.content):
+        least = pisa_flex.content_widths(box.content, getattr(box, "canv", None))[0]
+        if named.resolve(width) < least:
+            box.css_width = pisa_flex.CSSLength("length", least)
+    try:
+        return _xhtml2pdf_inline_box_wrap(box, width, height)
+    finally:
+        box.css_width = named
+
+
+def _add_empty(table, x, y):
+    """In the order of the columns, in which xhtml2pdf puts them in: a rowspan right of a colspan had pushed
+    the amount behind it out of the table. And once: where two of them cross, one place is taken."""
+    at = bisect.bisect_left(table.span, (x, y))
+    if table.span[at:at + 1] != [(x, y)]:
+        table.span.insert(at, (x, y))
+
+
 _MAX_ADDED_PAGES = 50
 
 
-def _shows_something(entry, canvas, width) -> bool:
-    """An empty box and one pushed off the sheet ("left:-9999px", to hide it) ask for no page of their own."""
-    entry.box.wrapOn(canvas, width, pisa_flex.LARGE)
-    left = entry._length("left", width) or 0
-    return -entry.box.width < left < width and any(
-        item.height > 2 or isinstance(item.flowable, PositionAnchor) for item in entry.box._entries)
+def _shows_something(entry, canvas, area) -> bool:
+    """An empty box and one pushed off the sheet ("left:-9999px", to hide it) ask for no page of their own.
+    Laid out by the painting itself, only without the ink: a table keeps the columns of its first layout."""
+    box, seen = entry.box, []
+    box.drawOn = lambda _canvas, x, _y: seen.append(area.x - box.width < x < area.x + area.width)
+    try:
+        entry.paint(canvas, 0, area, 0)
+    finally:
+        del box.drawOn
+    return all(seen) and any(
+        item.height > 2 or isinstance(item.flowable, PositionAnchor) for item in box._entries)
 
 
 def _end_build(doc):
     """Pages behind the end of the text for the boxes that stand further down ("position:absolute;
     top:1100px"): xhtml2pdf paints each on the page it falls on, and a page that never came was no loss to it."""
     first = getattr(doc, "pisaInitialBlock", None) or PageArea.of_template(doc.pageTemplate)
-    wanted = [1 + int((entry._length("top", first.height) or 0) // first.height)
-              for entry in getattr(doc, "pisaPositioned", ())
-              if entry.box is not None and entry.mode == "absolute" and entry.container is None
-              and _shows_something(entry, doc.canv, first.width)]
+    missing = [(1 + int((entry._length("top", first.height) or 0) // first.height), entry)
+               for entry in getattr(doc, "pisaPositioned", ())
+               if entry.box is not None and entry.mode == "absolute" and entry.container is None]
+    wanted = [page for page, entry in missing if page > doc.page and _shows_something(entry, doc.canv, first)]
     limit = max(doc.page, 1) + _MAX_ADDED_PAGES
     _cells.too_far = any(page > limit for page in wanted)
     pages = max((page for page in wanted if page <= limit), default=0)
@@ -1054,7 +1123,10 @@ def _draw_background(canvas, reader, *box, natural, repeat="repeat", **place):
 
 _xhtml2pdf_height = pisa_tables._height
 _xhtml2pdf_paragraph_widths = pisa_flex._paragraph_widths
+_xhtml2pdf_content_widths = pisa_flex.content_widths
 _xhtml2pdf_stack_flowables = pisa_flex.stack_flowables
+_xhtml2pdf_flex_item = pisa_flex.FlexItem.__post_init__
+_xhtml2pdf_inline_box_wrap = pisa_flex.InlineBox.wrap
 _xhtml2pdf_last_baseline = pisa_flex.flowable_last_baseline
 _xhtml2pdf_background_reader = pisa_util.getBackgroundImageReader
 _xhtml2pdf_draw_background = pisa_util.drawBackgroundImage
@@ -1069,8 +1141,12 @@ pisa_tables._height = _row_height
 pisa_util.getBackgroundImageReader = _background_reader
 pisa_util.drawBackgroundImage = _draw_background
 pisa_flex._paragraph_widths = _paragraph_widths
+pisa_flex.content_widths = pisa_block.content_widths = _content_widths
 pisa_flex.stack_flowables = _stack_flowables
 pisa_flex.flowable_last_baseline = _last_baseline
+pisa_flex.FlexItem.__post_init__ = _flex_item_content
+pisa_flex.InlineBox.wrap = _inline_box_wrap
+pisa_tables.TableData.add_empty = _add_empty
 PmlBaseDoc.handle_keepWithNext = _keep_with_next
 PmlBaseDoc._endBuild = _end_build
 

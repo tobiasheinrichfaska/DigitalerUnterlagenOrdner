@@ -238,10 +238,12 @@ describe('races', () => {
     await startMode({ find_redaction_matches: () => d.promise })
     fireEvent.click(screen.getByRole('button', { name: 'Balken hinzufügen' }))
     find()
+    expect(screen.getByTestId('search-status')).toHaveTextContent('Suche läuft…')
     expect(screen.getByRole('button', { name: 'Als Kopie schwärzen' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Auf Original anwenden…' })).toBeDisabled()
     d.resolve(RESULT)
     await waitFor(() => expect(hits()).toHaveLength(2))
+    expect(screen.getByTestId('search-status')).not.toHaveTextContent('Suche läuft…')
     expect(screen.getByRole('button', { name: 'Als Kopie schwärzen' })).toBeEnabled()
   })
 

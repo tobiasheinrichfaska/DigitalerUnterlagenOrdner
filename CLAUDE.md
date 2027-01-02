@@ -710,7 +710,9 @@ write-back does not mark folder/name/tag/status changes as saved. Guards: `tests
 ### Persistence / save policy (v3.6.0)
 **Root node metadata is intentionally NOT persisted** (owner decision 2026-11-28): the ROOT node's own
 name/tags/status are not stored in the `.belegtool`; the document name comes from the file name and only
-descendants carry name/tags/status. Don't "fix" this as a round-trip gap.
+descendants carry name/tags/status. Don't "fix" this as a round-trip gap. What the code does today: only the NAME is dropped;
+tags, status and period of the root are written and read back (R6-I-3, `test_root_status_tags_period_roundtrip`). The UI neither
+shows nor sets them, so nobody notices; whether text or code is to follow is an open owner question (audit 91).
 
 The file stores **only `current_pdf_data` per node** — never a separate original.
 So a **committed** node ("Lesbarkeit geprüft" = a `Compress` was applied) saves only

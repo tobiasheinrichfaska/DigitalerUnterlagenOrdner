@@ -63,3 +63,21 @@ describe('a failed save surfaces its error (audit v4, W-2)', () => {
     expect(screen.queryByText(/cancelled/)).toBeNull()
   })
 })
+
+describe('the answer to „mit Alternativen speichern?“ reaches the host (audit round 91)', () => {
+  it.each([['Original speichern', false], ['Wie geplant speichern', true]])('%s', async (button, store) => {
+    const calls = installBridge(TREE, { save_info: () => ({ ok: true, has_alternatives: true, count: 2 }) })
+    render(<App />)
+    await screen.findByText(/beta/)
+    fireEvent.click(screen.getByLabelText('Weitere Speicheroptionen'))
+    fireEvent.click(await screen.findByText('Speichern unter…'))
+    fireEvent.click(await screen.findByText(button))
+    await waitFor(() => expect(count(calls, 'save_file_as')).toBe(1))
+    expect(callsOf(calls, 'save_file_as')[0].args[1]).toBe(store)
+    await settle(30)
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    fireEvent.click(await screen.findByText(button))
+    await waitFor(() => expect(count(calls, 'save_file')).toBe(1))
+    expect(callsOf(calls, 'save_file')[0].args[1]).toBe(store)
+  })
+})

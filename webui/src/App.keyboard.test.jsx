@@ -217,6 +217,16 @@ describe('App keyboard — carry is cleared by whole-document changes (AP-1)', (
     expect(screen.queryByText(/alpha/)).toBeNull()
   })
 
+  it.each([['s', 'save_file'], ['e', null]])('Ctrl+%s while carrying drops the entry first, then does it (audit round 91)', async (key, method) => {
+    const calls = await renderApp({ save_info: () => ({ ok: true, has_alternatives: false }) })
+    fireEvent.click(screen.getByText(/beta/))
+    fireEvent.keyDown(window, { key: 'Insert' })
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key, ctrlKey: true })
+    if (method) await waitFor(() => expect(calls.some((c) => c.method === method)).toBe(true))
+    else await screen.findByText('Exportieren')
+    expect(lastDispatch(calls)).toMatchObject({ type: 'Move', node_id: 'B' })
+  })
   it('undo while carrying shows the new tree', async () => {
     await renderApp({
       open: () => ({ ok: true, session: 's', tree: TREE, can_undo: true, can_redo: false }),

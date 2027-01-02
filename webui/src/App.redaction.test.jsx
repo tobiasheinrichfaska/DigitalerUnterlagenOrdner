@@ -211,6 +211,8 @@ describe('drawing bars', () => {
     draw(overlay(1), [40, 80], [200, 160])
     expect(screen.getAllByTestId('redact-bar').map((b) => b.getAttribute('aria-label'))).toEqual(
       ['Schwärzbalken 1 auf Seite 1', 'Schwärzbalken 2 auf Seite 2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Original anwenden…' }))
+    expect((await screen.findByRole('alertdialog')).textContent).toMatch(/2 Balken auf den Seiten 1[–, -]+2 von/)
   })
 
   it('rasterize-all is passed on', async () => {

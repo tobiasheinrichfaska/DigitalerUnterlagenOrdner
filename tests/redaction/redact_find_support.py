@@ -43,9 +43,10 @@ def make_text_pdf(pages, rotate=0, crop=None, user_unit=None, size=(612, 792)) -
 _STANDS = {0: (1, 0, 0, 1), 90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}
 
 
-def make_turned_pdf(lines, text=0, rotate=0) -> bytes:
+def make_turned_pdf(lines, text=0, rotate=0, size=10) -> bytes:
     """A4 page whose ``lines`` are turned by ``text`` degrees, each word a text of its own as browsers and text
-    recognition write them; ``rotate`` is the turn of the page (upright when both are equal)."""
+    recognition write them; ``rotate`` is the turn of the page (upright when both are equal). A negative ``size``
+    turns every letter round once more."""
     pdf = pikepdf.Pdf.new()
     pdf.add_blank_page(page_size=(595, 842))
     a, b, c, d = _STANDS[text]
@@ -54,7 +55,7 @@ def make_turned_pdf(lines, text=0, rotate=0) -> bytes:
         right = -150.0
         for word in line.split(" "):
             x, y = 297 + a * right - c * 20 * row, 421 + b * right - d * 20 * row
-            ops.append(f"BT /F1 10 Tf {a} {b} {c} {d} {x:g} {y:g} Tm ({_esc(word)}) Tj ET")
+            ops.append(f"BT /F1 {size} Tf {a} {b} {c} {d} {x:g} {y:g} Tm ({_esc(word)}) Tj ET")
             right += stringWidth(word + " ", "Helvetica", 10)
     font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)
     page = pdf.pages[0]

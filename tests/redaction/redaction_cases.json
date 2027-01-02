@@ -91,6 +91,13 @@
 
     {"id": "mixed-line", "text": "Max Mustermann, geb. 12.03.1980, Tel. 0721 1234567, max@example.de, IBAN DE89 3704 0044 0532 0130 00, BIC COBADEFFXXX",
      "expect": [["geburtsdatum", "12.03.1980"], ["telefon", "0721 1234567"], ["email", "max@example.de"], ["iban", "DE89 3704 0044 0532 0130 00"], ["bic", "COBADEFFXXX"]]},
+    {"id": "phone-twice", "text": "0721 123456 0721 123456", "expect": [["telefon", "0721 123456"], ["telefon", "0721 123456"]]},
+    {"id": "stid-couple-slash", "text": "IdNr. 86095742719/57549285017", "expect": [["steuer_id", "86095742719"], ["steuer_id", "57549285017"]]},
+    {"id": "stid-couple-spaced-slash", "text": "IdNr. 86 095 742 719/57 549 285 017", "expect": [["steuer_id", "86 095 742 719"], ["steuer_id", "57 549 285 017"]]},
+    {"id": "stid-couple-comma", "text": "IdNr. 86095742719,57549285017", "expect": [["steuer_id", "86095742719"], ["steuer_id", "57549285017"]]},
+    {"id": "stnr-stid-slash", "text": "35001/12345/86095742719", "expect": [["steuernummer", "35001/12345"], ["steuer_id", "86095742719"]]},
+    {"id": "stid-not-in-a-longer-number", "text": "Az. 4711/86095742719", "expect": []},
+    {"id": "leader-ends-a-number", "text": "0721 ........ 12345678", "expect": []},
     {"id": "plain-words", "text": "Rechnung Nr. 2024-0815 vom 12.03.2020 über 1.234,56 EUR, Seite 3 von 12", "expect": []}
   ]
 }

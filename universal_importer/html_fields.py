@@ -17,7 +17,8 @@ _SELECT = re.compile(r"(<select\b[^>]{0,4000}>)((?:(?!</?select)[\s\S])*)</selec
 _STYLE = re.compile(r"<style\b[^>]{0,4000}>((?:(?!</?style)[\s\S])*)</style\s*>", re.I)
 _FIELD = re.compile(r"<(?:input|textarea|select)\b", re.I)
 _WHOLE_TAG = re.compile(r"""<(?:=\s{0,9}(?:"[^"]*+"|'[^']*+')|[^<>=]++|=)*+>""")
-_COMMENT = re.compile(r"/\*(?:(?!/\*)[\s\S])*?\*/")
+# a remark of a sheet up to its first end (without one: the rest); "/*" in a text or an address is none
+_REMARK = re.compile(r"""("[^"\n]*+"?|'[^'\n]*+'?|\burl\([^)]*+)|/\*(?:(?!\*/)[\s\S])*+(?:\*/)?""", re.I)
 _MEDIA = re.compile(r"@media\b[^{}@]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.I)
 _RULE = re.compile(r"(?:^|(?<=[{}]))([^{}]*)\{([^{}]*)\}")
 _NOT_SHOWN = re.compile(r"display\s*:\s*none", re.I)
@@ -25,6 +26,10 @@ _SIMPLE = re.compile(r"""([a-z]\w*)?((?:[.#][\w-]+|\[type\s*=\s*["']?\w+["']?\])
 _PART = re.compile(r"""([.#])([\w-]+)|\[type\s*=\s*["']?(\w+)""", re.I)
 _MAX_RULES = 1000  # each is compared with every check box
 _NO_TEXT = frozenset(("hidden", "submit", "button", "reset", "image", "file", "color"))
+
+
+def without_remarks(sheet: str) -> str:
+    return _REMARK.sub(lambda m: m[1] or "", sheet)
 
 
 class _Attributes(HTMLParser):
@@ -64,7 +69,7 @@ def _hiding_selectors(html: str) -> list:
     only the last element counts; one with a state (``:checked``) hides nothing for sure."""
     found = []
     for sheet in _STYLE.findall(html):
-        for selectors, rules in _RULE.findall(_MEDIA.sub("", _COMMENT.sub("", sheet))):
+        for selectors, rules in _RULE.findall(_MEDIA.sub("", without_remarks(sheet))):
             if not _NOT_SHOWN.search(rules):
                 continue
             for selector in selectors.split(","):

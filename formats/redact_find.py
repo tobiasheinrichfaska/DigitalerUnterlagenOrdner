@@ -50,6 +50,7 @@ MAX_FIELD_PATHS = 100_000
 _BAD_FORM = ("Die Datei kann nicht geprüft werden (fehlerhaftes Formular) und wird deshalb nicht "
              "durchsucht.")
 MAX_OUTSIDE = 200
+CHECK_DIGITS = frozenset(("iban", "steuer_id", "ustid"))
 IMAGE_SHARE = 0.4                   # pictures covering this share of a page may hold unsearched text
 LABEL_LEFT_PT = 220.0               # how far left of a form field its label is looked for
 LABEL_ABOVE_PT = 18.0               # and how far above it
@@ -114,7 +115,8 @@ def _upright(tp, k: int):
     import pypdfium2.raw as pdfium_c
     if pdfium_c.FPDFText_IsGenerated(tp.raw, k) == 1:
         return None
-    return round(-math.degrees(pdfium_c.FPDFText_GetCharAngle(tp.raw, k)) / 90) * 90 % 360
+    half = 180 if pdfium_c.FPDFText_GetFontSize(tp.raw, k) < 0 else 0  # a negative size turns the letters round
+    return (round(-math.degrees(pdfium_c.FPDFText_GetCharAngle(tp.raw, k)) / 90) * 90 + half) % 360
 
 
 def _turns(tp, deadline: float) -> set:
@@ -607,7 +609,8 @@ def _every_way_up(page, tp, bg, patterns, wanted, year_max, deadline, geometry) 
     """``_text_hits`` of a page whatever way up its text stands. pdfium puts the words in the order of the page AS
     DISPLAYED: on a sheet upside down the groups of an IBAN came backwards, were not found and looked like phone
     numbers. So such text is read with the page turned upright (the character boxes do not depend on the turn), and
-    each reading answers only for the text that stands upright in it."""
+    each reading answers only for the text that stands upright in it, and for a number whose check digits are
+    right: two layers of text a little apart can be read on the sheet as it lies only."""
     with _lock(bg):
         turns = sorted(_turns(tp, deadline) - {geometry[1]})
     has_text, out, unmapped = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry,
@@ -618,7 +621,7 @@ def _every_way_up(page, tp, bg, patterns, wanted, year_max, deadline, geometry) 
             with _lock(bg):
                 page.set_rotation(turn)
                 turned = page.get_textpage()
-            out += _text_hits(turned, bg, patterns, wanted, year_max, deadline, geometry, turn)[1]
+            _add_new(out, _text_hits(turned, bg, patterns, wanted, year_max, deadline, geometry, turn)[1])
         finally:
             if turned is not None:
                 with _lock(bg):
@@ -656,7 +659,7 @@ def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry, turn=None
                         way = _upright(tp, idx_map[k])
                         upright += way == turn
                         askew += way not in (turn, None)
-                if askew > upright:
+                if askew > upright and not (hit.confidence == "validated" and hit.pattern in CHECK_DIGITS):
                     continue
                 # per line in user space, then to the visible page
                 rects = [r for r in (_on_page(line, bbox, rotation, w_pt, h_pt)

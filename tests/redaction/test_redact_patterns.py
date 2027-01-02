@@ -43,7 +43,7 @@ def test_iban_mod97_rejects_every_single_digit_change():
                 assert not rp.iban_checksum_ok(base[:i] + d + base[i + 1:])
 
 
-@pytest.mark.parametrize("sid", ["65929970489", "86095742719", "47036892816", "57549285017", "25768131411"])
+@pytest.mark.parametrize("sid", ["65929970489", "86095742719", "47036892816", "57549285017", "25768131411", "24639076560"])
 def test_steuer_id_accepts_published_examples(sid):
     assert rp.steuer_id_ok(sid)
 
@@ -370,6 +370,19 @@ def test_prose_does_not_hide_a_phone_number():
 ])
 def test_further_spellings(text, pattern, value):
     assert _found(text) == [(pattern, value)]
+
+
+@pytest.mark.parametrize("leader", ["." * 40, "_" * 25, "-" * 30, ". " * 20, " " + "." * 12 + " ", "\u2026" * 9, "\u00b7" * 20])
+@pytest.mark.parametrize("label,value", [
+    ("Telefon:", "0721 123456"), ("E-Mail:", "max@beispiel.de"), ("Steuer-ID:", "86 095 742 719"),
+    ("Steuernummer:", "2893081508152"), ("Geburtsdatum:", "01.02.1980"), ("geb. am", "1980-02-01"),
+    ("IBAN:", "DE89 3704 0044 0532 0130 00"), ("USt-IdNr.:", "DE123456788"), ("BIC", "COBADEFFXXX"),
+])
+def test_a_value_behind_a_leader_is_found_whole(leader, label, value):
+    """Audit round 93: forms print a line of dots or strokes between label and value; most values were missed."""
+    text = f"{label}{leader}{value}\r\nOrt{leader}Karlsruhe"
+    [hit] = PS.find(text, year_max=2026)
+    assert hit.text == value == text[hit.start:hit.end]
 
 
 def test_an_unlabelled_wrapped_number_is_flagged():

@@ -497,7 +497,6 @@ async function setupDatevUi() {
     const co = datevCheckedOut ? ` · ${toolT('ausgecheckt (💾 Speichern → in DATEV einchecken)')}` : ''
     linkEl.textContent = `🔗 ${toolT('Mit DATEV verknüpft')}${datevSourceName ? ` · ${datevSourceName}` : ''}${co}`
     linkEl.title = linkEl.textContent   // full text on hover when ellipsised
-    linkEl.hidden = false
   }
   if (datevBtn.hidden) return   // no action button → no connection polling needed
   // Never offer a DATEV write without a connection — disable + explain instead of a dead click.

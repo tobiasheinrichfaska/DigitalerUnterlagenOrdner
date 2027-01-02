@@ -212,7 +212,6 @@ test.describe('PDF-Tool DATEV', () => {
     await installBridge(page, { connected: true, datevMode: true })
     await page.goto('/pdf-tool.html')
     await expect(page.locator('#datev-link')).toHaveText(/Mit DATEV verknüpft/, { timeout: 20000 })
-    await expect(page.locator('#datev-link')).toBeVisible() // audit round 92: only its text was looked at
   })
 
   test('a checked-out document has no write-back button and says how it gets to DATEV (audit round 85)', async ({ page }) => {

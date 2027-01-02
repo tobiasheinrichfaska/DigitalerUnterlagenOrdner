@@ -6,11 +6,13 @@ neighbouring numbers in one line, failures, bridge exposure."""
 import io
 import itertools
 import json
+import math
 import random
 import time
 
 import pikepdf
 import pytest
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from core.api import CoreApi
 from core.redaction import normalize_regions, RedactionError
@@ -93,6 +95,20 @@ def test_a_stamp_across_an_upright_page_is_read_too(stamp):
         page.pages[0].Contents = page.make_stream(ops)
         page.save(out := io.BytesIO())
     assert {m["text"] for m in find_matches(out.getvalue())["matches"]} == {IBAN, "86 095 742 719"}
+
+
+def test_a_hit_that_leans_between_two_directions_is_kept():
+    """Audit round 92: text that leans by about 45 degrees; the way most of its letters stand decides."""
+    ops, at = [], 0.0
+    for part, angle in (("max@muster", 44), (".de", 46)):
+        c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        x, y = 200 + 0.7071 * at, 300 + 0.7071 * at
+        ops.append(f"BT /F1 10 Tf {c:.4f} {s:.4f} {-s:.4f} {c:.4f} {x:.2f} {y:.2f} Tm ({part}) Tj ET")
+        at += stringWidth(part, "Helvetica", 10)
+    with pikepdf.open(io.BytesIO(make_turned_pdf(["x"]))) as page:
+        page.pages[0].Contents = page.make_stream("\n".join(ops).encode())
+        page.save(out := io.BytesIO())
+    assert {m["text"] for m in find_matches(out.getvalue())["matches"]} == {"max@muster.de"}
 
 
 def test_a_stamp_annotation_upside_down_is_read_too():

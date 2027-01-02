@@ -373,4 +373,35 @@ test.describe('redaction bars', () => {
     await expect(bar).toHaveCount(1)
     expect(await redactCalls(page)).toHaveLength(0)
   })
+
+  // Audit round 99: with a high zoom the bar stayed cut off at the side; a second click counts as well.
+  test('"Anzeigen" shows the whole bar, also when a piece of it stands in the view already', async ({ page }) => {
+    await startMode(page, 3)
+    await resize(page, { width: 1700, height: 900 })
+    await page.getByRole('button', { name: 'Treffer suchen' }).click()
+    for (let i = 0; i < 20; i++) {
+      const more = page.getByRole('button', { name: 'größer', exact: true })
+      if (await more.isDisabled()) break
+      await more.click()
+    }
+    const show = page.getByRole('button', { name: 'Treffer auf Seite 3 anzeigen: DE89 3704' })
+    const scroller = page.locator('.win-preview')
+    const bar = page.getByTestId('redact-bar')
+    await show.click()
+    for (const side of ['right', 'left', 'away']) {
+      await bar.evaluate((el, where) => {
+        const pane = el.closest('.win-preview')
+        const [b, v] = [el.getBoundingClientRect(), pane.getBoundingClientRect()]
+        if (where === 'away') pane.scrollTop = 0
+        else pane.scrollLeft += where === 'right' ? b.right - v.left - 30 : b.left - v.right + 50
+      }, side)
+      const gap = async () => {
+        const [b, v] = [await bar.boundingBox(), await scroller.boundingBox()]
+        return Math.max(v.x - b.x, b.x + b.width - v.x - v.width, v.y - b.y, b.y + b.height - v.y - v.height)
+      }
+      expect(await gap()).toBeGreaterThan(20)
+      await show.click()
+      await expect.poll(gap).toBeLessThanOrEqual(1)
+    }
+  })
 })

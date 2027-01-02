@@ -494,6 +494,102 @@ def test_a_tax_number_stays_one_and_whole(text):
     assert text.endswith(hit.text + " vom Amt" * text.endswith("Amt"))
 
 
+@pytest.mark.parametrize("text, pattern, hit", [
+    ("Steuernummer Telefon\r\n02/815/08156 040 12345-67", "steuernummer", "02/815/08156"),
+    ("Steuernummer: 013/815/08153 - 2. Mahnung", "steuernummer", "013/815/08153"),
+    ("Steuernummer: 01815/08152 - 2024", "steuernummer", "01815/08152"),
+    ("Tel. 05241 / 12345-67", "telefon", "05241 / 12345-67"),
+])
+def test_a_tax_number_that_begins_with_0_is_no_phone_number(text, pattern, hit):
+    """Audit round 99: who searched for tax numbers only got none below the headline "Telefon" or in front of a stroke."""
+    assert (pattern, hit) in [(h.pattern, h.text) for h in PS.find(text, year_max=2026)]
+    assert hit in [h.text for h in PS.find(text, [pattern], year_max=2026)]
+
+
+@pytest.mark.parametrize("row", [
+    "0 72 43 / 57 95-0 0 72 43 / 57 95-20", "0 72 43 / 1 23 45 0 72 43 / 1 23 46", "0 30 / 90 24-10 00 0 30 / 90 24-10 99",
+    "0 89 / 12 34 56 0 89 / 12 34 57", "0 72 43 / 57 95-0 01 71 / 5 12 34 56", "01 71 / 5 12 34 56 0 72 43 / 57 95-0",
+])
+def test_phone_and_fax_side_by_side_are_covered_both(row):
+    """Audit round 99: "/ 57 95-20" stood readable beside the bar."""
+    covered = {i for h in PS.find("Telefon Telefax\r\n" + row, year_max=2026) for i in range(h.start - 17, h.end - 17)}
+    assert covered == set(range(len(row)))
+
+
+@pytest.mark.parametrize("label, value, pattern", [
+    ("Steuer-ID", "86095742719", "steuer_id"), ("USt-IdNr", "DE136695976", "ustid"), ("BIC", "COBADEFFXXX", "bic"),
+    ("BIC des Kreditinstituts (8 oder 11 Stellen)", "COBADEFF", "bic"), ("Geburtsdatum", "12.03.1980", "geburtsdatum"),
+    ("Geburtsdatum", "12031980", "geburtsdatum"), ("Steuernummer", "2181508150", "steuernummer"),
+    ("Steuernummer", "133/8150/8159", "steuernummer"), ("E-Mail", "max.m@example.de", "email"),
+    ("IBAN", "DE89370400440532013000", "iban"), ("Telefon", "072435795000", "telefon"),
+])
+@pytest.mark.parametrize("wide", [" ", "  "])
+def test_a_value_with_one_sign_to_a_box(label, value, pattern, wide):
+    """Audit round 99: printed forms; only IBAN and phone number were found."""
+    if pattern in ("email", "telefon"):
+        wide = " "   # no wider spacing is known for these
+    text = f"{label} {wide.join(value)} Ort"
+    hit, = PS.find(text, year_max=2026)
+    assert (hit.pattern, hit.text) == (pattern, wide.join(value))
+
+
+@pytest.mark.parametrize("text", [
+    "Geburtsdatum 1 2 1 3 1 9 8 0", "Steuer-ID 8 6 0 9 5 7 4 2 7 1 8", "USt-IdNr D E 1 3 6 6 9 5 9 7 5",
+    "Felder 1 2 0 3 1 9 8 0", "Felder C O B A D E F F", "DE 89 370 400 440 532", "+ 12 345 678 EUR", "12,00 00 49 11 22 33 44",
+    "Steuernummer 12.03.2024 14:30", "Telefon 01.02.2026 10:15",
+    "Beleg 2024-01-02", "Artikel 0721.123456",
+])
+def test_signs_in_boxes_that_are_no_value(text):
+    assert PS.find(text, year_max=2026) == []
+
+
+@pytest.mark.parametrize("text, pattern, hit", [
+    ("Max Muster, geb.12.03.1980 in Ulm", "geburtsdatum", "12.03.1980"),
+    ("geb.am 13.04.1981", "geburtsdatum", "13.04.1981"), ("Geb.-Dat.12.03.1980", "geburtsdatum", "12.03.1980"),
+    ("Geburtsdatum (TT.MM.JJJJ): 14.05.1982", "geburtsdatum", "14.05.1982"),
+    ("geb. 12.März 1980", "geburtsdatum", "12.März 1980"), ("geb. 12. Jänner 1980", "geburtsdatum", "12. Jänner 1980"),
+    ("geb. 3. Feber 1980", "geburtsdatum", "3. Feber 1980"),
+    ("Tel. + 49 (0) 711 / 12 34 56", "telefon", "+ 49 (0) 711 / 12 34 56"),
+    ("Meier 00 49 711 123456", "telefon", "00 49 711 123456"), ("Ringstr. 5 0 72 43/10 12 34", "telefon", "0 72 43/10 12 34"),
+    ("SWIFT Code: COBADEFFXXX", "bic", "COBADEFFXXX"), ("BIC-Nr.: COBADEFFXXX", "bic", "COBADEFFXXX"),
+    ("Steuer-Nummer: 2893081508152", "steuernummer", "2893081508152"),
+    ("St. Nr. 2893081508152", "steuernummer", "2893081508152"), ("St.-Nummer 2893081508152", "steuernummer", "2893081508152"),
+    ("DE  136695976", "ustid", "DE  136695976"), ("DE 136 69 59 76", "ustid", "DE 136 69 59 76"),
+    ("DE-136695976", "ustid", "DE-136695976"), ("DE 136.695.976", "ustid", "DE 136.695.976"),
+    ("UID: ATU 123 456 78", "ustid", "ATU 123 456 78"), ("UID CHE-123 456 789 MWST", "ustid", "CHE-123 456 789"),
+    ("IdNr. 86 095 742719", "steuer_id", "86 095 742719"), ("IdNr. 8609 5742 719", "steuer_id", "8609 5742 719"),
+    ("IdNr. 86.095.742.719", "steuer_id", "86.095.742.719"),
+    ("geb. 12/03/1980", "geburtsdatum", "12/03/1980"), ("geb. 12-03-1980", "geburtsdatum", "12-03-1980"),
+    ("Geburtsdatum/-ort: 12.03.1980 Ulm", "geburtsdatum", "12.03.1980"),
+    ("Geburtsdatum des Kindes: 12.03.1980", "geburtsdatum", "12.03.1980"),
+    ("geb. in Ulm am 12.03.1980", "geburtsdatum", "12.03.1980"),
+    ("Tel. 044.123.45.67", "telefon", "044.123.45.67"), ("Tel.: 0721.123456", "telefon", "0721.123456"),
+    ("Ruf 0 72 43 57 95 0", "telefon", "0 72 43 57 95 0"),
+    ("Steuernummer 133-8150-8159", "steuernummer", "133-8150-8159"),
+    ("Steuernummer 21/81508150 2024", "steuernummer", "21/81508150"),
+    ("Steuernummer: 21.815.08150", "steuernummer", "21.815.08150"),
+    ("Steuernummer 22/815/0815-4", "steuernummer", "22/815/0815-4"),
+    ("Steuernummer (FA Karlsruhe): 2181508150", "steuernummer", "2181508150"),
+    ("Steuernummer des Finanzamts Ulm: 2181508150", "steuernummer", "2181508150"),
+    ("Steuernummer 2181508150 76133 Ulm", "steuernummer", "2181508150"),
+    ("Aktenzeichen 133/815/0815", "steuernummer", "133/815/0815"), ("Tel. 089/123/45678", "telefon", "089/123/45678"),
+    ("Zeile 7 8 6 0 9 5 7 4 2 7 1 9", "steuer_id", "8 6 0 9 5 7 4 2 7 1 9"),
+])
+def test_usual_spellings_that_were_missed(text, pattern, hit):
+    """Audit round 99."""
+    assert [(h.pattern, h.text) for h in PS.find(text, year_max=2026)] == [(pattern, hit)]
+
+
+@pytest.mark.parametrize("text", [
+    "Summe 86 095 742719 12", "Nr. 5 86 095 742719", "Tel. 0711 86 095 742719", "Tel. (0711) 86095 742719",
+    "Steuernummer 533 0172 4699", "Steuernummer 5 3 3 0 1 7 2 4 6 9 9",
+])
+def test_digits_whose_check_digit_fits_by_chance_are_no_tax_id(text):
+    assert PS.find(text, ["steuer_id"], year_max=2026) == []
+    if text.startswith("Steuernummer"):
+        assert PS.find(text, ["steuernummer"], year_max=2026)
+
+
 def test_rows_of_numbers_are_covered_completely():
     rnd = random.Random(97)
     for _ in range(1500):

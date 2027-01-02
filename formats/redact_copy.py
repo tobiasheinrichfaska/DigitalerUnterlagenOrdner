@@ -487,8 +487,10 @@ def check_own_resources(page, res, data) -> None:
                 if drawing:
                     its = drawing[0].get("/Resources")
                     if isinstance(its, Dictionary):
-                        # the list's own number first: a font written directly into the list it names went on for ever
-                        owner = next((o.objgen for o in (its, drawing[0]) if o.is_indirect), (where, cat, name))
+                        # the list's own number first: a font written directly into the list it names went on for ever;
+                        # what has no number goes by its place, in a list that has one if possible (audit round 99)
+                        place = (here.objgen, name) if here.is_indirect else (where, cat, name)
+                        owner = next((o.objgen for o in (its, drawing[0]) if o.is_indirect), place)
                         todo.append((owner, its, drawing[1]))
                     else:
                         todo.append((where, own, drawing[1]))

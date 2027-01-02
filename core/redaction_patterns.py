@@ -266,8 +266,10 @@ def _v_phone(raw, compact, tables, ymax, ymin):
 
 
 _GOES_ON = re.compile(r"[ \t\u00a0/()\-]{0,5}(\d+)(?!\d|[.,:]\d)")   # not a date, an amount or a time
-# "07" alone is a pair of digits within a number ("70 19 07"), "07 21" an area code
-_NEXT_NUMBER = re.compile(r"(?<![\d+.,])(?:\(0[ \u00a0][1-9]|\(?(?:(?:\+|00)[1-9]|0[1-9](?:\d|[ \t\u00a0]\d\d(?!\d))))")
+# "07" alone is a pair of digits within a number ("70 19 07"), "07 21" an area code, "0 72 43" one only in front of a
+# stroke ("90 24-10 00" ends with such digits, too)
+_NEXT_NUMBER = re.compile(r"(?<![\d+.,])(?:\(0[ \u00a0][1-9]|(?<!\d-)0[ \u00a0][1-9]\d(?:[ \u00a0]\d{1,2}){0,2}[ \u00a0]?/|"
+                          r"\(?(?:(?:\+|00)[1-9]|0[1-9](?:\d|[ \t\u00a0]\d\d(?!\d))))")
 _TRUNK = re.compile(r"^\(?00|\(0\)")   # not part of the 15 digits a number has at most
 
 
@@ -278,7 +280,11 @@ def _v_date(raw, compact, tables, ymax, ymin):
         if iso:
             y, m, d = (int(x) for x in iso.groups())
         else:
-            d_s, m_s, y_s = _TOKENS.findall(s)
+            parts = _TOKENS.findall(s)
+            if len(parts) != 3:   # one digit to a box: "1 2 . 0 3 . 1 9 8 0"
+                whole = "".join(parts)
+                parts = [whole[:2], whole[2:4], whole[4:]]
+            d_s, m_s, y_s = parts
             d, y = int(d_s), int(y_s)
             m = int(m_s) if m_s.isdigit() else tables["month_names"][m_s.casefold()]
             if y < 100:
@@ -425,11 +431,12 @@ class PatternSet:
             if taken[start][0] != p.id:
                 continue
             begin, end = start, ends[i]   # ``begin``: where the last number of the hit begins
-            for m in _NEXT_NUMBER.finditer(text, start + 1):
-                if m.start() >= end:
+            at = max(0, start - 3)   # a little more than the hit: what stands around it says where a number begins
+            for m in _NEXT_NUMBER.finditer(text[at:end + 20], start + 1 - at):
+                if at + m.start() >= end:
                     break
-                if _count_digits(text[begin:m.start()]) >= lo:
-                    begin = m.start()
+                if _count_digits(text[begin:at + m.start()]) >= lo:
+                    begin = at + m.start()
             rest = _GOES_ON.match(masked, end)
             while rest:
                 if _NEXT_NUMBER.match(text, rest.start(1)) and _count_digits(text[begin:end]) >= lo:

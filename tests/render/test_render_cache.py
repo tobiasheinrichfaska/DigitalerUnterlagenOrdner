@@ -123,8 +123,8 @@ def test_render_window_caches_pages():
     out = svc.render_window("a", 1, b"data", first=0, count=3, dpi=100)
     assert len(out) == 3 and all(len(p) == 1000 for p in out)
     assert len(fake.calls) == 3
-    svc.render_window("a", 1, b"data", first=0, count=3, dpi=100)  # all cached
-    assert len(fake.calls) == 3                                    # no new renders
+    assert svc.render_window("a", 1, b"data", first=0, count=3, dpi=100) == out  # all cached
+    assert len(fake.calls) == 3                                                  # no new renders
 
 
 def test_render_window_version_bump_rerenders():

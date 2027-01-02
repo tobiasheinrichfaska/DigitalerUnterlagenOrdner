@@ -4,6 +4,7 @@
 burned pages are rendered one at a time, everything too large is refused early and readably. Cases that could hang run
 in a child process with a hard timeout."""
 import io
+import random
 import subprocess
 import sys
 import textwrap
@@ -270,7 +271,8 @@ def _lzw(data, early):
 
 
 @pytest.mark.parametrize("early", [0, 1])
-@pytest.mark.parametrize("data", [b"a", b"a" * 5000, bytes(range(256)) * 90, b"0 0 m 12 7 l S " * 3000])
+@pytest.mark.parametrize("data", [b"a", b"a" * 5000, bytes(range(256)) * 90, b"0 0 m 12 7 l S " * 3000,
+                                  random.Random(98).randbytes(9000)])  # the last one fills the table twice
 def test_the_length_of_an_lzw_stream_is_told_without_unpacking_it(data, early):
     """Audit round 98: nothing looked at a table that grows; a wrong length lets a bomb pass or refuses a good page."""
     packed = _lzw(data, early)

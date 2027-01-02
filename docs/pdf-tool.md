@@ -94,6 +94,8 @@ Rules:
    `BelegTool.exe x.pdf`) routes to the PDF-Tool and binds to the file. OCR / form-fill /
    page-rearrange **overwrite the source `.pdf`** (permanent). *(This intentionally
    reverses the earlier "force Save-As" idea — the PDF-Tool is an editor, not a viewer.)*
+   **Current behaviour:** before the first save the app asks „Originaldatei überschreiben?“ and keeps a copy of the
+   old file (`<file>.original.bak`), see `core/save_policy.py`.
 2. **Node binding + lock** — "Im PDF-Tool öffnen" on a tree node **locks the node** (a
    node-level exclusive edit, analogous to the existing file lock) and binds the PDF-Tool to
    it. While locked:
@@ -241,7 +243,8 @@ state, like rotate does today). Confirm in step 3/4.
 
 - **`.pdf` on the command line / association** → extend
   [`host._startup_target_from_argv`](../host.py) to accept an existing `.pdf` and launch the
-  PDF-Tool bound to it. (Today it only honours `.belegtool`.)
+  PDF-Tool bound to it. **Current behaviour:** done; a PDF with more than one page or with a saved tree goes to
+  the organizer.
 - **From the tree** → "Im PDF-Tool öffnen" opens the PDF-Tool for a node in a **new window**
   (reusing the `new_window` / `open_view_in_new_window` plumbing), locking the node.
 - New bridge methods: `get_pdf_bytes(target)`, `save_pdf(target, bytes)` (pdf-file or node),

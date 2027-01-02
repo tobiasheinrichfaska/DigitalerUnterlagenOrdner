@@ -99,11 +99,33 @@ describe('ExportDialog — confirm / cancel', () => {
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ split_pages: null }))
   })
 
-  it('cancels via the button, the backdrop, and Esc', () => {
+  it('an emptied part size counts as the 100 pages it began with (audit round 90)', () => {
+    const { onChoose } = renderDialog()
+    fireEvent.click(screen.getByLabelText('In mehrere Dateien aufteilen'))
+    fireEvent.change(document.querySelector('.exp-num'), { target: { value: '' } })
+    fireEvent.click(screen.getByText('Exportieren'))
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ split_pages: 100 }))
+  })
+
+  it('cancels via the button, the backdrop, and Esc, each once', () => {
     const { onCancel } = renderDialog()
     fireEvent.click(screen.getByText('Abbrechen'))
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    fireEvent.click(document.querySelector('.modal-backdrop'))
+    expect(onCancel).toHaveBeenCalledTimes(2)
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(onCancel).toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(3)
+  })
+
+  it('selecting text and letting go beside the dialog does not close it (audit round 90)', () => {
+    const { onCancel } = renderDialog()
+    const backdrop = document.querySelector('.modal-backdrop')
+    fireEvent.mouseDown(document.querySelector('.exp-num'))
+    fireEvent.click(backdrop) // the browser reports the click on what both ends have in common
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.mouseDown(backdrop)
+    fireEvent.click(backdrop)
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
   describe('DATEV export option (#export-to-DATEV, same client)', () => {

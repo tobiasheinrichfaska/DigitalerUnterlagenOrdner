@@ -13,7 +13,7 @@ Copy these into Partner Center. Two listing languages: **de-DE** (primary) and *
 > komprimieren und als ein PDF mit Inhaltsverzeichnis exportieren – schnell, lokal, ohne Cloud.
 
 **Beschreibung:**
-> BelegTool bündelt Ihre Unterlagen zu einem aufgeräumten, durchsuchbaren PDF.
+> BelegTool bündelt Ihre Unterlagen zu einem aufgeräumten PDF mit Inhaltsverzeichnis.
 >
 > Importieren Sie PDFs, Scans, Fotos (JPG/PNG/WEBP/HEIC), Office-Dokumente
 > (Word/Excel/PowerPoint – Office erforderlich), E-Mails (EML/MSG) und Archive (ZIP/TAR)
@@ -23,7 +23,7 @@ Copy these into Partner Center. Two listing languages: **de-DE** (primary) and *
 > **Stichwortverzeichnis nach Tags**.
 >
 > Funktionen:
-> • Ordnerbaum mit Drag-and-drop, Zusammenführen, Splitten, Umbenennen (F2)
+> • Ordnerbaum mit Drag-and-drop, Zusammenführen, Aufteilen, Umbenennen (F2)
 > • Status-Punkte (Vorjahr / Zu erfassen / Erfasst) zum Abarbeiten
 > • Komprimierung mit Lesbarkeitsprüfung; nur die kleinste sinnvolle Fassung wird behalten
 > • Export als ein PDF mit Inhalts- und Stichwortverzeichnis (Tags), Links, Lesezeichen
@@ -62,7 +62,7 @@ Inhaltsverzeichnis
 > compress, and export a single bookmarked PDF with a table of contents — fast, local, no cloud.
 
 **Description:**
-> BelegTool turns your scattered documents into one tidy, searchable PDF.
+> BelegTool turns your scattered documents into one tidy PDF with a table of contents.
 >
 > Import PDFs, scans, photos (JPG/PNG/WEBP/HEIC), Office documents (Word/Excel/PowerPoint —
 > Office required), e-mails (EML/MSG) and archives (ZIP/TAR) by button or drag-and-drop into

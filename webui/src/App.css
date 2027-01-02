@@ -204,6 +204,7 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
   .sdot.green { background: radial-gradient(circle, Canvas 0 1.2px, LinkText 1.6px); }
   .sdot.black { background: CanvasText; }
   /* background and shadow are gone here: lines show what is chosen and where a dragged entry lands */
+  button[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
   .row.selected { outline: 1px solid Highlight; outline-offset: -1px; }
   .row.primary { outline: 3px solid Highlight; outline-offset: -3px; }
   .row.grabbed { outline: 2px dashed Highlight; outline-offset: -2px; }
@@ -411,6 +412,7 @@ ul.tree { padding-bottom: var(--message-room, 24px); }
 .help-foot a { font-weight: 600; }
 
 .preview-controls .csize { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
+.preview-controls .csize.old { opacity: 0.4; }
 
 /* tags: row chips, toolbar toggle, and the tag editor */
 .tw-tags { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }

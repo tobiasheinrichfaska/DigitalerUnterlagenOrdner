@@ -78,10 +78,11 @@ export function useModal({ onClose, restoreFocus }) {
       if (!items.length) { e.preventDefault(); return }
       const firstItem = items[0]
       const lastItem = items[items.length - 1]
-      if (e.shiftKey) {
-        if (document.activeElement === firstItem) { e.preventDefault(); lastItem.focus() }
-      } else {
-        if (document.activeElement === lastItem) { e.preventDefault(); firstItem.focus() }
+      // a click on plain text takes the focus out of the dialog: Shift+Tab then went on behind it (audit round 90)
+      const outside = !el.contains(document.activeElement)
+      if (outside || document.activeElement === (e.shiftKey ? firstItem : lastItem)) {
+        e.preventDefault()
+        ;(e.shiftKey ? lastItem : firstItem).focus()
       }
     }
 

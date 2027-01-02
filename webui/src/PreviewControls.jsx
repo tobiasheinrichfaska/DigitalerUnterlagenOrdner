@@ -253,8 +253,9 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
       </select>
 
       {sizeNow != null && !off && (
-        <span className="csize" title={t('Größe der aktuellen Auswahl bei diesem DPI')}>
-          {loading ? '…' : kb(sizeNow)}{isBest ? ` · ${t('beste')}` : ''}
+        // the last size stays, pale: with „…“ the button behind it jumped away under the mouse (audit round 90)
+        <span className={loading ? 'csize old' : 'csize'} aria-busy={loading} title={t('Größe der aktuellen Auswahl bei diesem DPI')}>
+          {kb(sizeNow)}{isBest ? ` · ${t('beste')}` : ''}
         </span>
       )}
 

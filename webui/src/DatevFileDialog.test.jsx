@@ -2,8 +2,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { DatevFileDialog } from './DatevFileDialog'
+import { LanguageProvider } from './i18n/LanguageProvider'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); localStorage.clear() })
 
 const CLIENTS = [
   { guid: 'g1', number: '10001', name: 'Alpha AG' },
@@ -96,6 +97,27 @@ describe('DatevFileDialog', () => {
     render_({ clients: [], error: 'HTTP 404' })
     expect(screen.getByText(/HTTP 404/)).toBeInTheDocument()
     expect(screen.getByText('Ablegen')).toBeDisabled()
+  })
+
+  it('lists the clients with their number, folders and registers by name (audit round 90)', () => {
+    render_()
+    const texts = (el) => [...el.querySelectorAll('option')].map((o) => o.textContent)
+    expect(texts(screen.getByLabelText('Mandant'))).toEqual(['10001 — Alpha AG', '10002 — Beta GmbH'])
+    const [folder, register] = ['Ordner', 'Register'].map((l) => screen.getByText(l).closest('label').querySelector('select'))
+    expect(texts(folder)).toEqual(['— ohne —', 'Stammakte'])
+    fireEvent.change(folder, { target: { value: '177' } })
+    expect(texts(register)).toEqual(['— ohne —', 'Korrespondenz'])
+  })
+
+  it('the reason of a failed load is translated, a click beside the dialog closes it (audit round 90)', () => {
+    const onCancel = vi.fn()
+    localStorage.setItem('beleg.lang', 'en-US')
+    render(<LanguageProvider>
+      <DatevFileDialog clients={[]} currentYear={2026} error="nichts zu exportieren" onCancel={onCancel} />
+    </LanguageProvider>)
+    expect(screen.getByRole('alert')).toHaveTextContent('nothing to export')
+    fireEvent.click(document.querySelector('.modal-backdrop'))
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
   it('register select is disabled until a folder with registers is chosen', () => {

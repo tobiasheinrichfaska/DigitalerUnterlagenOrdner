@@ -83,6 +83,17 @@ describe('patterns', () => {
     await waitFor(() => expect(callsOf(calls, 'find_redaction_matches')).toHaveLength(1))
     expect(callsOf(calls, 'find_redaction_matches')[0].args).toEqual(['s', 'A', ['iban']])
   })
+  it('an unticked pattern can be ticked again (audit round 90)', async () => {
+    const calls = await startMode()
+    const box = screen.getByRole('checkbox', { name: 'Telefonnummer' })
+    fireEvent.click(box)
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    expect(box).toBeChecked()
+    find()
+    await waitFor(() => expect(callsOf(calls, 'find_redaction_matches')).toHaveLength(1))
+    expect(callsOf(calls, 'find_redaction_matches')[0].args[2]).toEqual(['iban', 'telefon'])
+  })
   it('a load failure is shown with its reason and can be retried', async () => {
     let n = 0
     installApi({ redaction_patterns: () => (n++ ? { ok: true, patterns: PATTERNS } : { ok: false, error: 'Die Mustersuche ist nicht verfügbar.' }) })

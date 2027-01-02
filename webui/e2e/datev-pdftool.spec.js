@@ -217,6 +217,18 @@ test.describe('PDF-Tool DATEV', () => {
     expect(calls).toEqual(['update_pdf_bytes', 'save_to_datev', 'save_pdf_bytes'])
   })
 
+  test('neither written back nor saved locally is said so (audit round 100)', async ({ page }) => {
+    await installBridge(page, { connected: true, datevMode: true })
+    await page.addInitScript(() => {
+      window.__sbResult = { ok: false, verdict: 'declined' }
+      window.__localResult = { ok: false, code: 'confirm_overwrite', path: 'C:/x/9085411.pdf', name: '9085411.pdf', backup: '9085411.pdf.original.bak' }
+    })
+    await page.goto('/pdf-tool.html')
+    await page.locator('#btn-datev').click({ timeout: 20000 })
+    await page.locator('[role="dialog"]').getByRole('button', { name: 'Abbrechen' }).click()
+    await expect(page.locator('#pdf-status')).toHaveText(/Die Originaldatei wurde nicht überschrieben/)
+  })
+
   test('a connected checkout shows the "Mit DATEV verknüpft" link badge', async ({ page }) => {
     await installBridge(page, { connected: true, datevMode: true })
     await page.goto('/pdf-tool.html')

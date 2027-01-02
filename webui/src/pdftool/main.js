@@ -101,7 +101,20 @@ const zoomLabelEl = document.getElementById('zoom-label')
 const pageInputEl = document.getElementById('page-input')
 const pageTotalEl = document.getElementById('page-total')
 const curScale = () => pdfViewer.currentScale || 1
-const setScale = (z) => { if (pdfDoc) pdfViewer.currentScale = clampZoom(z) }
+// PDF.js ends the writing of a note when the size changes, and once more when the page has been drawn anew; its layer is
+// hidden in between, which takes the keys away. Nothing of it is needed: the note grows with its page.
+const keepNoteOpen = (change) => {
+  const note = document.activeElement?.closest?.('.freeTextEditor .internal')
+  if (!note || !notes || Object.hasOwn(notes, 'commitOrRemove')) { change(); return }
+  const layer = note.closest('.annotationEditorLayer')
+  notes.commitOrRemove = () => {}
+  try { change() } finally { delete notes.commitOrRemove }
+  layer.hidden = false
+}
+const layerOf = pdfjsLib.AnnotationEditorLayer.prototype
+const drawnAnew = layerOf.update
+layerOf.update = function update(view) { keepNoteOpen(() => drawnAnew.call(this, view)) }
+const setScale = (z) => { if (pdfDoc) keepNoteOpen(() => { pdfViewer.currentScale = clampZoom(z) }) }
 const gotoPage = (n) => { if (pdfDoc && n) pdfViewer.currentPageNumber = n }
 const syncPageUi = () => {
   const total = pdfViewer.pagesCount || 0
@@ -150,7 +163,7 @@ container.addEventListener('wheel', (e) => {
   const f = wheelFactor(curScale(), e.deltaY, e.deltaMode)
   if (f === 1) return
   const view = container.getBoundingClientRect()  // PDF.js measures from the container's own parent
-  if (typeof pdfViewer.updateScale === 'function') pdfViewer.updateScale({ scaleFactor: f, origin: [e.clientX - view.left, e.clientY - view.top] })
+  if (typeof pdfViewer.updateScale === 'function') keepNoteOpen(() => pdfViewer.updateScale({ scaleFactor: f, origin: [e.clientX - view.left, e.clientY - view.top] }))
   else setScale(curScale() * f)
 }, { passive: false })
 // PgUp/PgDn = previous/next page (never while typing in a field / editing text); Ctrl +/−/0 = zoom.

@@ -87,7 +87,7 @@ Ein `.belegtool` lässt sich nicht nur öffnen, sondern auch in ein anderes Doku
   - der Mailtext („Belege Januar 2025 …“),
   - `Rechnung_Januar.pdf` (2 Seiten),
   - `Foto_Kassenbon.jpg` (1 Seite).
-- *Nicht offensichtlich:* Der vierte Anhang lässt sich nicht umwandeln. Er erscheint trotzdem – als Eintrag mit dem Namen `Messwerte.xyz – nicht importierbar (Nicht unterstützter Dateityp: .xyz)`. Der **Grund in Klammern** ist gewollt: Sie sehen, warum etwas fehlt, statt dass es stillschweigend verschwindet.
+- *Nicht offensichtlich:* Der dritte Anhang lässt sich nicht umwandeln. Er erscheint trotzdem – als Eintrag mit dem Namen `Messwerte.xyz – nicht importierbar (Nicht unterstützter Dateityp: .xyz)`. Der **Grund in Klammern** ist gewollt: Sie sehen, warum etwas fehlt, statt dass es stillschweigend verschwindet.
 
 **Hinweis:** Das direkte Ziehen einer Mail **aus Outlook** in das Fenster funktioniert nicht (Outlook übergibt keine echte Datei). Speichern Sie die Mail zuerst als `.msg` oder `.eml` und importieren Sie diese Datei.
 

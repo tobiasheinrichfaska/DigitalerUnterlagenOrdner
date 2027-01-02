@@ -204,7 +204,7 @@ test.describe('redaction bars', () => {
     await bar.focus()
     const where = () => page.locator('.win-preview').evaluate((el) => el.scrollTop)
     const [before, top] = [await bar.boundingBox(), await where()]
-    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown')
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
     await expect.poll(async () => (await bar.boundingBox()).y).toBeGreaterThan(before.y + 1)
     await page.waitForTimeout(300) // a page would roll by now
     expect(await where()).toBe(top)
@@ -375,6 +375,21 @@ test.describe('redaction bars', () => {
   })
 
   // Audit round 99: with a high zoom the bar stayed cut off at the side; a second click counts as well.
+  test('the view follows a bar moved with the arrow keys (audit round 100)', async ({ page }) => {
+    await startMode(page, 3)
+    await resize(page, { width: 1280, height: 780 })
+    await page.getByRole('button', { name: 'Balken hinzufügen' }).click()
+    const bar = page.getByTestId('redact-bar')
+    await expect(bar).toBeFocused()
+    for (const [key, times] of [['ArrowDown', 40], ['ArrowUp', 40], ['Shift+ArrowDown', 30]]) {
+      for (let i = 0; i < times; i++) await page.keyboard.press(key)
+      await expect.poll(async () => {
+        const [b, v] = [await bar.boundingBox(), await page.locator('.win-preview').boundingBox()]
+        return b.height < v.height ? Math.max(v.y - b.y, b.y + b.height - v.y - v.height) : 0
+      }).toBeLessThanOrEqual(1)
+    }
+  })
+
   test('"Anzeigen" shows the whole bar, also when a piece of it stands in the view already', async ({ page }) => {
     await startMode(page, 3)
     await resize(page, { width: 1700, height: 900 })

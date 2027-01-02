@@ -140,6 +140,32 @@ test.describe('PDF-Tool dirty tracking + save', () => {
     await expect.poll(() => note.evaluate((el) => el.innerText.trim().split(/\n+/))).toEqual(['a123bcdef', 'zweite'])
   })
 
+  test('zooming while a note is being written leaves it open for typing (audit round 100)', async ({ page }) => {
+    await installBridge(page)
+    const note = await openNote(page, 'Betrag')
+    const layer = await page.locator('.annotationEditorLayer').first().boundingBox()
+    const zooms = [() => page.keyboard.press('Control++'), () => page.keyboard.press('Control+-'), async () => {
+      await page.mouse.move(layer.x + 100, layer.y + 100)
+      await page.keyboard.down('Control')
+      await page.mouse.wheel(0, -100)
+      await page.keyboard.up('Control')
+    }]
+    for (const [i, zoom] of zooms.entries()) {
+      const before = await page.locator('#zoom-label').textContent()
+      await zoom()
+      await page.keyboard.type(`${i}x`) // at once, and after the page has been drawn anew
+      await expect(page.locator('#zoom-label')).not.toHaveText(before)
+      await page.waitForTimeout(400)
+      await page.keyboard.press('Backspace')
+      await page.keyboard.type('.')
+    }
+    await expect(note).toHaveText('Betrag0.1.2.')
+    await page.getByRole('button', { name: 'Speichern' }).focus()
+    await page.keyboard.press('Control++')
+    await page.waitForTimeout(400)
+    await expect(page.locator('#btn-save')).toBeFocused() // a note no longer written does not take the keys back
+  })
+
   test('the key is ours: the page save of the browser never opens', async ({ page }) => {
     await installBridge(page, { loadFails: true })
     await page.goto('/pdf-tool.html')

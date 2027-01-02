@@ -604,3 +604,13 @@ def test_a_page_list_that_only_names_itself_has_no_page():
     assert tools._pdfium_pages(data) == 0
     with pytest.raises(ValueError, match="keine lesbaren Seiten"):
         tools.prepare_import(data)
+
+
+def test_saving_names_the_entry_that_cannot_be_written(monkeypatch):
+    """Audit round 100: unnoticed without this."""
+    from formats import pdf_storage
+    storage = pdf_storage.PDFStorage(create_valid_pdf())
+    storage.root.children[0].name = "Stromrechnung"
+    monkeypatch.setattr(pdf_storage, "append_document", lambda *_args, **_more: 1 / 0)
+    with pytest.raises(ValueError, match="Stromrechnung: beschädigte oder ungültige Datei"):
+        storage.to_bytes()

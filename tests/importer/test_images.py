@@ -443,3 +443,26 @@ def test_such_a_photo_with_a_comment_added_later_keeps_its_lower_edge(tmp_path):
     with Image.open(io.BytesIO(raw)) as first:
         first.load()  # raises when cut off
         assert max(abs(a - b) for a, b in zip(first.convert("RGB").getpixel((500, 310)), _COLOURS[1, 1])) < 25
+
+
+@pytest.mark.parametrize("kind", ["JPEG", "PNG", "TIFF", "GIF", "BMP"])
+def test_a_picture_cut_off_while_copying_is_refused_in_german(tmp_path, kind):
+    """Audit round 89: the message was Pillow's own („image file is truncated“)."""
+    buffer = io.BytesIO()
+    Image.effect_noise((300, 300), 90).save(buffer, kind)
+    path = tmp_path / "foto.bin"
+    path.write_bytes(buffer.getvalue()[:len(buffer.getvalue()) // 2])
+    with pytest.raises(ValueError, match="^beschädigte oder ungültige Datei$"):
+        converters.standard_image(str(path))
+
+
+def test_a_disk_that_cannot_be_read_is_not_called_a_damaged_picture(tmp_path, monkeypatch):
+    path = tmp_path / "foto.png"
+    Image.new("RGB", (5, 5)).save(path)
+
+    def gone(_img):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(converters, "_to_rgb", gone)
+    with pytest.raises(OSError, match="Input/output error"):
+        converters.standard_image(str(path))

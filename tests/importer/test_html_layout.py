@@ -373,6 +373,58 @@ def test_columns_a_newsletter_puts_side_by_side_stand_below_each_other_when_they
     assert result.warning is None and "Linke Spalte" in text and "Rechte Spalte" in text
 
 
+@pytest.mark.parametrize("align", ["left", "center", "right"])
+@pytest.mark.parametrize("width, beside", [("100%", False), ("60%", False), ("50%", True), ("300px", True), ("400px", False)])
+def test_boxes_beside_each_other_go_on_in_the_next_line_when_the_line_is_full(align, width, beside):
+    """Audit round 89: in a centred block the first column of a newsletter (the address) lay left of the sheet."""
+    box = f'<div style="display:inline-block;width:{width};text-align:left">{{}}</div>'
+    result = html_to_pdf(f'<div style="text-align:{align}">{box.format("Rechnung 1.234,56")}{box.format("Lieferung")}</div>')
+    data = result.data.getvalue()
+    first, second = ((_left(data, text), _position(data, text)[1]) for text in ("Rechnung", "Lieferung"))
+    assert result.warning is None
+    assert first[0] > 20 and second[0] > 20
+    assert (abs(first[1] - second[1]) < 5) == beside
+    assert beside or abs(first[0] - second[0]) < 5
+
+
+def test_ten_columns_that_fill_the_line_stay_on_it():
+    """Audit round 89: ten times a tenth is a hair more than the whole."""
+    box = '<div style="display:inline-block;width:10%">{}</div>'
+    data = html_to_pdf(f'<div style="width:314px">{"".join(box.format(f"S{i}") for i in range(10))}</div>').data.getvalue()
+    assert len({round(_position(data, f"S{i}")[1]) for i in range(10)}) == 1
+
+
+def test_a_picture_behind_text_never_passes_the_right_edge():
+    """Audit round 89: between text and picture there is a space, and it counts."""
+    for width in range(680, 700):
+        data = html_to_pdf(f'<p>Foto <img src="{_data_uri(_png(30, 10, (200, 0, 0)))}" width="{width}" height="20"></p>').data.getvalue()
+        with fitz.open(stream=data, filetype="pdf") as doc:
+            assert doc[0].get_image_info()[0]["bbox"][2] < 567.1, width
+
+
+@pytest.mark.parametrize("html", [
+    '<div style="position:absolute;left:50%;margin-left:-450px;width:900px">Rechnungsbetrag 1.234,56</div>',
+    '<div style="display:flex;flex-direction:column;align-items:center">'
+    '<div style="width:900px">Rechnungsbetrag 1.234,56</div></div>',
+], ids=["placed", "flex"])
+def test_text_cut_off_at_the_left_edge_is_announced(html):
+    """Audit round 89: only the right and the lower edge were looked at."""
+    assert "nicht lesbar" in (html_to_pdf(html).warning or "")
+
+
+@pytest.mark.parametrize("align", ["left", "center", "right"])
+def test_pictures_beside_each_other_go_on_in_the_next_line(align):
+    """Audit round 89: three pictures in a row, the first or the last of them beside the sheet."""
+    pictures = "".join(f'<img src="{_data_uri(_png(30, 10, color))}" width="300" height="100">'
+                       for color in ((200, 0, 0), (0, 200, 0), (0, 0, 200)))
+    data = html_to_pdf(f'<div style="text-align:{align}">{pictures}</div>').data.getvalue()
+    with fitz.open(stream=data, filetype="pdf") as doc:
+        places = [info["bbox"] for info in doc[0].get_image_info()]
+    assert len(places) == 3
+    assert all(20 < left and right < 575 for left, _top, right, _bottom in places)
+    assert len({round(top) for _left, top, _right, _bottom in places}) == 2
+
+
 # --- dependency updates 2026-12
 fitz = pytest.importorskip("fitz")
 

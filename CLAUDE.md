@@ -408,7 +408,9 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   width it is painted at (`_shows_something`); `width:%` in a box without a width counts as `auto` (`_inline_box_wrap`); places taken by a span are kept in
   column order (`_add_empty`, an amount was lost without a word); `page-break-inside:avoid` is unpacked in flex items and inline blocks too.
   No column is narrower than its longest word if there is room for all (`_Table._widen_narrow_columns`, since audit 88 also in tables
-  without any named width); a table with more than about 13 columns of amounts still breaks them. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
+  without any named width); a table with more than about 13 columns of amounts still breaks them.
+  *Boxes and pictures in a line* (audit 89): xhtml2pdf broke a line only behind a word of text, so columns of a newsletter (`inline-block`)
+  and pictures went on beside the sheet, in a centred block also to the left (`_line_words`); text cut off at the left edge is announced too. A ground in `oklch()`/`hwb()`/`color-mix()` is not drawn, only announced.
 
 ### Tree operations
 Split, merge (with DPI conflict check), create folder, delete, rename, drag-and-drop. (A copy command does not exist yet — see Planned changes.)

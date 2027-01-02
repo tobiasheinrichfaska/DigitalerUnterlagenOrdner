@@ -91,11 +91,12 @@ def test_zip_attachment_inside_a_pdf_is_not_a_polyglot():
 @pytest.mark.parametrize("data, defect", [
     (_pdf() + _zip(), "polyglot"),
     (_pdf() + _zip() + b"\n\n", "polyglot"),
+    (_pdf() + _zip() + b"trailing", "polyglot"),
     (b"HTTP/1.1 200 OK\r\n\r\n<x>" + _pdf(), "prefix"),
     (b"x" * 3000 + _pdf(), "prefix"),
     (_pdf()[:-40], "no_eof"),
     (_pdf() + b"7 0 obj\n<< /Length 900 >>\nstream\nabc", "no_eof"),  # cut incremental update
-], ids=["appended-zip", "appended-zip-newline", "lead", "lead-far", "cut", "cut-update"])
+], ids=["appended-zip", "appended-zip-newline", "appended-zip-tail", "lead", "lead-far", "cut", "cut-update"])
 def test_ambiguous_or_damaged_pdfs_are_flagged_and_repairable(data, defect):
     result = sniff.sniff_bytes(data, ".pdf")
     assert result.kind == sniff.PDF and defect in result.defects and result.repairable
@@ -132,6 +133,8 @@ def test_structure_scan_of_object_streams_is_size_capped(monkeypatch):
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "__substg1.0_".encode("utf-16-le"), ".pdf", sniff.MAIL),
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 32, ".pdf", sniff.OTHER),
     (b"hello world", ".pdf", sniff.OTHER),
+    (b"Subject: only one line that looks like a header\r\n\r\nhi", ".pdf", sniff.OTHER),
+    (b"Date: Fri, 1 Jan 2027\r\nContent-Type: text/html\r\n\r\nFrom: me", ".pdf", sniff.OTHER),
     (b"GIF89a....", ".pdf", sniff.OTHER),
     (_pdf(), ".zip", sniff.PDF),
     (_pdf(), "", sniff.PDF),

@@ -174,7 +174,27 @@ test.describe('redaction bars', () => {
     await page.mouse.down()
     await page.mouse.move(...at(0.5, 0.55), { steps: 3 })
     expect(((await bar.boundingBox()).y - drawn.y) / o.height).toBeCloseTo(0.2, 1)
+    await page.mouse.move(...at(1.1, 0.55), { steps: 3 })
     await page.mouse.up()
+    const left = await bar.boundingBox() // audit round 95: let go beside the page, the bar stays on it
+    expect(left.x + left.width).toBeLessThanOrEqual(o.x + o.width + 1)
+    expect(left.width).toBeCloseTo(drawn.width, 0)
+  })
+
+  test('arrow keys move the bar, not the page below it, and the chosen bar stays marked (audit round 95)', async ({ page }) => {
+    await startMode(page)
+    await page.setViewportSize({ width: 1400, height: 700 })
+    await drag(page, page.getByTestId('redact-overlay').first(), [0.2, 0.1], [0.5, 0.2])
+    const bar = page.getByTestId('redact-bar')
+    await bar.focus()
+    const where = () => page.locator('.win-preview').evaluate((el) => el.scrollTop)
+    const [before, top] = [await bar.boundingBox(), await where()]
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown')
+    await expect.poll(async () => (await bar.boundingBox()).y).toBeGreaterThan(before.y + 1)
+    await page.waitForTimeout(300) // a page would roll by now
+    expect(await where()).toBe(top)
+    await page.getByRole('button', { name: 'Balken rückgängig' }).focus()
+    expect(await bar.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid') // "copy to pages" means this one
   })
 
   test('zoom does not move the bar relative to the page, and the stored fractions are zoom independent', async ({ page }) => {

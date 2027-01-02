@@ -405,6 +405,29 @@ def test_strokes_between_an_address_and_another_value_part_them(text, values):
     assert [hit.text for hit in PS.find(text, year_max=2026)] == values
 
 
+@pytest.mark.parametrize("text, number", [
+    ("Huber 0171 12345678 76133 Karlsruhe", "0171 12345678"),
+    ("Huber +49 171 12345678 76133 Karlsruhe", "+49 171 12345678"),
+    ("Tel. +49 721 1234567 12.03.2026", "+49 721 1234567"),
+    ("Tel. 0721 1234567 1.234.567,80", "0721 1234567 1"),
+    ("Tel. 0049 721 1234567 0049 721 7654321", "0049 721 1234567"),
+    ("Tel. 0721 12345 0721 654321 99", "0721 12345"),
+    ("Tel. 0721 12345 (0721) 654321 99", "0721 12345"),
+    ("Tel. +49 721 1234567890 12345", "+49 721 1234567890"),
+    ("Tel. +49 7212 345678 901 12345", "+49 7212 345678 901"),
+])
+def test_a_number_of_the_next_column_does_not_hide_the_phone_number(text, number):
+    """Audit round 95: together they had too many digits, and the phone number was not offered at all."""
+    assert [hit.text for hit in PS.find(text, year_max=2026)][0] == number
+
+
+@pytest.mark.parametrize("first, pattern", [("geb. 12.03.1980", "geburtsdatum"), ("Kunde 47.11", None)])
+def test_a_number_above_an_address_is_not_its_beginning(first, pattern):
+    """Audit round 95: who searched for birth dates only got none, the address had taken it along."""
+    hits = PS.find(f"{first}\r\nmax@web.de", year_max=2026)
+    assert [h.pattern for h in hits] == [p for p in (pattern, "email") if p] and hits[-1].text == "max@web.de"
+
+
 def test_an_unlabelled_wrapped_number_is_flagged():
     hits = P.find("0721 123456\n7890", None, 2026)
     assert hits and hits[0].partial

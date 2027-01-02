@@ -4,6 +4,7 @@
 the bar (redact, then the search and the text layer find nothing), negative controls, hits outside the visible page,
 neighbouring numbers in one line, failures, bridge exposure."""
 import io
+from collections import Counter
 import itertools
 import json
 import math
@@ -11,6 +12,7 @@ import random
 import time
 
 import pikepdf
+import pypdfium2 as pdfium
 import pytest
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -19,7 +21,8 @@ from core.redaction import normalize_regions, RedactionError
 from core.redaction_patterns import DATA_FILE, load_patterns, parse_patterns
 from formats import redact_budget, redact_find
 from formats.redact_find import find_matches
-from redact_find_support import dark_fraction, IBAN, ink_bbox, make_text_pdf, make_turned_pdf
+from helpers import pdfium_locked
+from redact_find_support import dark_fraction, IBAN, ink_bbox, make_letter_pdf, make_text_pdf, make_turned_pdf
 from redact_support import pdfium_text, rd
 LINE = (IBAN, 100, 700, 24)
 GEOMETRIES = [
@@ -98,6 +101,41 @@ def test_the_same_value_in_line_after_line_is_found_each_time(rotate):
     assert len(find_matches(out.getvalue())["matches"]) == 6
 
 
+LETTERS = ["Tel. 0721 123456\t12,50", "geb. 01.02.1980\t2,50", "BIC COBADEFFXXX\t7,00", "Mail max@muster.de\t9,00",
+           "St.-Nr. 133/8150/8159\t1,00", "Summe 47", "\t11,00"] * 3
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 180, 270])
+@pytest.mark.parametrize("text", [0, 90, 180, 270])
+def test_text_written_letter_by_letter_is_found(text, rotate):
+    """Audit round 95: pdfium ended the line behind every letter of such a page; nothing was found, without a word."""
+    matches = find_matches(make_letter_pdf(LETTERS, text, rotate), year_max=2027)["matches"]
+    found = Counter(text for _, text in {(m["match"], m["text"]) for m in matches})
+    assert found == dict.fromkeys(["0721 123456 12", "01.02.1980", "COBADEFFXXX", "max@muster.de", "133/8150/8159"], 3)
+
+
+@pdfium_locked
+def _letters(text, rotate):
+    with pdfium.PdfDocument(make_letter_pdf(LETTERS, text, rotate)) as pdf:
+        tp = pdf[0].get_textpage()
+        plain, index = redact_find._read_text(tp, tp.count_chars())
+        rejoined = redact_find._rejoined(tp, plain, index, math.inf)
+    return plain, rejoined and rejoined[0]
+
+
+@pytest.mark.parametrize("text, rotate", [(0, 0), (90, 90), (180, 180), (270, 0)])
+def test_the_letters_of_a_line_are_put_together_again(text, rotate):
+    """Audit round 95: blanks between the words and columns, line ends between the lines."""
+    plain, rejoined = _letters(text, rotate)
+    assert plain.count("\n") > 5 * len(LETTERS)
+    assert rejoined.split("\r\n") == [line.replace("\t", " ").strip() for line in LETTERS]
+
+
+def test_letters_read_backwards_are_not_put_together():
+    plain, rejoined = _letters(0, 180)
+    assert plain.startswith("0\r\n5\r\n,") and rejoined is None
+
+
 @pytest.mark.parametrize("stamp", [90, 180, 270])
 def test_a_stamp_across_an_upright_page_is_read_too(stamp):
     """Audit round 91: one page, two directions. Round 92: each read for itself, nothing is found backwards."""
@@ -121,13 +159,15 @@ def test_letters_of_a_negative_size_are_read_the_way_they_show():
 
 
 @pytest.mark.parametrize("rotate", [90, 270])
-def test_an_iban_in_two_layers_on_a_turned_page_is_kept(rotate):
-    """Audit round 93: the text of a scan laid a little beside the printed one; read upright the words interleave."""
-    with pikepdf.open(io.BytesIO(make_turned_pdf([f"Konto {IBAN}"], rotate=rotate))) as page:
+def test_values_in_two_layers_on_a_turned_page_are_kept(rotate):
+    """Audit round 93: the text of a scan laid a little beside the printed one; read upright the words interleave.
+    Round 95: values without check digits too."""
+    lines = [f"Konto {IBAN}", "geb. 01.02.1980", "Mail max@muster.de"]
+    with pikepdf.open(io.BytesIO(make_turned_pdf(lines, rotate=rotate))) as page:
         ops = page.pages[0].Contents.read_bytes()
         page.pages[0].Contents = page.make_stream(ops + b"\n3 Tr 1 0 0 1 1.5 1 cm " + ops)
         page.save(out := io.BytesIO())
-    assert IBAN in {m["text"] for m in find_matches(out.getvalue())["matches"]}
+    assert {IBAN, "01.02.1980", "max@muster.de"} <= {m["text"] for m in find_matches(out.getvalue())["matches"]}
 
 
 def test_a_hit_that_leans_between_two_directions_is_kept():

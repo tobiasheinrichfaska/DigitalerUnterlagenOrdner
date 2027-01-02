@@ -64,7 +64,7 @@ Frage B: Was soll bei GitHub Actions laufen? Der Workflow dazu: [`.github/workfl
 |---|---|---|---|
 | `pytest` | windows-latest | `pytest` (Python 3.13, requirements + requirements-dev, LFS-Fixtures). Muss Windows sein: 24 Tests brauchen Windows-Module; Office-Tests skippen automatisch | jeder Push/PR |
 | `webui` | ubuntu-latest | `npm ci`, `npm run lint`, `npm test`, `npm run build` | jeder Push/PR |
-| `e2e` | ubuntu-latest | `npx playwright install --with-deps chromium`, `npm run test:e2e` (echte LFS-PDFs) | jeder Push/PR |
+| `e2e` | ubuntu-latest | `npx playwright install chromium`, `npm run test:e2e` (echte LFS-PDFs) | jeder Push/PR |
 | `host-e2e` | windows-latest + ubuntu-latest | `npm run test:host` (Ebene A); unter Linux ohne pywin32 | jeder Push/PR |
 | `exe-smoke` (manuell) | windows-latest | `npm run build` + PyInstaller laut `belegtool.spec`, prüft Exe + gebündelte `webui/dist` (inkl. PDF.js-wasm) | `workflow_dispatch` |
 | *später* `gui` (G) | windows-latest | Launcher + CDP-Tests, HKLM-Policy, WebView2-Check | nach Probelauf, erst nächtlich |

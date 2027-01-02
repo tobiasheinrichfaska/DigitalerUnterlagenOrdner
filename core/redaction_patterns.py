@@ -221,13 +221,16 @@ def _v_steuer_id(raw, compact, tables, ymax, ymin):
     return (len(compact), True) if steuer_id_ok(compact) else None
 
 
+_ONLY_NUMBERS = re.compile(r"^[\d.]*\d$")
+
+
 def _v_email(raw, compact, tables, ymax, ymin):
     local = raw.split("@", 1)[0]
     if "\n" in local:  # the first line belongs to the address only if it evidently goes on
         first, _, local = local.partition("\n")
         first = first.rstrip("\r")
-        if not (first.endswith("-") or "." in first or "_" in first):
-            return None
+        if not (first.endswith("-") or "." in first or "_" in first) or _ONLY_NUMBERS.match(first):
+            return None  # "geb. 12.03.1980" above an address is a value of its own
         local = first + local
     if local.startswith(".") or local.endswith(".") or ".." in raw:
         return None
@@ -247,9 +250,18 @@ def _v_phone(raw, compact, tables, ymax, ymin):
     keep = "".join(c for c in raw if c.isdigit() or c == "+")
     lo, hi = tables["phone_digits"]["min"], tables["phone_digits"]["max"]
     n = sum(c.isdigit() for c in keep)
+    if n > hi:  # a number of the next column taken along ("0171 12345678 76133 Karlsruhe"): up to a blank
+        n = 0
+        for group in re.finditer(r"(?<!\S)\S+", raw):
+            digits = sum(c.isdigit() for c in group.group())
+            if n + digits > hi or (n >= lo and group.group().lstrip("(")[0] in "0+"):  # the next number begins
+                raw = raw[:group.start()]
+                break
+            n += digits
+        keep = "".join(c for c in raw if c.isdigit() or c == "+")
     if not lo <= n <= hi or _DATELIKE.match(raw.strip()):
         return None
-    return (len(compact), False)
+    return (len(keep), False)
 
 
 def _v_date(raw, compact, tables, ymax, ymin):

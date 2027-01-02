@@ -130,7 +130,7 @@ CPU-fair worker pools (`services/cpu`); the UI polls their state. (A dedicated
 `tasks`/`progress` port never got a consumer and was removed 2026-11-04.)
 
 **Working preview (compression).** Selecting a leaf does **not** compress the
-document. The UI browses methods/DPI through `render_compressed` (read-only — it
+document. The UI browses methods/DPI through `render_compressed_window` (read-only — it
 compresses the original bytes and rasterises the result without storing anything),
 so there is no undo entry and the node never becomes pending while browsing. The
 document changes only on a deliberate apply: `Compress` (“❓ Lesbarkeit geprüft”)

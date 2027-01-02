@@ -75,6 +75,11 @@ describe('PreviewPane — page info + zoom bar', () => {
     expect(screen.getByText('Seite 2 / 3')).toBeInTheDocument()
   })
 
+  it('the number of pages is the one of the preview that shows them (audit round 91)', () => {
+    renderPane({ selected: leaf, windowed: true, pageInfo: { page: 2, total: 5 } })
+    expect(screen.getByText('Seite 2 / 5')).toBeInTheDocument()
+  })
+
   it('falls back to the total page count when no page is reported', () => {
     renderPane({ selected: leaf, windowed: true, pageInfo: null })
     expect(screen.getByText('3 Seiten')).toBeInTheDocument()

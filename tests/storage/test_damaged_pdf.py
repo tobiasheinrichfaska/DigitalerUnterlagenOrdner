@@ -584,3 +584,23 @@ def test_pdf_behind_http_headers_is_a_damaged_pdf(ext):
 def test_a_real_mail_named_pdf_is_still_a_mail():
     name, blob = _eml_of("beleg.pdf", blank_pages())
     assert sniff.sniff_bytes(blob, ".pdf").kind == sniff.MAIL
+
+
+def test_an_entry_whose_pages_cannot_be_copied_is_refused(monkeypatch):
+    """Audit round 91: unnoticed without this; such an entry would keep the whole document from being saved."""
+    data = _no_startxref()
+    assert tools.prepare_import(data).data
+    monkeypatch.setattr(tools, "append_document", lambda *_args, **_more: 1 / 0)
+    with pytest.raises(ValueError, match="beschädigte oder ungültige Datei"):
+        tools.prepare_import(data)
+
+
+def test_a_page_list_that_only_names_itself_has_no_page():
+    """Audit round 91: pdfium counts a page there that never loads."""
+    data = (b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n"
+            b"2 0 obj\n<</Type/Pages/Count 1/Kids[2 0 R]>>\nendobj\n"
+            b"xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n"
+            b"trailer\n<</Size 3/Root 1 0 R>>\nstartxref\n107\n%%EOF\n")
+    assert tools._pdfium_pages(data) == 0
+    with pytest.raises(ValueError, match="keine lesbaren Seiten"):
+        tools.prepare_import(data)

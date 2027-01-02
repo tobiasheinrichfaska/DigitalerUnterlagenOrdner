@@ -400,6 +400,20 @@ def test_spaced_letters_do_not_run_over_the_amount_beside_them(sheet, spacing):
     assert max(end for text, end in plain if "EUR" not in text) < 300
 
 
+@pytest.mark.parametrize("sheet", [
+    "h1{color:red; /* letter-spacing: 1px */} .weg{display:none} /* Ende */",
+    "/* Letter-spacing: Outlook */ .weg{display:none} /* Ende */",
+    "h1{letter-spacing:calc((1px + 2px) * 2)} .weg{display:none}",
+    "@supports (letter-spacing:1px){h1{color:red}} .weg{display:none}",
+    ".letter-spacing:hover{color:red} .weg{display:none}",
+    "letter-spacing:hover{color:red} .weg{display:none}",
+])
+def test_a_spacing_rule_leaves_the_rules_behind_it_alone(sheet):
+    """Audit round 91: in a remark it took the end of the remark along, and hidden text was printed."""
+    data = html_to_pdf(f'<style>{sheet}</style><p>Hallo</p><p class="weg">VERSTECKT</p>').data.getvalue()
+    assert [text for text, _end in _line_ends(data)] == ["Hallo"]
+
+
 def test_ten_columns_that_fill_the_line_stay_on_it():
     """Audit round 89: ten times a tenth is a hair more than the whole."""
     box = '<div style="display:inline-block;width:10%">{}</div>'

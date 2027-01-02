@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import re
 import time
 from collections import Counter
@@ -105,6 +106,19 @@ def _unmapped(tp, n: int, deadline: float) -> bool:
         if pdfium_c.FPDFText_HasUnicodeMapError(tp.raw, k) == 1:
             return True
     return False
+
+
+def _upright(tp, n: int, deadline: float) -> set:
+    """The turns of the page (degrees) at which some of its text stands upright; text that leans counts for the
+    nearest one. Caller holds the pdfium lock."""
+    import pypdfium2.raw as pdfium_c
+    turns = set()
+    for k in range(n):
+        if not k % 1000:
+            _check_deadline(deadline)
+        if pdfium_c.FPDFText_IsGenerated(tp.raw, k) != 1:
+            turns.add(round(-math.degrees(pdfium_c.FPDFText_GetCharAngle(tp.raw, k)) / 90) * 90 % 360)
+    return turns
 
 
 def _resources(page_obj):
@@ -550,6 +564,7 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
             image = _large_image(page, geometry[0])
             tp = page.get_textpage()
         has_text, out, unmapped = _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry)
+        _add_upright(out, page, tp, bg, patterns, wanted, year_max, deadline, geometry)
         if facts["present"]:
             with _lock(bg):
                 flat_page = flat[i]
@@ -565,6 +580,7 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
                                                                 geometry)
                 has_text = has_text or flat_has_text
                 unmapped = unmapped or flat_unmapped
+                _add_upright(more, flat_page, flat_tp, bg, patterns, wanted, year_max, deadline, geometry)
                 _add_new(out, more)
         with _lock(bg):
             texts = [(_labels(tp, name, rect, field), value, rect)
@@ -581,6 +597,25 @@ def _scan_page(pdf, flat, i, bg, patterns, wanted, year_max, deadline, facts):
                         obj.close()
                     except Exception:  # pragma: no cover
                         pass
+
+
+def _add_upright(out, page, tp, bg, patterns, wanted, year_max, deadline, geometry) -> None:
+    """pdfium puts the words of a page in the order of the page AS DISPLAYED: on a sheet that lies upside down
+    the groups of an IBAN came backwards and nothing was found. Such text is read once more with the page turned
+    so that it stands upright (the character boxes do not depend on the turn), and what is new is added."""
+    with _lock(bg):
+        turns = sorted(_upright(tp, tp.count_chars(), deadline) - {geometry[1]})
+    for turn in turns:
+        turned = None
+        try:
+            with _lock(bg):
+                page.set_rotation(turn)
+                turned = page.get_textpage()
+            _add_new(out, _text_hits(turned, bg, patterns, wanted, year_max, deadline, geometry)[1])
+        finally:
+            if turned is not None:
+                with _lock(bg):
+                    turned.close()
 
 
 def _text_hits(tp, bg, patterns, wanted, year_max, deadline, geometry) -> tuple:

@@ -3,7 +3,7 @@
 // regression that a LANGUAGE change must not blank the tree (a broken treeForView
 // memo that depended on t() used to do exactly that).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import App from './App'
 
 // A tagged tree → tagging auto-enables on load (allTags > 0), so the view bar shows.
@@ -168,5 +168,21 @@ describe('App tags — language change does not blank the tree (regression)', ()
     expect(screen.getByText(/Telekom/)).toBeInTheDocument()
     // and the search is still applied (non-match still hidden)
     expect(screen.queryByText(/Sonstiges/)).toBeNull()
+  })
+})
+
+describe('App tags: several chosen entries', () => {
+  it('a tag typed in the editor goes to all of them (audit round 91)', async () => {
+    const { container, calls } = await renderApp()
+    fireEvent.click(screen.getByText(/Telekom/))
+    fireEvent.click(screen.getByText(/Sonstiges/), { ctrlKey: true })
+    const field = container.querySelector('.te-input')
+    fireEvent.change(field, { target: { value: 'Bank' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    const dispatched = () => calls.filter((c) => c.method === 'dispatch').map((c) => c.args[1])
+    await waitFor(() => expect(dispatched()).toHaveLength(1))
+    const sent = dispatched()
+    expect(sent).toEqual([expect.objectContaining({ type: 'TagMany', tag: 'Bank', add: true })])
+    expect([...sent[0].node_ids].sort()).toEqual(['A', 'C'])
   })
 })

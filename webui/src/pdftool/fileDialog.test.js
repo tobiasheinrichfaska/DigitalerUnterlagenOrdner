@@ -84,6 +84,15 @@ describe('openFileDialog (vanilla PDF-Tool dialog)', () => {
     expect([...reg.options].some((o) => o.textContent === 'Korrespondenz')).toBe(true)
   })
 
+  it('lists folders and registers by name (audit round 91)', () => {
+    open()
+    const names = (label) => [...q(`select[aria-label="${label}"]`).options].map((o) => o.textContent)
+    expect(names('Ordner')).toEqual(['— ohne —', 'Stammakte'])
+    q('select[aria-label="Ordner"]').value = '177'
+    q('select[aria-label="Ordner"]').dispatchEvent(new Event('change'))
+    expect(names('Register')).toEqual(['— ohne —', 'Korrespondenz'])
+  })
+
   it('a register of the folder chosen before is not filed (audit round 83: untested)', async () => {
     const answer = open({ defaultName: 'Beleg', placements: [...PLACEMENTS, { id: 178, name: 'Steuern', registers: [{ id: 470, name: 'ESt' }] }] })
     const pick = (label, value) => {

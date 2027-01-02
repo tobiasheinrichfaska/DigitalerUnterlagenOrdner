@@ -3,19 +3,21 @@
 """Pattern search on real PDFs (pdfium): coordinates on rotated / cropped / UserUnit pages, hits really sit under
 the bar (redact, then the search and the text layer find nothing), negative controls, hits outside the visible page,
 neighbouring numbers in one line, failures, bridge exposure."""
+import io
 import itertools
 import json
 import random
 import time
 
+import pikepdf
 import pytest
 
 from core.api import CoreApi
 from core.redaction import normalize_regions, RedactionError
 from core.redaction_patterns import DATA_FILE, load_patterns, parse_patterns
-from formats import redact_budget
+from formats import redact_budget, redact_find
 from formats.redact_find import find_matches
-from redact_find_support import dark_fraction, IBAN, ink_bbox, make_text_pdf
+from redact_find_support import dark_fraction, IBAN, ink_bbox, make_text_pdf, make_turned_pdf
 from redact_support import pdfium_text, rd
 LINE = (IBAN, 100, 700, 24)
 GEOMETRIES = [
@@ -62,6 +64,56 @@ def test_burned_region_hides_the_hit_and_nothing_else(geo, tmp_path):
     assert before is not None
     # the bar is black over the whole region (render of the redacted file)
     assert dark_fraction(out, found["matches"][0]["region"]) > 0.97
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 180, 270])
+@pytest.mark.parametrize("text", [0, 90, 180, 270])
+def test_a_page_lying_the_wrong_way_round_is_read_like_an_upright_one(text, rotate, tmp_path):
+    """Audit round 91: on a sheet upside down in a pile of scans the IBAN came backwards and was not offered."""
+    lines = ["Rechnung an Max Muster", f"Konto {IBAN} bei der Bank", "Telefon 0721 123456 oder max@muster.de",
+             "Steuer-ID 86 095 742 719 geb. 01.02.1980"]
+    pdf = make_turned_pdf(lines, text, rotate)
+    matches = find_matches(pdf, year_max=2027)["matches"]
+    assert {IBAN, "0721 123456", "max@muster.de", "86 095 742 719", "01.02.1980"} <= {m["text"] for m in matches}
+    (iban,) = {m["match"] for m in matches if m["text"] == IBAN}  # once, however often the page is read
+    api, sid, nid = _open(tmp_path, pdf)
+    assert rd(api, sid, nid, [m["region"] for m in matches if m["match"] == iban], confirmed=True)["ok"]
+    image = api._sessions[sid].document.find(nid).original_data
+    for region in (m["region"] for m in matches if m["match"] == iban):
+        assert dark_fraction(image, region) > 0.95
+
+
+def test_a_stamp_across_an_upright_page_is_read_too():
+    """Audit round 91: one page, two directions."""
+    both = make_turned_pdf([f"Konto {IBAN}"]), make_turned_pdf(["Steuer-ID 86 095 742 719"], 180)
+    with pikepdf.open(io.BytesIO(both[0])) as page, pikepdf.open(io.BytesIO(both[1])) as stamp:
+        ops = page.pages[0].Contents.read_bytes() + b"\n" + stamp.pages[0].Contents.read_bytes().replace(b" 421 ", b" 200 ")
+        page.pages[0].Contents = page.make_stream(ops)
+        page.save(out := io.BytesIO())
+    assert {m["text"] for m in find_matches(out.getvalue())["matches"]} >= {IBAN, "86 095 742 719"}
+
+
+def test_a_stamp_annotation_upside_down_is_read_too():
+    """Audit round 91: what only shows once the annotations are drawn goes the same way."""
+    with pikepdf.open(io.BytesIO(make_turned_pdf([f"Konto {IBAN}"], 180))) as pdf:
+        page, box = pdf.pages[0], [0, 0, 595, 842]
+        look = pdf.make_stream(page.Contents.read_bytes(), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=box,
+                               Resources=page.Resources)
+        page.Annots = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Stamp, Rect=box, F=4, AP=pikepdf.Dictionary(N=look)))])
+        page.Contents = pdf.make_stream(b"")
+        pdf.save(out := io.BytesIO())
+    assert IBAN in {m["text"] for m in find_matches(out.getvalue())["matches"]}
+
+
+@pytest.mark.parametrize("text, rotate, reads", [(0, 0, 1), (90, 90, 1), (270, 270, 1), (180, 0, 2), (0, 180, 2)])
+def test_an_upright_page_is_read_once(text, rotate, reads, monkeypatch):
+    """Audit round 91: reading again costs time; generated blanks and line ends have no direction of their own."""
+    seen = []
+    real = redact_find._text_hits
+    monkeypatch.setattr(redact_find, "_text_hits", lambda *args: seen.append(1) or real(*args))
+    find_matches(make_turned_pdf([f"Konto {IBAN}", "Rechnung an Max Muster"], text, rotate))
+    assert len(seen) == reads
 
 
 def test_negative_control_without_redaction_the_hit_stays_findable(tmp_path):

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { core } from './core.js'
+import { core, onActivity } from './core.js'
 
 // Build a fake pywebview API that records every call, so we can assert the
 // JS-side method names map to the right snake_case host methods with the right
@@ -64,7 +64,35 @@ describe('core.js → window.pywebview.api mapping', () => {
   })
 })
 
+describe('what the status bar is told (audit round 101)', () => {
+  it('counts pages and compressed entries while they run, and nothing once they are done or failed', async () => {
+    const seen = []
+    const answers = []
+    const later = () => new Promise((done, fail) => answers.push({ done, fail }))
+    window.pywebview = { api: { render_window: later, compress_options: later } }
+    const off = onActivity((s) => seen.push(s))
+    const all = [core.renderWindow('s', 'A'), core.compressOptions('s', 'A', 150), core.compressOptions('s', 'A', 200)]
+    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    expect(seen.at(-1)).toEqual({ compress: 1, render: 1 })
+    answers[0].done()
+    await all[0]
+    expect(seen.at(-1)).toEqual({ compress: 1, render: 0 })
+    answers[1].done()
+    answers[2].fail(new Error('x'))
+    await Promise.allSettled(all)
+    expect(seen.at(-1)).toEqual({ compress: 0, render: 0 })
+    off()
+  })
+})
+
 describe('core.js api readiness', () => {
+  it('waits for a method the host has not bound yet (audit round 101)', async () => {
+    window.pywebview = { api: {} }
+    const config = core.config()
+    setTimeout(() => { window.pywebview.api.config = () => 'da' }, 20)
+    await expect(config).resolves.toBe('da')
+  })
+
   it('waits for the pywebviewready event when the api is not yet injected', async () => {
     // No api at call time → core registers a one-shot pywebviewready listener.
     const pending = core.config()

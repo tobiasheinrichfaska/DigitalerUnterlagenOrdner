@@ -37,6 +37,7 @@ describe('App — PDF export', () => {
       fireEvent.click(await screen.findByText('Exportieren'))
       await waitFor(() => expect(callsOf(calls, 'export_dialog')).toHaveLength(n))
       expect(callsOf(calls, 'export_dialog')[n - 1].args[1]).toEqual(ids)
+      await waitFor(() => expect(notice()).toMatch(/PDF exportiert \(1 Eintrag\)/))
       await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeEnabled())
     }
   })

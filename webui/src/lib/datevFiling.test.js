@@ -129,6 +129,8 @@ describe('audit r7 D5 — Veranlagungsjahr list + Belegdatum range', () => {
     expect(validateFiling({ ...base, documentDate: '20245-05-01' }).ok).toBe(false)
     expect(validateFiling({ ...base, documentDate: '1899-12-31' }).ok).toBe(false)
     expect(validateFiling({ ...base, documentDate: '2025-03-14' }).ok).toBe(true)
+    expect(validateFiling({ ...base, currentYear: 2026, documentDate: '2027-01-02' }).ok).toBe(true)
+    expect(validateFiling({ ...base, currentYear: 2026, documentDate: '2028-01-02' }).ok).toBe(false)
     expect(validateFiling({ ...base, documentDate: '' }).ok).toBe(true)
   })
 })

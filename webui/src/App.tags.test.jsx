@@ -83,6 +83,30 @@ describe('App tags — group by tag', () => {
     expect(tree.getByText(/Telekom/)).toBeInTheDocument()   // under "Steuer"
     expect(tree.getByText(/Sonstiges/)).toBeInTheDocument() // under the untagged group
   })
+
+  it('a click on the heading of a group chooses nothing: it is no entry (audit round 101)', async () => {
+    const { container } = await renderApp()
+    fireEvent.click(groupCheckbox(container))
+    fireEvent.click(within(container.querySelector('.tree-pane')).getByText(/Telekom/))
+    const chosen = () => [...container.querySelectorAll('.row.selected')].map((r) => r.textContent)
+    const before = chosen()
+    expect(before).toHaveLength(1)
+    fireEvent.click(container.querySelector('.tree .row')) // the first group
+    expect(chosen()).toEqual(before)
+  })
+
+  it('„Ansicht zurücksetzen“ ends the grouping too; until then no frame asks for files (audit round 101)', async () => {
+    const { container } = await renderApp()
+    const dragged = () => {
+      fireEvent.dragOver(container.querySelector('header'), { dataTransfer: { types: ['Files'] } })
+      return !!container.querySelector('.drop-overlay')
+    }
+    fireEvent.click(groupCheckbox(container))
+    expect(dragged()).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Ansicht zurücksetzen' }))
+    expect(groupCheckbox(container)).not.toBeChecked()
+    expect(dragged()).toBe(true)
+  })
 })
 
 describe('App tags — structural edit-lock while a view is active', () => {

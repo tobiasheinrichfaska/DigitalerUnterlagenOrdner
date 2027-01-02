@@ -113,6 +113,13 @@ describe('selection — Ctrl/Cmd-click (toggle)', () => {
     expect(selCount()).toBe(1)
     expect(primaryText()).toMatch(/beta/)
   })
+
+  it('of several left the one chosen last is shown (audit round 101)', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByText(/alpha/))
+    for (const name of [/beta/, /gamma/, /gamma/]) fireEvent.click(screen.getByText(name), { ctrlKey: true })
+    expect([selCount(), primaryText()]).toEqual([2, expect.stringMatching(/beta/)])
+  })
 })
 
 describe('selection — Shift-click (range)', () => {

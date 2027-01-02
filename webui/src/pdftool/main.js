@@ -101,16 +101,19 @@ const zoomLabelEl = document.getElementById('zoom-label')
 const pageInputEl = document.getElementById('page-input')
 const pageTotalEl = document.getElementById('page-total')
 const curScale = () => pdfViewer.currentScale || 1
-// PDF.js ends the writing of a note when the size changes, and once more when the page has been drawn anew; its layer is
-// hidden in between, which takes the keys away. Nothing of it is needed: the note grows with its page.
+// PDF.js ends the writing of a note when the size changes, and once more when the page has been drawn anew. Nothing of
+// it is needed: the note grows with its page.
 const keepNoteOpen = (change) => {
   const note = document.activeElement?.closest?.('.freeTextEditor .internal')
   if (!note || !notes || Object.hasOwn(notes, 'commitOrRemove')) { change(); return }
-  const layer = note.closest('.annotationEditorLayer')
   notes.commitOrRemove = () => {}
   try { change() } finally { delete notes.commitOrRemove }
-  layer.hidden = false
 }
+// In between it hides the layers of the page, which takes the keys from the note or the form field being filled: on a
+// scan for so long that what was typed on was lost (audit round 101).
+new MutationObserver((changes) => {
+  for (const { target } of changes) if (target.hidden && target.contains(document.activeElement)) target.hidden = false
+}).observe(container, { subtree: true, attributes: true, attributeFilter: ['hidden'] })
 const layerOf = pdfjsLib.AnnotationEditorLayer.prototype
 const drawnAnew = layerOf.update
 layerOf.update = function update(view) { keepNoteOpen(() => drawnAnew.call(this, view)) }
@@ -136,6 +139,8 @@ eventBus.on('pagesinit', () => {
   syncPageUi()
   if (zoomLabelEl) zoomLabelEl.textContent = zoomLabel(curScale())
 })
+// Their click leaves the keys where they are: in the note or the field being written.
+for (const id of ['btn-zoom-in', 'btn-zoom-out', 'btn-zoom-fit', 'btn-save']) document.getElementById(id)?.addEventListener('mousedown', (e) => e.preventDefault())
 document.getElementById('btn-zoom-in')?.addEventListener('click', () => setScale(zoomIn(curScale())))
 document.getElementById('btn-zoom-out')?.addEventListener('click', () => setScale(zoomOut(curScale())))
 document.getElementById('btn-zoom-fit')?.addEventListener('click', () => {
@@ -344,7 +349,6 @@ const saveBack = whileSaving(async () => {
     setStatus(toolT('Fehler: {error}', { error: te(e) }))
   }
 })
-saveBtn?.addEventListener('click', saveBack)
 // PDF.js ends the writing of a note whenever it is taken over or loses the focus, and leaves it only selected: what is
 // typed next is lost and Backspace deletes the whole note. Remembers the note being written and the place in it (a live
 // range, it follows PDF.js' changes); the answer goes on there.
@@ -361,21 +365,24 @@ function keepWriting() {
   }
 }
 // Ctrl+S like in the organizer, also with Caps Lock on. Taken before PDF.js sees it: its own Ctrl+S ends the note even
-// when nothing can be saved now, and knows the small letter only. The focus leaves a form field first, as with a click:
-// that commits what is being typed.
+// when nothing can be saved now, and knows the small letter only.
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return
   e.preventDefault() // also while nothing can be saved: never the browser's own "save page"
   e.stopPropagation()
-  if (!saveBtn || saveBtn.disabled) return
-  const field = e.target.closest?.('input, textarea, select')
+  saveBtn?.click()
+}, true)
+// By mouse or by key (its click leaves the focus where it is, see the zoom buttons): the focus leaves a form field and a
+// note first, that commits what is being typed, and then goes back.
+saveBtn?.addEventListener('click', () => {
+  const field = document.activeElement?.closest('input, textarea, select')
   const writeOn = keepWriting()
   if (field) saveBtn.focus()
   notes?.commitOrRemove()
-  saveBtn.click()
+  saveBack()
   field?.focus()
   writeOn()
-}, true)
+})
 
 // --- DATEV (mode only; this surface opens a DATEV checkout .pdf) -------------
 // Bake the current edits into the node first (so the effective bytes DATEV receives reflect

@@ -175,6 +175,7 @@ describe('result', () => {
     fireEvent.keyDown(bars()[2], { key: 'Delete' })
     expect(boxOf(hits()[1])).not.toBeChecked()
     expect(boxOf(hits()[1]).indeterminate).toBe(true)
+    expect(screen.getByText('Nicht angehakte Treffer werden nicht geschwärzt.')).toBeInTheDocument()
     fireEvent.click(boxOf(hits()[1]))
     expect(bars()).toHaveLength(3)
     expect(boxOf(hits()[1]).indeterminate).toBe(false)
@@ -188,6 +189,7 @@ describe('result', () => {
     find()
     expect(await screen.findByText(/Suche fehlgeschlagen:/)).toHaveTextContent('Die Liste unten stammt aus der vorherigen Suche.')
     expect(hits()).toHaveLength(2)
+    expect(screen.getByTestId('search-warnings')).toHaveTextContent('keine Texterkennung (OCR)')
   })
 
   it('more hits than bars are possible is said, also when one more is drawn (audit round 81)', async () => {

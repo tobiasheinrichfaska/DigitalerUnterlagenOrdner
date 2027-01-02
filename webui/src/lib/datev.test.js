@@ -23,6 +23,9 @@ describe('datevVerdictKey', () => {
       expect(datevVerdictKey(v)).toContain('DATEV')
     }
   })
+  it('another content on the server is not called a change in between (audit round 101)', () => {
+    expect(datevVerdictKey('conflict_content')).toMatch(/Der Serverstand weicht vom geöffneten Stand ab/)
+  })
   it('falls back to a generic failure for unknown/undefined verdicts', () => {
     expect(datevVerdictKey('weird')).toBe('DATEV-Rückschreiben fehlgeschlagen.')
     expect(datevVerdictKey(undefined)).toBe('DATEV-Rückschreiben fehlgeschlagen.')

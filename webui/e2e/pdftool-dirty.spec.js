@@ -159,11 +159,39 @@ test.describe('PDF-Tool dirty tracking + save', () => {
       await page.keyboard.press('Backspace')
       await page.keyboard.type('.')
     }
+    for (const id of ['in', 'out', 'fit']) { // the buttons took the keys away (audit round 101)
+      await page.locator(`#btn-zoom-${id}`).click()
+      await page.waitForTimeout(400)
+      await page.keyboard.type('x')
+      await page.keyboard.press('Backspace')
+    }
+    await expect(note).toHaveText('Betrag0.1.2.')
+    await page.locator('#btn-save').click()
+    await expect(page.locator('#pdf-status')).toHaveText(/Gespeichert/, { timeout: 20000 })
+    await page.keyboard.type('x')
+    await page.keyboard.press('Backspace') // it deleted the whole note
     await expect(note).toHaveText('Betrag0.1.2.')
     await page.getByRole('button', { name: 'Speichern' }).focus()
     await page.keyboard.press('Control++')
     await page.waitForTimeout(400)
     await expect(page.locator('#btn-save')).toBeFocused() // a note no longer written does not take the keys back
+  })
+
+  test('zooming while a form field is being filled leaves the keys in it (audit round 101)', async ({ page }) => {
+    await installBridge(page)
+    await page.goto('/pdf-tool.html')
+    await expect(page.locator('#btn-save')).toBeEnabled({ timeout: 20000 })
+    const field = page.locator('.annotationLayer input[type="text"], .annotationLayer textarea').first()
+    await field.click()
+    await field.evaluate((el) => { window.__left = 0; el.addEventListener('blur', () => { window.__left += 1 }) })
+    for (const key of ['Control++', 'Control++', 'Control+-']) {
+      await page.keyboard.press(key)
+      await page.waitForTimeout(400)
+    }
+    await page.locator('#btn-zoom-out').click()
+    await page.waitForTimeout(400)
+    expect(await page.evaluate(() => window.__left)).toBe(0)
+    await expect(field).toBeFocused()
   })
 
   test('the key is ours: the page save of the browser never opens', async ({ page }) => {

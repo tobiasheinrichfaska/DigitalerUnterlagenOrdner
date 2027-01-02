@@ -27,6 +27,20 @@ def test_a_form_shows_what_was_ticked(tag, mark):
     assert f"{mark} Ja" in _shown(f"<table><tr><td>{tag} Ja</td></tr></table>")
 
 
+@pytest.mark.parametrize("field, shown", [
+    ('<input type="text" value="Max Muster <max@x.de>">', "Max Muster <max@x.de>"),
+    ('<input onchange="v => pruefe(v)" value="1.234,56">', "1.234,56"),
+    ("<input onchange = 'v => pruefe(v)' value='1.234,56'>", "1.234,56"),
+    ('<input type="checkbox" onclick="e => x(e)" checked>', "[x]"),
+    ('<textarea onchange="v => x(v)">Inhalt 77</textarea>', "Inhalt 77"),
+    ('<select onchange="v => x(v)"><option>AT<option selected>DE</select>', "DE"),
+    ('<input value=5"> "more" <b class="c">b</b>', '5" "more" b'),  # a sign within an unquoted value opens nothing
+])
+def test_a_greater_sign_within_a_value_does_not_end_the_field(field, shown):
+    """Audit round 91: the amount, the tick or the address was missing without a word."""
+    assert _shown(f"<p>Von: {field} Ende</p>") == f"Von: {shown} Ende"
+
+
 def test_other_and_hidden_fields_are_left_alone():
     shown = _shown('<p>A<input type="hidden" name="h" value="1">B <input type="checkbox" hidden checked>C '
                    '<input type="checkbox" style="display:none" checked>D</p>')

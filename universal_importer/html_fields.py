@@ -15,6 +15,8 @@ _INPUT = re.compile(r"<input\b[^>]{0,4000}>", re.I)
 _TEXTAREA = re.compile(r"(<textarea\b[^>]{0,4000}>)((?:(?!</?textarea)[\s\S])*)</textarea\s*>", re.I)
 _SELECT = re.compile(r"(<select\b[^>]{0,4000}>)((?:(?!</?select)[\s\S])*)</select\s*>", re.I)
 _STYLE = re.compile(r"<style\b[^>]{0,4000}>((?:(?!</?style)[\s\S])*)</style\s*>", re.I)
+_FIELD = re.compile(r"<(?:input|textarea|select)\b", re.I)
+_WHOLE_TAG = re.compile(r"""<(?:=\s{0,9}(?:"[^"]*+"|'[^']*+')|[^<>=]++|=)*+>""")
 _COMMENT = re.compile(r"/\*(?:(?!/\*)[\s\S])*?\*/")
 _MEDIA = re.compile(r"@media\b[^{}@]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.I)
 _RULE = re.compile(r"(?:^|(?<=[{}]))([^{}]*)\{([^{}]*)\}")
@@ -76,8 +78,23 @@ def _hiding_selectors(html: str) -> list:
     return usable[:_MAX_RULES]
 
 
+def _plain_ends(html: str) -> str:
+    """A ``>`` inside a quoted value of a field ("Max <max@x.de>", "v => check(v)") masked: the patterns above take
+    the first one for the end of the tag, and the value or the tick was missing."""
+    parts, at = [], 0
+    while field := _FIELD.search(html, at):
+        whole = _WHOLE_TAG.match(html, field.start(), field.start() + 4000)
+        end = whole.end() if whole else field.end()
+        parts.append(html[at:end])
+        if whole:
+            parts[-1] = html[at:field.start()] + whole[0][:-1].replace(">", "&gt;") + ">"
+        at = end
+    return "".join(parts) + html[at:]
+
+
 def show_fields(html: str) -> str:
     """``html`` with its filled fields, lists, check boxes and radio buttons as text."""
+    html = _plain_ends(html)
     hiding = None
 
     def hidden(found) -> bool:

@@ -39,6 +39,14 @@ describe('SaveDialog', () => {
     expect(onChoose).not.toHaveBeenCalled()
   })
 
+  it('a click beside the dialog cancels, one on its text does not', () => {
+    const { onCancel } = renderDialog()
+    fireEvent.click(screen.getByText(/3 Beleg/))
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.click(document.querySelector('.modal-backdrop'))
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
   it('Esc cancels', () => {
     const { onCancel } = renderDialog()
     fireEvent.keyDown(document, { key: 'Escape' })

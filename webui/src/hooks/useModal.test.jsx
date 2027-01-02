@@ -52,6 +52,22 @@ describe('useModal — Tab trap', () => {
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
     expect(document.activeElement).toBe(screen.getByTestId('btn3'))
   })
+
+  it('a dialog that lost the focus (click on its text) takes it back (audit round 90)', () => {
+    render(<TestDialog onClose={vi.fn()} />)
+    for (const [shiftKey, id] of [[true, 'btn3'], [false, 'btn1']]) {
+      document.activeElement.blur()
+      expect(document.activeElement).toBe(document.body)
+      expect(fireEvent.keyDown(window, { key: 'Tab', shiftKey })).toBe(false) // the browser does not go on itself
+      expect(document.activeElement).toBe(screen.getByTestId(id))
+    }
+  })
+
+  it('between two buttons inside the dialog the browser moves the focus', () => {
+    render(<TestDialog onClose={vi.fn()} />)
+    screen.getByTestId('btn2').focus()
+    for (const shiftKey of [true, false]) expect(fireEvent.keyDown(window, { key: 'Tab', shiftKey })).toBe(true)
+  })
 })
 
 // Browsers move focus to <body> when the focused button is disabled (Chromium and jsdom >= 31, not at once

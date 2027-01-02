@@ -16,7 +16,7 @@ from belegtool_compress import raster
 from core.api import CoreApi
 from core.engine import RealEngine
 from formats import toc_export
-from formats.pdf_forms import concat_pages
+from formats.pdf_forms import concat_pages, split_every
 from formats.redact_content import spelled
 from formats.pdf_node import PDFNode
 from formats.pdf_storage import PDFStorage
@@ -660,3 +660,51 @@ def test_a_font_whose_name_is_no_plain_word_is_found(key, escaped, tmp_path):
     if escaped or b" " in raw:
         raw = b"".join(b"#%02X" % c for c in raw)
     _font_survives(_embedded_form(1, default=b"/" + raw + b" 12 Tf 0 g", key=key), tmp_path, key)
+
+
+# ------------------------------------------------------------------ audit round 90: nested fields, radio groups
+
+def _nested_form(font):
+    """One page with a field below another one; its look is drawn from the font of the form."""
+    pdf = pikepdf.new()
+    pdf.add_blank_page(page_size=(300, 100))
+    face = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name(font)))
+    widget = pdf.make_indirect(Dictionary(
+        Type=Name.Annot, Subtype=Name.Widget, Rect=Array([20, 20, 280, 80]), FT=Name.Tx, F=4,
+        T=String("betrag"), V=String("Betrag iiWW"), DA=String("/F1 30 Tf 0 g"), P=pdf.pages[0].obj))
+    top = pdf.make_indirect(Dictionary(T=String(font[1:]), Kids=Array([widget])))
+    widget.Parent = top
+    pdf.pages[0].obj.Annots = Array([widget])
+    pdf.Root.AcroForm = Dictionary(Fields=Array([top]), DR=Dictionary(Font=Dictionary(F1=face)),
+                                   NeedAppearances=True)
+    return _bytes(pdf)
+
+
+def test_a_field_below_another_keeps_its_font_when_forms_are_joined():
+    first, second = _nested_form("/Helvetica"), _nested_form("/Courier")
+    alone = _pixels(first) + _pixels(second)
+    assert alone[0] != alone[1]
+    assert _pixels(concat_pages([(first, None), (second, None)])) == alone
+
+
+def test_a_radio_group_keeps_its_buttons_when_the_file_is_split():
+    pdf = pikepdf.new()
+    groups = []
+    for n in range(2):
+        pdf.add_blank_page(page_size=(300, 100))
+        group = pdf.make_indirect(Dictionary(T=String(f"wahl{n}"), FT=Name.Btn, Ff=1 << 15, V=Name("/b")))
+        buttons = [pdf.make_indirect(Dictionary(
+            Type=Name.Annot, Subtype=Name.Widget, Rect=Array([20 + 40 * i, 20, 40 + 40 * i, 40]), F=4,
+            AS=Name("/b" if i else "/Off"), Parent=group, P=pdf.pages[n].obj)) for i in range(2)]
+        group.Kids = Array(buttons)
+        pdf.pages[n].obj.Annots = Array(buttons)
+        groups.append(group)
+    pdf.Root.AcroForm = Dictionary(Fields=Array(groups))
+    parts = split_every(_bytes(pdf), 1)
+    assert len(parts) == 2
+    for n, part in enumerate(parts):
+        with pikepdf.open(io.BytesIO(part[0])) as got:
+            (group,) = got.Root.AcroForm.Fields
+            assert str(group["/T"]) == f"wahl{n}"
+            assert [k.objgen for k in group.Kids] == [a.objgen for a in got.pages[0].obj.Annots]
+            assert len(group.Kids) == 2

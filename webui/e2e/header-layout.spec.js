@@ -114,6 +114,22 @@ test.describe('header layout', () => {
       await page.evaluate(() => window.__answer())
       await expect(page.locator('.compress-select option')).toHaveCount(3)
       expect(await boxes()).toEqual(before)
+      // audit 90: the size became „…“ while the next DPI was computed, and a click on the button behind it was lost
+      const apply = page.locator('.preview-controls > button').last()
+      const place = await apply.boundingBox()
+      const moved = async () => { // „160“ is a hair wider than „150“
+        const now = await apply.boundingBox()
+        return Math.max(Math.abs(now.x - place.x), Math.abs(now.y - place.y))
+      }
+      await page.evaluate(() => { window.__answer = null })
+      await page.locator('.dpi input').press('ArrowRight')
+      await page.waitForFunction(() => window.__answer)
+      await expect(page.locator('.csize')).toHaveAttribute('aria-busy', 'true')
+      await expect(page.locator('.csize')).toHaveCSS('opacity', '0.4')
+      expect(await moved()).toBeLessThan(2)
+      await page.evaluate(() => window.__answer())
+      await expect(page.locator('.csize')).toHaveCSS('opacity', '1')
+      expect(await moved()).toBeLessThan(2)
     })
   }
 
@@ -330,6 +346,23 @@ test.describe('header layout', () => {
     expect(new Set(looks).size).toBe(3) // chosen, shown in the preview, neither
     await mark(c, 'drop-before')
     expect(await row(c)).toMatch(/^none \S+ 2px 0px$/)
+  })
+
+  test('with high contrast it shows which switches are on (audit round 90)', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await installBridge(page)
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    for (const name of ['.redact-toggle', '.tag-toggle']) {
+      const button = page.locator(name)
+      for (const [pressed, line] of [['false', 'none'], ['true', 'solid'], ['false', 'none']]) {
+        await expect(button).toHaveAttribute('aria-pressed', pressed)
+        await page.locator('body').evaluate(() => document.activeElement.blur()) // not the line of the focus
+        await expect(button).toHaveCSS('outline-style', line)
+        await button.click()
+      }
+      await button.click()
+    }
   })
 
   // Audit round 69: "verbinde…" went away once DATEV answered; Rückgängig then lay where Schwärzen had been.

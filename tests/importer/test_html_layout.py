@@ -1097,3 +1097,20 @@ def test_a_table_in_a_box_in_a_table_stands_in_its_column(box, width):
     assert result.warning is None and _right(data, "1.234,56") < 568
     if width == 'width="50%"' and ("width:100%" in box or "display" not in box):  # as wide as its cell, not as its words
         assert _right(data, "1.234,56") > 550
+
+
+def test_a_cell_over_three_rows_too_tall_for_the_page_stays_on_the_sheet():
+    """Laid out again smaller, the table was drawn at the places of its first height: above the upper edge."""
+    tall = "Lange Beschreibung der Leistung mit vielen Worten " * 70
+    data = html_to_pdf(f'<table width="100%"><tr><td>Kopf</td><td rowspan="3">{tall}</td><td>Menge</td><td>x</td></tr>'
+                       "<tr><td>Mitte</td><td>2</td></tr><tr><td>Fuß</td><td>12,00</td></tr></table>").data.getvalue()
+    heights = [_position(data, text)[1] for text in ("Kopf", "Mitte", "Fuß")]
+    assert 842 > heights[0] > heights[1] > heights[2] > 0
+
+
+def test_an_empty_column_takes_no_room_from_the_words():
+    """It was given a hundredth of the table, and every word beside it broke."""
+    words = [f"N{number}x{number:02}" for number in range(1, 7)]
+    inner = "<table><tr>" + "".join(f"<td>{word}</td>" for word in words) + "<td></td></tr></table>"
+    data = html_to_pdf(f'<table width="100%"><tr>{"<td>Grundstück</td>" * 5}<td>{inner}</td></tr></table>').data.getvalue()
+    _same_line(data, *words)

@@ -781,6 +781,7 @@ class _Table(PmlTable):
     was refused, gets the same."""
 
     def _calc(self, availWidth, availHeight):  # noqa: N803
+        self._spanRects = {}  # else a table with spans is drawn at the places of its first layout
         asked = self._argH
         least = {i: float(h) for i, h in enumerate(asked)
                  if isinstance(h, _AtLeast) and _needs_more(self._cellvalues[i], h)}
@@ -845,7 +846,9 @@ class _Table(PmlTable):
             more = below(points, needed) - words
         if words and sum(w or 0 for w in points) <= total + 0.01 and all(
                 needed[i] < total / 2 or all(_only_text(row[i]) for row in self._cellvalues) for i in words):
-            widths[:] = points
+            share = (total - sum(w or 0 for w in points)) / max(1, points.count(None))
+            # an empty column would be given a hundredth of the table, for which the words had to give way
+            widths[:] = [max(0, share) if w is None and share < total / 100 else w for w in points]
             return available
         wide.update(i for i in narrow if declared[i] < needed[i] < total / 2)
         while wide:

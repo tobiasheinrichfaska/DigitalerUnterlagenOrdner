@@ -402,7 +402,7 @@ path (`compress_pdf_bytes._render_one_page`, which alone only clamped width).
   most 50 more, beyond that the notice „nicht lesbar“), and one inside flex / inline-block / another placed box is drawn at all
   (`_stack_flowables`); a `colspan` beyond the table takes no room (`_TableTag`); `<li>` in a row count their marker
   (`_paragraph_widths`), so no amount breaks. Accepted: a box whose parent is `position:relative` over several pages is only announced.
-  *Tables in boxes* (audit 88): xhtml2pdf and reportlab keep the column places of the FIRST layout, often a trial "without an end". So a table
+  *Tables in boxes* (audit 88): xhtml2pdf and reportlab keep the column places of the FIRST layout, often a trial "without an end" (also those of spanned cells, `_spanRects`). So a table
   starts from the widths of the page again at every new width (`_Table._wrapInside`), and a box is measured by reading, never by laying it out
   (`_content_widths`); before, the amount of a table in a padded box in a table cell lay beside the sheet. A box is laid out on trial only at the
   width it is painted at (`_shows_something`); `width:%` in a box without a width counts as `auto` (`_inline_box_wrap`); places taken by a span are kept in

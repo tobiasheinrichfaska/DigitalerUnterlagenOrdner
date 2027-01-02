@@ -197,6 +197,7 @@ describe('App keyboard — optical carry-move', () => {
     fireEvent.keyDown(window, { key: 'ArrowUp' })
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.keyDown(window, { key: 'Insert' }) // would re-grab, but no drop happened
+    await new Promise((r) => { setTimeout(r, 20) }) // a drop is sent a moment later
     expect(lastDispatch(calls)).toBeUndefined()
   })
 })

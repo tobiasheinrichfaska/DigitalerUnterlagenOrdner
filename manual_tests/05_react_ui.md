@@ -273,7 +273,7 @@ Ein großes PDF soll seine Vorschau **sofort** zeigen (nur die ersten Seiten) un
 
 **Erwartet (B3):**
 - Ein **neues Fenster** enthält eine **echte, bearbeitbare Kopie** nur der **angezeigten** Einträge – in normaler Baumreihenfolge. Das ursprüngliche Fenster bleibt unverändert.
-- Das neue Dokument trägt das gesuchte Tag vor dem bisherigen Namen (in der Art `Miete - Beispielmappe_mit_Tags`); so lautet auch der Vorschlag beim Speichern.
+- Das neue Dokument trägt den eingegebenen Suchtext vor dem bisherigen Namen (`miete - Beispielmappe_mit_Tags`); so lautet auch der Vorschlag beim Speichern.
 - *Nicht offensichtlich:* Die Schaltfläche erscheint **nur bei aktiver Tag-Suche**. **Nach Tag gruppieren** allein blendet sie weder ein noch aus. Änderungen an der Kopie berühren das Ausgangsdokument nicht.
 
 **Schritte (C – Struktur ist gesperrt, solange gefiltert wird):**

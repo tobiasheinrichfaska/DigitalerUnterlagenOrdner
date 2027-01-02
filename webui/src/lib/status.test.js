@@ -64,8 +64,8 @@ describe('hasUndecided', () => {
 })
 
 describe('DOT_LABEL', () => {
-  it('has a tooltip key for every dot colour', () => {
-    expect(Object.keys(DOT_LABEL).sort()).toEqual(['black', 'green', 'red', 'yellow'])
+  it('names every dot colour', () => {
+    expect(DOT_LABEL).toEqual({ red: 'Vorjahr', yellow: 'Zu erfassen', green: 'Erfasst', black: 'Teils ohne Status' })
   })
 })
 

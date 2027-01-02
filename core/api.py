@@ -820,11 +820,12 @@ class CoreApi:
         logger.warning("open refused: %s", refused)
         resp = {"ok": False, "error": str(refused)}
         if refused.data is not None:
-            resp["repair"] = [self._offer_repair(name, refused.data, path)]
+            resp["repair"] = [self._offer_repair(name, refused.data, path, str(refused))]
         return resp
 
-    def _offer_repair(self, name: str, data: bytes, origin: str = None) -> dict:
-        """Keep the damaged bytes server-side; the page only ever holds the token."""
+    def _offer_repair(self, name: str, data: bytes, origin: str = None, reason: str = "") -> dict:
+        """Keep the damaged bytes server-side; the page only ever holds the token. ``reason``: the sentence about
+        this one file, as it stands in the message about all."""
         token = uuid.uuid4().hex
         with self._lock:
             self._repairs[token] = (name, data, origin)
@@ -832,7 +833,7 @@ class CoreApi:
                     len(self._repairs) > _MAX_REPAIR_CANDIDATES
                     or sum(len(c[1]) for c in self._repairs.values()) > _MAX_REPAIR_BYTES):
                 self._repairs.popitem(last=False)
-        return {"token": token, "name": name}
+        return {"token": token, "name": name, "reason": reason}
 
     def repair(self, token: str) -> dict:
         """Write a repaired COPY into a private temp folder; ``open`` it like a tag view
@@ -3682,7 +3683,7 @@ class CoreApi:
                 logger.warning("import refused: %s", e)
                 errors.append(str(e))
                 if e.data is not None:
-                    repairs.append(self._offer_repair(os.path.basename(path), e.data, path))
+                    repairs.append(self._offer_repair(os.path.basename(path), e.data, path, str(e)))
             except Exception as e:
                 logger.exception("import failed: %s", path)
                 errors.append(_friendly_import_error(path, e))

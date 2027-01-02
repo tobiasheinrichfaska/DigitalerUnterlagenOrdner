@@ -52,9 +52,11 @@ def test_import_refuses_unusable_files_without_a_repair_offer(tmp_path, name, da
 
 @pytest.mark.parametrize("case", DAMAGED)
 def test_import_refuses_damaged_pdfs_and_offers_a_repair(tmp_path, case):
-    _api, _sid, resp = _import(tmp_path, "x.pdf", DAMAGED[case])
+    api, sid, resp = _import(tmp_path, "x.pdf", DAMAGED[case])
     assert resp["ok"] is False and resp["error"]
     assert [r["name"] for r in resp["repair"]] == ["x.pdf"] and resp["repair"][0]["token"]
+    both = api.import_paths(sid, [_put(tmp_path, "leer.pdf", b""), str(tmp_path / "x.pdf")])
+    assert both["error"].split("; ")[1:] == [both["repair"][0]["reason"]] == [resp["error"]]  # its own sentence only
 
 
 @pytest.mark.parametrize("case", DAMAGED)

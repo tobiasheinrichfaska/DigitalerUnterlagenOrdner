@@ -453,7 +453,7 @@ def check_own_resources(page, res, data) -> None:
     be gone without a word (audit round 96): ``Doubt``, such a page is rasterised."""
     if not isinstance(res, Dictionary):
         return
-    # (which list: the number of its owner, or the way to an owner without one; the list; the names looked up in it)
+    # (which list: its number or that of its owner, or the way to an owner without one; the list; the names looked up in it)
     todo, seen = [(page.objgen, res, _content_usage(data))], set()
     annots = page.get("/Annots")
     for a in annots if isinstance(annots, Array) else ():
@@ -487,7 +487,9 @@ def check_own_resources(page, res, data) -> None:
                 if drawing:
                     its = drawing[0].get("/Resources")
                     if isinstance(its, Dictionary):
-                        todo.append((drawing[0].objgen if drawing[0].is_indirect else (where, cat, name), its, drawing[1]))
+                        # the list's own number first: a font written directly into the list it names went on for ever
+                        owner = next((o.objgen for o in (its, drawing[0]) if o.is_indirect), (where, cat, name))
+                        todo.append((owner, its, drawing[1]))
                     else:
                         todo.append((where, own, drawing[1]))
 

@@ -250,11 +250,12 @@ def _v_phone(raw, compact, tables, ymax, ymin):
     keep = "".join(c for c in raw if c.isdigit() or c == "+")
     lo, hi = tables["phone_digits"]["min"], tables["phone_digits"]["max"]
     n = sum(c.isdigit() for c in keep)
+    hi += sum(_count_digits(trunk) for trunk in _TRUNK.findall(raw))
     if n > hi:  # a number of the next column taken along ("0171 12345678 76133 Karlsruhe"): up to a blank
         n = 0
         for group in re.finditer(r"(?<!\S)\S+", raw):
             digits = sum(c.isdigit() for c in group.group())
-            if n + digits > hi or (n >= lo and group.group().lstrip("(").startswith(("0", "+"))):  # the next number begins
+            if n + digits > hi or (n >= lo and _NEXT_NUMBER.match(raw, group.start())):  # the next number begins
                 raw = raw[:group.start()]
                 break
             n += digits
@@ -265,7 +266,8 @@ def _v_phone(raw, compact, tables, ymax, ymin):
 
 
 _GOES_ON = re.compile(r"[ \t\u00a0/()\-]{0,5}(\d+)(?!\d|[.,:]\d)")   # not a date, an amount or a time
-_NEXT_NUMBER = re.compile(r"(?<![\d+.,])\(?(?:\+|00|0)[1-9]")
+# "07" alone is a pair of digits within a number ("70 19 07"), "07 21" an area code
+_NEXT_NUMBER = re.compile(r"(?<![\d+.,])(?:\(0[ \u00a0][1-9]|\(?(?:(?:\+|00)[1-9]|0[1-9](?:\d|[ \t\u00a0]\d\d(?!\d))))")
 _TRUNK = re.compile(r"^\(?00|\(0\)")   # not part of the 15 digits a number has at most
 
 
@@ -298,8 +300,10 @@ VALIDATORS: Dict[str, Callable] = {
 @dataclass(frozen=True)
 class _Form:
     regex: "re.Pattern"
-    context: Optional["re.Pattern"]
+    context: Optional["re.Pattern"]   # what has to stand in front of a hit
     window: int
+    unless: Optional["re.Pattern"] = None   # what must not: looked for up to the second character of the hit
+    unless_window: int = 0
 
 
 @dataclass(frozen=True)
@@ -421,8 +425,10 @@ class PatternSet:
             if taken[start][0] != p.id:
                 continue
             begin, end = start, ends[i]   # ``begin``: where the last number of the hit begins
-            for m in _NEXT_NUMBER.finditer(text, start + 1, end + 3):
-                if m.start() < end and _count_digits(text[begin:m.start()]) >= lo:
+            for m in _NEXT_NUMBER.finditer(text, start + 1):
+                if m.start() >= end:
+                    break
+                if _count_digits(text[begin:m.start()]) >= lo:
                     begin = m.start()
             rest = _GOES_ON.match(masked, end)
             while rest:
@@ -490,6 +496,8 @@ class PatternSet:
             start, end = m.span("hit") if grouped else m.span()
             if f.context is not None and not f.context.search(text[max(0, start - f.window):start]):
                 continue
+            if f.unless is not None and f.unless.search(text[max(0, start - f.unless_window):start + 2]):
+                continue
             raw = text[start:end]
             compact = p.separators.sub("", raw)
             res = validate(raw, compact, self.tables, ymax, self.year_min)
@@ -550,9 +558,10 @@ def _separator_class(body: str, what: str):
 
 
 def _parse_form(f: dict, pid: str) -> _Form:
-    ctx = f.get("context")
+    ctx, unless = f.get("context"), f.get("unless")
     return _Form(_compile(f["regex"], pid), _compile(ctx["regex"], pid + "/context") if ctx else None,
-                 int(ctx["window"]) if ctx else 0)
+                 int(ctx["window"]) if ctx else 0, _compile(unless["regex"], pid + "/unless") if unless else None,
+                 int(unless["window"]) if unless else 0)
 
 
 def parse_patterns(data: dict) -> PatternSet:

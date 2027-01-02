@@ -445,6 +445,55 @@ def test_no_half_of_a_second_number_stays_readable(text, hits):
     assert [hit.text for hit in PS.find(text, year_max=2026)] == hits
 
 
+@pytest.mark.parametrize("text, hits", [
+    # written like the tax number of a Land, called a phone number
+    ("Tel. 07243/57845", ["07243/57845"]),
+    ("Tel.: 05241 / 12345 678", ["05241 / 12345 678"]),
+    ("Telefon privat:\n030/123/4567", ["030/123/4567"]),
+    ("T: 07243/57845 / 07243/57846", ["07243/57845", "07243/57846"]),
+    ("05241 / 12345-67", ["05241 / 12345-67"]),
+    ("089/123/45678 - 0", ["089/123/45678 - 0"]),
+    # "07" within a number is a pair of digits, no area code
+    ("Tel. +49 721 / 70 19 07 76133 Karlsruhe", ["+49 721 / 70 19 07"]),
+    ("Tel. 0049 7221 / 30 03 07-123", ["0049 7221 / 30 03 07-123"]),
+    ("0721 / 70 19 07 76133 4711 889", ["0721 / 70 19 07 76133"]),
+    ("0721 / 12 34 56 78 07 21 / 87 65 43", ["0721 / 12 34 56 78 07 21 / 87 65 43"]),
+])
+def test_a_phone_number_is_one_and_whole(text, hits):
+    """Audit round 98: the end of these stood readable beside the bar, or the number was offered as a tax number
+    and not at all to who searched for phone numbers only."""
+    for wanted in (None, ["telefon"]):
+        found = PS.find(text, wanted, year_max=2026)
+        assert [hit.text for hit in found] == hits
+        assert {hit.pattern for hit in found} == {"telefon"}
+
+
+@pytest.mark.parametrize("text, hits", [
+    ("Tel. (0 72 43) 57 95-0", ["0 72 43) 57 95-0"]),
+    ("Telefon 0 72 43 / 57 95 70", ["0 72 43 / 57 95 70"]),
+    ("Tel. 0 72 43/5 79 57, Fax 0 72 43/5 79 58", ["0 72 43/5 79 57", "0 72 43/5 79 58"]),
+    ("Tel. 0 89-1 23 45 67", ["0 89-1 23 45 67"]),
+    ("Meier (0 30) 12 34 56 78", ["0 30) 12 34 56 78"]),
+    ("Meier 0 72 43 / 57 95 70", ["0 72 43 / 57 95 70"]),
+    ("Tel. (0 72 43) 57 95-0  (0 72 43) 57 95-20", ["0 72 43) 57 95-0  (0 72 43) 57 95-20"]),
+    ("Regal 10 20 30 40 50 60", []),
+    ("Menge 0 12 15 1.234,56", []),
+    ("Spalte 5 0 12 15 / 20 30 40", []),
+])
+def test_the_area_code_as_din_5008_had_it_until_2001(text, hits):
+    """Audit round 98: "(0 72 43) 57 95-0", usual on older letterheads, was not found at all."""
+    assert [hit.text for hit in PS.find(text, year_max=2026) if hit.pattern == "telefon"] == hits
+
+
+@pytest.mark.parametrize("text", [
+    "Nr. 05241/12345 vom Amt", "Tel. 93815/08152", "Tel. 0721 1234567, St.-Nr. 05241/12345",
+    "Steuernummer 22 / 815 / 0815 / 4", "Steuernummer 22 815 0815 4", "Steuernummer 22/815/0815/4",
+])
+def test_a_tax_number_stays_one_and_whole(text):
+    hit = PS.find(text, ["steuernummer"], year_max=2026)[0]
+    assert text.endswith(hit.text + " vom Amt" * text.endswith("Amt"))
+
+
 def test_rows_of_numbers_are_covered_completely():
     rnd = random.Random(97)
     for _ in range(1500):

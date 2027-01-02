@@ -548,6 +548,21 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect(calls.map((c) => c[2])).toEqual([150, 180, 200])
   })
 
+  it('the next step taken before the pause is over is not taken back (audit round 89)', async () => {
+    const calls = api(() => both)
+    setup(makeNode({ id: 'pause89' }))
+    await flush()
+    const slider = screen.getByRole('slider')
+    slide(160, (s) => fireEvent.keyUp(s, { key: 'ArrowRight' }))
+    fireEvent.change(slider, { target: { value: '170' } }) // the key is held down
+    await act(() => new Promise((r) => setTimeout(r, 300)))
+    expect(slider.value).toBe('170')
+    expect(calls.map((c) => c[2])).toEqual([150])
+    fireEvent.keyUp(slider, { key: 'ArrowRight' })
+    await waitFor(() => expect(calls.map((c) => c[2])).toEqual([150, 170]))
+    expect(slider.value).toBe('170')
+  })
+
   it('another entry chosen right after a key press: nothing is shown in its place', async () => {
     const calls = api(() => both)
     const utils = setup(makeNode({ id: 'left88' }))

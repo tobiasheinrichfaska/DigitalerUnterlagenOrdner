@@ -39,6 +39,9 @@ describe('filterTree', () => {
     // f is tagged Steuer; a has own Steuer → both top-level kept, f keeps both kids
     expect(ids(filterTree(tree, 'Steuer'))).toEqual(['a:', 'f:b,c'])
   })
+  it('finds the text anywhere in a tag, not only at its beginning', () => {
+    expect(ids(filterTree(tree, 'pend'))).toEqual(['f:b'])
+  })
   it('an untagged folder containing one match shows only that path, not siblings', () => {
     // only b has Spende → f kept as container with ONLY b (not c)
     expect(ids(filterTree(tree, 'Spende'))).toEqual(['f:b'])

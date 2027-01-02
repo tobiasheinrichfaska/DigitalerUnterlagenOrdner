@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import io
 import os
 import zipfile
+import zlib
 import fitz
 import pytest
 
@@ -351,6 +352,40 @@ def test_seed_clamps_inflight_decode_to_remaining_budget(tmp_path, monkeypatch):
     monkeypatch.setattr(variant_store, "MAX_TOTAL_ATTACHMENT_BYTES", 4000)
     variant_store.seed_variants_from_file(bel, document, RealEngine())
     assert caps and max(caps) <= 4000  # clamped to remaining budget, not 1e9
+
+
+def test_an_attachment_over_the_limit_is_not_unpacked_any_further(monkeypatch):
+    """Audit round 90: the last step (``flush``) has no limit of its own, so the bomb must be seen before it."""
+    flushed = []
+
+    class Inflater:
+        def __init__(self):
+            self._z = zlib.decompressobj()
+
+        def __getattr__(self, name):
+            return getattr(self._z, name)
+
+        def flush(self):
+            flushed.append(len(self._z.flush()))
+            return b""
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(zlib.compress(b"0" * 200_000, 9), Filter=pikepdf.Name.FlateDecode)
+    monkeypatch.setattr(variant_store, "zlib", SimpleNamespace(decompressobj=Inflater, error=zlib.error))
+    spec = SimpleNamespace(get_file=lambda: SimpleNamespace(obj=stream))
+    assert variant_store._read_attachment_capped(spec, 1000) is None
+    assert flushed == []
+
+
+def test_versions_beyond_the_budget_of_one_file_are_left_out(tmp_path):
+    bel, _ = _build_doc_with_leaf(tmp_path)
+    source = _make_pdf(1)
+    doc = SimpleNamespace(root=SimpleNamespace(iter=lambda: [
+        SimpleNamespace(id=i, is_folder=False, is_compressed=False, original_data=source) for i in "abc"]))
+    engine = SimpleNamespace(variants_for=lambda _data: {150: {"jpg": b"x" * 1000}})
+    size = len(variant_blobs.pack({150: {"jpg": b"x" * 1000}}))
+    assert variant_store.embed_variants(bel, doc, engine, budget_bytes=2 * size) == 2
+    with pikepdf.open(bel) as pdf:
+        assert sorted(k for k in pdf.attachments if k.startswith("variant_")) == ["variant_a", "variant_b"]
 
 
 def test_read_attachment_capped_rejects_unexpected_encodings():

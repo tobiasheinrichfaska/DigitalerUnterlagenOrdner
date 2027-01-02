@@ -49,6 +49,8 @@ _OF_WINDOW = {"vw": 5.4, "vh": 7.8, "vmin": 5.4, "vmax": 7.8}
 _PAGE_HEIGHT_PT = 760
 _LETTER_SIZE = re.compile(r"(?<![\w-])(font-size\s*:\s*)(\d{0,9}\.?\d{1,9})(vw|vh|vmin|vmax)\b", re.I)
 _LINE_THROUGH = re.compile(r"(?<![\w-])text-decoration-line(?=\s*:)", re.I)
+# xhtml2pdf measures a line without them but draws it with them: the text ran over the amount beside it
+_SPACING = re.compile(r"(?<![\w-])((?:letter|word)-spacing)\s*:[^;{}\"']*", re.I)
 _LEAST_HEIGHT = re.compile(r"(?<![\w-])min-height\s*:\s*(\d{0,9}\.?\d{1,9})\s*([a-z]+)", re.I)
 _HEIGHT = re.compile(r"(?<![\w-])height\s*:(?!\s*auto\b)", re.I)
 _IN_PLACE = re.compile(r"(?<![\w-])position\s*:\s*relative\b", re.I)
@@ -234,7 +236,7 @@ def _old_lengths(css: str) -> str:
         text = match[0]
         return _LEAST_HEIGHT.sub(height, text) if _IN_PLACE.search(text) and not _HEIGHT.search(text) else text
     css = _LETTER_SIZE.sub(lambda m: f"{m[1]}{float(m[2]) * _OF_WINDOW[m[3].lower()]:g}pt", css)
-    css = _LINE_THROUGH.sub("text-decoration", css)
+    css = _SPACING.sub(r"\1:0", _LINE_THROUGH.sub("text-decoration", css))
     return _BLOCK.sub(block, css) if _LEAST_HEIGHT.search(css) else css
 
 

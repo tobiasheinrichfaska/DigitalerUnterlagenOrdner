@@ -387,6 +387,19 @@ def test_boxes_beside_each_other_go_on_in_the_next_line_when_the_line_is_full(al
     assert beside or abs(first[0] - second[0]) < 5
 
 
+@pytest.mark.parametrize("sheet", [True, False], ids=["sheet", "tag"])
+@pytest.mark.parametrize("spacing", ["letter-spacing:1px", "letter-spacing : .05em", "word-spacing:4px"])
+def test_spaced_letters_do_not_run_over_the_amount_beside_them(sheet, spacing):
+    """Audit round 90: xhtml2pdf measured the line without the space between the letters and drew it with it."""
+    cell = "Wartung der Heizungsanlage im Dezember 2026 pauschal mit Anfahrt"
+    html = (f"<style>td{{{spacing}}}</style>" if sheet else "") + (
+        '<table width="600"><tr><td width="300"{0}>{1}</td><td width="300"{0}>1.234,56 EUR</td></tr></table>'
+        .format("" if sheet else f' style="color:black;{spacing};padding:2px"', cell))
+    plain = _line_ends(html_to_pdf(html.replace(spacing, "")).data.getvalue())
+    assert _line_ends(html_to_pdf(html).data.getvalue()) == plain
+    assert max(end for text, end in plain if "EUR" not in text) < 300
+
+
 def test_ten_columns_that_fill_the_line_stay_on_it():
     """Audit round 89: ten times a tenth is a hair more than the whole."""
     box = '<div style="display:inline-block;width:10%">{}</div>'
@@ -1017,6 +1030,14 @@ def _left(data: bytes, text: str) -> float:
         found = page.get_textpage().search(text).get_next()
         if found:
             return page.get_textpage().get_charbox(found[0])[0]
+
+
+@pdfium_locked
+def _line_ends(data: bytes) -> list:
+    """(text, right edge) of every piece of text on the first page."""
+    text = pdfium.PdfDocument(data)[0].get_textpage()
+    boxes = [text.get_rect(i) for i in range(text.count_rects())]
+    return [(text.get_text_bounded(*box), round(box[2])) for box in boxes]
 
 
 def _same_line(data: bytes, *texts) -> list:

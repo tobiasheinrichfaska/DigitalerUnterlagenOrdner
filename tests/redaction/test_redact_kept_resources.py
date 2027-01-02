@@ -691,6 +691,8 @@ def _leaning(case):
         outer = form(draw, Font=Dictionary(F1=font))
     elif case == "own in own":
         outer = form(b"/In Do", XObject=Dictionary(In=form(draw, Font=Dictionary(F1=font))))
+    elif case == "own in none in own":
+        outer = form(b"/Mid Do", XObject=Dictionary(Mid=form(b"/In Do"), In=form(draw, Font=Dictionary(F1=font))))
     elif case == "mask":
         group = form(b"q 200 0 0 200 300 100 cm /Im Do Q", Font=Dictionary(F1=font))
         group.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceGray)
@@ -702,12 +704,68 @@ def _leaning(case):
     return save_pdf(pdf)
 
 
-@pytest.mark.parametrize("case", ["own", "own in own", "stamp", "mask"])
+@pytest.mark.parametrize("case", ["own", "own in own", "own in none in own", "stamp", "mask"])
 def test_a_picture_only_the_list_of_the_page_names_stays(case):
     data = _leaning(case)
     out = redact_corner(data)
     assert _ink(data) > 10_000
     assert _looks_alike(data, out)
+
+
+# Audit round 97: the state (the font) stands written out in the list and its mask (its letter) names it again.
+@pytest.mark.parametrize("kind", ["mask", "letter"])
+def test_what_names_itself_is_looked_at_once(kind, monkeypatch):
+    pdf = two_pages_with_text()
+    page = pdf.pages[1].obj
+    if kind == "mask":
+        group = pdf.make_stream(b"/G0 gs 1 g 300 100 200 200 re f")
+        group.Type, group.Subtype, group.BBox = Name.XObject, Name.Form, Array([0, 0, 612, 792])
+        group.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceGray)
+        page.Resources = Dictionary(
+            ExtGState=Dictionary(G0=Dictionary(SMask=Dictionary(S=Name.Luminosity, G=group))))
+        page.Contents = pdf.make_stream(b"/G0 gs 0 g 300 100 200 200 re f")
+    else:
+        page.Resources = Dictionary(Font=Dictionary())
+        page.Resources.Font.T3 = _letter_font(b"1000 0 d0 BT /T3 1 Tf ET 0 0 1000 1000 re f", pdf)
+        page.Contents = pdf.make_stream(b"BT /T3 200 Tf 300 100 Td (a) Tj ET")
+    data = save_pdf(pdf)
+    monkeypatch.setattr(rc, "_WORK_LIMIT", 2_000)
+    assert _looks_alike(data, redact_corner(data))
+
+
+def _letter_font(content, pdf, **more):
+    return Dictionary(Type=Name.Font, Subtype=Name.Type3, FontBBox=Array([0, 0, 1000, 1000]), FirstChar=97, LastChar=97,
+                      FontMatrix=Array([.001, 0, 0, .001, 0, 0]), Widths=Array([1000]),
+                      CharProcs=Dictionary(a=pdf.make_stream(content)),
+                      Encoding=Dictionary(Differences=Array([97, Name("/a")])), **more)
+
+
+def test_a_font_whose_letters_are_pictures_stays():
+    pdf = two_pages_with_text()
+    page = pdf.pages[1].obj
+    page.Resources = Dictionary(Font=Dictionary())
+    page.Resources.Font.T3 = pdf.make_indirect(_letter_font(
+        b"1000 0 d0 q 1000 0 0 1000 0 0 cm /Im Do Q", pdf,
+        Resources=Dictionary(XObject=Dictionary(Im=secret_image(pdf)))))
+    page.Contents = pdf.make_stream(b"BT /T3 200 Tf 300 100 Td (a) Tj ET")
+    data = save_pdf(pdf)
+    assert _ink(data) > 10_000
+    assert _looks_alike(data, redact_corner(data))
+
+
+def test_a_picture_behind_several_forms_without_a_list_stays():
+    pdf = two_pages_with_text()
+    page = pdf.pages[1].obj
+    draws = {"A": b"/B Do", "B": b"/C Do", "C": b"/D Do", "D": b"q 200 0 0 200 300 100 cm /Im Do Q"}
+    page.Resources = Dictionary(XObject=Dictionary(Im=secret_image(pdf)))
+    for name, content in draws.items():
+        form = pdf.make_stream(content)
+        form.Type, form.Subtype, form.BBox = Name.XObject, Name.Form, Array([0, 0, 612, 792])
+        page.Resources.XObject["/" + name] = form
+    page.Contents = pdf.make_stream(b"/A Do")
+    data = save_pdf(pdf)
+    assert _ink(data) > 10_000
+    assert _looks_alike(data, redact_corner(data))
 
 
 @pytest.mark.parametrize("subtype", [Name.Form, None])

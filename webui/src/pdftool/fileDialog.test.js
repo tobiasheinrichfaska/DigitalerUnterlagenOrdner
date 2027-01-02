@@ -122,6 +122,18 @@ describe('openFileDialog (vanilla PDF-Tool dialog)', () => {
     expect(q('[role="dialog"]')).toBeNull()   // dialog removed from the DOM
   })
 
+  it('a month needs a year, whichever is chosen first (audit round 93)', () => {
+    open({ defaultName: 'Beleg' })
+    const choose = (label, value) => { const s = q(`select[aria-label="${label}"]`); s.value = value; s.dispatchEvent(new Event('change')) }
+    choose('Mandant', 'g1')
+    choose('Veranlagungsmonat', '3')
+    expect(fileBtn().disabled).toBe(true)
+    expect(q('[role="dialog"]').textContent).toContain('Monat ohne Jahr')
+    choose('Veranlagungsjahr', '2025')
+    expect(fileBtn().disabled).toBe(false)
+    expect(q('[role="dialog"]').textContent).not.toContain('Monat ohne Jahr')
+  })
+
   it('the second click of a double click does not close it, a click of its own does (audit round 57)', async () => {
     const answer = open()
     const backdrop = document.querySelector('.pdftool-modal-backdrop')

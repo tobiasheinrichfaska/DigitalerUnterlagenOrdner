@@ -76,7 +76,8 @@ describe('repair offer for refused files', () => {
     render(<App />)
     await screen.findByText(/beleg/)
     fireEvent.click(openButton())
-    await screen.findByText(/Reparatur fehlgeschlagen/)
+    const message = await screen.findByText(/Reparatur fehlgeschlagen/)
+    expect(message).not.toHaveTextContent('ZIP-Archiv') // that was just read in the question
   })
 
   it('offers the repair for a damaged startup file in an otherwise empty window', async () => {

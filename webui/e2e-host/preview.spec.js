@@ -91,6 +91,27 @@ test('05 MT-39: a large PDF shows pages at once, loads more on scroll, keeps the
   expect(await images.count()).toBeLessThan(20)
 })
 
+test('after a turn every page in view shows its new picture, without scrolling (audit round 93)', async ({ host }) => {
+  const page = await start(host)
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await importSamples(host, page, ['Grosses_Dokument_120_Seiten.pdf'])
+  await row(page, 'Grosses_Dokument').click()
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'kleiner', exact: true }).click()
+  const inView = () => page.locator('.win-preview').evaluate((root) => {
+    const box = root.getBoundingClientRect()
+    return [...root.querySelectorAll('.win-page')].filter((el) => {
+      const b = el.getBoundingClientRect()
+      return b.bottom > box.top + 1 && b.top < box.bottom - 1
+    }).map((el) => { const img = el.querySelector('img'); return !img?.naturalWidth ? 'grey' : img.naturalWidth > img.naturalHeight ? 'wide' : 'tall' })
+  })
+  const shape = (pages) => [...new Set(pages)].join()
+  await expect.poll(async () => shape(await inView())).toBe('tall')
+  const before = (await inView()).length
+  await page.getByRole('button', { name: 'rechts drehen', exact: true }).click()
+  await expect.poll(async () => shape(await inView())).toBe('wide')
+  expect((await inView()).length, 'the lower pages let more of them into view').toBeGreaterThan(before)
+})
+
 test('05 MT-39: returning from a shorter document keeps the scroll position', async ({ host }) => {
   const page = await start(host)
   await importSamples(host, page, ['Grosses_Dokument_120_Seiten.pdf', 'Rechnung_5_Seiten.pdf'])

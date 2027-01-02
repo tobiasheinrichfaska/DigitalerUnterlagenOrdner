@@ -125,12 +125,13 @@ describe('Preview — onPage callback', () => {
 })
 
 describe('Preview — render failures are visible (N-5, QS 2026-11-04)', () => {
-  function installFailingApi({ geomFails = false, renderFails = false, nullPage = false } = {}) {
+  function installFailingApi({ geomFails = false, geomBreaks = false, renderFails = false, nullPage = false } = {}) {
     window.pywebview = {
       api: new Proxy({}, {
         get(_, prop) {
           if (prop === 'then') return undefined
           return () => {
+            if (geomBreaks && prop === 'page_dims') return Promise.reject(new Error('weg'))
             if (prop === 'page_count') {
               return geomFails ? Promise.resolve({ ok: false, error: 'kaputt' })
                 : Promise.resolve({ ok: true, count: 2 })
@@ -157,8 +158,8 @@ describe('Preview — render failures are visible (N-5, QS 2026-11-04)', () => {
     { timeout: 5000 },
   )
 
-  it('shows the error instead of "Keine Vorschau" when geometry fails', async () => {
-    installFailingApi({ geomFails: true })
+  it.each(['geomFails', 'geomBreaks'])('shows the error instead of "Keine Vorschau" when geometry fails (%s)', async (how) => {
+    installFailingApi({ [how]: true })
     render(<Preview session="s1" node={node} zoom={1} previewReq={null} onPage={null} />)
     await bannerShown()
     expect(document.body.textContent).not.toContain('Keine Vorschau')

@@ -259,7 +259,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
   }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // More pages can come into view without any scroll event (at the top scrollTop stays 0): after a
-  // zoom change and when the pane grows. Without this they stayed grey, and undrawable for redaction.
+  // zoom change, when the pane grows and when the new page sizes arrive after a turn (`dims`). Without this they stayed grey, and undrawable for redaction.
   useEffect(() => {
     const root = scrollRef.current
     if (!root || !ready || count === 0) return undefined
@@ -269,7 +269,7 @@ export function Preview({ session, node, zoom = 1, previewReq = null, onPage = n
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refresh)
     observer?.observe(root)
     return () => { cancelAnimationFrame(id); observer?.disconnect() }
-  }, [zoom, ready, count, update, captureAnchor])
+  }, [zoom, ready, count, dims, update, captureAnchor])
 
   if (!nodeId) return null
   if (count === 0) {

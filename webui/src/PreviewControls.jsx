@@ -40,6 +40,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   const applying = useRef(null) // the choice „Lesbarkeit geprüft“ just sent, else null
   const lost = useRef(null) // the method the slider's DPI does not offer, else null
   const pendingDpi = useRef(null) // DPI of the evaluation that is running, else null
+  const keyPause = useRef(null) // timer: the slider is being moved with the keyboard
+  const shownDpi = useRef(dpi) // where the slider stood when list and preview were last brought along
   const askedDpi = useRef(null) // DPI of the last evaluation asked for: the one the list is (or will be) of
 
   // keep the dropdown/slider in sync with the model after apply/reset/undo —
@@ -52,6 +54,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     lost.current = null
     setMethod(node.compression_method ?? 'original')
     setDpi(node.dpi_current ?? defaultDpi)
+    shownDpi.current = node.dpi_current ?? defaultDpi
+    clearTimeout(keyPause.current)
   }, [node.is_compressed, node.compression_method, node.dpi_current]) // eslint-disable-line react-hooks/exhaustive-deps
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -164,6 +168,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const onDpi = (d) => {
+    clearTimeout(keyPause.current)
+    shownDpi.current = d
     setDpi(d)
     if (off) return
     if (method === 'original') {
@@ -176,6 +182,16 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
     }
     loadOptions(d, (opts) => keepOrReplace(d, opts)) // sizes and methods depend on the DPI
     preview(d, method)
+  }
+  // Every step was a full evaluation, and the last one waited for all before it (audit 88).
+  const onDpiRef = useRef(onDpi)
+  useEffect(() => { onDpiRef.current = onDpi })
+  useEffect(() => () => clearTimeout(keyPause.current), [])
+  const onDpiKey = (d, wait = 250) => {
+    clearTimeout(keyPause.current)
+    if (d === shownDpi.current) return
+    if (wait) keyPause.current = setTimeout(() => onDpiRef.current(d), wait)
+    else onDpi(d)
   }
   const onMethod = (m) => { lost.current = null; setMethod(m); methodMemory.set(node.id, m); preview(dpi, m) }
 
@@ -212,7 +228,8 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
           type="range" min="50" max="300" step="10" value={dpi} disabled={off}
           onChange={(e) => setDpi(Number(e.target.value))}
           onMouseUp={(e) => onDpi(Number(e.target.value))} onTouchEnd={(e) => onDpi(Number(e.target.value))}
-          onKeyUp={(e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) onDpi(Number(e.target.value)) }}
+          onKeyUp={(e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) onDpiKey(Number(e.target.value)) }}
+          onBlur={(e) => onDpiKey(Number(e.target.value), 0)}
         />
       </label>
 

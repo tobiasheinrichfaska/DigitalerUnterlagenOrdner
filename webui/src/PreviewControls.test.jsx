@@ -527,8 +527,47 @@ describe('the entry changes under the controls (audit round 30)', () => {
     const utils = setup(makeNode({ id: 'keys53' }))
     await flush()
     slide(100, (s) => fireEvent.keyUp(s, { key: 'ArrowLeft' }))
-    await flush()
+    await waitFor(() => expect(utils.onPreview).toHaveBeenLastCalledWith({ dpi: 100, method: 'png' }))
     shownIsApplied(utils, 100, 'png')
+  })
+
+  it('the slider moved step by step with the keyboard is evaluated once, at the end (audit round 88)', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'steps88' }))
+    await flush()
+    const key = (s) => fireEvent.keyUp(s, { key: 'ArrowRight' })
+    for (const dpi of [160, 170, 180, 180]) slide(dpi, key)
+    await waitFor(() => expect(calls.map((c) => c[2])).toEqual([150, 180]))
+    slide(180, key) // at the end of the slider: nothing new
+    await new Promise((r) => setTimeout(r, 300))
+    expect(calls).toHaveLength(2)
+    // leaving the slider (e.g. for „Lesbarkeit geprüft“) does not wait
+    slide(200, (s) => { key(s); fireEvent.blur(s) })
+    shownIsApplied(utils, 200, 'png')
+    await new Promise((r) => setTimeout(r, 300))
+    expect(calls.map((c) => c[2])).toEqual([150, 180, 200])
+  })
+
+  it('another entry chosen right after a key press: nothing is shown in its place', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'left88' }))
+    await flush()
+    slide(200, (s) => fireEvent.keyUp(s, { key: 'ArrowRight' }))
+    utils.unmount()
+    const shown = utils.onPreview.mock.calls.length
+    await new Promise((r) => setTimeout(r, 300))
+    expect(calls).toHaveLength(1)
+    expect(utils.onPreview).toHaveBeenCalledTimes(shown)
+  })
+
+  it('an undo right after a key press keeps the DPI of the entry', async () => {
+    const calls = api(() => both)
+    const utils = setup(makeNode({ id: 'undo88', is_compressed: true, compression_method: 'png', dpi_current: 150 }))
+    slide(200, (s) => fireEvent.keyUp(s, { key: 'ArrowRight' }))
+    update(utils, makeNode({ id: 'undo88' }))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.getByRole('slider').value).toBe('150')
+    expect(calls.map((c) => c[2])).toEqual([150])
   })
 
   it('with the uncompressed version chosen the list follows the slider and nothing is proposed', async () => {

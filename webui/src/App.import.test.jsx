@@ -58,6 +58,8 @@ const callsOf = (calls, m) => calls.filter((c) => c.method === m)
 beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
 afterEach(() => { delete window.pywebview; vi.restoreAllMocks() })
 
+const READ = FileReader.prototype.readAsDataURL
+
 describe('App import — toolbar button', () => {
   it('imports into the root when nothing/leaf is selected, and shows the new nodes', async () => {
     const calls = await renderApp()
@@ -171,6 +173,20 @@ describe('App import — OS file drag-drop (fake files)', () => {
     }
     await waitFor(() => expect(callsOf(calls, 'import_bytes')).toHaveLength(2), { timeout: 8000 })
     expect(callsOf(calls, 'import_bytes').map((c) => c.args.slice(3))).toEqual([['root', 1, null, 'B'], ['root', 1, 'neu1', 'B']])
+  })
+
+  it('a dropped folder says what to do; the files beside it arrive (audit round 88)', async () => {
+    const calls = await renderApp()
+    const folder = new File([''], 'Belege 2025')
+    const reader = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (file) {
+      if (file !== folder) return READ.call(this, file)
+      setTimeout(() => this.onerror(new Event('error')))
+    })
+    try {
+      fireEvent.drop(window, { dataTransfer: { types: ['Files'], files: [folder, new File(['b'], 'zwei.pdf')] } })
+      expect(await screen.findByText(/Belege 2025: nicht lesbar – bei einem Ordner bitte die Dateien darin ablegen/)).toBeInTheDocument()
+      await waitFor(() => expect(callsOf(calls, 'import_bytes').map((c) => c.args[1])).toEqual(['zwei.pdf']))
+    } finally { reader.mockRestore() }
   })
 
   it('only files call up the hint where to drop them', async () => {

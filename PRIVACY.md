@@ -7,7 +7,7 @@ Backups/Temp-Dateien. Datum und beide Sprachfassungen gemeinsam ändern.
 
 # Privacy Policy — BelegTool / DigitalerUnterlagenOrdner
 
-_Last updated / Stand: 2026-11-29 (Entwurf)_
+_Last updated / Stand: 2027-01-01 (Entwurf)_
 
 **Responsible:** Tobias Heinrich · tobias.a.w.heinrich@gmail.com
 

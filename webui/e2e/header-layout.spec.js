@@ -64,6 +64,29 @@ test.describe('header layout', () => {
     expect(await boxes()).toEqual(before)
   })
 
+  // audit 88: a long tag made the tag line wider than its area, and the field for the next one was out of reach
+  for (const [width, length] of [[900, 50], [800, 150]]) {
+    test(`a tag of ${length} letters leaves the tag field within reach (${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 600 })
+      await installBridge(page)
+      await page.addInitScript((tag) => {
+        const api = window.pywebview.api
+        const open = () => { const r = api.open(); r.tree.children[0].tags = [tag]; return r }
+        window.pywebview = { api: new Proxy({}, { get: (_t, p) => (p === 'open' ? open : api[p]) }) }
+      }, 'X'.repeat(length))
+      await page.goto('/')
+      await page.getByText('alpha').click()
+      const splitter = await page.locator('.splitter').boundingBox()
+      await page.mouse.move(splitter.x + 5, splitter.y + 50)
+      await page.mouse.down()
+      await page.mouse.move(width - 250, splitter.y + 50)
+      await page.mouse.up()
+      const [pane, field] = await Promise.all(['.preview-pane', '.te-input'].map((s) => page.locator(s).boundingBox()))
+      expect(field.x).toBeGreaterThanOrEqual(pane.x)
+      expect(field.x + field.width).toBeLessThanOrEqual(pane.x + pane.width)
+    })
+  }
+
   // The result of the evaluation makes the method list wider: the rotate buttons slid away while being pressed,
   // and what came under the pointer was "Lesbarkeit geprüft", which applies the compression (2026-12-31).
   for (const width of [1500, 1280, 900]) {

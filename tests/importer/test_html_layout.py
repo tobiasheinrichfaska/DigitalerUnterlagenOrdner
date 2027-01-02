@@ -1108,9 +1108,19 @@ def test_a_cell_over_three_rows_too_tall_for_the_page_stays_on_the_sheet():
     assert 842 > heights[0] > heights[1] > heights[2] > 0
 
 
-def test_an_empty_column_takes_no_room_from_the_words():
+@pytest.mark.parametrize("empty", ["<td></td>", '<td style="padding:0"></td>', '<td style="padding:0"><p></p></td>'])
+def test_an_empty_column_takes_no_room_from_the_words(empty):
     """It was given a hundredth of the table, and every word beside it broke."""
     words = [f"N{number}x{number:02}" for number in range(1, 7)]
-    inner = "<table><tr>" + "".join(f"<td>{word}</td>" for word in words) + "<td></td></tr></table>"
+    inner = "<table><tr>" + "".join(f"<td>{word}</td>" for word in words) + f"{empty}</tr></table>"
     data = html_to_pdf(f'<table width="100%"><tr>{"<td>Grundstück</td>" * 5}<td>{inner}</td></tr></table>').data.getvalue()
     _same_line(data, *words)
+
+
+def test_an_empty_column_beside_wide_spans_does_not_cost_the_layout():
+    """A column without any width was refused, and the whole page came as plain text."""
+    inner = ('<table width="100%"><tr><th colspan="2"></th><th></th><th>fett</th><th width="33%"></th>'
+             '<th>N3x09N3x10 Text</th><th colspan="20">N3x11 laengerer Text der umbricht und weiter geht</th></tr></table>')
+    page = ('<table style="width:100%;border-collapse:collapse"><tr><th colspan="3"></th>'
+            f'<th colspan="2">{inner}</th></tr></table>')
+    assert html_to_pdf(page).warning is None

@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { useT } from './i18n/LanguageProvider'
 import { helpFor } from './help/content'
-import { useModal } from './hooks/useModal'
+import { useBackdrop, useModal } from './hooks/useModal'
 
 const REPO = 'https://github.com/tobiasheinrichfaska/DigitalerUnterlagenOrdner'
 const EMAIL = 'tobias.a.w.heinrich@gmail.com'
@@ -18,6 +18,7 @@ export function HelpModal({ lang, onClose }) {
   // Focus management: focus first element on open, trap Tab, close on Esc, restore focus on unmount.
   // (Replaces the manual Esc-only useEffect that was here before.)
   const dialogRef = useModal({ onClose })
+  const backdrop = useBackdrop(onClose)
 
   const subject = `[Übersetzung/Translation] ${lang}`
   const body = `Sprache / language: ${lang}\n\nKorrektur / correction:\n`
@@ -26,7 +27,7 @@ export function HelpModal({ lang, onClose }) {
 
   return (
     <>
-      <div className="cm-backdrop" onClick={onClose} />
+      <div className="cm-backdrop" {...backdrop} />
       <div ref={dialogRef} className="help-modal" role="dialog" aria-modal="true" aria-label={t('Hilfe')}>
         <div className="help-head">
           <h2>❓ {t('Hilfe')}</h2>

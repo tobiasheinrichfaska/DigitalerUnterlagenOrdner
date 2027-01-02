@@ -848,7 +848,7 @@ class _Table(PmlTable):
                 needed[i] < total / 2 or all(_only_text(row[i]) for row in self._cellvalues) for i in words):
             share = (total - sum(w or 0 for w in points)) / max(1, points.count(None))
             # an empty column would be given a hundredth of the table, for which the words had to give way
-            widths[:] = [max(0, share) if w is None and share < total / 100 else w for w in points]
+            widths[:] = [max(0.01, share) if w is None and share < total / 100 else w for w in points]
             return available
         wide.update(i for i in narrow if declared[i] < needed[i] < total / 2)
         while wide:

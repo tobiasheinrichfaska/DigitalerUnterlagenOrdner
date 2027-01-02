@@ -62,6 +62,9 @@ describe('DatevBar', () => {
   it('disables the actions while busy', () => {
     render_({ datevMode: true, connected: true, busy: true })
     expect(screen.getByText('Nach DATEV zurückschreiben')).toBeDisabled()
+    cleanup()
+    render_({ datevMode: true, connected: false, busy: true })
+    expect(screen.getByText('Nach DATEV ablegen')).toBeDisabled()
   })
 
   // --- service-connection gate (never write to DATEV without a connection) ---

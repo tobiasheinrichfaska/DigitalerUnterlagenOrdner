@@ -758,4 +758,5 @@ export const en = {
   'Ungültige oder zu viele Schwärzungsflächen.': 'Invalid or too many redaction areas.',
   'Zeitlimit überschritten: Die Datei ist zu umfangreich, um sie in angemessener Zeit sicher zu schwärzen. Es wurde nichts geschwärzt.': 'Time limit exceeded: the file is too extensive to be redacted safely in reasonable time. Nothing was redacted.',
   'Zu viele Seiten für eine Schwärzung (mehr als 1000 Seiten oder zu viele Bildpunkte): bitte die Datei in Teilen schwärzen. Es wurde nichts geschwärzt.': 'Too many pages for one redaction (more than 1000 pages or too many pixels): please redact the file in parts. Nothing was redacted.',
+  '{name}: nicht lesbar – bei einem Ordner bitte die Dateien darin ablegen': '{name}: cannot be read – for a folder, please drop the files inside it',
 }

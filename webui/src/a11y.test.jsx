@@ -72,6 +72,12 @@ describe('AX-4 rename input', () => {
     fireEvent.keyDown(window, { key: 'F2' })
     expect(screen.getByRole('textbox', { name: 'Umbenennen' })).toBeInTheDocument()
   })
+  it('a click on nothing ends the renaming and leaves the focus on the entry', () => {
+    renderTree({ primaryId: 'L1', selectedIds: ['L1'] })
+    fireEvent.keyDown(window, { key: 'F2' })
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Umbenennen' }))
+    expect(document.activeElement).toBe(document.querySelector('[data-node="L1"]'))
+  })
 })
 
 describe('AX-7 status dots have text alternatives', () => {

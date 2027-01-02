@@ -33,6 +33,18 @@ describe('HelpModal — language', () => {
   })
 })
 
+describe('HelpModal — click beside it', () => {
+  it('closes, but not by the second click of the double click that opened it (audit round 88)', () => {
+    const onClose = vi.fn()
+    const { container } = render(<HelpModal lang="de" onClose={onClose} />)
+    const beside = container.querySelector('.cm-backdrop')
+    fireEvent.click(beside, { detail: 2 })
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(beside, { detail: 1 })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('HelpModal — correction links', () => {
   it('pre-fills a GitHub issue and a mailto with the current language', () => {
     render(<HelpModal lang="fr" onClose={() => {}} />)

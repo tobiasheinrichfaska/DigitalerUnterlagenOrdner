@@ -8,6 +8,7 @@ into a single PDF (`ConvertedPDF`). No detection/dispatch logic lives here — t
 import base64
 import bisect
 import codecs
+import contextlib
 import ctypes
 import gc
 import html as html_entities
@@ -38,6 +39,7 @@ from reportlab.platypus.paraparser import ABag
 from reportlab.platypus.tables import Table
 from xhtml2pdf import pisa
 from xhtml2pdf import parser as pisa_parser
+from xhtml2pdf import reportlab_paragraph as pisa_paragraph
 from xhtml2pdf import tables as pisa_tables
 from xhtml2pdf import tags as pisa_tags
 from xhtml2pdf import util as pisa_util
@@ -149,6 +151,17 @@ def _jpeg_bytes(path: str, img: Image.Image) -> bytes:
     return first if first.rstrip(b"\0").endswith(b"\xff\xd9") else data
 
 
+@contextlib.contextmanager
+def _damage_in_german():
+    """A picture cut off while copying: Pillow's own message is English. A disk that fails keeps its error."""
+    try:
+        yield
+    except (OSError, SyntaxError) as exc:
+        if getattr(exc, "errno", None) is not None:
+            raise
+        raise ValueError("beschädigte oder ungültige Datei") from None
+
+
 def _image_to_a4_pdf(path: str) -> io.BytesIO:
     """One A4 page (portrait/landscape by image shape) with the image fitted
     and centred, never distorted/cropped. Lossless sources stay Flate;
@@ -171,14 +184,16 @@ def _a4_page(path: str, file) -> io.BytesIO:
     if src.size[0] * src.size[1] > MAX_IMAGE_PIXELS:
         src.close()
         raise ValueError("Bild zu groß (mehr als 100 Megapixel)")
-    orientation = src.getexif().get(0x0112, 1)
+    with _damage_in_german():
+        orientation = src.getexif().get(0x0112, 1)  # of a PNG it reads the whole picture
     raw_jpeg = None
     stored = src.size
     if src.format in ("JPEG", "MPO") and src.mode in ("RGB", "L"):
         raw_jpeg = _jpeg_bytes(path, src)
     ratio = _pixel_ratio(src, turned=orientation in (5, 6, 7, 8))
     grey = src.mode in ("L", "1", "I;16", "I", "LA")
-    img = _to_rgb(src)
+    with _damage_in_german():
+        img = _to_rgb(src)
     if grey:
         img = img.convert("L")
     w, h = img.size
@@ -1124,6 +1139,30 @@ def _draw_background(canvas, reader, *box, natural, repeat="repeat", **place):
     _xhtml2pdf_draw_background(canvas, reader, *box, natural=natural, repeat=repeat, **place)
 
 
+class _ObjectWord(str):
+    """What a picture or a box writes into its line: nothing, and yet a word."""
+
+    def __bool__(self):
+        return True
+
+
+def _line_words(frags) -> list:
+    """Only text counted as a word, and a line is broken behind a word: pictures and the columns of a newsletter
+    (inline-block) went on beside the sheet; in a centred block the first of them was gone (audit round 89)."""
+    words = _xhtml2pdf_line_words(frags)
+    behind_object = False
+    for word in words:
+        frag = word[1][0]
+        is_object = bool(getattr(getattr(frag, "cbDefn", None), "width", 0))
+        if is_object:
+            word[1] = (frag, _ObjectWord())
+            if behind_object:  # the space counted between two words is not there: two halves fill the line
+                word[0] -= pisa_paragraph.stringWidth(" ", frag.fontName, frag.fontSize) + 0.01
+        behind_object = is_object
+    return words
+
+
+_xhtml2pdf_line_words = pisa_paragraph._getFragWords
 _xhtml2pdf_height = pisa_tables._height
 _xhtml2pdf_paragraph_widths = pisa_flex._paragraph_widths
 _xhtml2pdf_content_widths = pisa_flex.content_widths
@@ -1134,6 +1173,7 @@ _xhtml2pdf_last_baseline = pisa_flex.flowable_last_baseline
 _xhtml2pdf_background_reader = pisa_util.getBackgroundImageReader
 _xhtml2pdf_draw_background = pisa_util.drawBackgroundImage
 
+pisa_paragraph._getFragWords = _line_words
 pisa_tags.ABag = _inline_picture
 pisa_tags.HRFlowable = _Rule
 pisa_parser.pisaTagIMG = _PictureTag
@@ -1173,8 +1213,9 @@ _CLEAN, _OVERPRINTED, _UNSEEN = range(3)
 
 
 def _text_state(data: bytes, shown_html: str) -> int:
-    """_UNSEEN: text of the page did not arrive where it can be read: beyond the right or lower edge
-    (mails hide preview text beyond the left or upper one on purpose), shrunk to nothing, or missing.
+    """_UNSEEN: text of the page did not arrive where it can be read: beyond the right or lower edge, just
+    beyond the left one (mails hide preview text far beyond it or the upper one on purpose), shrunk to nothing,
+    or missing.
     _OVERPRINTED: a text is printed over another one (which the page itself may ask for)."""
     import pypdfium2
     import pypdfium2.raw as pdfium_c
@@ -1187,7 +1228,7 @@ def _text_state(data: bytes, shown_html: str) -> int:
         left, bottom, right, top = obj.get_bounds()
         if top - bottom <= 0.1 or right <= left:
             return False  # nothing but spaces
-        if right > width + 2 or bottom < -2:
+        if right > width + 2 or bottom < -2 or -width < left < -2:
             return True
         scale = abs(obj.get_matrix().d)  # 1 unless xhtml2pdf shrank the text to fit
         size = ctypes.c_float()

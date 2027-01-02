@@ -17,7 +17,7 @@ function setup(node, extra = {}) {
   const result = render(
     <ContextMenu menu={{ x: 10, y: 10, node }} mergeIds={extra.mergeIds ?? null}
       group={extra.group ?? null} selectedIds={extra.selectedIds ?? []}
-      statuses={extra.statuses ?? STATUS_KEYS} {...spies} />,
+      statuses={extra.statuses ?? STATUS_KEYS} draftId={extra.draftId ?? null} {...spies} />,
   )
   return { ...result, ...spies }
 }
@@ -37,6 +37,17 @@ describe('ContextMenu', () => {
     expect(screen.queryByText('Ordner anlegen')).toBeNull()
     expect(screen.queryByText('Zuklappen')).toBeNull()
     expect(screen.getByText('Alle aufklappen')).toBeInTheDocument()
+  })
+
+  it('a selection holding the entry with drawn redaction bars is neither merged nor put into a folder (audit round 89)', () => {
+    const several = { mergeIds: ['L', 'M'], selectedIds: ['L', 'M'], group: { ids: ['L', 'M'], parentId: 'root', index: 0 } }
+    const { unmount } = setup(leaf, { ...several, draftId: 'M' })
+    expect(screen.queryByText(/Zusammenführen/)).toBeNull()
+    expect(screen.queryByText(/In neuen Ordner/)).toBeNull()
+    unmount()
+    setup(leaf, { ...several, draftId: 'X' })
+    expect(screen.getByText(/Zusammenführen/)).toBeInTheDocument()
+    expect(screen.getByText(/In neuen Ordner/)).toBeInTheDocument()
   })
 
   it('single-page leaf hides Split', () => {

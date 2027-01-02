@@ -226,7 +226,7 @@ export function PreviewControls({ node, session, dispatch, onPreview, defaultDpi
         DPI <b>{dpi}</b>
         <input
           type="range" min="50" max="300" step="10" value={dpi} disabled={off}
-          onChange={(e) => setDpi(Number(e.target.value))}
+          onChange={(e) => { clearTimeout(keyPause.current); setDpi(Number(e.target.value)) }}
           onMouseUp={(e) => onDpi(Number(e.target.value))} onTouchEnd={(e) => onDpi(Number(e.target.value))}
           onKeyUp={(e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) onDpiKey(Number(e.target.value)) }}
           onBlur={(e) => onDpiKey(Number(e.target.value), 0)}

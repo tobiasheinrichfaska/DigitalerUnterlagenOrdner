@@ -19,7 +19,7 @@ Each node serialises to this object (see `pdf_node.py::to_dict`):
 | `is_folder` | bool | folder vs. leaf (document) |
 | `status` | string | `""` (no status) or one of `"erfasst"`, `"zu erfassen"`, `"vorjahreswert"` |
 | `position` | int \| null | sibling order within the parent |
-| `vz_start` | int \| null | accounting period start (Verzeichniszeitraum) |
+| `vz_start` | int \| null | accounting period start (Veranlagungszeitraum) |
 | `vz_end` | int \| null | accounting period end |
 | `pdf_length` | int | page count of this node's own pages (0 for folders) |
 | `is_compressed` | bool | a smaller compressed version is the current data |
@@ -121,8 +121,8 @@ The IPC API the React UI calls — each maps to existing, UI-agnostic logic:
 | `split` / `merge` / `add_folder` / `rename` / `delete` / `move` | `core/commands` (`apply`) + `core/engine` |
 | `compress(node, dpi)` / `commit` / `reset` | `core/commands` + `core/engine` / `compress_pdf_bytes` |
 | `export(nodes, path)` | `toc_export` (ausschließlich; `export_selection` entfernt 2026-11-04) |
-| `render_preview(node|pageRef, dpi)` → **PNG bytes** | `services/render.render_pdf_to_pngs` |
-| `render_compressed(node, dpi, method)` → **PNG bytes** | `engine.compress` + `render_pdf_to_pngs`, **read-only** |
+| `render_window(node, first, count, dpi)` → **PNG bytes** | `services/render_service` (`services/render.render_page`) |
+| `render_compressed_window(node, dpi, method, first, count)` → **PNG bytes** | `engine.compress` + `services/render_service`, **read-only** |
 | progress / busy signals | status-bar polling (`render_stats`, compressing count) |
 
 Long-running ops (compress/render/export) run on background daemon threads and the

@@ -164,6 +164,27 @@ def test_save_as_back_onto_the_original_still_asks(tmp_path):
     assert api.save(sid, path)["code"] == CONFIRM
 
 
+@pytest.mark.parametrize("link", [os.link, os.symlink], ids=["hard link", "symlink"])
+def test_the_original_under_another_name_still_asks(tmp_path, link):
+    api, sid, path, original = _open(tmp_path)
+    other = str(tmp_path / "anderer name.pdf")
+    try:
+        link(path, other)
+    except OSError:
+        pytest.skip("this account may not create such a link")
+    assert api.save(sid, other)["code"] == CONFIRM
+    assert _read(path) == original
+
+
+def test_nothing_unconfirmed_gets_past_the_last_check(tmp_path):
+    path = _write(tmp_path / "scan.pdf", _pdf())
+    guard = save_policy.OverwriteGuard()
+    guard.register("s", path)
+    with pytest.raises(PermissionError):
+        guard.secure("s", path)
+    assert _backups(tmp_path) == []
+
+
 def test_confirmation_only_counts_for_an_opened_original(tmp_path):
     api, sid, _path, _ = _open(tmp_path)
     assert api.confirm_overwrite(sid, str(tmp_path / "other.pdf")) is False

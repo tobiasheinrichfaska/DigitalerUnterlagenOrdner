@@ -64,6 +64,7 @@ describe('overwriting an opened plain PDF', () => {
     for (const name of ['Überschreiben', 'Speichern unter…', 'Abbrechen']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument()
     }
+    expect(screen.getByRole('button', { name: 'Speichern unter…' })).toHaveFocus() // Enter never overwrites (audit round 92)
   })
 
   it.each([

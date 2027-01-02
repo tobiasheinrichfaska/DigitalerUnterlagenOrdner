@@ -80,4 +80,18 @@ describe('the answer to „mit Alternativen speichern?“ reaches the host (audi
     await waitFor(() => expect(count(calls, 'save_file')).toBe(1))
     expect(callsOf(calls, 'save_file')[0].args[1]).toBe(store)
   })
+
+  it('after leaving the question saving works again (audit round 92)', async () => {
+    const calls = installBridge(TREE, { save_info: () => ({ ok: true, has_alternatives: true, count: 1 }) })
+    render(<App />)
+    await screen.findByText(/beta/)
+    for (const asked of [1, 2]) {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await screen.findByRole('dialog')
+      expect(count(calls, 'save_info')).toBe(asked)
+      fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    expect(count(calls, 'save_file')).toBe(0)
+  })
 })

@@ -89,4 +89,13 @@ describe('repair offer for refused files', () => {
     await screen.findByText(/repariertes Blatt/)
     expect(of(calls, 'repair_file')[0].args).toEqual(['tok', 's'])
   })
+
+  it('says why a startup file was refused (audit round 92)', async () => {
+    installApi({
+      config: () => ({ ok: true, startup_path: 'C:\\x.pdf' }),
+      open: (_s, path) => (path ? { ok: false, error: 'x.pdf: Datei ist leer' } : doc([])),
+    })
+    render(<App />)
+    expect(await screen.findByText(/Datei ist leer/)).toBeInTheDocument()
+  })
 })

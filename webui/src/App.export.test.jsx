@@ -41,6 +41,15 @@ describe('App — PDF export', () => {
     }
   })
 
+  it('leaving the file dialog is no error (audit round 92)', async () => {
+    const calls = await open({ export_dialog: () => ({ ok: false, error: 'cancelled' }) })
+    fireEvent.click(screen.getByRole('button', { name: /^Export/ }))
+    fireEvent.click(await screen.findByText('Exportieren'))
+    await waitFor(() => expect(callsOf(calls, 'export_dialog')).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeEnabled())
+    expect(screen.queryByText(/cancelled/)).toBeNull()
+  })
+
   it('what was left out of the file is said with the success', async () => {
     await open({ export_dialog: () => ({ ok: true, count: 2, warning: 'Ohne Seiten übersprungen: Brief' }) })
     fireEvent.click(screen.getByRole('button', { name: /^Export/ }))

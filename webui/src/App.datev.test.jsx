@@ -226,6 +226,25 @@ describe('App — DATEV mode', () => {
     await screen.findByText(/In DATEV abgelegt · Beleg\.belegtool/)
   })
 
+  it('the dialog offers the folders of DATEV (audit round 92)', async () => {
+    await renderApp({ open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),
+      datev_placements: () => ({ ok: true, folders: [{ id: 7, name: 'Steuern', registers: [] }] }) })
+    fireEvent.click(await screen.findByText('Nach DATEV ablegen'))
+    expect(await screen.findByRole('option', { name: 'Steuern' })).toBeInTheDocument()
+  })
+
+  it('a document checked out by the user counts as saved afterwards (audit round 92)', async () => {
+    await renderApp({
+      open: () => ({ ok: true, session: 's', tree: CONNECTED_TREE, rev: 1, dirty: true, can_undo: true, can_redo: false,
+        datev: { connected: true, source_name: 'Rechnung.pdf' } }),
+      save_to_datev: () => ({ ok: true, verdict: 'checked_out_self', dirty: false, rev: 2, local_saved: 'C:/x/Rechnung.pdf' }),
+    })
+    await waitFor(() => expect(document.querySelector('.dirty-dot')).not.toBeNull())
+    fireEvent.click(await screen.findByText('Nach DATEV zurückschreiben'))
+    await screen.findByText(/bitte in DATEV einchecken/)
+    expect(document.querySelector('.dirty-dot')).toBeNull()
+  })
+
   it('a failed datev_file surfaces the error', async () => {
     await renderApp({
       open: () => ({ ok: true, session: 's', tree: UNLINKED_TREE, can_undo: false, can_redo: false }),

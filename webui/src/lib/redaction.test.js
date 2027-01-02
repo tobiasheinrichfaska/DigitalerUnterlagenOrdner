@@ -71,6 +71,7 @@ describe('page ranges', () => {
     expect(parsePageRange('', 5).error).toBe('empty')
     expect(parsePageRange('a', 5)).toMatchObject({ error: 'syntax', part: 'a' })
     expect(parsePageRange('6', 5).error).toBe('range')
+    expect(parsePageRange('2-9', 5)).toMatchObject({ ok: false, error: 'range' })
     expect(parsePageRange('0', 5).error).toBe('range')
     expect(parsePageRange('3-2', 5).error).toBe('order')
   })

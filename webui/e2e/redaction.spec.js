@@ -17,6 +17,21 @@ async function startMode(page, pageCount = 3) {
   await expect(page.locator('.win-page img').first()).toBeVisible() // drawing needs a loaded page image
 }
 
+// The panel measures itself after the window has changed (is there room for the row of buttons to stay?) and is
+// laid out anew one frame later; what is measured before that stands elsewhere.
+async function resize(page, size) {
+  await page.setViewportSize(size)
+  await page.getByTestId('redact-panel').evaluate(async (el, { width, height }) => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r))
+    const shape = () => [el.clientHeight, el.scrollHeight, el.getBoundingClientRect().y].join()
+    while (innerWidth !== width || innerHeight !== height) await frame()
+    for (let same = 0, last = ''; same < 5; last = shape()) {
+      await frame()
+      same = shape() === last ? same + 1 : 0
+    }
+  }, size)
+}
+
 async function drag(page, overlay, from, to) {
   const b = await overlay.boundingBox()
   await page.mouse.move(b.x + b.width * from[0], b.y + b.height * from[1])
@@ -32,7 +47,7 @@ for (const [width, height] of [[1280, 720], [1920, 1000]]) {
     const heights = []
     for (const pageCount of [1, 30]) {
       await startMode(page, pageCount)
-      await page.setViewportSize({ width, height })
+      await resize(page, { width, height })
       heights.push(await page.getByTestId('redact-panel').evaluate((el) => el.clientHeight))
       expect(await page.locator('.win-preview').evaluate((el) => el.clientHeight)).toBeGreaterThan(150)
       for (const name of ['Auf Original anwenden…', 'Als Kopie schwärzen', 'Schwärzen beenden']) { // without scrolling the panel
@@ -48,7 +63,7 @@ for (const [width, height] of [[1280, 720], [1920, 1000]]) {
 for (const [width, height] of [[853, 480], [911, 440], [683, 384], [640, 400], [960, 600], [1093, 614]]) {
   test(`every control of the panel can be reached (${width}x${height})`, async ({ page }) => {
     await startMode(page)
-    await page.setViewportSize({ width, height })
+    await resize(page, { width, height })
     const controls = page.locator('.redact-panel button, .redact-panel input')
     const count = await controls.count()
     expect(count).toBeGreaterThan(8)
@@ -71,7 +86,7 @@ for (const [width, height] of [[853, 480], [911, 440], [683, 384], [640, 400], [
 for (const [width, height] of [[853, 480], [683, 384]]) {
   test(`the panel stays readable in a low window (${width}x${height})`, async ({ page }) => {
     await startMode(page)
-    await page.setViewportSize({ width, height })
+    await resize(page, { width, height })
     expect((await page.getByTestId('redact-panel').boundingBox()).height).toBeGreaterThanOrEqual(140)
   })
 }
@@ -80,7 +95,7 @@ for (const [width, height] of [[853, 480], [683, 384]]) {
 for (const [width, height] of [[960, 600], [1024, 700], [1280, 720], [1366, 768]]) {
   test(`what the Tab key reaches in the panel is seen (${width}x${height})`, async ({ page }) => {
     await startMode(page)
-    await page.setViewportSize({ width, height })
+    await resize(page, { width, height })
     await page.getByRole('button', { name: 'Tags', exact: false }).first().click() // the tag line takes room as well
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Balken hinzufügen' }).click()
     await page.getByTestId('redact-panel').focus()

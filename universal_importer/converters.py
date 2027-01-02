@@ -978,6 +978,12 @@ class _Rule(HRFlowable):
 
 
 class _TableTag(pisa_tables.pisaTagTABLE):
+    def start(self, c):
+        """The foot belongs below the rows, wherever it is written: HTML 4 wanted it in front of them."""
+        for foot in [child for child in self.node.childNodes if getattr(child, "tagName", "") == "tfoot"]:
+            self.node.appendChild(foot)
+        super().start(c)
+
     def end(self, c):
         """Without the columns behind the last one a cell starts in: a colspan of 99 is how mails say "all of
         them", and the 95 nobody filled took the room of the others."""

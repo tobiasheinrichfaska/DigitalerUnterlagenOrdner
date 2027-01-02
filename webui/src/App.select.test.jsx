@@ -432,3 +432,41 @@ describe('the chosen entry is hidden once a tag view ends (audit round 74)', () 
     await waitFor(() => expect(dispatched(calls)).toEqual([{ type: 'DeleteMany', node_ids: ['F'] }]))
   })
 })
+
+describe('what became of the chosen entries (audit round 98)', () => {
+  const api = (more) => installBridge(root(bridgeLeaf('A', 'alpha'), bridgeLeaf('B', 'beta')), more)
+
+  it('an undone import is no longer counted at the export button', async () => {
+    api({ open: () => ({ ok: true, session: 's', tree: root(bridgeLeaf('A', 'alpha'), bridgeLeaf('B', 'beta')), can_undo: true }),
+      undo: () => ({ ok: true, session: 's', tree: root(bridgeLeaf('A', 'alpha')), can_undo: false, can_redo: true }) })
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    fireEvent.click(screen.getByText(/beta/), { ctrlKey: true })
+    expect(document.querySelector('.count-badge').textContent).toBe('2')
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByText(/beta/)).toBeNull())
+    expect(document.querySelector('.count-badge').textContent).toBe('1')
+  })
+
+  it('a refused "open in the PDF tool" says why', async () => {
+    api({ open_node_in_pdftool: () => ({ ok: false, error: 'Dieser Eintrag ist bereits im PDF-Tool geöffnet.' }) })
+    render(<App />)
+    fireEvent.contextMenu(await screen.findByText(/alpha/))
+    fireEvent.click(await screen.findByText(/Im PDF-Tool öffnen/))
+    expect(await screen.findByText(/bereits im PDF-Tool/)).toBeTruthy()
+  })
+
+  it('an entry carried with the keyboard is kept in view at every step', async () => {
+    api()
+    render(<App />)
+    fireEvent.click(await screen.findByText(/alpha/))
+    const seen = []
+    Element.prototype.scrollIntoView = function () { seen.push(this.textContent) }
+    try {
+      fireEvent.keyDown(window, { key: 'Insert' })
+      seen.length = 0
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      expect(seen.join()).toMatch(/alpha/)
+    } finally { delete Element.prototype.scrollIntoView }
+  })
+})

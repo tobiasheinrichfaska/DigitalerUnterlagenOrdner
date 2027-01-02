@@ -1090,6 +1090,13 @@ def test_the_foot_of_an_invoice_keeps_its_columns():
     assert xs[1] - xs[0] > 150 and xs[2] - xs[1] > 150
 
 
+def test_the_foot_of_a_table_stands_below_its_rows():
+    """HTML 4 wanted <tfoot> in front of <tbody>; the sum stood above the items (audit round 98)."""
+    html = "<table><thead><tr><td>Kopf</td></tr></thead><tfoot><tr><td>Netto</td></tr><tr><td>Summe</td></tr></tfoot>" \
+           "<tbody><tr><td>Regal</td></tr></tbody><tbody><tr><td>Lampe</td></tr></tbody></table>"
+    assert visible_text(html_to_pdf(html).data.getvalue()).split() == ["KopfRegalLampeNettoSumme"]
+
+
 @pytest.mark.parametrize("top, page", [("200px", 0), ("1300px", 1)])
 @pytest.mark.parametrize("side", ["left:400px", "right:0;width:250px", "left:300px;right:20px"])
 def test_a_table_in_a_placed_box_stays_on_the_sheet(top, page, side):

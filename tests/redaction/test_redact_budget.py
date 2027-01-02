@@ -4,6 +4,7 @@
 burned pages are rendered one at a time, everything too large is refused early and readably. Cases that could hang run
 in a child process with a hard timeout."""
 import io
+import random
 import subprocess
 import sys
 import textwrap
@@ -239,6 +240,55 @@ def test_limited_decode_handles_plain_and_chained_filters():
     d.Filter = Name.DCTDecode
     with pytest.raises(rc.Doubt):
         rb.decode_limited(pdf.make_indirect(d))
+
+
+def _lzw(data, early):
+    """LZW as the standard describes it, with a growing table."""
+    table, bits, out, word = {bytes([i]): i for i in range(256)}, [], bytearray(), b""
+    width, following = 9, 258
+    bits.append((256, 9))
+    for byte in data:
+        longer = word + bytes([byte])
+        if longer in table:
+            word = longer
+            continue
+        bits.append((table[word], width))
+        table[longer], following, word = following, following + 1, bytes([byte])
+        if following + early > 1 << width:
+            width += 1
+        if following == 4094:
+            bits.append((table[word], width))
+            word = b""
+            bits.append((256, width))
+            table, width, following = {bytes([i]): i for i in range(256)}, 9, 258
+    if word:
+        bits.append((table[word], width))
+    bits.append((257, width))
+    line = "".join(f"{code:0{size}b}" for code, size in bits)
+    line += "0" * (-len(line) % 8)
+    out.extend(int(line[i:i + 8], 2) for i in range(0, len(line), 8))
+    return bytes(out)
+
+
+@pytest.mark.parametrize("early", [0, 1])
+@pytest.mark.parametrize("data", [b"a", b"a" * 5000, bytes(range(256)) * 90, b"0 0 m 12 7 l S " * 3000,
+                                  random.Random(98).randbytes(9000)])  # the last one fills the table twice
+def test_the_length_of_an_lzw_stream_is_told_without_unpacking_it(data, early):
+    """Audit round 98: nothing looked at a table that grows; a wrong length lets a bomb pass or refuses a good page."""
+    packed = _lzw(data, early)
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(packed, Filter=pikepdf.Name.LZWDecode, DecodeParms=pikepdf.Dictionary(EarlyChange=early))
+    assert stream.read_bytes() == data  # the packer is right
+    assert rb._lzw_size(packed, 10 ** 9, early) == len(data)
+    assert rb._lzw_size(packed, len(data) // 2, early) > len(data) // 2 or len(data) == 1
+
+
+@pytest.mark.parametrize("packed, size", [
+    (b"\x02abc\x80", 3), (b"\xffa\x80", 2), (b"\x81a\x80", 128), (b"\x00a\xfeb\x01cd\x80\x7fx", 6), (b"\x00a", 1),
+])
+def test_the_length_of_a_run_length_stream(packed, size):
+    assert rb._runlength_size(packed, 1000) == size
+    assert rb._runlength_size(b"\x81a" * 1000, 500) <= 500 + 128
 
 
 def test_total_decode_budget_refuses_with_a_readable_message(monkeypatch):

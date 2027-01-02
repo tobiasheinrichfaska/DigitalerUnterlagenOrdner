@@ -252,14 +252,14 @@ describe('PreviewControls — a failed evaluation reaches the user', () => {
             if (prop !== 'compress_options') return Promise.resolve({ ok: true })
             calls += 1
             return Promise.resolve(calls === 1
-              ? { ok: false, error: 'Komprimierung fehlgeschlagen.' }
+              ? { ok: false, error: 'Komprimierung wegen Datenfehler fehlgeschlagen.' }
               : { ok: true, options: [{ method: 'jpg', size: 3000 }], original_size: 5000 })
           }
         },
       }),
     }
     const { container, onResolved } = setup(makeNode({ id: 'fail1', pdf_length: 2 }))
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Komprimierung fehlgeschlagen.'))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('wegen Datenfehler'))
     expect(onResolved).not.toHaveBeenCalled()
     act(() => { container.querySelector('.compress-select').focus() })
     await waitFor(() => expect(onResolved).toHaveBeenCalledWith('fail1', true))
@@ -518,6 +518,15 @@ describe('the entry changes under the controls (audit round 30)', () => {
     act(() => { screen.getByRole('button', { name: /Lesbarkeit/ }).click() })
     expect(utils.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Compress', dpi, method }))
   }
+
+  it.each(['mouseUp', 'touchEnd'])('the list is asked for anew when the slider is let go (%s)', async (letGo) => {
+    const calls = api(() => Promise.resolve(both))
+    setup(makeNode({ id: `let-go-${letGo}` }))
+    await flush()
+    slide(100, (slider) => fireEvent[letGo](slider))
+    await flush()
+    expect(calls.map((c) => c[2])).toEqual([150, 100])
+  })
 
   it('the slider moved while the first evaluation runs: shown, listed and applied at the same DPI', async () => {
     const waiting = []

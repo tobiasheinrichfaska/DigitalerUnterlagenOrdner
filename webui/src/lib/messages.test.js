@@ -290,6 +290,10 @@ describe('localizeMessage boundaries (audit R20)', () => {
     const ok = 'a'.repeat(MAX_LOCALIZE_LEN - 40) + ': Datei ist passwortgeschützt'
     expect(localizeMessage(t, ok)).toBe(ok.replace(': Datei ist passwortgeschützt', ': file is password-protected'))
   })
+  it('a list about 30 refused files is still translated (audit round 96)', () => {
+    const list = Array.from({ length: 30 }, (_, i) => `Beleg ${i}.pdf: Datei ist passwortgeschützt`).join('; ')
+    expect(localizeMessage(t, list)).toBe(list.replaceAll('Datei ist passwortgeschützt', 'file is password-protected'))
+  })
   it('a variable is never matched by an EMPTY capture (last position)', () => {
     const m = ': Datei ist passwortgeschützt'
     expect(localizeMessage(t, m)).toBe(m)

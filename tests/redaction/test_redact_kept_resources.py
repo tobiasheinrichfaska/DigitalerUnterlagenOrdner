@@ -19,7 +19,7 @@ from formats.redact_pdf import _assemble, redact_pdf
 from helpers import pdfium_page_texts
 from redact_pdf_parts import (
     all_stream_bytes, assert_clean, BAR, blank_pages, BOX, build_annots, build_shared, ENGINE, helvetica,
-    out_secrets, PAGE_1, random_image, redact, redact_top, render_page, S_TEXT, save_pdf, secret_image, SECRET_PX,
+    out_secrets, PAGE_1, random_image, redact, redact_corner, redact_top, render_page, S_TEXT, save_pdf, secret_image, SECRET_PX,
     text_form, three_pages, TITLE_SECRET, TOP, two_pages_with_text, World,
 )
 from redact_support import leaks, pdfium_text
@@ -652,3 +652,122 @@ def test_a_soft_mask_with_resources_of_its_own_takes_none_of_the_page():
     with pikepdf.open(io.BytesIO(out)) as result:
         assert "/XObject" not in result.pages[1].obj.Resources
     assert "Betrag 4711" in pdfium_text(out)
+
+
+# --- audit round 96: what pdfium finds only in the list of the page
+def _ink(data):
+    return sum(render_page(data, 1).convert("L").histogram()[:200])
+
+
+def _stamp(pdf, content, resources=None, subtype=Name.Form):
+    look = pdf.make_stream(content)
+    look.BBox = Array([0, 0, 200, 200])
+    if subtype:
+        look.Subtype = subtype
+    if resources is not None:
+        look.Resources = resources
+    return pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Stamp, Rect=Array([300, 100, 500, 300]), F=4,
+                                        AP=Dictionary(N=look)))
+
+
+def _leaning(case):
+    """Page 2 shows a picture that stands only in the list of the page, not in that of the form which draws it."""
+    pdf = two_pages_with_text()
+    font, picture = helvetica(pdf), secret_image(pdf)
+    page = pdf.pages[1].obj
+    page.Resources = Dictionary(Font=Dictionary(F1=font), XObject=Dictionary(Im=picture))
+    draw = b"q 200 0 0 200 0 0 cm /Im Do Q"
+    if case == "stamp":
+        page.Annots = Array([_stamp(pdf, draw)])
+        return save_pdf(pdf)
+
+    def form(content, **resources):
+        new = pdf.make_stream(content)
+        new.Type, new.Subtype, new.BBox = Name.XObject, Name.Form, Array([0, 0, 612, 792])
+        if resources:
+            new.Resources = Dictionary(**resources)
+        return new
+    if case == "own":
+        outer = form(draw, Font=Dictionary(F1=font))
+    elif case == "own in own":
+        outer = form(b"/In Do", XObject=Dictionary(In=form(draw, Font=Dictionary(F1=font))))
+    elif case == "mask":
+        group = form(b"q 200 0 0 200 300 100 cm /Im Do Q", Font=Dictionary(F1=font))
+        group.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceGray)
+        page.Resources.ExtGState = Dictionary(G0=Dictionary(SMask=Dictionary(S=Name.Luminosity, G=group)))
+        page.Contents = pdf.make_stream(b"/G0 gs 0 g 300 100 200 200 re f")
+        return save_pdf(pdf)
+    page.Resources.XObject.Fm = outer
+    page.Contents = pdf.make_stream(b"1 0 0 1 300 100 cm /Fm Do")
+    return save_pdf(pdf)
+
+
+@pytest.mark.parametrize("case", ["own", "own in own", "stamp", "mask"])
+def test_a_picture_only_the_list_of_the_page_names_stays(case):
+    data = _leaning(case)
+    out = redact_corner(data)
+    assert _ink(data) > 10_000
+    assert _looks_alike(data, out)
+
+
+@pytest.mark.parametrize("subtype", [Name.Form, None])
+def test_a_stamp_keeps_its_picture(subtype):
+    pdf = two_pages_with_text()
+    pdf.pages[1].obj.Annots = Array([_stamp(pdf, b"q 200 0 0 200 0 0 cm /Im Do Q",
+                                            Dictionary(XObject=Dictionary(Im=secret_image(pdf))), subtype)])
+    data = save_pdf(pdf)
+    out = redact_corner(data)
+    assert _ink(data) > 10_000 and _looks_alike(data, out)
+    with pikepdf.open(io.BytesIO(out)) as result:
+        assert len(result.pages[1].obj.Annots) == 1  # copied, not made a picture
+
+
+def test_a_stamp_without_a_subtype_takes_only_what_it_draws():
+    pdf = two_pages_with_text()
+    resources = pdf.make_indirect(Dictionary(XObject=Dictionary(Im=secret_image(pdf), Keep=text_form(pdf, "STEMPEL", helvetica(pdf)))))
+    pdf.pages[0].obj.Resources = resources
+    pdf.pages[0].obj.Contents = pdf.make_stream(b"q 200 0 0 200 0 400 cm /Im Do Q")
+    pdf.pages[1].obj.Annots = Array([_stamp(pdf, b"/Keep Do", resources, None)])
+    out = ENGINE.redact(save_pdf(pdf), BOX, False, ())
+    with pikepdf.open(io.BytesIO(out)) as result:
+        assert list(result.pages[1].obj.Annots[0].AP.N.Resources.XObject.keys()) == ["/Keep"]
+
+
+def form_around(pdf, resources):
+    outer = pdf.make_stream(b"/In Do")
+    outer.Type, outer.Subtype, outer.BBox, outer.Resources = Name.XObject, Name.Form, Array([0, 0, 612, 792]), resources
+    return outer
+
+
+def test_a_name_found_nowhere_does_not_make_the_page_a_picture():
+    pdf = two_pages_with_text()
+    font = helvetica(pdf)
+    page = pdf.pages[1].obj
+    inner = text_form(pdf, "BLEIBT TEXT", font, own_resources=False)
+    outer = form_around(pdf, Dictionary(Font=Dictionary(F1=font), XObject=Dictionary(In=inner)))  # /F1 and /In stand there
+    page.Resources = Dictionary(Font=Dictionary(F1=font), XObject=Dictionary(Fm=outer, In=outer))
+    page.Contents = pdf.make_stream(b"/Fm Do")
+    page.Annots = Array([_stamp(pdf, b"BT /Helv 12 Tf 5 5 Td (x) Tj ET")])  # /Helv stands in the list of the form fields
+    out = redact_corner(save_pdf(pdf))
+    with pikepdf.open(io.BytesIO(out)) as result:
+        assert len(result.pages[1].obj.Annots) == 1
+    assert "BLEIBT TEXT" in pdfium_text(out)
+
+
+@pytest.mark.parametrize("where", ["page", "form"])
+def test_the_colours_a_list_sets_for_plain_ones_stay(where):
+    """/DefaultRGB is named by no operator, yet it says what "1 0 0 rg" means."""
+    pdf = two_pages_with_text()
+    swapped = Array([Name.CalRGB, Dictionary(WhitePoint=Array([0.9505, 1, 1.089]), Gamma=Array([4, 4, 4]))])
+    spaces = Dictionary(DefaultRGB=pdf.make_indirect(swapped), Unused=Name.DeviceGray)
+    draw, page = b"0.5 0.6 0.7 rg 300 100 200 200 re f", pdf.pages[1].obj
+    if where == "page":
+        page.Resources, page.Contents = Dictionary(ColorSpace=spaces), pdf.make_stream(draw)
+    else:
+        form = pdf.make_stream(draw)
+        form.Subtype, form.BBox, form.Resources = Name.Form, Array([0, 0, 612, 792]), Dictionary(ColorSpace=spaces)
+        page.Resources, page.Contents = Dictionary(XObject=Dictionary(Fm=form)), pdf.make_stream(b"/Fm Do")
+    out = redact_corner(save_pdf(pdf))
+    with pikepdf.open(io.BytesIO(out)) as result:
+        owner = result.pages[1].obj if where == "page" else result.pages[1].obj.Resources.XObject.Fm
+        assert list(owner.Resources.ColorSpace.keys()) == ["/DefaultRGB"]

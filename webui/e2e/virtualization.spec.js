@@ -107,6 +107,25 @@ test.describe('windowed preview virtualization', () => {
     })
   }
 
+  // Audit round 96: pages in front of ones already loaded must be fetched as well, not only those behind them.
+  test('scrolling back to just before the loaded pages shows them', async ({ page }) => {
+    await installBridge(page, { pageCount: 60 })
+    await page.goto('/')
+    await page.getByText('alpha').click()
+    const scroller = page.locator('.win-preview')
+    const to = (n) => scroller.evaluate((el, i) => { el.scrollTop = el.querySelector(`[data-page="${i}"]`).offsetTop }, n)
+    const loaded = () => scroller.evaluate((el) => [...el.querySelectorAll('.win-page')].flatMap((p) => (p.querySelector('img') ? [Number(p.dataset.page)] : [])))
+    await expect(scroller.locator('.win-page')).toHaveCount(60)
+    await to(30)
+    await expect(scroller.locator('[data-page="30"] img')).toBeVisible()
+    await expect.poll(async () => Math.max(...await loaded())).toBeGreaterThan(30)
+    await page.waitForTimeout(300)
+    const first = Math.min(...(await loaded()).filter((n) => n > 15))
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /^(kleiner|smaller|zoom out)$/i }).click()
+    await to(first - 1)
+    await expect(scroller.locator(`[data-page="${first - 1}"] img`)).toBeVisible()
+  })
+
   // Audit round 69: the message stood at the start of the scrolled area, out of sight.
   test('a page further back that cannot be loaded says so where the user is', async ({ page }) => {
     await installBridge(page, { pageCount: 40 })

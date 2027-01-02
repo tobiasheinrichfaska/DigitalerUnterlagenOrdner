@@ -368,4 +368,5 @@ def redact_pdf(pdf_bytes: bytes, regions, rasterize_all: bool = False, markers=(
                              "PDF-Struktur). Es wurde nichts geschwärzt.") from None
     finally:
         rc._tokenised_usage.cache_clear()  # decoded content of kept pages must not stay in RAM
+        rc._work.drawings = {}
         rb.reset()

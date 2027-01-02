@@ -43,6 +43,14 @@ describe('useResizablePane', () => {
     expect(result.current.width).toBe(800)
   })
 
+  it('a drag in a small window remembers what was possible there', () => {
+    window.innerWidth = 900
+    const { result } = renderHook(() => useResizablePane())
+    drag(result, 340, 790)
+    act(() => { window.innerWidth = 1600; window.dispatchEvent(new Event('resize')) })
+    expect(result.current.width).toBe(540) // not the 790 nobody ever saw
+  })
+
   it('can be moved with the arrow keys, which then do nothing else', () => {
     const { result } = renderHook(() => useResizablePane())
     const press = (key) => {

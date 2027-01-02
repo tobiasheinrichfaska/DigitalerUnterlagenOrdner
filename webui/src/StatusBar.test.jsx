@@ -55,6 +55,13 @@ describe('StatusBar — activity text', () => {
     expect(screen.getByText('Bereit')).toBeInTheDocument()
   })
 
+  it('names everything that runs', async () => {
+    installApi({ compress_options: () => deferred(), render_stats: () => ({ ...STATS, prefetch_active: true }) })
+    render(<StatusBar docPages={20} />)
+    core.compressOptions('s', 'n1', 150)
+    await waitFor(() => expect(screen.getByText('Komprimiere 1 · Cache füllt')).toBeInTheDocument())
+  })
+
   it('reports in-flight compression (counted by distinct node)', async () => {
     installApi({ compress_options: () => deferred() })
     render(<StatusBar docPages={20} />)

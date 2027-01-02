@@ -282,6 +282,16 @@ def test_16_bit_colours_in_planes_of_their_own(tmp_path, order):
     assert [shown.getpixel((x, y)) for y in (0, 3) for x in (0, 3)] == [(200, 50, 0), (10, 100, 250)] * 2
 
 
+def test_the_transparency_in_a_16_bit_plane_of_its_own(tmp_path):
+    """Audit round 96: the plane that says how much shows through was still read as 8 bit."""
+    planes = [b"".join(v.to_bytes(2, "little") for v in row * 4)
+              for row in ([0xC8C8] * 4, [0x3232] * 4, [0] * 4, [0xFF00, 0xFF00, 0x0010, 0x0010])]
+    path = _raw_tiff(tmp_path / "scan.tif", "<", {258: [16] * 4, 262: [2], 277: [4], 284: [2], 338: [2]}, planes)
+    with Image.open(path) as img:
+        shown = converters._to_rgb(img)
+    assert [shown.getpixel((x, 3)) for x in range(4)] == [(200, 50, 0)] * 2 + [(255, 255, 255)] * 2
+
+
 def test_16_bit_cmyk_in_planes_is_refused_not_shown_wrong(tmp_path):
     path = _raw_tiff(tmp_path / "scan.tif", "<", {258: [16] * 4, 262: [5], 277: [4], 284: [2]}, [bytes(32)] * 4)
     with pytest.raises(ValueError, match="beschädigte oder ungültige Datei"):

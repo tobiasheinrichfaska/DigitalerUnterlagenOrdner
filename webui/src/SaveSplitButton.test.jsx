@@ -36,6 +36,13 @@ describe('SaveSplitButton (#3)', () => {
     expect(screen.getByRole('menuitem', { name: /Speichern unter/ })).toBeInTheDocument()
   })
 
+  it('a second click on the caret closes the menu', () => {
+    setup()
+    fireEvent.click(caret())
+    fireEvent.click(caret())
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('choosing Speichern unter… calls onSaveAs and closes the menu', () => {
     const { onSaveAs } = setup()
     fireEvent.click(caret())

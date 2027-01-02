@@ -94,7 +94,7 @@ def _read_16_bit_planes(img: Image.Image) -> None:
     if img.format != "TIFF" or set(img.tag_v2.get(258) or ()) != {16}:
         return
     order = "B" if img.tag_v2.prefix == b"MM" else "L"
-    planes = [tile for tile in img.tile if tile.codec_name == "raw" and tile.args[0] in tuple("RGBCMYK")]
+    planes = [tile for tile in img.tile if tile.codec_name == "raw" and tile.args[0] in tuple("RGBACMYK")]
     if planes and img.mode == "CMYK":
         raise SyntaxError("no 16-bit reader for planes of CMYK")
     img.tile = [tile._replace(args=(f"{tile.args[0]};16{order}", *tile.args[1:])) if tile in planes else tile

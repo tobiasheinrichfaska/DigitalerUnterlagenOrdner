@@ -226,7 +226,11 @@ export default function App() {
       if (!window.confirm(`${reason}\n\n${question}`)) continue
       const resp = await run(core.repairFile(item.token, sid))
       if (resp?.new_window) setNotice(t('Die reparierte Kopie wurde in einem neuen Fenster geöffnet.'))
-      else adoptOpened(resp)
+      else if (resp?.ok !== false || resp.error === 'cancelled') adoptOpened(resp)
+      else { // the message may name other refused files: it stays
+        const failed = localizeMessage(t, resp.error)
+        setError(failed, (cur) => (cur && localizeMessage(t, cur) !== reason ? `${localizeMessage(t, cur)}; ${failed}` : failed))
+      }
     }
   }
 

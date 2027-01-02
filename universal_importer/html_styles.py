@@ -11,7 +11,7 @@ import re
 
 from PIL import ImageColor
 
-from .html_fields import _COMMENT, _STYLE
+from .html_fields import _STYLE, without_remarks
 
 # The page as its reader saw it: a window on a computer, printed in light colours.
 _SCREEN_PX = {"width": 1200, "height": 800}
@@ -279,7 +279,7 @@ def _body_colours(html: str) -> str:
 def printed_styles(html: str) -> str:
     """``html`` with only those ``@media`` rules that apply, and colours and surfaces xhtml2pdf can draw."""
     def sheet(match) -> str:
-        rules = _without_other_media(_COMMENT.sub("", match[1]))  # first: a rule inside a remark took its end along
+        rules = _without_other_media(without_remarks(match[1]))  # first: a rule inside a remark took its end along
         return match[0].replace(match[1], _without_sizes(_plain_surfaces(_old_colours(_old_lengths(rules)))))
     html = _STYLE.sub(lambda m: sheet(m) if m[1] else m[0], html)
     html = _body_colours(_TAG.sub(_printed_tag, html))

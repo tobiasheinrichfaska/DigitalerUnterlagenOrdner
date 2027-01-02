@@ -263,6 +263,19 @@ describe('App import — several dropped files: no refusal is lost (audit round 
     expect(error()).not.toContain('Teilweise')
   })
 
+  it('a repair that fails leaves the other refused files named (audit round 93)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const names = ['halb.pdf', 'leer.pdf']
+    const calls = await renderApp({
+      import_bytes: (_s, name) => ({ ok: false, error: `${name}: ${LOCKED}`, repair: name === 'halb.pdf' ? [{ token: 'r1', name }] : [] }),
+      repair_file: () => ({ ok: false, error: 'halb.pdf: Reparatur fehlgeschlagen (Datei ist zu stark beschädigt)' }),
+    })
+    fireEvent.drop(window, { dataTransfer: { files: names.map((n) => new File(['a'], n)), types: ['Files'] } })
+    await waitFor(() => expect(callsOf(calls, 'repair_file')).toHaveLength(1))
+    await waitFor(() => expect(document.querySelector('p.error').textContent).toContain('Reparatur fehlgeschlagen'))
+    expect(document.querySelector('p.error').textContent).toContain(`leer.pdf: ${LOCKED}`)
+  })
+
   it('a repair is offered after all files are in, and its message survives', async () => {
     const { notice, calls } = await dropAll({
       'a.pdf': () => ({ ok: false, error: 'a.pdf: Datei ist unvollständig (PDF-Ende fehlt)', repair: [{ token: 'r1', name: 'a.pdf' }] }), 'b.pdf': () => ok() })

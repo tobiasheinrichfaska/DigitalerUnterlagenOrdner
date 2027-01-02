@@ -97,6 +97,27 @@ def test_a_stamp_across_an_upright_page_is_read_too(stamp):
     assert {m["text"] for m in find_matches(out.getvalue())["matches"]} == {IBAN, "86 095 742 719"}
 
 
+def test_letters_of_a_negative_size_are_read_the_way_they_show():
+    """Audit round 93: pdfium does not count the sign of the size, so upright text seemed to stand on its head."""
+    lines = [f"Konto {IBAN}", "Steuer-ID 86 095 742 719", "geb. 01.02.1980", "Tel. 0721 123456"]
+    with pikepdf.open(io.BytesIO(make_turned_pdf(lines, size=-10))) as page:
+        ops = page.pages[0].Contents.read_bytes().replace(b" 1 0 0 1 ", b" -1 0 0 -1 ")
+        page.pages[0].Contents = page.make_stream(ops)
+        page.save(out := io.BytesIO())
+    found = {m["text"] for m in find_matches(out.getvalue())["matches"]}
+    assert found == {IBAN, "86 095 742 719", "01.02.1980", "0721 123456"}
+
+
+@pytest.mark.parametrize("rotate", [90, 270])
+def test_an_iban_in_two_layers_on_a_turned_page_is_kept(rotate):
+    """Audit round 93: the text of a scan laid a little beside the printed one; read upright the words interleave."""
+    with pikepdf.open(io.BytesIO(make_turned_pdf([f"Konto {IBAN}"], rotate=rotate))) as page:
+        ops = page.pages[0].Contents.read_bytes()
+        page.pages[0].Contents = page.make_stream(ops + b"\n3 Tr 1 0 0 1 1.5 1 cm " + ops)
+        page.save(out := io.BytesIO())
+    assert IBAN in {m["text"] for m in find_matches(out.getvalue())["matches"]}
+
+
 def test_a_hit_that_leans_between_two_directions_is_kept():
     """Audit round 92: text that leans by about 45 degrees; the way most of its letters stand decides."""
     ops, at = [], 0.0

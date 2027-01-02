@@ -385,6 +385,26 @@ def test_a_value_behind_a_leader_is_found_whole(leader, label, value):
     assert hit.text == value == text[hit.start:hit.end]
 
 
+@pytest.mark.parametrize("address", ["lisa____@web.de", "lisa____95@gmx.de", "1234____@web.de", "a____b----c@gmx.de", "max.mustermann@firma----nord.de"])
+@pytest.mark.parametrize("label", ["", "E-Mail: ", "E-Mail:" + "." * 20, "E-Mail:" + "_" * 20, "E-Mail" + "." * 20])
+def test_strokes_inside_an_address_are_no_leader(label, address):
+    """Audit round 94: the address was not found or only its last part."""
+    [hit] = PS.find(f"{label}{address} und Ort", year_max=2026)
+    assert (hit.text, hit.partial) == (address, False)
+
+
+@pytest.mark.parametrize("text, values", [
+    ("max@beispiel.de_____0721 123456", ["max@beispiel.de", "0721 123456"]),
+    ("Tel. 0721 123456_____max@web.de", ["0721 123456", "max@web.de"]),
+    ("Tel. 0721 12 34 56_____max@web.de", ["0721 12 34 56", "max@web.de"]),
+    ("DE89370400440532013000_____max@web.de", ["DE89370400440532013000", "max@web.de"]),
+    ("St.-Nr. 133/8150/8159-----Mail-----max@web.de", ["133/8150/8159", "Mail-----max@web.de"]),
+])
+def test_strokes_between_an_address_and_another_value_part_them(text, values):
+    """Audit round 94: what stands beside the address is not read as part of it."""
+    assert [hit.text for hit in PS.find(text, year_max=2026)] == values
+
+
 def test_an_unlabelled_wrapped_number_is_flagged():
     hits = P.find("0721 123456\n7890", None, 2026)
     assert hits and hits[0].partial

@@ -17,6 +17,7 @@ from pdf_support import visible_text
 from services.render import render_page
 from universal_importer import converters as C
 from universal_importer.converters import _without_svg_pictures, html_to_pdf
+from universal_importer.html_fields import without_remarks
 from universal_importer.html_styles import media_applies, printed_styles
 
 
@@ -417,11 +418,18 @@ def test_spaced_letters_do_not_run_over_the_amount_beside_them(sheet, spacing):
     "/* background: linear-gradient(#fff,#eee) */ .weg{display:none} /* Ende */",
     "/* width:100%; margin:0 auto */ .weg{display:none} /* Ende */",
     ".da{display:none} /* background: url(x.png) */ .da{display:block} .weg{display:none} /* Ende */",
+    r".leer:before{content:'\''} /* .da{ */ .weg{display:none} .leer:after{content:'x'}",
 ])
 def test_a_remark_or_a_spacing_rule_leaves_the_rules_behind_it_alone(sheet):
-    """Audit rounds 91 to 93: the end of a remark was taken along; hidden text was printed or shown text was missing."""
+    """Audit rounds 91 to 94: the end of a remark was taken along; hidden text was printed or shown text was missing."""
     data = html_to_pdf(f'<style>{sheet}</style><p class="da">Hallo</p><p class="weg">VERSTECKT</p>').data.getvalue()
     assert [text for text, _end in _line_ends(data)] == ["Hallo"]
+
+
+@pytest.mark.parametrize("before", ["a{background:url('Bild (1).png')}", 'a{background:url( "b(1).png" )}', r'a:before{content:"\""}', r"a\'b{c:d}"])
+def test_a_remark_behind_a_bracket_or_a_quote_goes(before):
+    """Audit round 94: what was read as an address or a text went on to the end of the line."""
+    assert without_remarks(before + "/* b{ */ c{d:e}") == before + " c{d:e}"
 
 
 def test_ten_columns_that_fill_the_line_stay_on_it():
@@ -571,6 +579,8 @@ def test_each_list_counts_in_its_own_way():
     ("linear-gradient(rgba(0,0,102,nix), #06c), navy", "background-color:navy"),
     ("linear-gradient(rgb(0.5,51.2,102), #06c)", "background-color:rgb(0.5,51.2,102)"),
     ("linear-gradient(#036, #069), linear-gradient(#fff, #eee)", "background-color:#036"),
+    ("linear-gradient(transparent, rgba(0,0,0,.8)), url(x.jpg)", "background-color:rgba(0,0,0,.8)"),
+    ("linear-gradient(#000 0%, #fff 100%)", "background-color:rgb(128,128,128)"),
     ("linear-gradient(red 50%, #fff 50%)",) * 2, ("linear-gradient(45deg, #000, #fff)", "background-color:rgb(128,128,128)"),
     ("linear-gradient(rgba(0,0,0,.2), rgba(0,0,0,.4)), url('x.jpg')", "background-color:rgba(0,0,0,.4)"),
 ])

@@ -316,6 +316,16 @@ describe('the entry changes under the controls (audit round 30)', () => {
     expect(utils.onResolved).toHaveBeenLastCalledWith('rot30', false)
   })
 
+  it('„beste“ stands beside the smallest version only (audit round 94)', async () => {
+    api(() => both)
+    setup(makeNode({ id: 'best94' }))
+    await flush()
+    const size = () => document.querySelector('.csize').textContent
+    expect(size()).toContain('beste')
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'jpg' } })
+    expect(size()).not.toContain('beste')
+  })
+
   it('the sizes of a short entry follow its new content; a method that is gone is not kept', async () => {
     api((n) => (n === 1 ? both : { ok: true, options: [{ method: 'jpg', size: 30720 }], original_size: 102400 }))
     const utils = setup(makeNode({ id: 'size30' }))

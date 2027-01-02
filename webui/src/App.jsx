@@ -217,19 +217,31 @@ export default function App() {
     else if (resp.notice) setNotice(localizeMessage(t, resp.notice))
   }
 
+  // the repaired copy opened in this (empty) window: keep naming the other refused files
+  const alsoRefused = (reasons) => {
+    const others = reasons.map((m) => localizeMessage(t, m)).join('; ') // each on its own: some templates take the whole text
+    if (others) showError((cur) => (cur ? `${localizeMessage(t, cur)}; ${others}` : others))
+  }
+
   // Damaged/ambiguous files are refused, never opened silently; repairing one is the
   // user's decision and yields an unsaved copy (the original is not written).
   const offerRepair = async (refusal, sid) => {
+    const all = (refusal?.error || refusal?.warning || '').split('; ')
     for (const item of refusal?.repair || []) {
-      const reason = localizeMessage(t, refusal.error || refusal.warning || '')
+      const reason = localizeMessage(t, item.reason || all.join('; '))
       const question = t('„{name}“ kann repariert werden. Die Originaldatei bleibt unverändert, die reparierte Kopie ist noch nicht gespeichert. Jetzt reparieren?', { name: item.name })
       if (!window.confirm(`${reason}\n\n${question}`)) continue
       const resp = await run(core.repairFile(item.token, sid))
       if (resp?.new_window) setNotice(t('Die reparierte Kopie wurde in einem neuen Fenster geöffnet.'))
-      else if (resp?.ok !== false || resp.error === 'cancelled') adoptOpened(resp)
-      else { // the message may name other refused files: it stays
+      else if (resp?.ok === false && resp.error !== 'cancelled') { // takes the place of its own reason only
         const failed = localizeMessage(t, resp.error)
-        setError(failed, (cur) => (cur && localizeMessage(t, cur) !== reason ? `${localizeMessage(t, cur)}; ${failed}` : failed))
+        setError(failed, (cur) => {
+          const now = localizeMessage(t, cur || reason)
+          return now.includes(reason) ? now.replace(reason, () => failed) : `${now}; ${failed}`
+        })
+      } else {
+        adoptOpened(resp)
+        if (resp?.ok) alsoRefused(all.filter((m) => item.reason && m !== item.reason))
       }
     }
   }
@@ -450,8 +462,8 @@ export default function App() {
   // append). Multiple files keep their order: each goes behind what the one before it added.
   // Several drops can run at once: they share one list, so no answer wipes another one's refusal.
   const dropRun = useRef({ epoch: -1, running: 0, batch: [] })
-  const problemsOf = (batch) => batch.map(({ resp }) => resp?.error || resp?.warning).filter(Boolean)
-    .map((m) => localizeMessage(t, m)).join('; ') // each on its own: some templates take the whole text
+  const reasonsOf = (batch) => batch.map(({ resp }) => resp?.error || resp?.warning).filter(Boolean)
+  const problemsOf = (batch) => reasonsOf(batch).map((m) => localizeMessage(t, m)).join('; ')
   const onDropFiles = async (files, parentId, index = null) => {
     setDropActive(false)
     if (viewActive) return // structural add disabled while a filtered view is active
@@ -506,9 +518,7 @@ export default function App() {
     for (const entry of [...batch]) {
       await offerRepair(entry.resp, session)
       if (epoch !== docEpoch.current) {
-        // the repaired copy opened in this (empty) window: keep naming the other refused files
-        const others = problemsOf(batch.filter((b) => b !== entry))
-        if (others) showError((cur) => (cur ? `${localizeMessage(t, cur)}; ${others}` : others))
+        alsoRefused(reasonsOf(batch.filter((b) => b !== entry)))
         return
       }
     }

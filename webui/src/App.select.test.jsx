@@ -349,6 +349,17 @@ describe('deleting a folder from the context menu asks like the Delete key (audi
   })
 })
 
+it('„Löschen“ on an entry that is not marked deletes that one, not the marked ones (audit round 94)', async () => {
+  const calls = installBridge(root(bridgeLeaf('A', 'alpha'), bridgeLeaf('B', 'beta'), bridgeLeaf('C', 'gamma')))
+  render(<App />)
+  fireEvent.click(await screen.findByText(/beta/))
+  fireEvent.click(screen.getByText(/gamma/), { ctrlKey: true })
+  fireEvent.contextMenu(screen.getByText(/alpha/))
+  fireEvent.click(await screen.findByText('Löschen'))
+  await settle()
+  expect(dispatched(calls)).toEqual([{ type: 'DeleteMany', node_ids: ['A'] }])
+})
+
 describe('the chosen entry goes away (audit round 72)', () => {
   it('after merging, the new entry is chosen and the arrow keys go on from there', async () => {
     const answers = {

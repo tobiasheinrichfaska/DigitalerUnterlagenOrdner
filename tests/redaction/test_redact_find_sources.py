@@ -220,10 +220,11 @@ def test_the_same_value_beside_a_field_is_a_hit_of_its_own(label_at):
 
 
 @pytest.mark.parametrize("other, same_place", [
-    ((1, 1, 3, 3), True), ((3, 0, 5, 2), False), ((-3, 0, -1, 2), False), ((0, 3, 2, 5), False), ((0, -3, 2, -1), False)])
+    ((0.5, 0.5, 2.5, 2.5), True), ((1.5, 1.5, 9, 9), False), ((0, 1.5, 2, 3.5), False), ((0.2, 0.2, 9, 0.8), False),
+    ((-1, -1, 9, 9), True), ((3, 0, 5, 2), False), ((-3, 0, -1, 2), False), ((0, 3, 2, 5), False), ((0, -3, 2, -1), False)])
 def test_hits_beside_each_other_are_not_at_the_same_place(other, same_place):
     here = (0, 0, 2, 2)
-    assert redact_find._overlap(here, other) is redact_find._overlap(other, here) is same_place
+    assert redact_find._same_place(here, other) is redact_find._same_place(other, here) is same_place
 
 
 def test_filled_fields_are_named_even_without_a_label():

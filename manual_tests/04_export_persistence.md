@@ -171,7 +171,7 @@ PDF-Export (**⬇ Export PDF**), Speichern und erneutes Öffnen im Format `.bele
 - Schritt 3: Datei (Änderungsdatum) und Ordner sind unverändert.
 - Schritt 4: `Rechnung_5_Seiten.pdf.original.bak` enthält den alten Stand, die PDF-Datei ist der Export.
 - *Nicht offensichtlich:* Die **beschädigte** Originaldatei einer reparierten Kopie (MT-05c) lässt sich auch per Export nicht überschreiben – es erscheint eine rote Meldung.
-- *Nicht offensichtlich:* Auch das **geöffnete BelegTool-Dokument selbst** ist kein Ziel für den Export (ein Export ist ein flaches PDF ohne Ordner und Namen): Es erscheint eine rote Meldung, die Datei bleibt unverändert.
+- *Nicht offensichtlich:* Auch ein BelegTool-Dokument, das **als `.pdf` gespeichert und gerade geöffnet** ist, ist kein Ziel für den Export (ein Export ist ein flaches PDF ohne Ordner und Namen): Es erscheint eine rote Meldung, die Datei bleibt unverändert. Bei einem Dokument `….belegtool` hängt BelegTool an denselben Namen `.pdf` an; das Dokument bleibt auch dann unberührt.
 
 **Hinweis:** Erst in Versionen **nach 3.11.4** enthalten.
 

@@ -76,9 +76,10 @@ describe('ContextMenu', () => {
     expect(screen.queryByText(/Aufteilen/)).toBeNull()
   })
 
-  it('collapsed folder shows Aufklappen', () => {
-    setup({ ...folder, collapsed: true })
-    expect(screen.getByText('Aufklappen')).toBeInTheDocument()
+  it('collapsed folder shows Aufklappen and opens it', () => {
+    const { onSetCollapsed } = setup({ ...folder, collapsed: true })
+    fireEvent.click(screen.getByText('Aufklappen'))
+    expect(onSetCollapsed).toHaveBeenCalledWith('F', false)
   })
 
   it('clicking the Split entry the pointer already opened keeps the submenu open (audit round 34)', () => {
@@ -110,6 +111,19 @@ describe('ContextMenu', () => {
     fireEvent.click(screen.getByText(/Aufteilen/))
     fireEvent.click(screen.getByText(/N Seiten pro Eintrag/))
     expect(dispatch).toHaveBeenCalledWith({ type: 'SplitInto', size: 5, into_folder: false, node_id: 'L' })
+  })
+
+  it('one page per entry is a number like any other (audit round 94)', () => {
+    vi.spyOn(window, 'prompt').mockReturnValue('1')
+    const { dispatch } = setup(leaf)
+    fireEvent.click(screen.getByText(/Aufteilen/))
+    fireEvent.click(screen.getByText(/N Seiten pro Eintrag/))
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SplitInto', size: 1, into_folder: false, node_id: 'L' })
+  })
+
+  it('the status of a folder says that it goes to everything in it (audit round 94)', () => {
+    setup(folder)
+    expect(screen.getByText('Status (gesamter Inhalt)')).toBeInTheDocument()
   })
 
   it('Split submenu: "N Seiten → neuer Ordner…" puts the parts into a folder', () => {
@@ -195,9 +209,9 @@ describe('ContextMenu', () => {
     expect(onExport).toHaveBeenCalledWith(['L', 'X'])
   })
 
-  it('backdrop click closes', () => {
+  it.each(['click', 'contextMenu'])('a %s beside the menu closes it', (press) => {
     const { onClose, container } = setup(leaf)
-    fireEvent.click(container.querySelector('.cm-backdrop'))
+    fireEvent[press](container.querySelector('.cm-backdrop'))
     expect(onClose).toHaveBeenCalled()
   })
 

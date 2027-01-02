@@ -18,7 +18,7 @@ _STYLE = re.compile(r"<style\b[^>]{0,4000}>((?:(?!</?style)[\s\S])*)</style\s*>"
 _FIELD = re.compile(r"<(?:input|textarea|select)\b", re.I)
 _WHOLE_TAG = re.compile(r"""<(?:=\s{0,9}(?:"[^"]*+"|'[^']*+')|[^<>=]++|=)*+>""")
 # a remark of a sheet up to its first end (without one: the rest); "/*" in a text or an address is none
-_REMARK = re.compile(r"""("[^"\n]*+"?|'[^'\n]*+'?|\burl\([^)]*+)|/\*(?:(?!\*/)[\s\S])*+(?:\*/)?""", re.I)
+_REMARK = re.compile(r"""(\\.|"(?:[^"\\\n]|\\[\s\S])*+"?|'(?:[^'\\\n]|\\[\s\S])*+'?|\burl\((?!\s{0,9}["'])[^)]*+)|/\*(?:(?!\*/)[\s\S])*+(?:\*/)?""", re.I)
 _MEDIA = re.compile(r"@media\b[^{}@]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", re.I)
 _RULE = re.compile(r"(?:^|(?<=[{}]))([^{}]*)\{([^{}]*)\}")
 _NOT_SHOWN = re.compile(r"display\s*:\s*none", re.I)

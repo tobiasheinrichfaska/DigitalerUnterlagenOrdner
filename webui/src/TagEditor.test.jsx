@@ -123,6 +123,14 @@ describe('TagEditor — removing', () => {
 })
 
 describe('TagEditor — favourites (localStorage)', () => {
+  it('Backspace in typed text leaves the tags alone (audit round 94)', () => {
+    const { dispatch } = renderEditor({ tags: ['a'] })
+    const input = screen.getByPlaceholderText('+ Tag')
+    fireEvent.change(input, { target: { value: 'Spen' } })
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
   it('a HELD Backspace that emptied the input leaves the tags alone (audit round 35)', () => {
     const { dispatch } = renderEditor({ tags: ['a', 'b'] })
     const input = screen.getByPlaceholderText('+ Tag')

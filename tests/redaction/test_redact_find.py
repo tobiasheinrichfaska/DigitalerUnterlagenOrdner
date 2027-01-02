@@ -86,6 +86,18 @@ def test_a_page_lying_the_wrong_way_round_is_read_like_an_upright_one(text, rota
         assert dark_fraction(image, region) > 0.95
 
 
+@pytest.mark.parametrize("rotate", [0, 90, 180, 270])
+def test_the_same_value_in_line_after_line_is_found_each_time(rotate):
+    """Audit round 94: the bars of two lines overlap at their edges; on a turned page every other line was left out."""
+    with pikepdf.open(io.BytesIO(make_turned_pdf(["max@muster.de"] * 6, rotate=rotate))) as page:
+        ops = page.pages[0].Contents.read_bytes()
+        for row in range(6):  # 11 pt from line to line instead of 20
+            ops = ops.replace(b" %d Tm" % (421 - 20 * row), b" %d Tm" % (421 - 11 * row))
+        page.pages[0].Contents = page.make_stream(ops)
+        page.save(out := io.BytesIO())
+    assert len(find_matches(out.getvalue())["matches"]) == 6
+
+
 @pytest.mark.parametrize("stamp", [90, 180, 270])
 def test_a_stamp_across_an_upright_page_is_read_too(stamp):
     """Audit round 91: one page, two directions. Round 92: each read for itself, nothing is found backwards."""

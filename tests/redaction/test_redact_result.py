@@ -204,6 +204,12 @@ def test_geometry_box_burned_where_the_user_drew_it(name):
     assert page_sizes(out)[1] == page_sizes(src)[1]  # untouched page keeps its geometry
 
 
+def test_a_bar_over_the_whole_page_leaves_no_bright_edge(src):
+    """Audit round 94: the last row and column of pixels (untested)."""
+    out = ENGINE.redact(src, [(0, 0.0, 0.0, 1.0, 1.0)], False, ())
+    assert render(out, 0, 200).convert("L").getextrema() == (0, 0)
+
+
 def test_pixel_cap_limits_the_burned_image(monkeypatch):
     from belegtool_compress import pixels
     monkeypatch.setattr(pixels, "MAX_RENDER_PIXELS", 400_000)

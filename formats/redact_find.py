@@ -672,20 +672,22 @@ def _key(hit) -> tuple:
     return hit.pattern, "".join(c for c in hit.text if c.isalnum())
 
 
-def _overlap(a, b) -> bool:
-    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+def _same_place(a, b) -> bool:
+    """The middle of one rectangle lies in the other: the padded ones of two lines overlap at their edges."""
+    return any(q[0] <= (p[0] + p[2]) / 2 <= q[2] and q[1] <= (p[1] + p[3]) / 2 <= q[3] for p, q in ((a, b), (b, a)))
 
 
 def _add_new(out: list, more: list) -> None:
-    """Append the hits of ``more`` that are not already in ``out`` (same value at an overlapping place)."""
+    """Append the hits of ``more`` that are not already in ``out`` (same value at the same place; ``None`` stands for
+    a place outside the visible page)."""
     shown: dict = {}
     for hit, rects in out:
-        shown.setdefault(_key(hit), []).extend(rects)
+        shown.setdefault(_key(hit), []).extend(rects or [None])
     for hit, rects in more:
-        known = shown.get(_key(hit))
-        if known is not None and all(any(_overlap(r, k) for k in known) for r in rects):
+        known = shown.setdefault(_key(hit), [])
+        if all(any(r is k or (r and k and _same_place(r, k)) for k in known) for r in rects or [None]):
             continue
-        shown.setdefault(_key(hit), []).extend(rects)
+        known.extend(rects or [None])
         out.append((hit, rects))
 
 
@@ -725,7 +727,7 @@ def _add_annotation_hits(out: list, texts: list, patterns, wanted, year_max, dea
         for hit in found:
             rect = on_page(box)
             known = shown.get(_key(hit))
-            if known is not None and (rect is None or any(_overlap(r, rect) for r in known)):
+            if known is not None and (rect is None or any(_same_place(r, rect) for r in known)):
                 continue
             shown.setdefault(_key(hit), []).extend([rect] if rect is not None else [])
             out.append((hit, [rect] if rect is not None else []))

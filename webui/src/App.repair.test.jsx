@@ -80,6 +80,42 @@ describe('repair offer for refused files', () => {
     expect(message).not.toHaveTextContent('ZIP-Archiv') // that was just read in the question
   })
 
+  describe('several files chosen in the import dialog, all refused (audit round 94)', () => {
+    const CUT = 'halb.pdf: Datei ist unvollständig (PDF-Ende fehlt)'
+    const answer = { ok: false, error: `leer.pdf: Datei ist leer; ${CUT}`, repair: [{ token: 'tok', name: 'halb.pdf', reason: CUT }] }
+    const run = async (repair) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const calls = installApi({ import_dialog: () => answer, repair_file: () => repair })
+      render(<App />)
+      await screen.findByText(/beleg/)
+      fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
+      await waitFor(() => expect(of(calls, 'repair_file')).toHaveLength(1))
+      expect(confirm.mock.calls[0][0]).toContain(CUT)
+      expect(confirm.mock.calls[0][0]).not.toContain('leer.pdf') // the question is about one file
+    }
+    const message = () => document.querySelector('p.error').textContent
+
+    it('a repair that fails takes the place of its own reason, the other file stays named', async () => {
+      await run({ ok: false, error: 'halb.pdf: Reparatur fehlgeschlagen (Datei ist zu stark beschädigt)' })
+      await waitFor(() => expect(message()).toContain('leer.pdf: Datei ist leer; halb.pdf: Reparatur fehlgeschlagen'))
+      expect(message()).not.toContain('unvollständig')
+    })
+
+    it('the repaired copy opens in this window: the other file is still named', async () => {
+      await run(doc([repairedLeaf], { dirty: true, warning: '1 Seite fehlt' }))
+      await screen.findByText(/repariertes Blatt/)
+      await waitFor(() => expect(message()).toContain('leer.pdf: Datei ist leer'))
+      expect(message()).toContain('Datei beschädigt geladen')
+      expect(message()).not.toContain('unvollständig')
+    })
+
+    it('a repair that breaks off repeats nothing', async () => {
+      await run({ ok: false, error: 'cancelled' })
+      await waitFor(() => expect(message()).toContain(CUT))
+      expect(message().split('leer.pdf')).toHaveLength(2)
+    })
+  })
+
   it('offers the repair for a damaged startup file in an otherwise empty window', async () => {
     const calls = installApi({
       config: () => ({ ok: true, startup_path: 'C:\\x.pdf' }),
